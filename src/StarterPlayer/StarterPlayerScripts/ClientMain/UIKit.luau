@@ -8,16 +8,33 @@ local Debris = game:GetService("Debris")
 local UIKit = {}
 
 UIKit.Colors = {
-	bg = Color3.fromRGB(32, 34, 52),
-	panel = Color3.fromRGB(48, 52, 78),
-	panel2 = Color3.fromRGB(62, 67, 98),
-	accent = Color3.fromRGB(255, 170, 40),
-	green = Color3.fromRGB(70, 200, 110),
-	red = Color3.fromRGB(235, 70, 70),
-	blue = Color3.fromRGB(60, 150, 255),
+	-- Fonds sombres (écrans plein écran : fouille, roue, toasts) : bleu nuit plutôt que gris
+	bg = Color3.fromRGB(28, 32, 70),
+	panel = Color3.fromRGB(44, 52, 110),
+	panel2 = Color3.fromRGB(165, 170, 190), -- bouton indisponible (gris clair)
+	accent = Color3.fromRGB(255, 200, 0), -- jaune vif
+	green = Color3.fromRGB(50, 230, 60),
+	red = Color3.fromRGB(255, 60, 100),
+	blue = Color3.fromRGB(0, 215, 255),
 	text = Color3.new(1, 1, 1),
-	muted = Color3.fromRGB(165, 170, 200),
-	dark = Color3.fromRGB(18, 18, 28),
+	muted = Color3.fromRGB(190, 205, 255),
+	dark = Color3.fromRGB(18, 20, 48),
+}
+
+-- Palette claire des menus (panneaux blancs) : texte foncé, cases bleutées, couleurs vives
+UIKit.Light = {
+	bg = Color3.fromRGB(250, 250, 252),
+	panel = Color3.fromRGB(228, 236, 250),
+	panel2 = Color3.fromRGB(165, 170, 190),
+	accent = Color3.fromRGB(255, 140, 0),
+	green = Color3.fromRGB(50, 230, 60),
+	red = Color3.fromRGB(255, 60, 100),
+	blue = Color3.fromRGB(0, 215, 255),
+	text = Color3.fromRGB(35, 38, 70),
+	muted = Color3.fromRGB(90, 100, 140),
+	dark = Color3.fromRGB(60, 66, 110),
+	good = Color3.fromRGB(20, 150, 40), -- texte vert lisible sur blanc
+	bad = Color3.fromRGB(210, 30, 70), -- texte rouge lisible sur blanc
 }
 
 -- Couleurs vives du HUD (style « cartoon » : remplissage en dégradé + contour sombre)
@@ -231,21 +248,38 @@ function UIKit.label(props)
 	return l
 end
 
+-- Bouton standard (style v2) : la couleur vient de props.BackgroundColor3, texte blanc à contour.
+-- Même signature qu'avant : tous les anciens appels prennent le nouveau rendu sans changement.
 function UIKit.button(props)
-	local p = {
-		BackgroundColor3 = UIKit.Colors.accent, TextColor3 = UIKit.Colors.text, Font = Enum.Font.FredokaOne,
-		TextScaled = true, AutoButtonColor = true, Text = "",
-	}
+	local color = props.BackgroundColor3 or UIKit.Role.ok
+	local p = { Text = "", AutoButtonColor = false, BackgroundColor3 = Color3.new(1, 1, 1) }
 	for k, v in props do
-		p[k] = v
+		if k ~= "Text" and k ~= "BackgroundColor3" and k ~= "Max" and k ~= "TextColor3" and k ~= "Font" and k ~= "TextScaled" then
+			p[k] = v
+		end
 	end
 	local b = UIKit.new("TextButton", p)
 	UIKit.corner(b, 0.25)
-	UIKit.stroke(b, Color3.fromRGB(20, 20, 30), 2)
-	UIKit.new("UIPadding", {
-		PaddingTop = UDim.new(0.14, 0), PaddingBottom = UDim.new(0.14, 0),
-		PaddingLeft = UDim.new(0.06, 0), PaddingRight = UDim.new(0.06, 0), Parent = b,
+	UIKit.gradient(b, color:Lerp(Color3.new(1, 1, 1), 0.18), color:Lerp(Color3.new(0, 0, 0), 0.1))
+	UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(3), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = b })
+	local shine = UIKit.new("Frame", {
+		BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.72, BorderSizePixel = 0,
+		Position = UDim2.fromScale(0.08, 0.07), Size = UDim2.fromScale(0.84, 0.3), ZIndex = b.ZIndex, Parent = b,
 	})
+	UIKit.corner(shine, 0.5)
+	UIKit.text({
+		Name = "Label", Text = props.Text or "", Outline = true, Max = props.Max or 30, TextColor3 = props.TextColor3 or Color3.new(1, 1, 1),
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.88, 0.68),
+		ZIndex = b.ZIndex + 1, Parent = b,
+	})
+	b.MouseButton1Down:Connect(function()
+		UIKit.getScale(b).Scale = 0.94
+	end)
+	local function release()
+		UIKit.getScale(b).Scale = 1
+	end
+	b.MouseButton1Up:Connect(release)
+	b.MouseLeave:Connect(release)
 	b.Activated:Connect(function()
 		UIKit.sound("ui", 1.1, 0.35)
 	end)

@@ -36,60 +36,24 @@ function C.setHudVisible(v)
 	hud.Visible = v and C.state ~= nil
 end
 
--- MONNAIES (en haut à droite, gros et lisible) ------------------------------------
-local V = UIKit.Vivid
+-- MONNAIES (en haut à droite, gros chiffres vifs à contour) ---------------------
+local T, R = UIKit.Theme, UIKit.Role
 local wallet = UIKit.new("Frame", {
-	Name = "Wallet", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(0.985, 0.025),
-	Size = UDim2.fromScale(0.42, 0.33), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
+	Name = "Wallet", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(0.985, 0.015),
+	Size = UDim2.fromScale(0.42, 0.3), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
 })
 UIKit.new("UIListLayout", {
 	FillDirection = Enum.FillDirection.Vertical, HorizontalAlignment = Enum.HorizontalAlignment.Right,
-	Padding = UDim.new(0.03, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = wallet,
+	Padding = UDim.new(0.02, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = wallet,
 })
-
--- Carte « or » : pièce qui dépasse à gauche + gros nombre
-local moneyPill = UIKit.new("Frame", { Name = "Gold", BackgroundColor3 = Color3.new(1, 1, 1), Size = UDim2.fromScale(0.86, 0.34), LayoutOrder = 1, Parent = wallet })
-UIKit.corner(moneyPill, 0.35)
-UIKit.gradient(moneyPill, Color3.fromRGB(52, 62, 140), V.navy)
-UIKit.new("UIStroke", { Color = V.gold, Thickness = UIKit.px(4), Parent = moneyPill })
-UIKit.coin({ Size = UDim2.fromScale(1.22, 1.22), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5), ZIndex = 2, Parent = moneyPill })
-local moneyLabel = UIKit.label({
-	Text = "0", TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.fromScale(0.2, 0.12), Size = UDim2.fromScale(0.74, 0.76), Parent = moneyPill,
-})
-UIKit.outlineText(moneyLabel, UIKit.px(3))
-
--- Or par seconde (vert, orange pendant un boost)
-local incomePill = UIKit.new("Frame", { Name = "Income", BackgroundColor3 = Color3.new(1, 1, 1), Size = UDim2.fromScale(0.7, 0.17), LayoutOrder = 2, Parent = wallet })
-UIKit.corner(incomePill, 0.5)
-local incomeGrad = UIKit.gradient(incomePill, V.green:Lerp(Color3.new(1, 1, 1), 0.2), V.green:Lerp(Color3.new(0, 0, 0), 0.2))
-UIKit.new("UIStroke", { Color = V.outline, Thickness = UIKit.px(3), Parent = incomePill })
-local incomeLabel = UIKit.label({ Text = "+$0/s", Position = UDim2.fromScale(0.05, 0.1), Size = UDim2.fromScale(0.9, 0.8), Parent = incomePill })
-UIKit.outlineText(incomeLabel)
-
--- Petite carte de monnaie secondaire (recherche, permis)
-local function smallCard(name, emoji, color, widthScale, order)
-	local f = UIKit.new("Frame", { Name = name, BackgroundColor3 = Color3.new(1, 1, 1), Size = UDim2.fromScale(widthScale, 0.19), LayoutOrder = order, Parent = wallet })
-	UIKit.corner(f, 0.4)
-	UIKit.gradient(f, Color3.fromRGB(52, 62, 140), V.navy)
-	UIKit.new("UIStroke", { Color = color, Thickness = UIKit.px(3.5), Parent = f })
-	local disc = UIKit.new("Frame", {
-		BackgroundColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5),
-		Size = UDim2.fromScale(1.15, 1.15), SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = 2, Parent = f,
-	})
-	UIKit.corner(disc, 0.5)
-	UIKit.gradient(disc, color:Lerp(Color3.new(1, 1, 1), 0.3), color:Lerp(Color3.new(0, 0, 0), 0.25))
-	UIKit.new("UIStroke", { Color = V.outline, Thickness = UIKit.px(3), Parent = disc })
-	UIKit.label({ Text = emoji, Size = UDim2.fromScale(0.72, 0.72), Position = UDim2.fromScale(0.14, 0.14), ZIndex = 2, Parent = disc })
-	local l = UIKit.label({ Text = "0", TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.fromScale(0.25, 0.14), Size = UDim2.fromScale(0.68, 0.72), Parent = f })
-	UIKit.outlineText(l)
-	return f, l
-end
-local researchPill, researchLabel = smallCard("Research", "🔬", V.purple, 0.62, 3)
-local permitPill, permitLabel = smallCard("Permits", "📜", V.pink, 0.5, 4)
+local moneyPill, moneyLabel = UIKit.counter({ Name = "Money", Icon = "💵", Text = "$0", Color = T.money, Height = 0.4, Max = 58, OutlinePx = 4, LayoutOrder = 1, Parent = wallet })
+local incomePill, incomeLabel = UIKit.counter({ Name = "Income", Text = "+$0/s", Color = T.money, Height = 0.17, Max = 26, LayoutOrder = 2, Parent = wallet })
+local researchPill, researchLabel = UIKit.counter({ Name = "Research", Icon = "🔬", Text = "0", Color = Color3.fromRGB(80, 210, 255), Height = 0.19, Max = 30, LayoutOrder = 3, Parent = wallet })
+local permitPill, permitLabel = UIKit.counter({ Name = "Permits", Icon = "📜", Text = "0", Color = Color3.fromRGB(255, 110, 170), Height = 0.17, Max = 28, LayoutOrder = 4, Parent = wallet })
 
 local moneyValue = Instance.new("NumberValue")
 moneyValue.Changed:Connect(function(v)
-	moneyLabel.Text = Config.Format(v)
+	moneyLabel.Text = "$" .. Config.Format(v)
 end)
 local moneyTween
 local function rollMoney(target)
@@ -103,72 +67,131 @@ local function rollMoney(target)
 	moneyTween:Play()
 end
 
--- BANDEAU D'AIDE --------------------------------------------------------------
-local banner = UIKit.label({
-	Text = "", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.135), Size = UDim2.fromScale(0.66, 0.065),
-	BackgroundTransparency = 0.15, BackgroundColor3 = colors.dark, Visible = false, Parent = hud,
+-- BARRE DE TÉLÉPORTATION (en haut au centre) ------------------------------------
+local topBar = UIKit.new("Frame", { Name = "TeleportBar", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.015), Parent = hud })
+UIKit.new("UIListLayout", {
+	FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
+	Padding = UDim.new(0.025, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = topBar,
 })
-UIKit.corner(banner, 0.3)
-UIKit.stroke(banner, colors.accent, 2)
-UIKit.new("UIPadding", { PaddingTop = UDim.new(0.15, 0), PaddingBottom = UDim.new(0.15, 0), PaddingLeft = UDim.new(0.02, 0), PaddingRight = UDim.new(0.02, 0), Parent = banner })
+local teleportButtons = {}
+for order, d in { { "dig", "dig", "⛏️ Dig", 0.29 }, { "museum", "go", "🏛️ My Museum", 0.38 }, { "shops", "special", "🛒 Shops", 0.29 } } do
+	local b = UIKit.roleButton({ Name = d[1], Role = d[2], Text = d[3], Size = UDim2.fromScale(d[4], 1), LayoutOrder = order, Parent = topBar })
+	UIKit.minTouch(b)
+	teleportButtons[d[1]] = b
+end
 
--- MENUS DU JEU (icônes carrées à droite, sous les monnaies, au-dessus du bouton saut mobile) ---
+-- BANDEAU D'AIDE (sous la barre : gros texte cyan à contour sur bande sombre) ----
+local banner = UIKit.new("Frame", {
+	Name = "Banner", BackgroundColor3 = Color3.fromRGB(16, 18, 50), BackgroundTransparency = 0.45, BorderSizePixel = 0,
+	AnchorPoint = Vector2.new(0.5, 0), Visible = false, Parent = hud,
+})
+UIKit.corner(banner, 0.25)
+local bannerText = UIKit.text({
+	Text = "", Outline = true, OutlinePx = 3.5, Max = 40, TextColor3 = Color3.fromRGB(0, 240, 255),
+	AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.94, 0.8), Parent = banner,
+})
+
+-- Bord droit de la fenêtre de chat Roblox sur grand écran (0 si absente). Sur PC elle occupe le haut
+-- gauche et avale les clics des boutons placés dessous ; sur téléphone elle reste repliée.
+local TextChatService = game:GetService("TextChatService")
+local function chatRightEdge()
+	if UIKit.compact() then
+		return 0
+	end
+	local ok, right = pcall(function()
+		local cw = TextChatService:FindFirstChildOfClass("ChatWindowConfiguration")
+		if not cw or not cw.Enabled then
+			return 0
+		end
+		return cw.AbsolutePosition.X + cw.AbsoluteSize.X
+	end)
+	return ok and right or 0
+end
+
+-- Place la barre et le bandeau entre le chat, les bords et le bloc des monnaies, sur tous les écrans
+local function layoutTop()
+	local vp = gui.AbsoluteSize
+	if vp.X < 10 then
+		return
+	end
+	local compact = UIKit.compact()
+	local hudW = vp.Y * 0.42 + vp.X * 0.015
+	local barW = math.clamp(vp.X - 2 * hudW - 20, 260, vp.X * 0.52)
+	local bannerW = math.clamp(vp.X - 2 * hudW - 20, 260, vp.X * 0.62)
+	local center = vp.X / 2
+	local chatRight = chatRightEdge()
+	if chatRight > 0 and center - math.max(barW, bannerW) / 2 < chatRight + 12 then
+		-- Décale vers la droite, dans l'espace libre entre le chat et les monnaies
+		local spaceL, spaceR = chatRight + 12, vp.X - hudW - 12
+		barW = math.clamp(spaceR - spaceL, 200, barW)
+		bannerW = barW
+		center = spaceL + barW / 2
+	end
+	local barH = vp.Y * (compact and 0.13 or 0.085)
+	topBar.Size = UDim2.fromOffset(barW, barH)
+	topBar.Position = UDim2.new(0, center, 0.015, 0)
+	banner.Size = UDim2.fromOffset(bannerW, vp.Y * (compact and 0.11 or 0.075))
+	banner.Position = UDim2.new(0, center, 0.015, barH + vp.Y * 0.015)
+end
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutTop)
+layoutTop()
+task.delay(2, layoutTop) -- la fenêtre de chat se met en place après le HUD
+
+-- MENUS DU JEU (grosses icônes à droite, sous les monnaies, au-dessus du bouton Saut mobile) ---
 local side = UIKit.new("Frame", {
-	Name = "Menus", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(0.975, 0.385),
-	Size = UDim2.fromScale(0.25, 0.375), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
+	Name = "Menus", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(0.985, 0.335),
+	Size = UDim2.fromScale(0.42, 0.34), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
 })
 UIKit.new("UIGridLayout", {
-	CellSize = UDim2.fromScale(0.45, 0.3), CellPadding = UDim2.fromScale(0.1, 0.05), StartCorner = Enum.StartCorner.TopRight,
+	CellSize = UDim2.fromScale(0.31, 0.47), CellPadding = UDim2.fromScale(0.035, 0.06), StartCorner = Enum.StartCorner.TopRight,
 	HorizontalAlignment = Enum.HorizontalAlignment.Right, SortOrder = Enum.SortOrder.LayoutOrder, Parent = side,
 })
 
 local function sideButton(emoji, text, color, order)
-	local b = UIKit.chunky({ Name = text, Color = color, LayoutOrder = order, Round = 0.3, Parent = side })
-	UIKit.label({ Text = emoji, Position = UDim2.fromScale(0.14, 0.06), Size = UDim2.fromScale(0.72, 0.62), Parent = b })
-	local l = UIKit.label({ Text = text, Position = UDim2.fromScale(-0.1, 0.66), Size = UDim2.fromScale(1.2, 0.34), Parent = b })
-	UIKit.outlineText(l)
+	local b = UIKit.chunky({ Name = text, Color = color, LayoutOrder = order, Round = 0.25, StrokePx = 3, Parent = side })
+	UIKit.label({ Text = emoji, Position = UDim2.fromScale(0.15, 0.05), Size = UDim2.fromScale(0.7, 0.6), Parent = b })
+	UIKit.text({ Text = text, Outline = true, Max = 20, Position = UDim2.fromScale(-0.08, 0.64), Size = UDim2.fromScale(1.16, 0.33), Parent = b })
 	return b, UIKit.badge(b)
 end
 
-local researchBtn, researchBadge = sideButton("🔬", "Research", V.purple, 1)
-local indexBtn, indexBadge = sideButton("📖", "Index", V.green, 2)
-local boxBtn, boxBadge = sideButton("📦", "Boxes", V.orange, 3)
-local mapBtn, mapBadge = sideButton("🗺️", "Map", V.teal, 4)
-local shopBtn, shopBadge = sideButton("🏛️", "Museum", V.pink, 5)
+local researchBtn, researchBadge = sideButton("🔬", "Research", R.go, 1)
+local indexBtn, indexBadge = sideButton("📖", "Index", R.ok, 2)
+local boxBtn, boxBadge = sideButton("📦", "Boxes", R.dig, 3)
+local mapBtn, mapBadge = sideButton("🗺️", "Map", Color3.fromRGB(180, 70, 255), 4)
+local shopBtn, shopBadge = sideButton("🏛️", "Museum", Color3.fromRGB(255, 70, 170), 5)
 
 -- BOUTIQUE + AMIS (à gauche, au-dessus de la zone du joystick) ---------------------
 local social = UIKit.new("Frame", {
 	Name = "Social", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 0), Position = UDim2.fromScale(0.015, 0.3),
-	Size = UDim2.fromScale(0.36, 0.25), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
+	Size = UDim2.fromScale(0.38, 0.27), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
 })
 UIKit.new("UIListLayout", { Padding = UDim.new(0.08, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = social })
 
 local function wideButton(emoji, text, color, order)
 	local b = UIKit.chunky({ Name = text, Color = color, Size = UDim2.fromScale(1, 0.46), LayoutOrder = order, Round = 0.3, Parent = social })
 	UIKit.label({ Text = emoji, Position = UDim2.fromScale(0.05, 0.14), Size = UDim2.fromScale(0.26, 0.72), Parent = b })
-	local l = UIKit.label({ Text = text, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.32, 0.18), Size = UDim2.fromScale(0.64, 0.64), Parent = b })
-	UIKit.outlineText(l, UIKit.px(3))
+	UIKit.text({ Text = text, Outline = true, OutlinePx = 3, Max = 32, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.32, 0.18), Size = UDim2.fromScale(0.64, 0.64), Parent = b })
 	return b
 end
-local storeBtn = wideButton("⭐", "STORE", V.gold, 1)
-local friendsBtn = wideButton("👥", "FRIENDS", V.blue, 2)
+local storeBtn = wideButton("⭐", "STORE", R.special, 1)
+local friendsBtn = wideButton("👥", "FRIENDS", R.go, 2)
 
 -- BOUTON CREUSER ----------------------------------------------------------
 local digBtn = UIKit.chunky({
-	Name = "Dig", Color = V.orange, AnchorPoint = Vector2.new(0.5, 1), Round = 0.35, StrokePx = 4,
+	Name = "Dig", Color = R.dig, AnchorPoint = Vector2.new(0.5, 1), Round = 0.35, StrokePx = 4,
 	Position = UDim2.fromScale(0.5, 0.965), Size = UDim2.fromScale(0.56, 0.14), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
 })
-UIKit.outlineText(UIKit.label({ Text = "⛏️ DIG", Position = UDim2.fromScale(0.06, 0.16), Size = UDim2.fromScale(0.88, 0.68), Parent = digBtn }), UIKit.px(3.5))
+UIKit.text({ Text = "⛏️ DIG", Outline = true, OutlinePx = 3.5, Max = 54, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.88, 0.7), Parent = digBtn })
 
 -- SALLE D'ACCUEIL (objets à poser) ---------------------------------------------
 local inv = UIKit.new("Frame", {
 	AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 0.815), Size = UDim2.fromScale(1.05, 0.16),
-	SizeConstraint = Enum.SizeConstraint.RelativeYY, BackgroundColor3 = colors.dark, BackgroundTransparency = 0.25, Visible = false, Parent = hud,
+	SizeConstraint = Enum.SizeConstraint.RelativeYY, BackgroundColor3 = Color3.fromRGB(16, 18, 50), BackgroundTransparency = 0.35, Visible = false, Parent = hud,
 })
 UIKit.corner(inv, 0.18)
-UIKit.label({
-	Text = "🏛️ Lobby · tap an item, then a pedestal", Size = UDim2.fromScale(0.96, 0.26),
-	Position = UDim2.fromScale(0.02, 0.03), TextColor3 = colors.muted, Parent = inv,
+UIKit.text({
+	Text = "🏛️ Lobby · tap an item, then a pedestal", Outline = true, Max = 22, Size = UDim2.fromScale(0.96, 0.26),
+	Position = UDim2.fromScale(0.02, 0.03), Parent = inv,
 })
 local invScroll = UIKit.new("ScrollingFrame", {
 	BackgroundTransparency = 1, Position = UDim2.fromScale(0.02, 0.31), Size = UDim2.fromScale(0.96, 0.66),
@@ -182,7 +205,7 @@ UIKit.new("UIListLayout", {
 
 -- TOASTS ----------------------------------------------------------------------
 local toastHolder = UIKit.new("Frame", {
-	BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.215),
+	BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.24),
 	Size = UDim2.fromScale(0.62, 0.3), ZIndex = 90, Parent = gui,
 })
 UIKit.new("UIListLayout", {
@@ -195,13 +218,13 @@ function C.toast(text, kind)
 		return
 	end
 	toastCount += 1
-	local color = kind == "error" and colors.red or (kind == "big" and colors.accent or colors.panel2)
-	local t = UIKit.label({
-		Text = text, Size = UDim2.fromScale(1, 0.19), BackgroundTransparency = 0.1, BackgroundColor3 = colors.dark,
-		LayoutOrder = toastCount, Font = Enum.Font.GothamBold, Parent = toastHolder,
+	local color = kind == "error" and UIKit.Role.danger or (kind == "big" and UIKit.Role.special or UIKit.Role.go)
+	local t = UIKit.text({
+		Text = text, Outline = true, Max = 26, Size = UDim2.fromScale(1, 0.19), BackgroundTransparency = 0.2,
+		BackgroundColor3 = Color3.fromRGB(16, 18, 50), LayoutOrder = toastCount, Parent = toastHolder,
 	})
 	UIKit.corner(t, 0.3)
-	UIKit.stroke(t, color, 2)
+	UIKit.stroke(t, color, UIKit.px(3.5))
 	UIKit.new("UIPadding", { PaddingTop = UDim.new(0.14, 0), PaddingBottom = UDim.new(0.14, 0), PaddingLeft = UDim.new(0.03, 0), PaddingRight = UDim.new(0.03, 0), Parent = t })
 	UIKit.popIn(t, 0.7)
 	if kind == "big" then
@@ -399,12 +422,11 @@ local boostEnd = 0
 local lastIncome = 0
 local invKey = ""
 
--- « +12,5 / s », orange avec ×2 et compte à rebours pendant un boost
+-- « +$12.5/s », orange avec 2x et compte à rebours pendant un boost
 local function updateIncome()
 	local left = boostEnd - os.clock()
 	local boosted = left > 0
-	local c = boosted and V.orange or V.green
-	incomeGrad.Color = ColorSequence.new(c:Lerp(Color3.new(1, 1, 1), 0.2), c:Lerp(Color3.new(0, 0, 0), 0.2))
+	incomeLabel.TextColor3 = boosted and UIKit.Theme.luck or UIKit.Theme.money
 	local txt = "+$" .. Config.Format(lastIncome) .. "/s"
 	if boosted then
 		txt ..= ("  ⚡%dx %ds"):format(Config.Museum.boostMult, math.ceil(left))
@@ -437,13 +459,13 @@ local function refreshInventory(st)
 		local rar = Config.Rarity[def.rarity]
 		local selected = C.selected == id
 		local slot = UIKit.new("TextButton", {
-			Text = "", AutoButtonColor = true, BackgroundColor3 = selected and colors.panel2 or colors.panel,
+			Text = "", AutoButtonColor = true, BackgroundColor3 = rar.color,
 			Size = UDim2.fromOffset(px, px), LayoutOrder = i, Parent = invScroll,
 		})
 		UIKit.corner(slot, 0.2)
-		UIKit.stroke(slot, selected and Color3.new(1, 1, 1) or rar.color, selected and 4 or 2)
+		UIKit.stroke(slot, selected and Color3.new(1, 1, 1) or UIKit.Theme.outline, UIKit.px(selected and 4.5 or 3))
 		UIKit.label({ Text = def.emoji, Size = UDim2.fromScale(0.8, 0.6), Position = UDim2.fromScale(0.1, 0.05), Parent = slot })
-		UIKit.label({ Text = "Lv. " .. st.artifacts[id].level, Size = UDim2.fromScale(0.9, 0.3), Position = UDim2.fromScale(0.05, 0.66), TextColor3 = rar.color, Parent = slot })
+		UIKit.text({ Text = "Lv. " .. st.artifacts[id].level, Outline = true, Max = 20, Size = UDim2.fromScale(0.9, 0.3), Position = UDim2.fromScale(0.05, 0.66), Parent = slot })
 		slot.Activated:Connect(function()
 			UIKit.sound("ui", 1.2, 0.4)
 			if C.selected == id then
@@ -481,6 +503,7 @@ local function refreshHud(st)
 	mapBtn.Visible = t >= 5
 	shopBtn.Visible = t >= 5
 	social.Visible = t >= 2
+	topBar.Visible = t >= 2
 
 	local nb = C.totalBoxes(st)
 	boxBadge.Visible = nb > 0
@@ -505,7 +528,7 @@ local function refreshHud(st)
 
 	local txt = TUTORIAL_TEXT[t]
 	banner.Visible = txt ~= nil
-	banner.Text = txt or ""
+	bannerText.Text = txt or ""
 
 	local act = nextAction(st)
 	C.nextAction = act
@@ -539,7 +562,7 @@ Remotes.State.OnClientEvent:Connect(function(st)
 	C.state = st
 	if first then
 		moneyValue.Value = st.money
-		moneyLabel.Text = Config.Format(st.money)
+		moneyLabel.Text = "$" .. Config.Format(st.money)
 		hud.Visible = not C.busy
 	end
 	C.refresh()
@@ -570,6 +593,7 @@ function C.startDig()
 	if not ok then
 		warn("[DigUI] " .. tostring(err))
 	end
+	DigUI.restoreChat()
 	C.busy = false
 	hud.Visible = true
 	invKey = ""
@@ -673,6 +697,28 @@ friendsBtn.Activated:Connect(function()
 		C.toast("Invites will work once the game is published 👥")
 	end
 end)
+
+-- Barre de téléportation : le serveur vérifie et déplace le personnage
+function C.teleport(where)
+	if C.busy then
+		return
+	end
+	local remote = Remotes:FindFirstChild("Teleport")
+	if not remote then
+		return
+	end
+	local ok, msg = remote:InvokeServer(where)
+	if ok then
+		UIKit.sound("open", 1.2, 0.4)
+	elseif msg then
+		C.toast(msg, "error")
+	end
+end
+for where, b in teleportButtons do
+	b.Activated:Connect(function()
+		C.teleport(where)
+	end)
+end
 
 ProximityPromptService.PromptTriggered:Connect(function(prompt)
 	if prompt.Name == "DigPrompt" then

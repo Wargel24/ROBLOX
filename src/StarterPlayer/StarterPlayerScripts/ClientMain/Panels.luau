@@ -25,41 +25,44 @@ end
 
 local function makePanel(C, title, widthRatio, heightRatio)
 	local UIKit = C.UIKit
-	local colors = UIKit.Colors
 	local vp = C.gui.AbsoluteSize
-	local h = vp.Y * (heightRatio or 0.8)
-	local w = math.min(vp.Y * (widthRatio or 1.45), vp.X * 0.95)
+	local hr, wr = heightRatio or 0.8, widthRatio or 1.45
+	local compact = UIKit.compact()
+	if compact then
+		hr, wr = math.min(0.94, hr * 1.15), wr * 1.15
+	end
+	local h = vp.Y * hr
+	local w = math.min(vp.Y * wr, vp.X * (compact and 0.97 or 0.95))
 	local dim = UIKit.new("TextButton", {
-		Name = "PanelDim", Text = "", AutoButtonColor = false, BackgroundColor3 = Color3.new(0, 0, 0),
+		Name = "PanelDim", Text = "", AutoButtonColor = false, BackgroundColor3 = Color3.fromRGB(10, 12, 40),
 		BackgroundTransparency = 0.45, Size = UDim2.fromScale(1, 1), ZIndex = 20, Parent = C.gui,
 	})
 	dim.Activated:Connect(Panels.close)
-	local card = UIKit.new("TextButton", {
-		Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.53),
-		Size = UDim2.fromOffset(w, h), BackgroundColor3 = colors.bg, Parent = dim,
-	})
-	UIKit.corner(card, 0.05)
-	UIKit.stroke(card, colors.accent, 3)
+	local card, content, closeBtn = UIKit.panel({ Title = title, Size = UDim2.fromOffset(w, h), Position = UDim2.fromScale(0.5, 0.53), Parent = dim })
+	card.Active = true -- un clic sur le panneau ne le ferme pas
 	UIKit.popIn(card, 0.85)
-	UIKit.label({ Text = title, Position = UDim2.fromScale(0.04, 0.02), Size = UDim2.fromScale(0.75, 0.09), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = colors.accent, Parent = card })
-	local closeBtn = UIKit.button({
-		Text = "X", BackgroundColor3 = colors.red, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(0.98, 0.02),
-		Size = UDim2.fromScale(0.09, 0.09), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = card,
-	})
 	closeBtn.Activated:Connect(Panels.close)
-	local content = UIKit.new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromScale(0.03, 0.13), Size = UDim2.fromScale(0.94, 0.84), Parent = card })
 	return dim, content, card
 end
 
+-- Petit texte (descriptions, stats) : foncé sur fond clair, taille plafonnée
 local function smallLabel(C, props)
-	props.Font = props.Font or Enum.Font.GothamBold
-	return C.UIKit.label(props)
+	props.Max = props.Max or 22
+	return C.UIKit.text(props)
+end
+
+-- Texte normal des menus : foncé par défaut (les panneaux sont clairs)
+local function label(C, props)
+	-- Une icône seule (emoji, sans lettre ni chiffre) peut être grande ; un texte est plafonné
+	local isIcon = not tostring(props.Text or ""):find("%w")
+	props.Max = props.Max or (isIcon and 120 or 40)
+	return C.UIKit.text(props)
 end
 
 -- ARBRE DE RECHERCHE -----------------------------------------------------------
 local function renderResearch(C, content)
 	local UIKit, Config = C.UIKit, C.Config
-	local colors = UIKit.Colors
+	local colors = UIKit.Light
 	local st = C.state
 	clear(content)
 	smallLabel(C, {
@@ -69,7 +72,7 @@ local function renderResearch(C, content)
 	local cols = #Config.Branches
 	for ci, branch in Config.Branches do
 		local x = (ci - 1) / cols
-		UIKit.label({ Text = branch.name, TextColor3 = branch.color, Position = UDim2.fromScale(x + 0.01, 0.075), Size = UDim2.fromScale(1 / cols - 0.02, 0.06), Parent = content })
+		label(C, { Text = branch.name, TextColor3 = branch.color, Outline = true, Position = UDim2.fromScale(x + 0.01, 0.075), Size = UDim2.fromScale(1 / cols - 0.02, 0.06), Parent = content })
 	end
 	for _, node in Config.Nodes do
 		local ci
@@ -82,21 +85,21 @@ local function renderResearch(C, content)
 		local owned = st.nodes[node.id]
 		local available = C.nodeAvailable(st, node)
 		local affordable = available and (st[node.currency] or 0) >= node.cost
-		local bg = owned and branch.color:Lerp(colors.dark, 0.35) or (available and colors.panel2 or colors.panel)
+		local bg = owned and branch.color or (available and Color3.new(1, 1, 1) or colors.panel)
 		local b = UIKit.new("TextButton", {
 			Text = "", AutoButtonColor = true, BackgroundColor3 = bg,
 			Position = UDim2.fromScale((ci - 1) / cols + 0.01, 0.15 + (node.row - 1) * 0.105),
 			Size = UDim2.fromScale(1 / cols - 0.02, 0.092), Parent = content,
 		})
 		UIKit.corner(b, 0.25)
-		UIKit.stroke(b, selectedNode == node.id and Color3.new(1, 1, 1) or branch.color, selectedNode == node.id and 3 or (available and 2 or 1)).Transparency = (owned or available) and 0 or 0.6
+		UIKit.stroke(b, selectedNode == node.id and UIKit.Theme.outline or branch.color, selectedNode == node.id and UIKit.px(4) or UIKit.px(available and 3 or 1.5)).Transparency = (owned or available) and 0 or 0.4
 		local costTxt = owned and "✔" or (available and ((node.currency == "permits" and "📜" or "🔬") .. node.cost) or "🔒")
-		UIKit.label({ Text = node.emoji, Position = UDim2.fromScale(0.03, 0.1), Size = UDim2.fromScale(0.2, 0.8), Parent = b })
+		label(C, { Text = node.emoji, Position = UDim2.fromScale(0.03, 0.1), Size = UDim2.fromScale(0.2, 0.8), Parent = b })
 		smallLabel(C, {
 			Text = node.name, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.25, 0.12), Size = UDim2.fromScale(0.5, 0.76),
-			TextColor3 = (owned or available) and colors.text or colors.muted, Parent = b,
+			TextColor3 = owned and Color3.new(1, 1, 1) or ((available and colors.text) or colors.muted), Outline = owned, Parent = b,
 		})
-		UIKit.label({ Text = costTxt, Position = UDim2.fromScale(0.76, 0.15), Size = UDim2.fromScale(0.22, 0.7), TextColor3 = affordable and colors.green or colors.text, Parent = b })
+		label(C, { Text = costTxt, Position = UDim2.fromScale(0.76, 0.15), Size = UDim2.fromScale(0.22, 0.7), TextColor3 = affordable and colors.good or colors.text, Parent = b })
 		if affordable and (st.tutorial == 2 and node.id == "shovel1") then
 			UIKit.pulse(b, true)
 		end
@@ -117,7 +120,7 @@ local function renderResearch(C, content)
 		smallLabel(C, { Text = "Tap a skill to see what it does.", TextColor3 = colors.muted, Position = UDim2.fromScale(0.03, 0.25), Size = UDim2.fromScale(0.94, 0.5), Parent = details })
 		return
 	end
-	UIKit.label({ Text = node.emoji .. " " .. node.name, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.03, 0.08), Size = UDim2.fromScale(0.6, 0.42), Parent = details })
+	label(C, { Text = node.emoji .. " " .. node.name, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.03, 0.08), Size = UDim2.fromScale(0.6, 0.42), Parent = details })
 	smallLabel(C, { Text = node.desc, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = colors.muted, Position = UDim2.fromScale(0.03, 0.52), Size = UDim2.fromScale(0.62, 0.38), Parent = details })
 	local owned = st.nodes[node.id]
 	local available = C.nodeAvailable(st, node)
@@ -141,7 +144,7 @@ local function renderResearch(C, content)
 		local ok, msg = C.Remotes.BuyNode:InvokeServer(node.id)
 		if ok then
 			UIKit.sound("reward", 1.1, 0.6)
-			UIKit.floatText(C.gui, node.emoji .. " " .. node.name .. " !", colors.green)
+			UIKit.floatText(C.gui, node.emoji .. " " .. node.name .. "!", colors.green)
 		else
 			C.toast(msg or "You can't do that", "error")
 		end
@@ -151,7 +154,7 @@ end
 -- CARTE DES RÉGIONS -------------------------------------------------------------
 local function renderMap(C, content)
 	local UIKit, Config = C.UIKit, C.Config
-	local colors = UIKit.Colors
+	local colors = UIKit.Light
 	local st = C.state
 	clear(content)
 	local n = #Config.Regions
@@ -160,18 +163,17 @@ local function renderMap(C, content)
 		local isNext = not owned and table.find(st.regions, i - 1) ~= nil
 		local isCurrent = st.currentRegion == i
 		local f = UIKit.new("Frame", {
-			BackgroundColor3 = owned and r.layerColors[1]:Lerp(colors.dark, 0.35) or colors.panel,
-			BackgroundTransparency = owned and 0 or 0.35,
+			BackgroundColor3 = owned and r.layerColors[1] or colors.panel,
 			Position = UDim2.fromScale((i - 1) / n + 0.008, 0.02), Size = UDim2.fromScale(1 / n - 0.016, 0.96), Parent = content,
 		})
 		UIKit.corner(f, 0.08)
-		UIKit.stroke(f, isCurrent and colors.accent or Color3.new(0, 0, 0), isCurrent and 4 or 2)
-		local emo = UIKit.label({ Text = r.emoji, Position = UDim2.fromScale(0.1, 0.03), Size = UDim2.fromScale(0.8, 0.22), Parent = f })
+		UIKit.stroke(f, isCurrent and UIKit.Role.special or UIKit.Theme.outline, UIKit.px(isCurrent and 5 or 3))
+		local emo = label(C, { Text = r.emoji, Position = UDim2.fromScale(0.1, 0.03), Size = UDim2.fromScale(0.8, 0.22), Parent = f })
 		if not owned then
 			emo.TextTransparency = 0.55
 		end
-		UIKit.label({ Text = r.name, Position = UDim2.fromScale(0.05, 0.27), Size = UDim2.fromScale(0.9, 0.11), TextColor3 = owned and colors.text or colors.muted, Parent = f })
-		smallLabel(C, { Text = r.theme .. " · " .. r.soil, Position = UDim2.fromScale(0.05, 0.39), Size = UDim2.fromScale(0.9, 0.07), TextColor3 = colors.muted, Parent = f })
+		label(C, { Text = r.name, Outline = true, Max = 26, Position = UDim2.fromScale(0.05, 0.27), Size = UDim2.fromScale(0.9, 0.11), TextColor3 = owned and Color3.new(1, 1, 1) or Color3.fromRGB(215, 220, 235), Parent = f })
+		smallLabel(C, { Text = r.theme .. " · " .. r.soil, Outline = true, Max = 18, Position = UDim2.fromScale(0.05, 0.39), Size = UDim2.fromScale(0.9, 0.07), TextColor3 = Color3.new(1, 1, 1), Parent = f })
 		local have, total = 0, #Config.ArtifactsByRegion[i].all
 		for _, id in Config.ArtifactsByRegion[i].all do
 			if st.artifacts[id] then
@@ -181,14 +183,14 @@ local function renderMap(C, content)
 		local done = st.collections[tostring(i)]
 		smallLabel(C, {
 			Text = (done and "🏆 " or "📖 ") .. ("Collection %d/%d"):format(have, total),
-			Position = UDim2.fromScale(0.05, 0.48), Size = UDim2.fromScale(0.9, 0.07), TextColor3 = done and colors.accent or colors.text, Parent = f,
+			Outline = true, Max = 18, Position = UDim2.fromScale(0.05, 0.48), Size = UDim2.fromScale(0.9, 0.07), TextColor3 = done and UIKit.Role.special or Color3.new(1, 1, 1), Parent = f,
 		})
 		-- Silhouettes des objets de la collection
 		local icons = {}
 		for _, id in Config.ArtifactsByRegion[i].all do
 			table.insert(icons, st.artifacts[id] and Config.ArtifactsById[id].emoji or "❔")
 		end
-		UIKit.label({ Text = table.concat(icons, ""), Position = UDim2.fromScale(0.05, 0.57), Size = UDim2.fromScale(0.9, 0.1), Parent = f })
+		label(C, { Text = table.concat(icons, ""), Position = UDim2.fromScale(0.05, 0.57), Size = UDim2.fromScale(0.9, 0.1), Parent = f })
 
 		local text, color, action
 		if isCurrent then
@@ -225,17 +227,17 @@ end
 local function ceremony(C, level)
 	local UIKit = C.UIKit
 	local colors = UIKit.Colors
-	local overlay = UIKit.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(10, 8, 20), BackgroundTransparency = 0.05, ZIndex = 40, Parent = C.gui })
-	local title = UIKit.label({ Text = "✍️ CONTRACT SIGNED!", TextColor3 = colors.accent, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.35), Size = UDim2.fromScale(0.8, 0.14), Parent = overlay })
+	local overlay = UIKit.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(16, 18, 60), BackgroundTransparency = 0.1, ZIndex = 40, Parent = C.gui })
+	local title = UIKit.text({ Text = "✍️ CONTRACT SIGNED!", Outline = true, OutlinePx = 4, Max = 80, TextColor3 = colors.accent, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.35), Size = UDim2.fromScale(0.8, 0.14), Parent = overlay })
 	UIKit.popIn(title, 0.2)
 	UIKit.sound("reward", 0.6, 0.8)
 	UIKit.confetti(overlay, 120, 5)
 	task.wait(1.6)
-	local sub = UIKit.label({ Text = ("🏛️ Floor %d unlocked!"):format(level + 1), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromScale(0.7, 0.1), Parent = overlay })
+	local sub = UIKit.text({ Text = ("🏛️ Floor %d unlocked!"):format(level + 1), Outline = true, Max = 50, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromScale(0.7, 0.1), Parent = overlay })
 	UIKit.popIn(sub, 0.2)
 	UIKit.sound("reward", 0.9, 0.8)
 	task.wait(1.4)
-	local sub2 = UIKit.label({
+	local sub2 = UIKit.text({ Outline = true, Max = 40,
 		Text = ("%sx money forever  ·  +1 📜 permit"):format(tostring(1 + level * C.Config.Prestige.incomeBonus)),
 		TextColor3 = colors.green, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.65), Size = UDim2.fromScale(0.7, 0.07), Parent = overlay,
 	})
@@ -256,13 +258,13 @@ end
 local function openContract(C)
 	Panels.close()
 	local UIKit = C.UIKit
-	local colors = UIKit.Colors
+	local colors = UIKit.Light
 	local dim, content = makePanel(C, "📜 The Buyout", 1.1, 0.78)
 	current = { name = "contract", dim = dim, content = content, render = function() end }
 	local lines = {
 		{ "🧐 The Collector buys your whole museum.", colors.text },
-		{ "❌ You lose: money, items, pedestals, regions, workers.", Color3.fromRGB(255, 150, 150) },
-		{ "✅ You keep: skill tree, permits, collections.", Color3.fromRGB(150, 255, 150) },
+		{ "❌ You lose: money, items, pedestals, regions, workers.", colors.bad },
+		{ "✅ You keep: skill tree, permits, collections.", colors.good },
 		{ "🎁 You get: one more floor, +50% money forever, +1 permit.", colors.accent },
 	}
 	for i, l in lines do
@@ -289,14 +291,13 @@ end
 -- MUSÉE (boutique) ----------------------------------------------------------------
 local function renderShop(C, content)
 	local UIKit, Config = C.UIKit, C.Config
-	local colors = UIKit.Colors
+	local colors = UIKit.Light
 	local st = C.state
 	clear(content)
 	local function row(y, emoji, title, sub, btnText, enabled, onClick, pulse)
-		local f = UIKit.new("Frame", { BackgroundColor3 = colors.panel, Position = UDim2.fromScale(0, y), Size = UDim2.fromScale(1, 0.2), Parent = content })
-		UIKit.corner(f, 0.2)
-		UIKit.label({ Text = emoji, Position = UDim2.fromScale(0.01, 0.12), Size = UDim2.fromScale(0.1, 0.76), Parent = f })
-		UIKit.label({ Text = title, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.12, 0.1), Size = UDim2.fromScale(0.52, 0.45), Parent = f })
+		local f = UIKit.tile({ Position = UDim2.fromScale(0, y), Size = UDim2.fromScale(1, 0.2), Round = 0.2, Parent = content })
+		label(C, { Text = emoji, Position = UDim2.fromScale(0.01, 0.12), Size = UDim2.fromScale(0.1, 0.76), Parent = f })
+		label(C, { Text = title, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.12, 0.1), Size = UDim2.fromScale(0.52, 0.45), Parent = f })
 		smallLabel(C, { Text = sub, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = colors.muted, Position = UDim2.fromScale(0.12, 0.56), Size = UDim2.fromScale(0.52, 0.34), Parent = f })
 		local b = UIKit.button({ Text = btnText, BackgroundColor3 = enabled and colors.green or colors.panel2, Position = UDim2.fromScale(0.66, 0.15), Size = UDim2.fromScale(0.32, 0.7), Parent = f })
 		if pulse then
@@ -371,7 +372,7 @@ end
 -- BOX --------------------------------------------------------------------------
 local function renderBoxes(C, content)
 	local UIKit, Config = C.UIKit, C.Config
-	local colors = UIKit.Colors
+	local colors = UIKit.Light
 	local st = C.state
 	clear(content)
 	local total = C.totalBoxes(st)
@@ -379,13 +380,12 @@ local function renderBoxes(C, content)
 		local box = Config.Boxes[kind]
 		local rar = Config.Rarity[box.rarity]
 		local count = st.boxes[kind] or 0
-		local f = UIKit.new("Frame", { BackgroundColor3 = colors.panel, Position = UDim2.fromScale(0, (i - 1) * 0.17), Size = UDim2.fromScale(1, 0.15), Parent = content })
-		UIKit.corner(f, 0.2)
-		UIKit.stroke(f, rar.color, count > 0 and 2 or 1)
+		local f = UIKit.tile({ Position = UDim2.fromScale(0, (i - 1) * 0.17), Size = UDim2.fromScale(1, 0.15), Round = 0.2, Edge = count > 0 and rar.color or nil, EdgePx = count > 0 and 3.5 or 2, Parent = content })
 		local icon = UIKit.new("Frame", { BackgroundColor3 = rar.color, Position = UDim2.fromScale(0.01, 0.1), Size = UDim2.fromScale(0.8, 0.8), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = f })
 		UIKit.corner(icon, 0.2)
-		UIKit.label({ Text = "📦", Size = UDim2.fromScale(0.8, 0.8), Position = UDim2.fromScale(0.1, 0.1), Parent = icon })
-		UIKit.label({ Text = ("%s  ×%d"):format(box.name, count), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = count > 0 and colors.text or colors.muted, Position = UDim2.fromScale(0.12, 0.08), Size = UDim2.fromScale(0.5, 0.46), Parent = f })
+		UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(2.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = icon })
+		label(C, { Text = "📦", Size = UDim2.fromScale(0.8, 0.8), Position = UDim2.fromScale(0.1, 0.1), Parent = icon })
+		label(C, { Text = ("%s  ×%d"):format(box.name, count), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = count > 0 and colors.text or colors.muted, Position = UDim2.fromScale(0.12, 0.08), Size = UDim2.fromScale(0.5, 0.46), Parent = f })
 		-- Taux affichés (garde-fou public jeune)
 		local rates = {}
 		local sum = 0
@@ -424,7 +424,7 @@ end
 -- INDEX (toutes les collections) -----------------------------------------------------
 local function renderIndex(C, content)
 	local UIKit, Config = C.UIKit, C.Config
-	local colors = UIKit.Colors
+	local colors = UIKit.Light
 	local st = C.state
 	clear(content)
 	local found, total = 0, #Config.Artifacts
@@ -441,24 +441,22 @@ local function renderIndex(C, content)
 		local y = 0.08 + (i - 1) * rowH
 		local done = st.collections[tostring(i)]
 		local unlocked = table.find(st.regions, i) ~= nil
-		local row = UIKit.new("Frame", {
-			BackgroundColor3 = done and r.layerColors[1]:Lerp(colors.dark, 0.45) or colors.panel,
-			Position = UDim2.fromScale(0, y), Size = UDim2.fromScale(1, rowH - 0.015), Parent = content,
+		local row = UIKit.tile({
+			Color = done and Color3.fromRGB(255, 240, 170) or colors.panel, Edge = done and UIKit.Role.special or nil, EdgePx = done and 4 or 2,
+			Position = UDim2.fromScale(0, y), Size = UDim2.fromScale(1, rowH - 0.015), Round = 0.2, Parent = content,
 		})
-		UIKit.corner(row, 0.2)
-		UIKit.stroke(row, done and UIKit.Vivid.gold or Color3.new(0, 0, 0), done and 3 or 1)
-		UIKit.label({ Text = unlocked and r.emoji or "🔒", Position = UDim2.fromScale(0.01, 0.12), Size = UDim2.fromScale(0.07, 0.76), Parent = row })
+		label(C, { Text = unlocked and r.emoji or "🔒", Position = UDim2.fromScale(0.01, 0.12), Size = UDim2.fromScale(0.07, 0.76), Parent = row })
 		local have = 0
 		for _, id in Config.ArtifactsByRegion[i].all do
 			if st.artifacts[id] then
 				have += 1
 			end
 		end
-		UIKit.label({ Text = r.name, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.09, 0.1), Size = UDim2.fromScale(0.22, 0.45), TextColor3 = unlocked and colors.text or colors.muted, Parent = row })
+		label(C, { Text = r.name, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.09, 0.1), Size = UDim2.fromScale(0.22, 0.45), TextColor3 = unlocked and colors.text or colors.muted, Parent = row })
 		smallLabel(C, {
 			Text = (done and "🏆 Complete!" or ("%d / %d"):format(have, #Config.ArtifactsByRegion[i].all)),
 			TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.09, 0.56), Size = UDim2.fromScale(0.22, 0.32),
-			TextColor3 = done and UIKit.Vivid.gold or colors.muted, Parent = row,
+			TextColor3 = done and colors.accent or colors.muted, Parent = row,
 		})
 		-- Une case par objet : couleur de rareté si trouvé, silhouette sinon
 		for j, id in Config.ArtifactsByRegion[i].all do
@@ -466,20 +464,21 @@ local function renderIndex(C, content)
 			local rar = Config.Rarity[def.rarity]
 			local owned = st.artifacts[id]
 			local cell = UIKit.new("Frame", {
-				BackgroundColor3 = owned and rar.color:Lerp(colors.dark, 0.35) or colors.dark,
+				BackgroundColor3 = owned and rar.color or Color3.new(1, 1, 1),
 				Position = UDim2.fromScale(0.33 + (j - 1) * 0.134, 0.08), Size = UDim2.fromScale(0.124, 0.84), Parent = row,
 			})
 			UIKit.corner(cell, 0.2)
-			UIKit.stroke(cell, rar.color, owned and 3 or 1).Transparency = owned and 0 or 0.5
+			UIKit.stroke(cell, owned and UIKit.Theme.outline or rar.color, UIKit.px(owned and 3 or 2.5))
 			if not owned then
 				-- Silhouette : un « ? » de la couleur de la rareté
-				UIKit.label({ Text = "?", TextColor3 = rar.color, TextTransparency = 0.25, Position = UDim2.fromScale(0.1, 0.1), Size = UDim2.fromScale(0.8, 0.8), Parent = cell })
+				label(C, { Text = "?", TextColor3 = rar.color, Outline = true, Max = 34, Position = UDim2.fromScale(0.1, 0.1), Size = UDim2.fromScale(0.8, 0.8), Parent = cell })
 			else
-				UIKit.label({ Text = def.emoji, Position = UDim2.fromScale(0.05, 0.04), Size = UDim2.fromScale(0.42, 0.9), Parent = cell })
+				label(C, { Text = def.emoji, Position = UDim2.fromScale(0.05, 0.04), Size = UDim2.fromScale(0.42, 0.9), Parent = cell })
 				smallLabel(C, {
-					Text = def.name, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.48, 0.08), Size = UDim2.fromScale(0.5, 0.48), Parent = cell,
+					Text = def.name, Outline = true, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true,
+					Position = UDim2.fromScale(0.48, 0.06), Size = UDim2.fromScale(0.5, 0.56), Parent = cell,
 				})
-				smallLabel(C, { Text = ("Lv. %d"):format(owned.level), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.48, 0.58), Size = UDim2.fromScale(0.5, 0.34), TextColor3 = rar.color, Parent = cell })
+				smallLabel(C, { Text = ("Lv. %d"):format(owned.level), Outline = true, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.48, 0.62), Size = UDim2.fromScale(0.5, 0.32), Parent = cell })
 			end
 		end
 	end
@@ -488,7 +487,7 @@ end
 -- BOUTIQUE ------------------------------------------------------------------------
 local function renderStore(C, content)
 	local UIKit, Config = C.UIKit, C.Config
-	local colors = UIKit.Colors
+	local colors = UIKit.Light
 	clear(content)
 	local items = Config.Store
 	local w = 1 / #items
@@ -497,14 +496,13 @@ local function renderStore(C, content)
 			BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale((i - 1) * w + 0.01, 0.02), Size = UDim2.fromScale(w - 0.02, 0.84), Parent = content,
 		})
 		UIKit.corner(card, 0.08)
-		UIKit.gradient(card, Color3.fromRGB(70, 80, 170), UIKit.Vivid.navy)
-		UIKit.stroke(card, UIKit.Vivid.gold, 3)
-		UIKit.label({ Text = item.emoji, Position = UDim2.fromScale(0.2, 0.04), Size = UDim2.fromScale(0.6, 0.3), Parent = card })
-		UIKit.outlineText(UIKit.label({ Text = item.name, Position = UDim2.fromScale(0.05, 0.36), Size = UDim2.fromScale(0.9, 0.12), Parent = card }))
-		smallLabel(C, { Text = item.desc, TextWrapped = true, TextColor3 = colors.muted, Position = UDim2.fromScale(0.07, 0.5), Size = UDim2.fromScale(0.86, 0.22), Parent = card })
+		UIKit.gradient(card, Color3.fromRGB(255, 215, 40), Color3.fromRGB(255, 145, 0))
+		UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(4), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = card })
+		label(C, { Text = item.emoji, Position = UDim2.fromScale(0.2, 0.04), Size = UDim2.fromScale(0.6, 0.3), Parent = card })
+		label(C, { Text = item.name, Outline = true, OutlinePx = 3, TextColor3 = Color3.new(1, 1, 1), Max = 34, Position = UDim2.fromScale(0.05, 0.36), Size = UDim2.fromScale(0.9, 0.12), Parent = card })
+		smallLabel(C, { Text = item.desc, TextWrapped = true, Outline = true, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.07, 0.5), Size = UDim2.fromScale(0.86, 0.22), Parent = card })
 		local live = (item.gamepassId or 0) > 0
-		local b = UIKit.chunky({ Color = live and UIKit.Vivid.green or Color3.fromRGB(110, 115, 150), Position = UDim2.fromScale(0.1, 0.77), Size = UDim2.fromScale(0.8, 0.17), Parent = card })
-		UIKit.outlineText(UIKit.label({ Text = live and "View" or "Soon", Position = UDim2.fromScale(0.1, 0.15), Size = UDim2.fromScale(0.8, 0.7), Parent = b }))
+		local b = UIKit.roleButton({ Role = live and "ok" or "off", Text = live and "View" or "Soon", Position = UDim2.fromScale(0.1, 0.77), Size = UDim2.fromScale(0.8, 0.17), Parent = card })
 		b.Activated:Connect(function()
 			if live then
 				game:GetService("MarketplaceService"):PromptGamePassPurchase(C.player, item.gamepassId)
@@ -615,7 +613,7 @@ end
 -- Petit panneau quand on touche un socle occupé
 function Panels.pedestalInfo(C, index, id)
 	local UIKit, Config = C.UIKit, C.Config
-	local colors = UIKit.Colors
+	local colors = UIKit.Light
 	local st = C.state
 	local def = Config.ArtifactsById[id]
 	local rar = Config.Rarity[def.rarity]

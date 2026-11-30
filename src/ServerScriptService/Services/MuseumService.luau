@@ -18,7 +18,9 @@ local boosts = {}
 local visitorsByPlot = {}
 local accum = {}
 local liked = {}
+local lastTeleport = {}
 local rng = Random.new()
+local TELEPORT_COOLDOWN = 1.5
 
 local BODY_HALF = 1.2
 local VISITOR_COLORS = {
@@ -236,6 +238,23 @@ function Museum.SpawnCharacter(player, character)
 	end
 end
 
+-- Destination de la barre de téléportation ("dig" | "museum" | "shops"), ou nil si inconnue.
+-- v1 de la carte : la fouille est devant le musée, les boutiques au centre (phase 3 : nouvelle ville).
+function Museum.TeleportTarget(player, where)
+	local plot = playerPlot[player]
+	if where == "museum" then
+		return plot and plot:FindFirstChild("SpawnPoint") and plot.SpawnPoint.CFrame
+	elseif where == "dig" then
+		local patch = plot and plot:FindFirstChild("DigPatch")
+		return patch and patch.CFrame * CFrame.new(0, 0, -8)
+	elseif where == "shops" then
+		local map = workspace:FindFirstChild("Map")
+		local spawn = map and map:FindFirstChild("HubSpawn")
+		return spawn and spawn.CFrame
+	end
+	return nil
+end
+
 function Museum.Release(player)
 	local plot = playerPlot[player]
 	if plot then
@@ -253,6 +272,7 @@ function Museum.Release(player)
 	boosts[player] = nil
 	accum[player] = nil
 	liked[player] = nil
+	lastTeleport[player] = nil
 end
 
 function Museum.AutoPlace(player, data, id)
@@ -525,6 +545,34 @@ function Museum.Start()
 		popMoney(visitor.Body, amount)
 		S.Progression.MarkDirty(player)
 		return true, amount
+	end
+
+	-- Barre de téléportation : destination connue, personnage vivant, pas en pleine fouille, 1 fois / 1,5 s
+	local teleportRemote = Remotes:FindFirstChild("Teleport")
+	if teleportRemote then
+		teleportRemote.OnServerInvoke = function(player, where)
+			if typeof(where) ~= "string" then
+				return false
+			end
+			local now = os.clock()
+			if lastTeleport[player] and now - lastTeleport[player] < TELEPORT_COOLDOWN then
+				return false
+			end
+			if S.Dig.IsDigging(player) then
+				return false, "Finish your dig first"
+			end
+			local cf = Museum.TeleportTarget(player, where)
+			local char = player.Character
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if not cf or not hum or hum.Health <= 0 then
+				return false
+			end
+			lastTeleport[player] = now
+			char:PivotTo(cf + Vector3.new(0, 4, 0))
+			return true
+		end
+	else
+		warn("[MuseumService] Remote Teleport absent : relancer tools/BuildMap.luau")
 	end
 
 	Remotes.PlaceArtifact.OnServerInvoke = function(player, pedIndex, id)

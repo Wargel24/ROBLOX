@@ -4,8 +4,24 @@
 ]]
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local TextChatService = game:GetService("TextChatService")
+
+-- La fenêtre de chat Roblox cache le haut de l'écran sur PC : on la masque pendant le mini-jeu
+local function setChatVisible(visible)
+	pcall(function()
+		local cw = TextChatService:FindFirstChildOfClass("ChatWindowConfiguration")
+		if cw then
+			cw.Enabled = visible
+		end
+	end)
+end
 
 local DigUI = {}
+
+-- Filet de sécurité : rappelé par le client après chaque fouille, même en cas d'erreur
+function DigUI.restoreChat()
+	setChatVisible(true)
+end
 
 function DigUI.run(C, info)
 	local UIKit, Config, Remotes = C.UIKit, C.Config, C.Remotes
@@ -19,13 +35,15 @@ function DigUI.run(C, info)
 	end
 
 	local overlay = UIKit.new("Frame", {
-		Name = "Dig", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(22, 20, 32),
-		BackgroundTransparency = 0.08, ZIndex = 10, Parent = C.gui,
+		Name = "Dig", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(18, 22, 62),
+		BackgroundTransparency = 0.06, ZIndex = 10, Parent = C.gui,
 	})
+	setChatVisible(false)
 
-	UIKit.label({
+	UIKit.text({
 		Text = info.tutorial and "⛏️ First dig: dig the glowing tile!" or (region.emoji .. " " .. region.name .. "  ·  " .. region.soil),
-		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.025), Size = UDim2.fromScale(0.8, 0.06), Parent = overlay,
+		Outline = true, OutlinePx = 3.5, Max = 44, TextColor3 = Color3.fromRGB(0, 240, 255),
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.02), Size = UDim2.fromScale(0.62, 0.065), Parent = overlay,
 	})
 
 	-- Chrono
@@ -36,11 +54,12 @@ function DigUI.run(C, info)
 	UIKit.corner(timerBack, 0.5)
 	local timerFill = UIKit.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = colors.green, Parent = timerBack })
 	UIKit.corner(timerFill, 0.5)
-	local timerText = UIKit.label({ Text = "", Size = UDim2.fromScale(1, 1), Parent = timerBack })
+	UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(3), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = timerBack })
+	local timerText = UIKit.text({ Text = "", Outline = true, Max = 26, Size = UDim2.fromScale(1, 1), Parent = timerBack })
 
-	local foundLabel = UIKit.label({
-		Text = "📦 0", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.14), Size = UDim2.fromScale(0.3, 0.045),
-		TextColor3 = colors.accent, Visible = not info.tutorial, Parent = overlay,
+	local foundLabel = UIKit.text({
+		Text = "📦 0", Outline = true, Max = 30, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.14), Size = UDim2.fromScale(0.3, 0.045),
+		TextColor3 = UIKit.Role.special, Visible = not info.tutorial, Parent = overlay,
 	})
 	if info.workers and info.workers > 0 then
 		foundLabel.Text = ("📦 0   ·   👷 ×%d"):format(info.workers)
@@ -53,7 +72,7 @@ function DigUI.run(C, info)
 		BackgroundColor3 = region.hole, Parent = overlay,
 	})
 	UIKit.corner(grid, 0.04)
-	UIKit.stroke(grid, Color3.fromRGB(10, 10, 14), 4)
+	UIKit.stroke(grid, UIKit.Theme.outline, UIKit.px(5))
 	local pad = math.max(3, math.floor(side * 0.012))
 	UIKit.new("UIPadding", {
 		PaddingTop = UDim.new(0, pad), PaddingBottom = UDim.new(0, pad), PaddingLeft = UDim.new(0, pad), PaddingRight = UDim.new(0, pad), Parent = grid,
@@ -64,7 +83,7 @@ function DigUI.run(C, info)
 	})
 
 	local finishBtn = UIKit.button({
-		Text = "Finish", BackgroundColor3 = colors.panel2, AnchorPoint = Vector2.new(1, 0),
+		Text = "Finish", BackgroundColor3 = UIKit.Role.go, AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.fromScale(0.98, 0.03), Size = UDim2.fromScale(0.26, 0.075), SizeConstraint = Enum.SizeConstraint.RelativeYY,
 		Visible = not info.tutorial, Parent = overlay,
 	})
@@ -243,20 +262,18 @@ function DigUI.run(C, info)
 	timerBack.Visible = false
 	finishBtn.Visible = false
 	foundLabel.Visible = false
-	local panel = UIKit.new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.55), Size = UDim2.fromOffset(math.min(vp.Y * 1.1, vp.X * 0.92), vp.Y * 0.62),
-		BackgroundColor3 = colors.bg, Parent = overlay,
+	local compact = UIKit.compact()
+	local root, panel, closeBtn = UIKit.panel({
+		Title = "⛏️ Dig complete!", Position = UDim2.fromScale(0.5, 0.55),
+		Size = UDim2.fromOffset(math.min(vp.Y * (compact and 1.4 or 1.1), vp.X * 0.94), vp.Y * (compact and 0.78 or 0.62)), Parent = overlay,
 	})
-	UIKit.corner(panel, 0.06)
-	UIKit.stroke(panel, colors.accent, 3)
-	UIKit.popIn(panel)
-	UIKit.label({ Text = "Dig complete!", Position = UDim2.fromScale(0.05, 0.05), Size = UDim2.fromScale(0.9, 0.16), TextColor3 = colors.accent, Parent = panel })
+	UIKit.popIn(root)
 
 	local counts = {}
 	for _, k in result.boxes do
 		counts[k] = (counts[k] or 0) + 1
 	end
-	local row = UIKit.new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromScale(0.05, 0.25), Size = UDim2.fromScale(0.9, 0.38), Parent = panel })
+	local row = UIKit.new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromScale(0.02, 0.02), Size = UDim2.fromScale(0.96, 0.56), Parent = panel })
 	UIKit.new("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
 		VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0.03, 0), Parent = row,
@@ -269,15 +286,15 @@ function DigUI.run(C, info)
 			local rar = Config.Rarity[Config.Boxes[kind].rarity]
 			local f = UIKit.new("Frame", { BackgroundColor3 = rar.color, Size = UDim2.fromScale(1, 1), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = order, Parent = row })
 			UIKit.corner(f, 0.2)
-			UIKit.stroke(f, Color3.new(1, 1, 1), 2)
+			UIKit.stroke(f, UIKit.Theme.outline, UIKit.px(3.5))
 			UIKit.label({ Text = "📦", Size = UDim2.fromScale(0.8, 0.55), Position = UDim2.fromScale(0.1, 0.05), Parent = f })
-			UIKit.label({ Text = "×" .. c, Size = UDim2.fromScale(0.8, 0.35), Position = UDim2.fromScale(0.1, 0.62), Parent = f })
+			UIKit.text({ Text = "×" .. c, Outline = true, Max = 34, Size = UDim2.fromScale(0.8, 0.35), Position = UDim2.fromScale(0.1, 0.62), Parent = f })
 			UIKit.popIn(f, 0.2)
 		end
 	end
 	if total == 0 then
 		local txt = #result.artifacts > 0 and "You found an item! Go place it in your museum." or "No whole box this time... dig them out completely!"
-		UIKit.label({ Text = txt, Size = UDim2.fromScale(1, 0.4), Position = UDim2.fromScale(0, 0.3), TextColor3 = colors.muted, Font = Enum.Font.GothamBold, Parent = row })
+		UIKit.text({ Text = txt, Max = 28, TextWrapped = true, Size = UDim2.fromScale(1, 0.5), Position = UDim2.fromScale(0, 0.25), Parent = row })
 	else
 		UIKit.sound("reward", 1, 0.6)
 	end
@@ -285,31 +302,35 @@ function DigUI.run(C, info)
 	local choice
 	if total > 0 then
 		local openBtn = UIKit.button({
-			Text = ("📦 OPEN (%d)"):format(total), BackgroundColor3 = colors.green,
-			Position = UDim2.fromScale(0.08, 0.7), Size = UDim2.fromScale(0.5, 0.22), Parent = panel,
+			Text = ("📦 OPEN (%d)"):format(total), BackgroundColor3 = UIKit.Role.ok, Max = 40,
+			Position = UDim2.fromScale(0.04, 0.64), Size = UDim2.fromScale(0.56, 0.32), Parent = panel,
 		})
 		UIKit.pulse(openBtn, true)
 		openBtn.Activated:Connect(function()
 			choice = "open"
 		end)
 		local laterBtn = UIKit.button({
-			Text = "Later", BackgroundColor3 = colors.panel2, Position = UDim2.fromScale(0.62, 0.7), Size = UDim2.fromScale(0.3, 0.22), Parent = panel,
+			Text = "Later", BackgroundColor3 = UIKit.Role.off, Position = UDim2.fromScale(0.64, 0.64), Size = UDim2.fromScale(0.32, 0.32), Parent = panel,
 		})
 		laterBtn.Activated:Connect(function()
 			choice = "close"
 		end)
 	else
 		local okBtn = UIKit.button({
-			Text = "Continue", BackgroundColor3 = colors.accent, Position = UDim2.fromScale(0.3, 0.7), Size = UDim2.fromScale(0.4, 0.22), Parent = panel,
+			Text = "Continue", BackgroundColor3 = UIKit.Role.go, Max = 40, Position = UDim2.fromScale(0.28, 0.64), Size = UDim2.fromScale(0.44, 0.32), Parent = panel,
 		})
 		okBtn.Activated:Connect(function()
 			choice = "close"
 		end)
 	end
+	closeBtn.Activated:Connect(function()
+		choice = "close"
+	end)
 	while not choice do
 		task.wait()
 	end
 	overlay:Destroy()
+	setChatVisible(true)
 	if choice == "open" then
 		C.BoxUI.openSequence(C, nil)
 	end

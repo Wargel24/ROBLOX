@@ -27,8 +27,8 @@ end
 
 local function overlayFrame(C, z)
 	return C.UIKit.new("TextButton", {
-		Text = "", AutoButtonColor = false, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(10, 10, 18),
-		BackgroundTransparency = 0.2, ZIndex = z or 30, Parent = C.gui,
+		Text = "", AutoButtonColor = false, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(14, 16, 52),
+		BackgroundTransparency = 0.25, ZIndex = z or 30, Parent = C.gui,
 	})
 end
 
@@ -47,19 +47,20 @@ function BoxUI.roulette(C, res)
 	local vp = C.gui.AbsoluteSize
 	local overlay = overlayFrame(C, 30)
 
-	UIKit.label({ Text = box.name, TextColor3 = boxRar.color, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.17), Size = UDim2.fromScale(0.7, 0.09), Parent = overlay })
+	UIKit.text({ Text = box.name, Outline = true, OutlinePx = 4, Max = 60, TextColor3 = boxRar.color, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.15), Size = UDim2.fromScale(0.7, 0.1), Parent = overlay })
 
-	local winW = math.min(vp.X * 0.94, vp.Y * 1.5)
-	local winH = vp.Y * 0.26
+	local winW = math.min(vp.X * 0.96, vp.Y * 1.9)
+	local winH = vp.Y * (UIKit.compact() and 0.36 or 0.3)
 	local window = UIKit.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.48), Size = UDim2.fromOffset(winW, winH),
-		BackgroundColor3 = colors.dark, ClipsDescendants = true, Parent = overlay,
+		BackgroundColor3 = Color3.fromRGB(35, 40, 60), ClipsDescendants = true, Parent = overlay,
 	})
 	UIKit.corner(window, 0.1)
-	UIKit.stroke(window, boxRar.color, 4)
+	UIKit.stroke(window, UIKit.Theme.outline, UIKit.px(5))
 
-	local slot = winH * 0.82
-	local gap = slot * 0.12
+	local slot = winH * 0.8 -- largeur d'une carte (un peu plus haute que large)
+	local slotH = winH * 0.86
+	local gap = slot * 0.08
 	local count = 34
 	local winIndex = 29
 	local strip = UIKit.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(count * (slot + gap), winH), Parent = window })
@@ -80,23 +81,26 @@ function BoxUI.roulette(C, res)
 		end
 		local def = Config.ArtifactsById[id]
 		local rar = Config.Rarity[def.rarity]
-		local f = UIKit.new("Frame", {
-			Position = UDim2.fromOffset((i - 1) * (slot + gap), (winH - slot) / 2), Size = UDim2.fromOffset(slot, slot),
-			BackgroundColor3 = rar.color:Lerp(colors.dark, 0.55), Parent = strip,
+		-- Revenu par seconde affiché en phase 5 (argent par objet) ; d'ici là : la rareté
+		local f = UIKit.itemCard({
+			Color = rar.color, Title = def.name, Icon = def.emoji, Subtitle = rar.name,
+			Position = UDim2.fromOffset((i - 1) * (slot + gap), (winH - slotH) / 2), Size = UDim2.fromOffset(slot, slotH), Parent = strip,
 		})
-		UIKit.corner(f, 0.15)
-		UIKit.stroke(f, rar.color, 3)
-		UIKit.label({ Text = def.emoji, Size = UDim2.fromScale(0.8, 0.8), Position = UDim2.fromScale(0.1, 0.1), Parent = f })
 		if i == winIndex then
 			winSlot = f
 		end
 	end
 
-	UIKit.new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.new(0, 4, 1, 0),
-		BackgroundColor3 = colors.accent, BorderSizePixel = 0, ZIndex = 5, Parent = window,
+	local needle = UIKit.new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.48), Size = UDim2.fromOffset(UIKit.px(7), winH * 1.12),
+		BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 5, Parent = overlay,
 	})
-	UIKit.label({ Text = "▼", TextColor3 = colors.accent, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 0.36), Size = UDim2.fromScale(0.05, 0.05), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = overlay })
+	UIKit.corner(needle, 1)
+	UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(2.5), Parent = needle })
+	local skipBtn = UIKit.button({
+		Text = "Skip", BackgroundColor3 = UIKit.Role.go, Max = 44, AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0.48, winH * 0.62), Size = UDim2.fromOffset(math.max(140, winH * 0.75), math.max(48, winH * 0.3)), ZIndex = 6, Parent = overlay,
+	})
 
 	local step = slot + gap
 	local targetX = -((winIndex - 1) * step + slot / 2) + winW / 2 + (math.random() - 0.5) * slot * 0.6
@@ -115,13 +119,15 @@ function BoxUI.roulette(C, res)
 			UIKit.sound("tick", 1 + progress * 0.8, 0.35)
 		end
 	end)
-	overlay.Activated:Connect(function()
-		-- toucher l'écran accélère la fin
+	local function skip()
+		-- « Skip » ou toucher l'écran : on saute à la fin (le résultat est déjà décidé par le serveur)
 		if tween.PlaybackState == Enum.PlaybackState.Playing and os.clock() - t0 > 0.4 then
 			tween:Cancel()
 			strip.Position = UDim2.fromOffset(targetX, 0)
 		end
-	end)
+	end
+	overlay.Activated:Connect(skip)
+	skipBtn.Activated:Connect(skip)
 	while os.clock() - t0 < duration and strip.Position.X.Offset ~= targetX do
 		task.wait()
 	end
@@ -150,10 +156,10 @@ function BoxUI.showCard(C, res, sequence)
 	local h = vp.Y * 0.84
 	local card = UIKit.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromOffset(math.min(h * 0.72, vp.X * 0.9), h),
-		BackgroundColor3 = colors.bg, Parent = overlay,
+		BackgroundColor3 = UIKit.Theme.body, Parent = overlay,
 	})
 	UIKit.corner(card, 0.07)
-	UIKit.stroke(card, rar.color, 5)
+	UIKit.stroke(card, rar.color, UIKit.px(7))
 	UIKit.popIn(card, 0.4)
 
 	local title
@@ -166,14 +172,14 @@ function BoxUI.showCard(C, res, sequence)
 	else
 		title = "DUPLICATE: LEVEL +1"
 	end
-	UIKit.label({ Text = title, TextColor3 = colors.accent, Position = UDim2.fromScale(0.05, 0.03), Size = UDim2.fromScale(0.9, 0.09), Parent = card })
+	UIKit.text({ Text = title, Outline = true, OutlinePx = 3.5, Max = 44, TextColor3 = UIKit.Role.special, Position = UDim2.fromScale(0.05, 0.03), Size = UDim2.fromScale(0.9, 0.09), Parent = card })
 
 	local emoji = UIKit.label({ Text = def.emoji, Position = UDim2.fromScale(0.15, 0.13), Size = UDim2.fromScale(0.7, 0.32), Parent = card })
 	UIKit.popIn(emoji, 0.2)
 	TweenService:Create(emoji, TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Rotation = 6 }):Play()
 
-	UIKit.label({ Text = def.name, Position = UDim2.fromScale(0.05, 0.46), Size = UDim2.fromScale(0.9, 0.08), Parent = card })
-	UIKit.label({ Text = rar.name, TextColor3 = rar.color, Position = UDim2.fromScale(0.05, 0.54), Size = UDim2.fromScale(0.9, 0.06), Parent = card })
+	UIKit.text({ Text = def.name, Max = 40, Position = UDim2.fromScale(0.05, 0.46), Size = UDim2.fromScale(0.9, 0.08), Parent = card })
+	UIKit.text({ Text = rar.name, Outline = true, Max = 30, TextColor3 = rar.color, Position = UDim2.fromScale(0.05, 0.54), Size = UDim2.fromScale(0.9, 0.06), Parent = card })
 
 	-- Barre de niveau
 	local barF = UIKit.new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromScale(0.1, 0.62), Size = UDim2.fromScale(0.8, 0.055), Parent = card })
@@ -181,14 +187,14 @@ function BoxUI.showCard(C, res, sequence)
 	for i = 1, Config.MaxLevel do
 		local seg = UIKit.new("Frame", {
 			Size = UDim2.new(1 / Config.MaxLevel, -4, 1, 0), BorderSizePixel = 0,
-			BackgroundColor3 = i <= res.level and rar.color or colors.panel, LayoutOrder = i, Parent = barF,
+			BackgroundColor3 = i <= res.level and rar.color or UIKit.Light.panel, LayoutOrder = i, Parent = barF,
 		})
 		UIKit.corner(seg, 0.4)
 		if i == res.level then
 			UIKit.popIn(seg, 0.2)
 		end
 	end
-	UIKit.label({ Text = ("Level %d / %d"):format(res.level, Config.MaxLevel), TextColor3 = colors.muted, Position = UDim2.fromScale(0.05, 0.68), Size = UDim2.fromScale(0.9, 0.05), Font = Enum.Font.GothamBold, Parent = card })
+	UIKit.text({ Text = ("Level %d / %d"):format(res.level, Config.MaxLevel), Max = 24, TextColor3 = UIKit.Light.muted, Position = UDim2.fromScale(0.05, 0.68), Size = UDim2.fromScale(0.9, 0.05), Parent = card })
 
 	local extras = {}
 	if res.research then
@@ -203,7 +209,7 @@ function BoxUI.showCard(C, res, sequence)
 	if res.pity then
 		table.insert(extras, "🎯 Guaranteed Epic (pity)!")
 	end
-	UIKit.label({ Text = table.concat(extras, "   ·   "), TextColor3 = Color3.fromRGB(150, 255, 150), Position = UDim2.fromScale(0.05, 0.74), Size = UDim2.fromScale(0.9, 0.06), Parent = card })
+	UIKit.text({ Text = table.concat(extras, "   ·   "), Max = 24, TextColor3 = UIKit.Light.good, Position = UDim2.fromScale(0.05, 0.74), Size = UDim2.fromScale(0.9, 0.06), Parent = card })
 
 	local choice
 	if sequence and (res.remaining or 0) > 0 then
@@ -212,12 +218,12 @@ function BoxUI.showCard(C, res, sequence)
 		nextBtn.Activated:Connect(function()
 			choice = "next"
 		end)
-		local closeBtn = UIKit.button({ Text = "Close", BackgroundColor3 = colors.panel2, Position = UDim2.fromScale(0.64, 0.84), Size = UDim2.fromScale(0.3, 0.12), Parent = card })
+		local closeBtn = UIKit.button({ Text = "Close", BackgroundColor3 = UIKit.Role.off, Position = UDim2.fromScale(0.64, 0.84), Size = UDim2.fromScale(0.3, 0.12), Parent = card })
 		closeBtn.Activated:Connect(function()
 			choice = "close"
 		end)
 	else
-		local okBtn = UIKit.button({ Text = "Awesome!", BackgroundColor3 = colors.accent, Position = UDim2.fromScale(0.25, 0.84), Size = UDim2.fromScale(0.5, 0.12), Parent = card })
+		local okBtn = UIKit.button({ Text = "Awesome!", BackgroundColor3 = UIKit.Role.ok, Max = 40, Position = UDim2.fromScale(0.25, 0.84), Size = UDim2.fromScale(0.5, 0.12), Parent = card })
 		okBtn.Activated:Connect(function()
 			choice = "close"
 		end)

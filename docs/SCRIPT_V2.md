@@ -318,21 +318,43 @@ Validation : captures de chaque écran.
 
 ---
 
-### Phase 10 — Onboarding v2 (1 session)
+### Phase 10 — Onboarding v2 et mesure (1 à 2 sessions)
 
-**But :** un nouveau joueur comprend tout seul, étape par étape.
+**But :** un nouveau joueur comprend tout seul, étape par étape. Et une fois le jeu publié, on voit
+où les nouveaux joueurs décrochent, d'où vient l'argent et où il part.
 
-À valider avant : la liste des étapes (proposition) :
-1. Go to the dig site (bouton Dig de la barre en surbrillance)
-2. Dig your first treasure
-3. Bring your box to your museum (flèches)
-4. Open your box
-5. Place your item (fantôme + flèches)
-6. Collect your money (s'approcher)
-7. Buy your first skill
+À valider avant :
+- La liste des étapes (proposition) :
+  1. Go to the dig site (bouton Dig de la barre en surbrillance)
+  2. Dig your first treasure
+  3. Bring your box to your museum (flèches)
+  4. Open your box
+  5. Place your item (fantôme + flèches)
+  6. Collect your money (s'approcher)
+  7. Buy your first skill
+- **Plan de mesure** (décidé le 2026-11-30 : tout le module de stats se fait dans cette phase,
+  rien avant). Liste des funnels (10 au maximum) et des événements. Proposition :
+  - funnel d'onboarding : « Joined » puis les 7 étapes ci-dessus ;
+  - funnels répétables : ouverture de box, achat au Box Shop, achat d'un nœud ;
+  - économie : chaque gain et chaque dépense d'argent, de jetons et de recherche, avec son
+    origine (récolte, hors ligne, récompense du jour, vente, nœuds, étages, box) ;
+  - événements personnalisés : gains hors ligne récupérés, collection complétée, renaissance,
+    premier légendaire, récompense du jour (jour de la série).
 
-Étapes : bandeau géant « Step 3/7 », assombrissement de l'écran sauf la cible + main animée, chevrons au sol, une seule consigne à la fois ; réécriture des états `tutorial` côté serveur.
-Tests : tutoriel complet ; quitter à chaque étape et revenir (on reprend au bon endroit) ; `skipTutorial`.
+Étapes :
+1. Bandeau géant « Step 3/7 », assombrissement de l'écran sauf la cible + main animée, chevrons au sol, une seule consigne à la fois ; réécriture des états `tutorial` côté serveur.
+2. **Module `Stats`** (`src/ServerScriptService/Services/Stats.luau`, chargé par `Main` comme les
+   autres services) : seul endroit qui appelle l'`AnalyticsService` de Roblox (funnel
+   d'onboarding, funnels répétables, économie, événements personnalisés ; signatures exactes à
+   vérifier dans la doc Roblox). Une liste unique des événements et des numéros d'étape. Envois
+   côté serveur uniquement, au moment où le serveur valide l'action, protégés (une erreur d'envoi
+   ne gêne jamais le joueur), sans aucune info personnelle.
+3. Brancher les envois dans tous les services concernés (fouille, box, musée, progression, stands).
+4. En Studio, Roblox refuse les envois : le module les garde dans un journal. `StudioDebug` :
+   nouvelle commande `stats` (derniers événements) ; `selftest` vérifie que les étapes de
+   l'onboarding partent dans l'ordre et une seule fois.
+
+Tests : tutoriel complet ; quitter à chaque étape et revenir (on reprend au bon endroit) ; `skipTutorial`. `stats` après un tutoriel complet : 8 étapes, dans l'ordre, une fois chacune ; partie de 10 min : chaque gain et chaque dépense apparaît avec la bonne monnaie et la bonne origine ; envoi en erreur simulé → le jeu continue normalement.
 Mise en situation : **Leo, de zéro, sans aucune aide**, chronométré. Objectif : étapes 1 à 7 en moins de 4 minutes. Noter chaque hésitation > 5 s.
 Validation : vidéo complète du tutoriel.
 
@@ -346,7 +368,7 @@ Validation : vidéo complète du tutoriel.
 4. `selftest` complet + tous les tests d'exploit de toutes les phases rejoués.
 5. Relecture finale de tout `src/` (grille §3), suppression du code mort.
 6. Mettre à jour `CLAUDE.md` (nouvelle architecture, nouveaux remotes, nouvelles commandes de test) et le doc de design.
-7. Liste de ce qui reste avant publication : gamepasses (ids), groupe Roblox (id), icône et miniatures, musique, test sur vrai téléphone, sauvegarde testée après publication.
+7. Liste de ce qui reste avant publication : gamepasses (ids), groupe Roblox (id), icône et miniatures, musique, test sur vrai téléphone, sauvegarde testée après publication, et vérifier dans le Creator Hub que les graphiques des stats (Funnels, Economy, Custom events) se remplissent.
 
 Validation finale de l'auteur.
 
@@ -372,3 +394,4 @@ Validation finale de l'auteur.
 | 10 | Prix en jetons, règles de Sell, liste des Upgrades | 8 |
 | 11 | Id du groupe Roblox, prix du gamepass Auto Collect | 5 (peut rester « Soon ») |
 | 12 | Éléments de rétention retenus, variantes maintenant ou plus tard | 9 |
+| 13 | Liste des funnels et des événements de stats | 10 |

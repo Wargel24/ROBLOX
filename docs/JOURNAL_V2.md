@@ -153,3 +153,45 @@ Trouvé, **laissé pour la phase 2** (disposition de l'écran, pas de la traduct
 | Petit panneau : bandeau titre minuscule | bandeau de hauteur fixe (≥ 48 px) |
 
 Captures : `docs/captures/phase2/`.
+
+### Application du style à tout le jeu (après validation de la planche v3)
+- `UIKit.button` réécrit au style v2 (dégradé vif, contour, reflet, texte blanc à contour) : tous les anciens boutons en profitent sans changement d'appel. Palette sombre (`UIKit.Colors`) ravivée, nouvelle palette claire `UIKit.Light` pour les menus.
+- **Menus** (`Panels`) : panneau clair à bandeau cyan et fermer rouge (`UIKit.panel`), textes foncés à taille plafonnée, arbre (nœud acquis = couleur vive pleine), carte (cartes vives, textes à contour, gros emojis), contrat, musée, box, index (objets trouvés en couleur vive), boutique (cartes jaune-orangé), cérémonie.
+- **HUD** (`init.client`) : compteurs vifs (argent, revenu, recherche, permis), menus sur 3 colonnes × 2 rangées (cibles ≥ 49 px sur téléphone, au-dessus du bouton Saut), Store / Friends, gros bouton DIG, bandeau d'aide façon référence, salle d'accueil aux cases de couleur de rareté, toasts.
+- **Barre de téléportation** Dig / My Museum / Shops : remote `Teleport` (serveur : destination connue, personnage vivant, pas pendant une fouille, 1 fois / 1,5 s) ; `Museum.TeleportTarget` partagé avec `StudioDebug`.
+- **Fouille** (`DigUI`) : titre cyan à contour, chrono, écran de fin en panneau clair ; la fenêtre de chat Roblox est masquée pendant la fouille puis rétablie (avec un filet de sécurité en cas d'erreur).
+- **Box** (`BoxUI`) : roue façon référence (cartes `itemCard` saturées, aiguille blanche, bouton **Skip** cyan), carte de résultat claire.
+
+### Incident (erreur de Claude, corrigée)
+En remplaçant `UIKit.button`, Claude a découpé le fichier entre `function UIKit.button` et `function UIKit.sound` : les 9 fonctions v2 situées entre les deux ont été effacées. Détecté au premier lancement (« attempt to call a nil value »), restauré depuis le commit 2994a7c, vérifié (30 fonctions). Leçon : lister les fonctions du fichier avant et après tout remplacement de plage.
+
+### Tests (en Play)
+| Test | Résultat |
+|---|---|
+| `selftest` / `selftestBroken` | ✅ PASS / 7 sur 7 |
+| Console | ✅ aucune erreur du jeu |
+| `Teleport` : `nil`, nombre, table, « lune », Instance | ✅ refusés, personnage immobile |
+| `Teleport` museum / shops / dig | ✅ arrivée au bon endroit |
+| Spam immédiat puis rafale de 20 appels | ✅ délai respecté, 0 accepté pendant le délai |
+| Téléportation pendant une fouille | ✅ « Finish your dig first » |
+| Chat masqué pendant la fouille, rétabli après | ✅ `Enabled` false puis true |
+| `check_texts.py` | ✅ 0 chaîne française |
+| Chaque menu ouvert en cliquant (Research + achat, Boxes, roue + Skip, carte, Map, Index, Store, fouille, fin de fouille) | ✅ captures `docs/captures/phase2/v2_*` |
+
+### Mise en situation (skill playtest-jeu-roblox, Leo, scénario de phase)
+Rapport complet : `docs/playtests/2026-11-30-phase2-leo.md`.
+- « Où est mon argent ? » **1 s** ✅ · « Comment j'ouvre mes box ? » **3 s** ✅ · « Comment je vais à la fouille ? » **6,5 s** ❌ (5 s d'hésitation : deux boutons orange « Dig »).
+- Première action amusante 8 s, premier gain 34 s, nouveau but 41 s. 0 blocage, 0 erreur console. Sur PC : 0 texte < 14 px, 0 bouton < 44 px. Téléphone : non vérifié sur le HUD réel.
+- **Bug trouvé et corrigé** : sur PC, la fenêtre de chat Roblox (475×184 px en haut à gauche) avalait les clics sur la moitié gauche du « Dig » de la barre. La barre se décale maintenant entre le chat et les monnaies (vérifié : clic au centre → téléportation).
+- **Bug trouvé et corrigé** : l'argent s'affichait « 0 » au lieu de « $0 » au tout premier affichage.
+- Restent (hors phase 2) : écran de box intermédiaire (phase 6, décidé), règle « dégager une box entière » cachée dans une phrase de 9 mots (phase 10), plusieurs pastilles « ! » à la fois (phase 10), icône 💾 de la « Golden Cartridge » (à revoir avec les icônes dessinées).
+
+### Auto-évaluation
+| Critère | Note | Justification |
+|---|---|---|
+| Ça marche | 5 | Tous les tests passent, console propre, chaque menu ouvert en vrai. |
+| Incassable | 5 | `Teleport` : 5 arguments invalides refusés, délai respecté sous rafale, interdit pendant une fouille. |
+| Lisible à 10 ans | 4 | Argent 1 s, box 3 s ; la fouille à 6,5 s à cause des deux « Dig » (décision demandée à l'auteur). |
+| Mobile | 3 | Règles du mode compact vérifiées sur la planche simulée en 812×375, **pas sur le HUD réel** : il faut l'émulateur de téléphone de Studio (réglage manuel de l'auteur). |
+| Joli | 4 | Style vif validé sur la planche v3, appliqué partout ; murs du musée encore « brûlés » (carte refaite en phase 3). |
+| Fidèle à la vision | 4 | Tout le prévu est fait ; l'écran de box intermédiaire reste jusqu'à la phase 6, comme convenu. |

@@ -34,7 +34,7 @@ Vérifier les textes : `python tools/check_texts.py` doit répondre 0 chaîne fr
 | Emplacement Studio | Rôle |
 |---|---|
 | `ReplicatedStorage.Config` | Tout l'équilibrage : raretés, box, régions, artefacts, nœuds de l'arbre, prix, `Config.Format` |
-| `ReplicatedStorage.Remotes` | RemoteFunctions : StartDig, OpenBox, PlaceArtifact, BuyNode, BuyPedestal, BuyWorker, UnlockRegion, SelectRegion, Prestige, ServeVisitor. RemoteEvents : DigHit, EndDig, DigUpdate, DigEnded, State, Notify |
+| `ReplicatedStorage.Remotes` | RemoteFunctions : StartDig, OpenBox, PlaceArtifact, BuyNode, BuyPedestal, BuyWorker, UnlockRegion, SelectRegion, Prestige, ServeVisitor, Teleport. RemoteEvents : DigHit, EndDig, DigUpdate, DigEnded, State, Notify |
 | `ServerScriptService.Main` | Point d'entrée serveur : charge les services (`Init(S)` puis `Start()`), arrivée/départ des joueurs, outil `StudioDebug` |
 | `ServerScriptService.Services.DataService` | DataStore `FouillesMusee_v2`, clé `p_<UserId>`, autosave 60 s |
 | `ServerScriptService.Services.ProgressionService` | Effets des nœuds, revenus, état envoyé au client (max 5/s), arbre, régions, prestige, récompense du jour, hors ligne |

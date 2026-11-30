@@ -27,7 +27,7 @@ if old then
 end
 local remotes = Instance.new("Folder")
 remotes.Name = "Remotes"
-for _, n in { "StartDig", "OpenBox", "PlaceArtifact", "BuyNode", "BuyPedestal", "BuyWorker", "UnlockRegion", "SelectRegion", "Prestige", "ServeVisitor" } do
+for _, n in { "StartDig", "OpenBox", "PlaceArtifact", "BuyNode", "BuyPedestal", "BuyWorker", "UnlockRegion", "SelectRegion", "Prestige", "ServeVisitor", "Teleport" } do
 	local r = Instance.new("RemoteFunction")
 	r.Name = n
 	r.Parent = remotes

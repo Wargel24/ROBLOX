@@ -58,22 +58,6 @@ local function isNumber(n)
 	return type(n) == "number" and n == n and n ~= math.huge and n ~= -math.huge
 end
 
-local function teleportTarget(S, player, where)
-	local plot = S.Museum.GetPlot(player)
-	if where == "museum" then
-		return plot and plot:FindFirstChild("SpawnPoint") and plot.SpawnPoint.CFrame
-	elseif where == "dig" then
-		-- v1 : carré de fouille devant le musée (deviendra la zone centrale en phase 3)
-		local patch = plot and plot:FindFirstChild("DigPatch")
-		return patch and patch.CFrame * CFrame.new(0, 0, -8)
-	elseif where == "shops" then
-		-- v1 : place centrale (les stands arrivent en phase 3)
-		local spawn = workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("HubSpawn")
-		return spawn and spawn.CFrame
-	end
-	return nil
-end
-
 -- Vérifie les invariants des données d'un joueur. Renvoie la liste des échecs.
 -- `override` : données à vérifier à la place des vraies (test du selftest lui-même).
 local function checkPlayer(S, player, override)
@@ -214,7 +198,7 @@ return function(S)
 		elseif cmd == "reset" then
 			S.Data.Reset(player)
 		elseif cmd == "teleport" then
-			local cf = teleportTarget(S, player, value)
+			local cf = S.Museum.TeleportTarget(player, value)
 			local char = player.Character
 			if not cf or not char then
 				return "destination ou personnage introuvable : " .. tostring(value)
