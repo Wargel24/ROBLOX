@@ -1,0 +1,9 @@
+# Fichiers Studio (auto-récupération, sauvegardes locales)
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+# Système
+desktop.ini
+Thumbs.db
+.DS_Store

@@ -1,0 +1,59 @@
+# Fouilles & Musée — jeu Roblox
+
+Jeu Roblox de fouille + musée (tout public, jeu en anglais, mobile d'abord). Doc de design :
+https://claude.ai/artifact/WM59B9nxyj445VTo64hKfN (« Fouilles & Musée — Script de développement »).
+
+**Refonte v2 en cours : suivre [docs/SCRIPT_V2.md](docs/SCRIPT_V2.md)** (phases, relecture, tests, mise en
+situation, auto-évaluation, validation de l'auteur à chaque phase) et tenir `docs/JOURNAL_V2.md` à jour.
+
+## Où est le code
+
+**Source de vérité : le dossier `src/`** (arborescence façon Rojo). La place Studio d'origine n'a pas
+été sauvegardée ; une récupération auto (`Template_95206881_AutoRecovery_0.rbxl`) existe mais date du
+milieu du développement (ClientMain vide, DigUI/BoxUI/Panels absents) : ne pas s'y fier.
+
+| Fichier | Va dans Studio |
+|---|---|
+| `src/ReplicatedStorage/Config.luau` | `ReplicatedStorage.Config` (ModuleScript) |
+| `src/ServerScriptService/Main.server.luau` | `ServerScriptService.Main` (Script) |
+| `src/ServerScriptService/Services/*.luau` | `ServerScriptService.Services.<Nom>` (ModuleScripts) |
+| `src/StarterPlayer/StarterPlayerScripts/ClientMain/init.client.luau` | `StarterPlayerScripts.ClientMain` (LocalScript) |
+| `src/StarterPlayer/StarterPlayerScripts/ClientMain/*.luau` | modules enfants de ClientMain (UIKit, DigUI, BoxUI, Panels) |
+| `tools/BuildMap.luau` | à exécuter (barre de commande ou `execute_luau` en Édition) : crée Map, Plots, Remotes, dossier Services |
+
+Pour remettre le jeu dans Studio : lancer `tools/BuildMap.luau`, puis créer chaque script depuis `src/`
+(outil MCP `multi_edit`, ou Rojo). Toute modification faite dans Studio doit être recopiée dans `src/`.
+
+| Emplacement Studio | Rôle |
+|---|---|
+| `ReplicatedStorage.Config` | Tout l'équilibrage : raretés, box, régions, artefacts, nœuds de l'arbre, prix, `Config.Format` |
+| `ReplicatedStorage.Remotes` | RemoteFunctions : StartDig, OpenBox, PlaceArtifact, BuyNode, BuyPedestal, BuyWorker, UnlockRegion, SelectRegion, Prestige, ServeVisitor. RemoteEvents : DigHit, EndDig, DigUpdate, DigEnded, State, Notify |
+| `ServerScriptService.Main` | Point d'entrée serveur : charge les services (`Init(S)` puis `Start()`), arrivée/départ des joueurs, outil `StudioDebug` |
+| `ServerScriptService.Services.DataService` | DataStore `FouillesMusee_v1`, clé `p_<UserId>`, autosave 60 s |
+| `ServerScriptService.Services.ProgressionService` | Effets des nœuds, revenus, état envoyé au client (max 5/s), arbre, régions, prestige, récompense du jour, hors ligne |
+| `ServerScriptService.Services.DigService` | Grille générée côté serveur, coups validés, limite de coups/s, ouvriers, tutoriel |
+| `ServerScriptService.Services.BoxService` | Tirage, pity, doublons → niveaux, collections, permis |
+| `ServerScriptService.Services.MuseumService` | Plots, socles, affichage des objets, étages, visiteurs PNJ, bulles d'envie, likes |
+| `StarterPlayerScripts.ClientMain` (+ UIKit, DigUI, BoxUI, Panels) | HUD, onboarding, caméra plongeante, clics socles/visiteurs, fouille 2D, roulette, menus |
+| `Workspace.Map`, `Workspace.Plots.Plot1..6` | Hub + 6 terrains. Repère local d'un plot : -Z = vers le hub (entrée), socles P1..P10 |
+
+## Règles du projet
+
+- **Le serveur décide de tout ce qui vaut quelque chose** (argent, drops, niveaux). Le client affiche et envoie des intentions ; valider chaque argument de remote côté serveur.
+- L'équilibrage se fait uniquement dans `Config`.
+- Données sauvegardées : clés texte seulement (ex. `displayed["1"]`, `collections["2"]`), jamais de clés numériques creuses.
+- Univers, noms et objets 100 % originaux : objets pop culture reconnaissables par la forme, sans marque ni logo réel.
+- Mobile d'abord : boutons au pouce, pas de glisser-déposer obligatoire, menus à droite (le joystick est à gauche). Un seul signal « prochaine action » à la fois.
+- Garde-fous public jeune : taux de drop affichés, box obtenues uniquement en jouant, pas de pop-up d'achat après un échec.
+- **Textes du jeu en ANGLAIS** (UI, panneaux, tutoriel, notifications, noms d'objets) : public mondial. Les textes encore en français dans `src/` sont à traduire. Cette doc reste en français.
+
+## Tester
+
+- La place n'est pas publiée : le DataStore est désactivé en test (avertissement normal dans la console). Après publication, activer *Enable Studio Access to API Services*.
+- Outil de test (Studio uniquement) : `game.ServerStorage.StudioDebug:Invoke(cmd, valeur)` depuis un `execute_luau` côté **Server**, avec `cmd` = `money`, `research`, `permits`, `skipTutorial`, `box` (valeur = "Basic"/"Rare"/"Epic"/"Legendary") ou `state` (JSON des données).
+- `execute_luau` tourne dans une VM séparée : un `require` d'un service ne voit pas l'état du jeu en cours, d'où `StudioDebug`.
+- Clics simulés (`user_mouse_input`) : utiliser les coordonnées `AbsolutePosition` des GUI (la capture d'écran a ~58 px de décalage vertical en plus). Le ScreenGui a `IgnoreGuiInset = false` pour que rien ne passe sous la barre Roblox.
+
+## Pas encore fait
+
+Gamepasses (IDs à créer), musique par région, test multijoueur et sur téléphone, sauvegarde testée en vrai (après publication).
