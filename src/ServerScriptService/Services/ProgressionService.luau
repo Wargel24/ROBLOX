@@ -18,21 +18,107 @@ end
 function Progression.GetEffects(data)
 	local e = {
 		damage = 0, time = 0, hints = 0, visitorMult = 0, valueMult = 0, wishMult = 0,
-		luck = 0, pityReduce = 0, extraBoxes = 0, workers = false, keeper = false,
+		luck = 0, pityReduce = 0, extraBoxes = 0, openSpeed = 0, crit = 0, doubleFind = 0, depositSlots = 0,
+		workers = false, keeper = false,
 	}
-	for id in data.nodes do
+	for id, level in data.nodes do
 		local node = Config.NodesById[id]
-		if node then
+		if node and type(level) == "number" and level > 0 then
+			level = math.min(level, node.max)
 			for k, v in node.effect do
 				if type(v) == "boolean" then
 					e[k] = v
 				else
-					e[k] = (e[k] or 0) + v
+					e[k] = (e[k] or 0) + v * level
 				end
 			end
 		end
 	end
 	return e
+end
+
+function Progression.NodeLevel(data, id)
+	local l = data.nodes[id]
+	return type(l) == "number" and l or 0
+end
+
+-- BARRE D'OBJETS ------------------------------------------------------------------
+-- Une entrée est valide si l'objet est encore dans l'inventaire (pas posé) ou s'il reste une box de ce type
+function Progression.HotbarValid(data, ref)
+	if type(ref) ~= "string" then
+		return false
+	end
+	local kind, value = ref:sub(1, 1), ref:sub(3)
+	if ref:sub(2, 2) ~= ":" then
+		return false
+	end
+	if kind == "i" then
+		return table.find(data.inventory, value) ~= nil
+	elseif kind == "b" then
+		if not Config.Boxes[value] then
+			return false
+		end
+		for _, b in data.boxes do
+			if b.k == value then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Retire les entrées périmées (objet posé, dernière box d'un type déposée), puis remplit les cases
+-- libres avec ce qui attend encore (plus de sac : le joueur n'a que ses 5 cases, décision de
+-- l'auteur 2026-11-30 ; ce qui dépasse apparaît dès qu'une case se libère)
+function Progression.HotbarClean(data)
+	local present = {}
+	for slot, ref in data.hotbar do
+		if not Progression.HotbarValid(data, ref) then
+			data.hotbar[slot] = nil
+		else
+			present[ref] = true
+		end
+	end
+	local waiting = {}
+	for _, id in data.inventory do
+		local ref = "i:" .. id
+		if not present[ref] then
+			present[ref] = true
+			table.insert(waiting, ref)
+		end
+	end
+	for _, b in data.boxes do
+		local ref = "b:" .. tostring(b.k)
+		if not present[ref] and Config.Boxes[b.k] then
+			present[ref] = true
+			table.insert(waiting, ref)
+		end
+	end
+	local n = 1
+	for i = 1, Config.Hotbar.slots do
+		local key = tostring(i)
+		if not data.hotbar[key] and waiting[n] then
+			data.hotbar[key] = waiting[n]
+			n += 1
+		end
+	end
+end
+
+-- Range une nouvelle entrée dans la première case libre (rien si déjà présente ou barre pleine)
+function Progression.HotbarAdd(data, ref)
+	Progression.HotbarClean(data)
+	for _, r in data.hotbar do
+		if r == ref then
+			return
+		end
+	end
+	for i = 1, Config.Hotbar.slots do
+		local key = tostring(i)
+		if not data.hotbar[key] then
+			data.hotbar[key] = ref
+			return
+		end
+	end
 end
 
 function Progression.HasRegion(data, id)
@@ -72,15 +158,21 @@ end
 
 function Progression.IncomePerSecond(data)
 	local total = 0
-	for _, id in data.displayed do
-		total += Progression.ArtifactValue(data, id)
+	for _, p in data.placed do
+		total += Progression.ArtifactValue(data, p.id)
 	end
 	return total / Progression.VisitorInterval(data)
 end
 
 function Progression.AddMoney(player, data, amount)
-	data.money += amount
+	Progression.Earn(data, amount)
 	Progression.MarkDirty(player)
+end
+
+-- Argent gagné en jouant : compte aussi pour le classement « Top Money »
+function Progression.Earn(data, amount)
+	data.money += amount
+	data.stats.earned = (data.stats.earned or 0) + amount
 end
 
 function Progression.Notify(player, text, kind)
@@ -98,12 +190,20 @@ function Progression.BuildState(player, data)
 	end
 	local e = Progression.GetEffects(data)
 	local plot = S.Museum.GetPlot(player)
+	Progression.HotbarClean(data)
+	local depositCount, depositReady = 0, 0
+	local now = os.time()
+	for _, d in data.deposits do
+		depositCount += 1
+		if now >= d.at then
+			depositReady += 1
+		end
+	end
 	return {
 		money = data.money,
 		research = data.research,
 		permits = data.permits,
 		prestige = data.prestige,
-		pedestals = data.pedestals,
 		workers = data.workers,
 		tutorial = data.tutorial,
 		currentRegion = data.currentRegion,
@@ -111,7 +211,11 @@ function Progression.BuildState(player, data)
 		nodes = data.nodes,
 		artifacts = data.artifacts,
 		inventory = data.inventory,
-		displayed = data.displayed,
+		placed = data.placed,
+		hotbar = data.hotbar,
+		deposits = depositCount,
+		depositsReady = depositReady,
+		depositMax = Config.Deposit.max + e.depositSlots,
 		boxes = boxes,
 		collections = data.collections,
 		pity = data.pity,
@@ -121,7 +225,6 @@ function Progression.BuildState(player, data)
 		boostLeft = S.Museum.GetBoostLeft(player),
 		multiplier = Progression.IncomeMultiplier(data),
 		plotIndex = plot and plot:GetAttribute("PlotIndex") or 0,
-		nextPedestalCost = Config.PedestalCost(data.pedestals),
 		nextWorkerCost = Config.WorkerCost(data.workers),
 		canPrestige = Progression.HasRegion(data, Config.Prestige.requiredRegion),
 	}
@@ -162,6 +265,7 @@ function Progression.CheckDaily(player, data)
 	data.daily.last = now
 	local kind = Config.DailyBoxes[((data.daily.streak - 1) % #Config.DailyBoxes) + 1]
 	table.insert(data.boxes, { k = kind, r = data.currentRegion })
+	Progression.HotbarAdd(data, "b:" .. kind)
 	Progression.Notify(player, ("🎁 Day %d: a free %s!"):format(data.daily.streak, Config.Boxes[kind].name), "big")
 	Progression.MarkDirty(player)
 end
@@ -173,7 +277,7 @@ function Progression.ApplyOffline(player, data)
 	end
 	local gain = Progression.IncomePerSecond(data) * elapsed * Config.Museum.offlineRate
 	if gain >= 1 then
-		data.money += gain
+		Progression.Earn(data, gain)
 		Progression.Notify(player, ("🏛️ While you were away, your museum earned $%s!"):format(Config.Format(gain)), "big")
 	end
 end
@@ -184,14 +288,15 @@ local function doPrestige(player, data)
 	data.money = 0
 	data.artifacts = {}
 	data.inventory = {}
-	data.displayed = {}
-	data.pedestals = Config.Museum.startPedestals
+	data.placed = {}
+	data.hotbar = {}
+	data.deposits = {}
 	data.regions = { 1 }
 	data.currentRegion = 1
 	data.boxes = {}
 	data.workers = 0
 	data.pity = 0
-	-- conservés : arbre (nodes), recherche, permis, collections, tutoriel
+	-- conservés : arbre (nodes), recherche, permis, collections, tutoriel ; un étage de plus (ascenseur)
 end
 
 function Progression.Start()
@@ -216,42 +321,51 @@ function Progression.Start()
 			return false
 		end
 		local node = Config.NodesById[nodeId]
-		if not node or data.nodes[nodeId] then
-			return false, "Already unlocked"
+		if not node then
+			return false
+		end
+		local level = Progression.NodeLevel(data, nodeId)
+		if level >= node.max then
+			return false, "Already bought"
 		end
 		for _, req in node.requires do
-			if not data.nodes[req] then
-				return false, "Unlock the previous skill first"
+			if Progression.NodeLevel(data, req) < 1 then
+				return false, "Buy the point before it first"
 			end
 		end
 		local cur = node.currency
-		if data[cur] < node.cost then
+		local cost = Config.NodeCost(node)
+		if data[cur] < cost then
 			return false, cur == "permits" and "Not enough permits 📜" or "Not enough research points 🔬"
 		end
-		data[cur] -= node.cost
-		data.nodes[nodeId] = true
-		if nodeId == "shovel1" and data.tutorial == 2 then
-			data.tutorial = 3
+		data[cur] -= cost
+		data.nodes[nodeId] = 1
+		if data.tutorial == 4 then
+			data.tutorial = 5 -- tutoriel terminé
+			Progression.CheckDaily(player, data)
 		end
 		Progression.MarkDirty(player)
 		return true
 	end
 
-	Remotes.BuyPedestal.OnServerInvoke = function(player)
+	-- Barre d'objets : le joueur range un objet ou une box dans une case (nil = vider la case)
+	Remotes.SetHotbar.OnServerInvoke = function(player, slot, ref)
 		local data = S.Data.Get(player)
-		if not data then
+		if not data or typeof(slot) ~= "number" or slot ~= math.floor(slot) or slot < 1 or slot > Config.Hotbar.slots then
 			return false
 		end
-		if data.pedestals >= Config.Museum.maxPedestals then
-			return false, "You already own every pedestal"
+		if ref ~= nil and not Progression.HotbarValid(data, ref) then
+			return false
 		end
-		local cost = Config.PedestalCost(data.pedestals)
-		if data.money < cost then
-			return false, "Not enough money"
+		local key = tostring(slot)
+		if ref ~= nil then
+			for k, r in data.hotbar do
+				if r == ref then
+					data.hotbar[k] = nil -- déplacé d'une case à l'autre
+				end
+			end
 		end
-		data.money -= cost
-		data.pedestals += 1
-		S.Museum.Refresh(player)
+		data.hotbar[key] = ref
 		Progression.MarkDirty(player)
 		return true
 	end

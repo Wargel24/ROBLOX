@@ -1,12 +1,11 @@
 --[[
-	Panels : arbre de recherche, carte des régions, musée (socles, ouvriers, prestige), box, infos socle.
+	Panels : arbre de recherche (grand cadre noir, se révèle point par point), carte des régions, musée (ouvriers,
+	prestige), infos d'un objet posé, ascenseur (étages).
 ]]
 local TweenService = game:GetService("TweenService")
 
 local Panels = {}
 local current = nil -- { name, dim, content, render, keyFn, key, live }
-local selectedNode = nil
-local keyResearch -- définie plus bas
 
 local function clear(frame)
 	for _, c in frame:GetChildren() do
@@ -59,96 +58,352 @@ local function label(C, props)
 	return C.UIKit.text(props)
 end
 
--- ARBRE DE RECHERCHE -----------------------------------------------------------
-local function renderResearch(C, content)
-	local UIKit, Config = C.UIKit, C.Config
-	local colors = UIKit.Light
-	local st = C.state
-	clear(content)
-	smallLabel(C, {
-		Text = ("🔬 %d research point%s   ·   📜 %d permit%s"):format(st.research, st.research == 1 and "" or "s", st.permits, st.permits == 1 and "" or "s"),
-		Size = UDim2.fromScale(1, 0.06), TextColor3 = colors.muted, Parent = content,
-	})
-	local cols = #Config.Branches
-	for ci, branch in Config.Branches do
-		local x = (ci - 1) / cols
-		label(C, { Text = branch.name, TextColor3 = branch.color, Outline = true, Position = UDim2.fromScale(x + 0.01, 0.075), Size = UDim2.fromScale(1 / cols - 0.02, 0.06), Parent = content })
-	end
-	for _, node in Config.Nodes do
-		local ci
-		for i, b in Config.Branches do
-			if b.id == node.branch then
-				ci = i
-			end
-		end
-		local branch = Config.Branches[ci]
-		local owned = st.nodes[node.id]
-		local available = C.nodeAvailable(st, node)
-		local affordable = available and (st[node.currency] or 0) >= node.cost
-		local bg = owned and branch.color or (available and Color3.new(1, 1, 1) or colors.panel)
-		local b = UIKit.new("TextButton", {
-			Text = "", AutoButtonColor = true, BackgroundColor3 = bg,
-			Position = UDim2.fromScale((ci - 1) / cols + 0.01, 0.15 + (node.row - 1) * 0.105),
-			Size = UDim2.fromScale(1 / cols - 0.02, 0.092), Parent = content,
-		})
-		UIKit.corner(b, 0.25)
-		UIKit.stroke(b, selectedNode == node.id and UIKit.Theme.outline or branch.color, selectedNode == node.id and UIKit.px(4) or UIKit.px(available and 3 or 1.5)).Transparency = (owned or available) and 0 or 0.4
-		local costTxt = owned and "✔" or (available and ((node.currency == "permits" and "📜" or "🔬") .. node.cost) or "🔒")
-		label(C, { Text = node.emoji, Position = UDim2.fromScale(0.03, 0.1), Size = UDim2.fromScale(0.2, 0.8), Parent = b })
-		smallLabel(C, {
-			Text = node.name, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.25, 0.12), Size = UDim2.fromScale(0.5, 0.76),
-			TextColor3 = owned and Color3.new(1, 1, 1) or ((available and colors.text) or colors.muted), Outline = owned, Parent = b,
-		})
-		label(C, { Text = costTxt, Position = UDim2.fromScale(0.76, 0.15), Size = UDim2.fromScale(0.22, 0.7), TextColor3 = affordable and colors.good or colors.text, Parent = b })
-		if affordable and (st.tutorial == 2 and node.id == "shovel1") then
-			UIKit.pulse(b, true)
-		end
-		b.Activated:Connect(function()
-			selectedNode = node.id
-			if current then
-				current.key = keyResearch(C)
-			end
-			renderResearch(C, content)
-		end)
-	end
+-- ARBRE DE RECHERCHE : un grand cadre noir, l'arbre se révèle au fur et à mesure ---------------------
+-- On ne dessine que le Camp, les points achetés et ceux qu'on peut acheter (tous les points requis
+-- acquis). Rien n'est écrit : toucher un point ouvre sa fiche (nom, effet, prix, bouton). Glisser =
+-- déplacer, molette ou pincer = zoom. Pan, zoom et points déjà vus sont gardés d'une ouverture à l'autre.
+local tree = { zoom = 1, pan = nil, seen = nil, moved = false }
 
-	-- Détails du nœud choisi
-	local node = selectedNode and Config.NodesById[selectedNode]
-	local details = UIKit.new("Frame", { BackgroundColor3 = colors.panel, Position = UDim2.fromScale(0, 0.8), Size = UDim2.fromScale(1, 0.19), Parent = content })
-	UIKit.corner(details, 0.2)
-	if not node then
-		smallLabel(C, { Text = "Tap a skill to see what it does.", TextColor3 = colors.muted, Position = UDim2.fromScale(0.03, 0.25), Size = UDim2.fromScale(0.94, 0.5), Parent = details })
-		return
-	end
-	label(C, { Text = node.emoji .. " " .. node.name, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.03, 0.08), Size = UDim2.fromScale(0.6, 0.42), Parent = details })
-	smallLabel(C, { Text = node.desc, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = colors.muted, Position = UDim2.fromScale(0.03, 0.52), Size = UDim2.fromScale(0.62, 0.38), Parent = details })
-	local owned = st.nodes[node.id]
-	local available = C.nodeAvailable(st, node)
-	local btnText, btnColor
-	if owned then
-		btnText, btnColor = "Unlocked ✔", colors.panel2
-	elseif not available then
-		btnText, btnColor = "🔒 Previous skill", colors.panel2
-	else
-		btnText = ("Buy  %s %d"):format(node.currency == "permits" and "📜" or "🔬", node.cost)
-		btnColor = (st[node.currency] or 0) >= node.cost and colors.green or colors.panel2
-	end
-	local buy = UIKit.button({ Text = btnText, BackgroundColor3 = btnColor, Position = UDim2.fromScale(0.67, 0.15), Size = UDim2.fromScale(0.31, 0.7), Parent = details })
-	if available and (st[node.currency] or 0) >= node.cost then
-		UIKit.pulse(buy, true)
-	end
-	buy.Activated:Connect(function()
-		if owned or not available then
-			return
+local function cellPx(C)
+	return math.max(70, math.floor(C.gui.AbsoluteSize.Y * 0.15))
+end
+
+-- Points visibles : achetés ou achetables
+local function visibleNodes(C, st)
+	local list = {}
+	for _, n in C.Config.Nodes do
+		if C.nodeLevel(st, n.id) > 0 or C.nodeAvailable(st, n) then
+			table.insert(list, n)
 		end
-		local ok, msg = C.Remotes.BuyNode:InvokeServer(node.id)
-		if ok then
-			UIKit.sound("reward", 1.1, 0.6)
-			UIKit.floatText(C.gui, node.emoji .. " " .. node.name .. "!", colors.green)
-		else
-			C.toast(msg or "You can't do that", "error")
+	end
+	return list
+end
+
+local function renderResearch(C, frame)
+	local UIKit, Config = C.UIKit, C.Config
+	local st = C.state
+	clear(frame)
+	local root = UIKit.new("Frame", { Name = "Tree", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = frame })
+	local conns = {}
+	root.Destroying:Connect(function()
+		for _, c in conns do
+			c:Disconnect()
 		end
 	end)
+
+	local visible = visibleNodes(C, st)
+	local CELL = cellPx(C)
+	local camp = Config.TreeRoot
+
+	-- Fond cliquable : un toucher dans le vide ferme la fiche
+	local bg = UIKit.new("TextButton", { Name = "Background", Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 1, Parent = root })
+	-- Canevas : son point (0, 0) est le Camp ; pan = décalage du Camp par rapport au centre du cadre
+	local minX, maxX, minY, maxY = 0, 0, 0, 0
+	for _, n in visible do
+		minX, maxX = math.min(minX, n.pos[1]), math.max(maxX, n.pos[1])
+		minY, maxY = math.min(minY, n.pos[2]), math.max(maxY, n.pos[2])
+	end
+	if not tree.pan then
+		tree.pan = Vector2.new(-(minX + maxX) / 2 * CELL, -(minY + maxY) / 2 * CELL)
+	end
+	local canvas = UIKit.new("Frame", { Name = "Canvas", BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), ZIndex = 2, Parent = root })
+	local scale = UIKit.new("UIScale", { Scale = tree.zoom, Parent = canvas })
+	local function place()
+		local half = frame.AbsoluteSize / 2
+		local z = tree.zoom
+		-- On garde toujours un bout de l'arbre à l'écran
+		local px = math.clamp(tree.pan.X, -maxX * CELL * z - half.X * 0.8, -minX * CELL * z + half.X * 0.8)
+		local py = math.clamp(tree.pan.Y, -maxY * CELL * z - half.Y * 0.8, -minY * CELL * z + half.Y * 0.8)
+		tree.pan = Vector2.new(px, py)
+		canvas.Position = UDim2.new(0.5, px, 0.5, py)
+		scale.Scale = z
+	end
+	place()
+
+	local function at(p)
+		return UDim2.fromOffset(p[1] * CELL, p[2] * CELL)
+	end
+	local GRAY = Color3.fromRGB(70, 70, 82)
+	local function link(a, b, color)
+		local dx, dy = (b[1] - a[1]) * CELL, (b[2] - a[2]) * CELL
+		local f = UIKit.new("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset((a[1] + b[1]) / 2 * CELL, (a[2] + b[2]) / 2 * CELL),
+			Size = UDim2.fromOffset(math.sqrt(dx * dx + dy * dy), math.max(4, math.floor(CELL * 0.07))), Rotation = math.deg(math.atan2(dy, dx)),
+			BackgroundColor3 = color, BorderSizePixel = 0, ZIndex = 2, Parent = canvas,
+		})
+		UIKit.corner(f, 0.5)
+	end
+	for _, n in visible do
+		local owned = C.nodeLevel(st, n.id) > 0
+		local color = owned and Config.BranchesById[n.branch].color or GRAY
+		if #n.requires == 0 then
+			link(camp.pos, n.pos, color)
+		end
+		for _, r in n.requires do
+			link(Config.NodesById[r].pos, n.pos, color)
+		end
+	end
+
+	-- Fiche du point choisi (en bas du cadre)
+	local card
+	local select
+	local function showCard(node)
+		if card then
+			card:Destroy()
+			card = nil
+		end
+		if not node then
+			return
+		end
+		local isCamp = node == camp
+		local branch = not isCamp and Config.BranchesById[node.branch]
+		local edge = branch and branch.color or UIKit.Theme.gold
+		card = UIKit.new("TextButton", {
+			Name = "Card", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -UIKit.px(12)),
+			Size = UDim2.new(0.62, 0, 0, math.max(84, UIKit.textPx(110))), BackgroundColor3 = Color3.fromRGB(26, 26, 32), ZIndex = 10, Parent = root,
+		})
+		UIKit.corner(card, 0.18)
+		UIKit.stroke(card, edge, UIKit.px(3))
+		UIKit.new("UISizeConstraint", { MinSize = Vector2.new(300, 0), Parent = card })
+		UIKit.label({ Text = node.emoji, Position = UDim2.fromScale(0.02, 0.14), Size = UDim2.fromScale(0.13, 0.72), SizeConstraint = Enum.SizeConstraint.RelativeXY, ZIndex = 11, Parent = card })
+		UIKit.text({
+			Text = node.name, Outline = true, Max = 28, TextXAlignment = Enum.TextXAlignment.Left,
+			Position = UDim2.fromScale(0.17, 0.1), Size = UDim2.fromScale(0.5, 0.42), ZIndex = 11, Parent = card,
+		})
+		UIKit.text({
+			Text = node.desc, Max = 20, TextColor3 = isCamp and Color3.fromRGB(220, 220, 230) or Color3.fromRGB(120, 240, 110),
+			TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.17, 0.54), Size = UDim2.fromScale(0.5, 0.36), ZIndex = 11, Parent = card,
+		})
+		if isCamp then
+			return
+		end
+		local owned = C.nodeLevel(st, node.id) > 0
+		local cost = C.nodeCost(st, node)
+		local icon = node.currency == "permits" and "📜" or "🔬"
+		local can = not owned and (st[node.currency] or 0) >= cost
+		local text, color
+		if owned then
+			text, color = "Owned ✔", UIKit.Role.off
+		else
+			text, color = ("Buy  %s %d"):format(icon, cost), can and UIKit.Role.ok or UIKit.Role.off
+		end
+		local buy = UIKit.button({ Text = text, BackgroundColor3 = color, Position = UDim2.fromScale(0.69, 0.16), Size = UDim2.fromScale(0.29, 0.68), ZIndex = 11, Parent = card })
+		if can then
+			UIKit.pulse(buy, true)
+		end
+		buy.Activated:Connect(function()
+			if owned then
+				return
+			end
+			if not can then
+				C.toast(node.currency == "permits" and "Not enough permits 📜" or "Open boxes to get research points 🔬", "error")
+				return
+			end
+			local ok, msg = C.Remotes.BuyNode:InvokeServer(node.id)
+			if ok then
+				UIKit.sound("reward", 1.1, 0.6)
+				UIKit.floatText(C.gui, ("%s %s!"):format(node.emoji, node.name), UIKit.Light.green)
+			else
+				C.toast(msg or "You can't do that", "error")
+			end
+		end)
+		UIKit.popIn(card, 0.85)
+	end
+
+	local buttons = {}
+	local function nodeButton(node, size, fill, edge, edgePx, alpha)
+		local b = UIKit.new("TextButton", {
+			Name = node.id or "root", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 0.5), Position = at(node.pos),
+			Size = UDim2.fromOffset(size, size), BackgroundColor3 = fill, ZIndex = 4, Parent = canvas,
+		})
+		UIKit.corner(b, 0.5)
+		UIKit.stroke(b, edge, edgePx)
+		UIKit.label({ Text = node.emoji, TextTransparency = alpha or 0, Size = UDim2.fromScale(0.62, 0.62), Position = UDim2.fromScale(0.19, 0.19), ZIndex = 5, Parent = b })
+		b.Activated:Connect(function()
+			if not tree.moved then
+				select(node, b)
+			end
+		end)
+		return b
+	end
+
+	function select(node, b)
+		tree.selected = node.id or "root"
+		for _, other in buttons do
+			local s = other:FindFirstChild("Selected")
+			if s then
+				s:Destroy()
+			end
+		end
+		if b then
+			local ring = UIKit.new("Frame", {
+				Name = "Selected", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.new(1, UIKit.px(14), 1, UIKit.px(14)), ZIndex = 3, Parent = b,
+			})
+			UIKit.corner(ring, 0.5)
+			UIKit.stroke(ring, Color3.new(1, 1, 1), UIKit.px(3))
+		end
+		showCard(node)
+	end
+
+	local NODE = math.floor(CELL * 0.62)
+	local campBtn = nodeButton(camp, math.floor(NODE * 1.3), UIKit.Theme.gold, Color3.new(1, 1, 1), UIKit.px(4))
+	table.insert(buttons, campBtn)
+	local firstView = tree.seen == nil
+	tree.seen = tree.seen or {}
+	local selectedBtn = tree.selected == "root" and campBtn or nil
+	for _, n in visible do
+		local branch = Config.BranchesById[n.branch]
+		local owned = C.nodeLevel(st, n.id) > 0
+		local size = n.gate and math.floor(NODE * 1.2) or NODE
+		local b
+		if owned then
+			b = nodeButton(n, size, branch.color, Color3.new(1, 1, 1), UIKit.px(n.gate and 4 or 3))
+		else
+			b = nodeButton(n, size, Color3.fromRGB(30, 30, 38), branch.color, UIKit.px(3), 0.35)
+			if (st[n.currency] or 0) >= C.nodeCost(st, n) then
+				UIKit.pulse(b, true)
+			end
+		end
+		table.insert(buttons, b)
+		if tree.selected == n.id then
+			selectedBtn = b
+		end
+		-- Révélation : un point jamais vu apparaît avec un petit saut (et une annonce pour une nouvelle partie)
+		if not tree.seen[n.id] then
+			tree.seen[n.id] = true
+			if not firstView then
+				UIKit.popIn(b, 0.2)
+				if n.gate then
+					C.toast(("%s New research area: %s!"):format(n.emoji, branch.name), "big")
+				end
+			end
+		end
+	end
+	if selectedBtn then
+		local node = tree.selected == "root" and camp or Config.NodesById[tree.selected]
+		select(node, selectedBtn)
+	end
+
+	-- Points de recherche (et permis s'il y en a), en haut à gauche ; rien d'autre
+	local wallet = UIKit.new("Frame", {
+		Name = "Wallet", BackgroundTransparency = 1, Position = UDim2.fromOffset(UIKit.px(16), UIKit.px(12)),
+		Size = UDim2.new(0.4, 0, 0, math.max(40, UIKit.textPx(52))), ZIndex = 8, Parent = root,
+	})
+	UIKit.new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
+		Padding = UDim.new(0, UIKit.px(10)), SortOrder = Enum.SortOrder.LayoutOrder, Parent = wallet,
+	})
+	local function amount(order, image, emoji, value, color)
+		if image then
+			UIKit.image({ Image = image, Size = UDim2.fromScale(1, 1), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = order, ZIndex = 8, Parent = wallet })
+		else
+			UIKit.label({ Text = emoji, Size = UDim2.fromScale(0.8, 0.8), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = order, ZIndex = 8, Parent = wallet })
+		end
+		local v = UIKit.new("TextLabel", {
+			BackgroundTransparency = 1, Font = Enum.Font.FredokaOne, Text = tostring(value), TextColor3 = color, TextSize = UIKit.textPx(34),
+			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), LayoutOrder = order + 1, ZIndex = 8, Parent = wallet,
+		})
+		UIKit.outlineText(v, UIKit.px(3), UIKit.Theme.outline)
+	end
+	amount(1, nil, "🧪", st.research, Color3.fromRGB(80, 230, 255))
+	if st.permits > 0 then
+		amount(3, nil, "📜", st.permits, Color3.fromRGB(255, 120, 120))
+	end
+
+	-- Fermer (carré rouge, en haut à droite)
+	local close = UIKit.chunky({
+		Name = "Close", Color = UIKit.Role.danger, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -UIKit.px(12), 0, UIKit.px(12)),
+		Size = UDim2.fromOffset(math.max(44, UIKit.textPx(52)), math.max(44, UIKit.textPx(52))), Round = 0.25, StrokePx = 3, Parent = root,
+	})
+	close.ZIndex = 9
+	UIKit.text({ Text = "X", Outline = true, Max = 40, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.7, 0.7), ZIndex = 10, Parent = close })
+	close.Activated:Connect(Panels.close)
+
+	bg.Activated:Connect(function()
+		if not tree.moved then
+			tree.selected = nil
+			for _, other in buttons do
+				local s = other:FindFirstChild("Selected")
+				if s then
+					s:Destroy()
+				end
+			end
+			showCard(nil)
+		end
+	end)
+
+	-- Glisser pour déplacer, molette / pincer pour zoomer
+	local UserInputService = game:GetService("UserInputService")
+	local function inside(pos)
+		local p, s = frame.AbsolutePosition, frame.AbsoluteSize
+		return pos.X >= p.X and pos.X <= p.X + s.X and pos.Y >= p.Y and pos.Y <= p.Y + s.Y
+	end
+	local dragging, start, last, touches = false, nil, nil, 0
+	table.insert(conns, UserInputService.InputBegan:Connect(function(input)
+		local t = input.UserInputType
+		if t == Enum.UserInputType.Touch then
+			touches += 1
+		end
+		if (t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch) and inside(input.Position) then
+			dragging = true
+			tree.moved = false
+			start = Vector2.new(input.Position.X, input.Position.Y)
+			last = start
+		end
+	end))
+	table.insert(conns, UserInputService.InputChanged:Connect(function(input)
+		local t = input.UserInputType
+		if t == Enum.UserInputType.MouseWheel and inside(input.Position) then
+			tree.zoom = math.clamp(tree.zoom * (1 + input.Position.Z * 0.12), 0.5, 2)
+			place()
+		elseif dragging and touches <= 1 and (t == Enum.UserInputType.MouseMovement or t == Enum.UserInputType.Touch) then
+			local pos = Vector2.new(input.Position.X, input.Position.Y)
+			if (pos - start).Magnitude > 10 then
+				tree.moved = true
+			end
+			if tree.moved then
+				tree.pan += pos - last
+				place()
+			end
+			last = pos
+		end
+	end))
+	table.insert(conns, UserInputService.InputEnded:Connect(function(input)
+		local t = input.UserInputType
+		if t == Enum.UserInputType.Touch then
+			touches = math.max(0, touches - 1)
+		end
+		if t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch then
+			dragging = false
+		end
+	end))
+	local pinchZoom
+	table.insert(conns, UserInputService.TouchPinch:Connect(function(_, s, _, state)
+		if state == Enum.UserInputState.Begin then
+			pinchZoom = tree.zoom
+			tree.moved = true
+		elseif pinchZoom then
+			tree.zoom = math.clamp(pinchZoom * s, 0.5, 2)
+			place()
+		end
+	end))
+end
+
+-- Le cadre noir (pas de panneau à titre) : prend presque tout l'écran
+local function openResearch(C)
+	local UIKit = C.UIKit
+	local dim = UIKit.new("TextButton", {
+		Name = "PanelDim", Text = "", AutoButtonColor = false, BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 0.4, Size = UDim2.fromScale(1, 1), ZIndex = 20, Parent = C.gui,
+	})
+	local frame = UIKit.new("Frame", {
+		Name = "ResearchFrame", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.96, 0.94),
+		BackgroundColor3 = Color3.fromRGB(8, 8, 12), ClipsDescendants = true, Active = true, Parent = dim,
+	})
+	UIKit.corner(frame, 0.03)
+	UIKit.stroke(frame, Color3.fromRGB(60, 60, 72), UIKit.px(2))
+	return dim, frame
 end
 
 -- CARTE DES RÉGIONS -------------------------------------------------------------
@@ -193,10 +448,8 @@ local function renderMap(C, content)
 		label(C, { Text = table.concat(icons, ""), Position = UDim2.fromScale(0.05, 0.57), Size = UDim2.fromScale(0.9, 0.1), Parent = f })
 
 		local text, color, action
-		if isCurrent then
-			text, color = "Digging here", colors.panel2
-		elseif owned then
-			text, color, action = "Go", colors.blue, "select"
+		if owned then
+			text, color, action = "⛏️ Dig here!", isCurrent and UIKit.Role.dig or colors.blue, "dig"
 		elseif isNext then
 			text = "🔓 $" .. Config.Format(r.unlockCost)
 			color = st.money >= r.unlockCost and colors.green or colors.panel2
@@ -209,8 +462,12 @@ local function renderMap(C, content)
 			UIKit.pulse(b, true)
 		end
 		b.Activated:Connect(function()
-			if action == "select" then
-				C.Remotes.SelectRegion:InvokeServer(i)
+			if action == "dig" then
+				if not isCurrent then
+					C.Remotes.SelectRegion:InvokeServer(i)
+				end
+				Panels.close()
+				C.startDig(true)
 			elseif action == "unlock" then
 				local ok, msg = C.Remotes.UnlockRegion:InvokeServer(i)
 				if ok then
@@ -263,9 +520,9 @@ local function openContract(C)
 	current = { name = "contract", dim = dim, content = content, render = function() end }
 	local lines = {
 		{ "🧐 The Collector buys your whole museum.", colors.text },
-		{ "❌ You lose: money, items, pedestals, regions, workers.", colors.bad },
+		{ "❌ You lose: money, items, boxes, regions, workers.", colors.bad },
 		{ "✅ You keep: skill tree, permits, collections.", colors.good },
-		{ "🎁 You get: one more floor, +50% money forever, +1 permit.", colors.accent },
+		{ "🎁 You get: a new floor (elevator), +50% money forever, +1 permit.", colors.accent },
 	}
 	for i, l in lines do
 		smallLabel(C, { Text = l[1], TextColor3 = l[2], TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.02, (i - 1) * 0.15), Size = UDim2.fromScale(0.96, 0.12), Parent = content })
@@ -316,21 +573,15 @@ local function renderShop(C, content)
 		current.live(st)
 	end
 
-	-- Socles
-	local maxP = Config.Museum.maxPedestals
-	if st.pedestals < maxP then
-		local cost = st.nextPedestalCost
-		row(0.1, "🏛️", ("New pedestal (%d/%d)"):format(st.pedestals, maxP), "More pedestals = more money", "$" .. Config.Format(cost), st.money >= cost, function()
-			local ok, msg = C.Remotes.BuyPedestal:InvokeServer()
-			if ok then
-				UIKit.sound("place", 1, 0.7)
-			else
-				C.toast(msg or "You can't do that", "error")
-			end
-		end, st.money >= cost)
-	else
-		row(0.1, "🏛️", ("Pedestals (%d/%d)"):format(maxP, maxP), "Your floor is full!", "✔", false, function() end)
+	-- Objets posés
+	local placed = 0
+	for _ in st.placed do
+		placed += 1
 	end
+	row(0.1, "🏛️", ("Items on display: %d"):format(placed), #st.inventory > 0 and ("%d item(s) in your bar to place!"):format(#st.inventory) or "Place items anywhere on your floors",
+		"OK", true, function()
+			Panels.close()
+		end, #st.inventory > 0)
 
 	-- Ouvriers
 	if st.effects.workers then
@@ -369,117 +620,119 @@ local function renderShop(C, content)
 	})
 end
 
--- BOX --------------------------------------------------------------------------
-local function renderBoxes(C, content)
-	local UIKit, Config = C.UIKit, C.Config
-	local colors = UIKit.Light
-	local st = C.state
-	clear(content)
-	local total = C.totalBoxes(st)
-	for i, kind in Config.BoxOrder do
-		local box = Config.Boxes[kind]
-		local rar = Config.Rarity[box.rarity]
-		local count = st.boxes[kind] or 0
-		local f = UIKit.tile({ Position = UDim2.fromScale(0, (i - 1) * 0.17), Size = UDim2.fromScale(1, 0.15), Round = 0.2, Edge = count > 0 and rar.color or nil, EdgePx = count > 0 and 3.5 or 2, Parent = content })
-		local icon = UIKit.new("Frame", { BackgroundColor3 = rar.color, Position = UDim2.fromScale(0.01, 0.1), Size = UDim2.fromScale(0.8, 0.8), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = f })
-		UIKit.corner(icon, 0.2)
-		UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(2.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = icon })
-		label(C, { Text = "📦", Size = UDim2.fromScale(0.8, 0.8), Position = UDim2.fromScale(0.1, 0.1), Parent = icon })
-		label(C, { Text = ("%s  ×%d"):format(box.name, count), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = count > 0 and colors.text or colors.muted, Position = UDim2.fromScale(0.12, 0.08), Size = UDim2.fromScale(0.5, 0.46), Parent = f })
-		-- Taux affichés (garde-fou public jeune)
-		local rates = {}
-		local sum = 0
-		for _, w in box.weights do
-			sum += w
-		end
-		for _, r in Config.RarityOrder do
-			local w = box.weights[r] or 0
-			if w > 0 then
-				table.insert(rates, ("%s %d%%"):format(Config.Rarity[r].name, math.floor(w / sum * 100 + 0.5)))
-			end
-		end
-		smallLabel(C, { Text = table.concat(rates, " · "), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = colors.muted, Position = UDim2.fromScale(0.12, 0.56), Size = UDim2.fromScale(0.52, 0.36), Parent = f })
-		local b = UIKit.button({ Text = "Open", BackgroundColor3 = count > 0 and colors.green or colors.panel2, Position = UDim2.fromScale(0.7, 0.15), Size = UDim2.fromScale(0.28, 0.7), Parent = f })
-		b.Activated:Connect(function()
-			if count > 0 then
-				C.openBoxes(kind)
-			end
-		end)
-	end
-	smallLabel(C, {
-		Text = ("🎯 Guaranteed Epic in %d boxes  ·  Boxes can only be earned by playing"):format(math.max(1, st.pityMax - st.pity)),
-		Position = UDim2.fromScale(0, 0.69), Size = UDim2.fromScale(1, 0.07), TextColor3 = colors.muted, Parent = content,
-	})
-	local all = UIKit.button({ Text = ("📦 Open all (%d)"):format(total), BackgroundColor3 = total > 0 and colors.accent or colors.panel2, Position = UDim2.fromScale(0.25, 0.79), Size = UDim2.fromScale(0.5, 0.17), Parent = content })
-	if total > 0 then
-		UIKit.pulse(all, true)
-	end
-	all.Activated:Connect(function()
-		if total > 0 then
-			C.openBoxes(nil)
-		end
-	end)
-end
+-- INDEX façon livre / « pokédex » (retour de l'auteur, 2026-11-30) : page de gauche = les mondes
+-- (onglets), page de droite = les objets du monde choisi, dans un encadré qu'on fait défiler.
+local indexRegion -- monde ouvert dans le livre (garde la page entre deux ouvertures)
 
--- INDEX (toutes les collections) -----------------------------------------------------
 local function renderIndex(C, content)
 	local UIKit, Config = C.UIKit, C.Config
 	local colors = UIKit.Light
 	local st = C.state
 	clear(content)
+	indexRegion = indexRegion or st.currentRegion or 1
+	local PAPER = Color3.fromRGB(255, 248, 228)
+	local LEATHER = Color3.fromRGB(150, 82, 48)
+
+	-- Couverture (cuir) et deux pages
+	local book = UIKit.new("Frame", { BackgroundColor3 = LEATHER, Size = UDim2.fromScale(1, 1), Parent = content })
+	UIKit.corner(book, 0.04)
+	UIKit.stroke(book, UIKit.Theme.outline, UIKit.px(3))
+	local function page(x, w)
+		local p = UIKit.new("Frame", { BackgroundColor3 = PAPER, Position = UDim2.fromScale(x, 0.03), Size = UDim2.fromScale(w, 0.94), Parent = book })
+		UIKit.corner(p, 0.03)
+		return p
+	end
+	local left = page(0.015, 0.34)
+	local right = page(0.375, 0.61)
+	-- Reliure au milieu
+	UIKit.new("Frame", { BackgroundColor3 = Color3.fromRGB(105, 55, 32), BorderSizePixel = 0, Position = UDim2.fromScale(0.357, 0), Size = UDim2.fromScale(0.016, 1), Parent = book })
+
+	-- PAGE DE GAUCHE : les mondes
 	local found, total = 0, #Config.Artifacts
 	for _ in st.artifacts do
 		found += 1
 	end
-	smallLabel(C, {
-		Text = ("📖 %d / %d items found   ·   🏆 +%d%% money per complete collection"):format(found, total, math.floor(Config.CollectionBonus * 100 + 0.5)),
-		Size = UDim2.fromScale(1, 0.06), TextColor3 = colors.muted, Parent = content,
-	})
+	label(C, { Text = ("📖 %d / %d"):format(found, total), Max = 30, Position = UDim2.fromScale(0.05, 0.02), Size = UDim2.fromScale(0.9, 0.09), Parent = left })
 	local n = #Config.Regions
-	local rowH = 0.92 / n
+	local tabH = 0.86 / n
 	for i, r in Config.Regions do
-		local y = 0.08 + (i - 1) * rowH
-		local done = st.collections[tostring(i)]
 		local unlocked = table.find(st.regions, i) ~= nil
-		local row = UIKit.tile({
-			Color = done and Color3.fromRGB(255, 240, 170) or colors.panel, Edge = done and UIKit.Role.special or nil, EdgePx = done and 4 or 2,
-			Position = UDim2.fromScale(0, y), Size = UDim2.fromScale(1, rowH - 0.015), Round = 0.2, Parent = content,
-		})
-		label(C, { Text = unlocked and r.emoji or "🔒", Position = UDim2.fromScale(0.01, 0.12), Size = UDim2.fromScale(0.07, 0.76), Parent = row })
+		local done = st.collections[tostring(i)]
 		local have = 0
 		for _, id in Config.ArtifactsByRegion[i].all do
 			if st.artifacts[id] then
 				have += 1
 			end
 		end
-		label(C, { Text = r.name, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.09, 0.1), Size = UDim2.fromScale(0.22, 0.45), TextColor3 = unlocked and colors.text or colors.muted, Parent = row })
-		smallLabel(C, {
-			Text = (done and "🏆 Complete!" or ("%d / %d"):format(have, #Config.ArtifactsByRegion[i].all)),
-			TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.09, 0.56), Size = UDim2.fromScale(0.22, 0.32),
-			TextColor3 = done and colors.accent or colors.muted, Parent = row,
+		local chosen = i == indexRegion
+		local tab = UIKit.new("TextButton", {
+			Text = "", AutoButtonColor = false, BackgroundColor3 = chosen and r.layerColors[1] or Color3.fromRGB(240, 228, 200),
+			Position = UDim2.fromScale(0.05, 0.12 + (i - 1) * tabH), Size = UDim2.fromScale(chosen and 0.95 or 0.9, tabH - 0.02), Parent = left,
 		})
-		-- Une case par objet : couleur de rareté si trouvé, silhouette sinon
-		for j, id in Config.ArtifactsByRegion[i].all do
-			local def = Config.ArtifactsById[id]
-			local rar = Config.Rarity[def.rarity]
-			local owned = st.artifacts[id]
-			local cell = UIKit.new("Frame", {
-				BackgroundColor3 = owned and rar.color or Color3.new(1, 1, 1),
-				Position = UDim2.fromScale(0.33 + (j - 1) * 0.134, 0.08), Size = UDim2.fromScale(0.124, 0.84), Parent = row,
-			})
-			UIKit.corner(cell, 0.2)
-			UIKit.stroke(cell, owned and UIKit.Theme.outline or rar.color, UIKit.px(owned and 3 or 2.5))
-			if not owned then
-				-- Silhouette : un « ? » de la couleur de la rareté
-				label(C, { Text = "?", TextColor3 = rar.color, Outline = true, Max = 34, Position = UDim2.fromScale(0.1, 0.1), Size = UDim2.fromScale(0.8, 0.8), Parent = cell })
-			else
-				label(C, { Text = def.emoji, Position = UDim2.fromScale(0.05, 0.04), Size = UDim2.fromScale(0.42, 0.9), Parent = cell })
-				smallLabel(C, {
-					Text = def.name, Outline = true, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true,
-					Position = UDim2.fromScale(0.48, 0.06), Size = UDim2.fromScale(0.5, 0.56), Parent = cell,
-				})
-				smallLabel(C, { Text = ("Lv. %d"):format(owned.level), Outline = true, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.48, 0.62), Size = UDim2.fromScale(0.5, 0.32), Parent = cell })
+		UIKit.corner(tab, 0.22)
+		UIKit.stroke(tab, chosen and UIKit.Theme.outline or Color3.fromRGB(200, 180, 140), UIKit.px(chosen and 3 or 2))
+		label(C, { Text = unlocked and r.emoji or "🔒", Position = UDim2.fromScale(0.03, 0.12), Size = UDim2.fromScale(0.2, 0.76), Parent = tab })
+		label(C, {
+			Text = r.name, Outline = chosen, Max = 22, TextXAlignment = Enum.TextXAlignment.Left,
+			TextColor3 = chosen and Color3.new(1, 1, 1) or (unlocked and colors.text or colors.muted),
+			Position = UDim2.fromScale(0.26, 0.08), Size = UDim2.fromScale(0.72, 0.5), Parent = tab,
+		})
+		smallLabel(C, {
+			Text = done and "🏆 Complete!" or ("%d / %d"):format(have, #Config.ArtifactsByRegion[i].all), Max = 16,
+			TextXAlignment = Enum.TextXAlignment.Left, Outline = chosen, TextColor3 = chosen and Color3.new(1, 1, 1) or colors.muted,
+			Position = UDim2.fromScale(0.26, 0.58), Size = UDim2.fromScale(0.72, 0.34), Parent = tab,
+		})
+		tab.Activated:Connect(function()
+			if indexRegion ~= i then
+				indexRegion = i
+				UIKit.sound("tick", 1.2, 0.4)
+				renderIndex(C, content)
 			end
+		end)
+	end
+
+	-- PAGE DE DROITE : les objets du monde choisi
+	local r = Config.Regions[indexRegion]
+	local list = Config.ArtifactsByRegion[indexRegion].all
+	local done = st.collections[tostring(indexRegion)]
+	label(C, { Text = r.emoji .. " " .. r.name, Max = 32, Position = UDim2.fromScale(0.03, 0.02), Size = UDim2.fromScale(0.94, 0.09), Parent = right })
+	smallLabel(C, {
+		Text = done and "🏆 Collection complete: +" .. math.floor(Config.CollectionBonus * 100 + 0.5) .. "% money!"
+			or ("Find all %d to get +%d%% money!"):format(#list, math.floor(Config.CollectionBonus * 100 + 0.5)),
+		Max = 16, TextColor3 = done and colors.accent or colors.muted, Position = UDim2.fromScale(0.03, 0.11), Size = UDim2.fromScale(0.94, 0.06), Parent = right,
+	})
+	local scroll = UIKit.new("ScrollingFrame", {
+		BackgroundColor3 = Color3.fromRGB(246, 236, 210), BorderSizePixel = 0, Position = UDim2.fromScale(0.03, 0.19), Size = UDim2.fromScale(0.94, 0.78),
+		CanvasSize = UDim2.fromScale(1, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y,
+		ScrollBarThickness = UIKit.px(10), ScrollBarImageColor3 = LEATHER, Parent = right,
+	})
+	UIKit.corner(scroll, 0.03)
+	UIKit.stroke(scroll, Color3.fromRGB(200, 180, 140), UIKit.px(2))
+	UIKit.new("UIPadding", { PaddingTop = UDim.new(0, UIKit.px(8)), PaddingBottom = UDim.new(0, UIKit.px(8)), PaddingLeft = UDim.new(0, UIKit.px(8)), PaddingRight = UDim.new(0, UIKit.px(14)), Parent = scroll })
+	-- 3 cartes par ligne, hautes comme une carte à collectionner (proportions : suit l'animation d'ouverture)
+	local grid = UIKit.new("UIGridLayout", {
+		CellSize = UDim2.fromScale(0.3, 0), CellPadding = UDim2.new(0.025, 0, 0, UIKit.px(8)),
+		SortOrder = Enum.SortOrder.LayoutOrder, Parent = scroll,
+	})
+	UIKit.new("UIAspectRatioConstraint", {
+		AspectRatio = 1 / 1.15, AspectType = Enum.AspectType.ScaleWithParentSize, DominantAxis = Enum.DominantAxis.Width, Parent = grid,
+	})
+	for j, id in list do
+		local def = Config.ArtifactsById[id]
+		local rar = Config.Rarity[def.rarity]
+		local owned = st.artifacts[id]
+		local card = UIKit.new("Frame", { BackgroundColor3 = owned and rar.color or Color3.new(1, 1, 1), LayoutOrder = j, Parent = scroll })
+		UIKit.corner(card, 0.1)
+		UIKit.stroke(card, owned and UIKit.Theme.outline or rar.color, UIKit.px(owned and 3 or 2.5))
+		smallLabel(C, { Text = ("#%03d"):format(def.number), Max = 14, Outline = owned ~= nil, TextColor3 = owned and Color3.new(1, 1, 1) or rar.color, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.06, 0.02), Size = UDim2.fromScale(0.5, 0.1), Parent = card })
+		if owned then
+			UIKit.image({ Image = UIKit.icon(id), Position = UDim2.fromScale(0.12, 0.1), Size = UDim2.fromScale(0.76, 0.6), Parent = card })
+			label(C, { Text = def.name, Outline = true, Max = 18, TextWrapped = true, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.04, 0.68), Size = UDim2.fromScale(0.92, 0.17), Parent = card })
+			smallLabel(C, { Text = rar.name .. "  ·  Lv. " .. owned.level, Outline = true, Max = 14, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.04, 0.85), Size = UDim2.fromScale(0.92, 0.12), Parent = card })
+		else
+			label(C, { Text = "?", Outline = true, Max = 60, TextColor3 = rar.color, Position = UDim2.fromScale(0.2, 0.14), Size = UDim2.fromScale(0.6, 0.52), Parent = card })
+			label(C, { Text = "???", Max = 18, TextColor3 = colors.muted, Position = UDim2.fromScale(0.04, 0.68), Size = UDim2.fromScale(0.92, 0.17), Parent = card })
+			smallLabel(C, { Text = rar.name, Max = 14, TextColor3 = rar.color, Position = UDim2.fromScale(0.04, 0.85), Size = UDim2.fromScale(0.92, 0.12), Parent = card })
 		end
 	end
 end
@@ -531,11 +784,11 @@ end
 
 -- Clés : on ne redessine un panneau que si ce qu'il affiche a vraiment changé
 -- (sinon les boutons seraient recréés à chaque pièce gagnée)
-function keyResearch(C)
+local function keyResearch(C)
 	local st = C.state
-	local parts = { st.research, st.permits, tostring(selectedNode) }
+	local parts = { st.research, st.permits }
 	for _, n in C.Config.Nodes do
-		table.insert(parts, st.nodes[n.id] and "1" or "0")
+		table.insert(parts, tostring(C.nodeLevel(st, n.id)))
 	end
 	return table.concat(parts, ",")
 end
@@ -554,23 +807,20 @@ end
 
 local function keyShop(C)
 	local st = C.state
+	local placed = 0
+	for _ in st.placed do
+		placed += 1
+	end
 	return table.concat({
-		st.pedestals, st.workers, tostring(st.effects.workers), tostring(st.canPrestige),
-		tostring(st.money >= st.nextPedestalCost), tostring(st.money >= st.nextWorkerCost),
+		placed, #st.inventory, st.workers, tostring(st.effects.workers), tostring(st.canPrestige), tostring(st.money >= st.nextWorkerCost),
 	}, ",")
 end
 
-local function keyBoxes(C)
-	local st = C.state
-	return table.concat({ st.boxes.Basic or 0, st.boxes.Rare or 0, st.boxes.Epic or 0, st.boxes.Legendary or 0, st.pity, st.pityMax }, ",")
-end
-
 local RENDER = {
-	research = { title = "🔬 Research", render = renderResearch, key = keyResearch, w = 1.55, h = 0.86 },
-	map = { title = "🗺️ Island Map", render = renderMap, key = keyMap, w = 1.7, h = 0.8 },
+	research = { open = openResearch, render = renderResearch, key = keyResearch },
+	map = { title = "🗺️ Where do you dig?", render = renderMap, key = keyMap, w = 1.7, h = 0.8 },
 	shop = { title = "🏛️ My Museum", render = renderShop, key = keyShop, w = 1.3, h = 0.8 },
-	boxes = { title = "📦 My Boxes", render = renderBoxes, key = keyBoxes, w = 1.25, h = 0.82 },
-	index = { title = "📖 Item Index", render = renderIndex, key = keyIndex, w = 1.75, h = 0.86 },
+	index = { title = "📖 Item Index", render = renderIndex, key = keyIndex, w = 1.6, h = 0.88 },
 	store = { title = "⭐ Store", render = renderStore, w = 1.3, h = 0.75 },
 }
 
@@ -583,11 +833,12 @@ function Panels.open(C, name)
 	if not def then
 		return
 	end
-	if name == "research" and not selectedNode then
-		local n = C.affordableNode(C.state)
-		selectedNode = n and n.id or nil
+	local dim, content
+	if def.open then
+		dim, content = def.open(C)
+	else
+		dim, content = makePanel(C, def.title, def.w, def.h)
 	end
-	local dim, content = makePanel(C, def.title, def.w, def.h)
 	current = { name = name, dim = dim, content = content, render = def.render, keyFn = def.key }
 	current.key = def.key and def.key(C)
 	def.render(C, content)
@@ -610,8 +861,8 @@ function Panels.refresh(C)
 	end
 end
 
--- Petit panneau quand on touche un socle occupé
-function Panels.pedestalInfo(C, index, id)
+-- Petit panneau quand on touche un objet posé dans son musée
+function Panels.itemInfo(C, uid, id)
 	local UIKit, Config = C.UIKit, C.Config
 	local colors = UIKit.Light
 	local st = C.state
@@ -620,18 +871,76 @@ function Panels.pedestalInfo(C, index, id)
 	local level = st.artifacts[id] and st.artifacts[id].level or 1
 	Panels.close()
 	local dim, content = makePanel(C, def.emoji .. " " .. def.name, 0.95, 0.55)
-	current = { name = "pedestal", dim = dim, content = content, render = function() end }
+	current = { name = "item", dim = dim, content = content, render = function() end }
 	local value = def.value * (1 + (level - 1) * Config.Museum.levelBonus) * st.multiplier
 	smallLabel(C, { Text = ("%s  ·  Level %d/%d"):format(rar.name, level, Config.MaxLevel), TextColor3 = rar.color, Size = UDim2.fromScale(1, 0.16), Parent = content })
 	smallLabel(C, { Text = ("Earns $%s per visitor"):format(Config.Format(value)), Position = UDim2.fromScale(0, 0.2), Size = UDim2.fromScale(1, 0.14), Parent = content })
 	smallLabel(C, { Text = "Duplicates from boxes level it up.", TextColor3 = colors.muted, Position = UDim2.fromScale(0, 0.37), Size = UDim2.fromScale(1, 0.12), Parent = content })
-	local take = UIKit.button({ Text = "Take back", BackgroundColor3 = colors.panel2, Position = UDim2.fromScale(0.05, 0.62), Size = UDim2.fromScale(0.42, 0.3), Parent = content })
+	local take = UIKit.button({ Text = "🎒 Take back", BackgroundColor3 = colors.panel2, Position = UDim2.fromScale(0.05, 0.62), Size = UDim2.fromScale(0.42, 0.3), Parent = content })
 	take.Activated:Connect(function()
-		C.Remotes.PlaceArtifact:InvokeServer(index, nil)
+		C.Remotes.StoreItem:InvokeServer(uid)
 		Panels.close()
 	end)
 	local ok = UIKit.button({ Text = "OK", BackgroundColor3 = colors.accent, Position = UDim2.fromScale(0.53, 0.62), Size = UDim2.fromScale(0.42, 0.3), Parent = content })
 	ok.Activated:Connect(Panels.close)
+end
+
+-- Ascenseur : un bouton par étage ; les étages pas encore construits sont montrés verrouillés
+function Panels.floors(C, plotIndex, here)
+	local UIKit = C.UIKit
+	local colors = UIKit.Light
+	local st = C.state
+	if not st then
+		return
+	end
+	local plot = workspace.Plots:FindFirstChild("Plot" .. tostring(plotIndex))
+	local built = plot and (plot:GetAttribute("FloorsBuilt") or 0) or 0
+	Panels.close()
+	local dim, content = makePanel(C, "⬆️ Elevator", 0.9, 0.72)
+	current = { name = "floors", dim = dim, content = content, render = function() end }
+	local total = built + 2 -- les étages construits + le prochain, verrouillé
+	local h = math.min(0.2, 0.94 / total)
+	for k = total - 1, 0, -1 do
+		local y = (total - 1 - k) * h
+		local f = UIKit.tile({ Position = UDim2.fromScale(0, y), Size = UDim2.fromScale(1, h - 0.02), Round = 0.2, Parent = content })
+		local locked = k > built
+		local count = 0
+		if plotIndex == st.plotIndex then
+			for _, p in st.placed do
+				if p.f == k then
+					count += 1
+				end
+			end
+		end
+		label(C, { Text = ("Floor %d"):format(k + 1), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = locked and colors.muted or colors.text, Position = UDim2.fromScale(0.04, 0.1), Size = UDim2.fromScale(0.4, 0.8), Parent = f })
+		smallLabel(C, {
+			Text = locked and "🔒 Sign The Buyout to build it" or (plotIndex == st.plotIndex and ("%d item(s)"):format(count) or ""),
+			TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = colors.muted, Position = UDim2.fromScale(0.36, 0.2), Size = UDim2.fromScale(0.34, 0.6), Parent = f,
+		})
+		local text, color = "Go", colors.blue
+		if k == here then
+			text, color = "You're here", colors.panel2
+		elseif locked then
+			text, color = "🔒", colors.panel2
+		end
+		local b = UIKit.button({ Text = text, BackgroundColor3 = color, Position = UDim2.fromScale(0.72, 0.12), Size = UDim2.fromScale(0.26, 0.76), Parent = f })
+		b.Activated:Connect(function()
+			if locked then
+				C.toast("Unlock region 3, then sign The Buyout at your museum entrance to build a new floor!")
+				return
+			end
+			if k == here then
+				return
+			end
+			local ok, msg = C.Remotes.Elevator:InvokeServer(plotIndex, k)
+			Panels.close()
+			if ok then
+				UIKit.sound("open", 0.9, 0.6)
+			elseif msg then
+				C.toast(msg, "error")
+			end
+		end)
+	end
 end
 
 return Panels

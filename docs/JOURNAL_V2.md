@@ -231,3 +231,193 @@ Rapport complet : `docs/playtests/2026-11-30-phase2-leo.md`.
 
 Captures : `docs/captures/phase3/grisee_*.jpg`. **En attente : validation intermédiaire de l'auteur sur les tailles et l'emplacement des éléments.**
 
+
+### Lot de modifications de l'auteur après la passe « boîtes grises » (2026-11-30)
+Demandes de l'auteur (capture de référence : sols vert vif en damier à gros tenons carrés, allées saumon,
+arbres et caisses en cubes) et réponses aux questions :
+- **Plus de verre du tout** : musée ouvert (sol, piliers et toit de couleur), on traverse tout.
+- **Box : minuteur puis tap** (Basic 10 s, Rare 30 s, Epic 1 min, Legendary 2 min ; 1re box du tutoriel 3 s).
+- **Décor : classiques de musée** (squelette de T-rex, pyramide à degrés, grande tête de pierre, ruines) + arbres,
+  buissons et caisses en briques comme sur la référence.
+- Style LEGO : textures à tenons créées par Claude (`assets/textures/make_textures.py`), envoyées sur Roblox,
+  ids dans `Config.Textures`.
+
+Fait (ce lot touche aussi des étapes prévues en phases 4 et 6, à la demande de l'auteur) :
+| Demande | Fait |
+|---|---|
+| Barre de téléport : Dig + My Museum, collée en haut | Bouton Shops retiré, barre à 2 px du haut |
+| Inventaire collé en bas | Nouvelle **barre d'objets** (5 cases + 🎒 sac) au ras du bas ; gros DIG juste au-dessus |
+| Tapis : flèches + mouvement visible | Texture chevron sur chaque segment, défilement côté client à la vitesse du tapis (sens vérifié vu de dessus) |
+| Plus de vitrines, murs traversables | Plus aucun verre ; piliers, toit, enseigne sans collision ; étages : garde-corps invisibles seulement en hauteur |
+| Pas de socle : choisir dans la barre, poser au sol, R pour tourner, 1-5 sur PC | Mode pose (`Build.luau`) : fantôme vert/rouge sur une grille de 4 studs, clic = poser, R = quart de tour, Échap/Q = annuler ; téléphone : fantôme devant le perso ou là où on touche + boutons Rotate/Place/Cancel. Serveur : `PlaceItem`, `StoreItem`, `SetHotbar`. Socles P1..P10, `BuyPedestal`, `PlaceArtifact` supprimés |
+| Petits bonshommes qui sortent du sol par un bloc central | Visiteurs mini (≈ 2 studs), sortent du bloc `VisitorSpawn` au centre, vont devant chaque objet (face avant), paient, replongent |
+| Arrière doublé, sans murs, dépôt de la largeur de la maison | Terrain 100 × 145 (arrière 70 de profondeur), plus de murs, zone `BoxDeposit` 68 × 28 |
+| Sol style LEGO | Damier de tenons sur pelouses, sols des musées, arrière, place ; tenons sur trottoir, allées, décor |
+| Monde trop vide | ~40 éléments de décor sur la place et entre les terrains |
+| Box : dig → inventaire → déposer à l'arrière → ouvrir | Box dans la barre/sac, `DropBox` (près de la zone, case libre, max 10), minuteur affiché au-dessus, `OpenDeposit` (tap) → roue + carte. Ouverture directe depuis le menu supprimée |
+| Fouille : la case disparaît par couches | 2 couches mini par case, dégâts 1,25 qui débordent sur la couche suivante : 1er coup = moitié de la 1re couche, 2e = fin de la 1re + début de la 2e, encore 2 coups. Trou qui grandit au centre de la case. Le nombre de couches n'est pas envoyé au client (il trahirait les grosses box) |
+| Arbre : 4-5 niveaux par amélioration | 13 compétences, 3 à 5 niveaux (prix × 1,6 à 2 par niveau), pastilles de niveau, bouton Upgrade. Anciennes sauvegardes migrées (v2) |
+| Ascenseur dans un coin après la renaissance | Plateforme dans le coin arrière gauche de chaque étage, invite « Change floor » (E) → menu des étages (verrouillés montrés) ; on arrive tourné vers le centre ; les planchers au-dessus du joueur deviennent non solides chez lui (la caméra ne se colle plus au plafond) |
+
+Données : `version = 2`, `placed["<uid>"] = { id, f, x, z, r }`, `hotbar["1".."5"]`, `deposits["<uid>"]`, `nextUid`,
+`nodes[id] = niveau`. Migration : objets des socles rendus à l'inventaire, anciens nœuds convertis en niveaux.
+
+### Tests du lot (en Play)
+| Test | Résultat |
+|---|---|
+| `selftest` / `selftestBroken` | ✅ PASS (12 groupes) / 11 défauts trouvés sur 10 injectés (nouveaux contrôles : objets posés, barre, dépôts, niveaux) |
+| Tutoriel 0 → 2 en jouant (fouille, carte, barre, pose au sol avec R, achat recherche) | ✅ objet posé `r = 1`, étape 2 |
+| Arbre : 3 achats successifs du même nœud | ✅ coûts 1 → 2 → 3, puis « Upgrade 5 », Lv 3/5 |
+| Fouille : 1, 2, 3 coups sur 3 cases | ✅ trou à 62 %, couche 1 finie + trou 25 %, trou 87 % |
+| Dépôt de 2 box, minuteurs, ouverture au clic | ✅ après correction (clic sur tout le modèle) : roue + carte |
+| Ascenseur rez-de-chaussée → étage 2, pose à l'étage | ✅ arrivée à y = 21,4 (debout), objet `f = 1` |
+| Flèches du tapis | ✅ après 2 corrections : défilement 20 studs/s dans le sens de la marche |
+| Exploits : 22 appels invalides (hors grille, hors limites, bloc visiteurs, ascenseur, étage verrouillé, rotation 7, objet non possédé, NaN, table, étage 0,5, uid inconnu, case de barre 9, réf. inventée, box inconnue, trop loin, box d'un autre, ascenseur d'un autre musée / loin / étage verrouillé / 0,5) | ✅ tous refusés |
+| Double pose sur la même case | ✅ « Something is already here » |
+| Rafale de 30 poses sans attente | ✅ 1 acceptée, 29 refusées (délai 0,12 s) |
+| 100 poses aléatoires (2 étages, rotations) puis `selftest` | ✅ 27 posées / 73 refusées à raison (étage verrouillé, cases interdites), PASS |
+| Console | ✅ aucune erreur du jeu (avertissement DataStore connu ; un asset 203785492 du ciel déjà présent) |
+| `check_texts.py` | ✅ 0 chaîne française |
+
+Bugs trouvés et corrigés pendant les tests : clic sur une box sans effet (couvercle/ruban recouvraient la pièce
+cliquable) ; flèches immobiles (le jeu charge la carte par morceaux : la liste des flèches était vide au démarrage) ;
+flèches à l'envers (image retournée, sens de défilement inversé) ; sortie d'ascenseur tournée vers l'extérieur ;
+objets trop plats ; symbole « ⟳ » absent de la police (→ 🔄) ; Config en cache dans BuildMap en Édition.
+
+Non vérifié : téléphone (boutons Rotate/Place, toucher le sol), plusieurs joueurs, équilibrage de la fouille à 4 coups
+par case avec 20 s (il sera plus dur d'extraire une box entière : à surveiller au prochain playtest).
+
+Captures : `docs/captures/phase3/v3_*.jpg` (15). Pièces dans Workspace : ≈ 805.
+**En attente : retour de l'auteur sur ce lot.**
+
+### Deuxième lot de retouches de l'auteur (2026-11-30)
+Demandes (avec 6 captures de référence) et décisions :
+- Icônes et objets faits **dans Blender** (pas de gros blocs avec un emoji) → **vrais modèles Blender** pour les objets du musée.
+- Enseigne du musée illisible → la refaire, façon enseigne de boutique.
+- HUD façon référence (icônes 3D sans boîte, panneaux à bandeau), palette **sable + turquoise égyptien + or**, **jamais de couleurs pâles**.
+- **Classements** visiteurs / argent / likes → **panneaux sur la place**.
+- Arbre de compétences façon référence (nœuds reliés, détails en bas), en forme de **squelette de T-rex**.
+- Le tutoriel donnait un objet avant la box : il doit suivre la vraie boucle.
+
+Fait :
+| Demande | Fait |
+|---|---|
+| Icônes Blender | `assets/blender/build_assets.py` (Blender 5.3 sans interface) : 25 objets + 14 icônes de HUD + 4 box, modélisés en primitives arrondies, contour sombre, rendu EEVEE 512 px transparent. 43 icônes envoyées sur Roblox (`Config.Icons`, `assets/blender/icon_ids.json`). Planche : `docs/captures/phase3/v4_10_icones_blender.png` |
+| Objets 3D dans le musée | 25 FBX exportés (une pièce par couleur, nom `NN_R_G_B_F`). **Envoi bloqué** : le dossier `assets` doit être autorisé dans les permissions MCP de l'Assistant. `tools/ImportItemModels.luau` est prêt (import + recoloration → `ReplicatedStorage.ItemModels`), `Visuals.item` les utilise dès qu'ils existent. En attendant : bloc à tenons avec l'icône 3D en façade |
+| Enseigne | Panneau turquoise 28 × 8, cadre en briques or, « NOM'S » en or + « MUSEUM » en blanc à gros contour, ligne étages/likes |
+| HUD | Menus et Store/Friends en icônes 3D + libellé à contour, sans fond ; argent/recherche/permis avec icônes 3D ; Dig/My Museum et DIG avec pioche et musée 3D ; barre d'objets et sac en icônes 3D ; icônes préchargées à l'arrivée |
+| Panneaux | Corps sable, bandeau turquoise avec frise or, cadre or épais ; cartes, roue, sac, index en icônes 3D ; sols des musées et place en couleurs franches |
+| Bandeau de quête | Parchemin 3D + « STEP n/5 » en or + objectif en blanc (remplace le bandeau gris) |
+| Classements | 3 panneaux en briques sur la place (Top Visitors, Top Money, Top Likes). `LeaderboardService` : OrderedDataStore une fois publié (tous les joueurs), sinon joueurs du serveur ; valeurs en direct toutes les 10 s. Nouvelles stats sauvegardées : `stats.visitors`, `stats.earned`, `likes` (les likes ne repartent plus à 0 à chaque session) |
+| Arbre T-rex | 20 compétences + Lab (hanche) : colonne/cou/crâne = Fouille, côtes et queue = Musée, pattes = Box, bras = Permis ; os entre les compétences (gris → clairs une fois achetées), nœuds ronds couleur de branche, coût ou niveau dessous, molette = zoom, glisser = déplacer, bandeau de détails en bas. Nouvelles compétences : Lucky Strike (case entière d'un coup), Golden Pickaxe, Treasure Nose, Comfy Benches, Gift Shop, Double Find (2e objet), Bigger Drop Zone (+2 places de dépôt) |
+| Tutoriel = boucle de jeu | 1 creuser (la case qui brille cache une **box**) → 2 la poser derrière le musée → 3 l'ouvrir (3 s, toujours la manette) → 4 poser l'objet → 5 acheter une compétence. Flèche au sol à chaque étape, HUD qui se dévoile au fil des étapes |
+
+Tests (en Play) : tutoriel joué en entier de l'étape 1 à 5 ✅ ; arbre : 4 achats, branches colorées, os éclairés ✅ ;
+classements remplis en direct (29 visiteurs, $28) ✅ ; `selftest` PASS (nouveaux contrôles `likes`, `stats.visitors`,
+`stats.earned`), `selftestBroken` 11/10 ✅ ; console sans erreur du jeu ✅ ; `check_texts.py` 0 ✅.
+Corrigé en route : arbre minuscule (taille mesurée pendant l'animation d'ouverture → tout en proportions),
+os peu visibles, carte de box qui chevauchait le texte de fin de fouille, icônes vides au 1er affichage (préchargement).
+Note : Rojo signale qu'il ne trouve pas `ServerStorage.Tools` (dossier recréé à la main) ; les outils se chargent
+par le petit serveur HTTP local (voir CLAUDE.md).
+
+Captures : `docs/captures/phase3/v4_*.jpg`.
+
+### 2026-11-30 — Arbre de recherche refait (demande de l'auteur)
+
+Demande : partir d'un point de base, ne pas voir tout l'arbre (il se révèle à chaque achat), un point par niveau
+(les 5 niveaux d'une amélioration = 5 points distincts), parties par catégorie reliées par un seul point
+(Fouille au départ, puis Musée, Chance…), et une interface réduite à un grand cadre noir à fermer, avec seulement
+le nombre de points de recherche ; les effets n'apparaissent qu'au clic sur un point.
+
+Fait :
+- `Config.TreeSeries` : 24 suites → 75 points générés (`shovel_1`..`shovel_5`, etc.), placés sur une grille.
+  Camp (🏕️, gratuit) au centre. **Fouille** visible dès le départ (Stronger Shovel, Longer Digs, Treasure Sense,
+  Power Dig, Lucky Strike, Golden Pickaxe, Workers 📜). Trois **portes** (un seul point qui relie la partie) :
+  🏛️ Museum Wing après Longer Digs II, 🧿 Lucky Charm (Chance) après Treasure Sense III, 🧰 Box Workshop après
+  Stronger Shovel V. Coût total : 229 points de recherche.
+- Points de recherche : +1 par nouvel objet **et +1 à chaque montée de niveau d'un doublon** (avant : seulement
+  au niveau max, soit 50 points pour tout le jeu, trop peu pour 75 points). Réglable dans `Config.Research`.
+- Serveur : un point = un achat, il faut le(s) point(s) d'avant. Sauvegardes v3 : migration des anciens niveaux
+  (`shovel = 3` → `shovel_1..3`) en offrant les points qui y mènent.
+- Interface : cadre noir plein écran, 🔬 (et 📜 s'il y en a) en haut à gauche, X rouge en haut à droite. On ne
+  voit que les points achetés (couleur de la partie) et achetables (sombres, bord coloré, qui pulsent si on peut
+  payer). Toucher un point → fiche en bas (nom, effet, bouton Buy) ; toucher le vide la ferme. Glisser = déplacer,
+  molette / pincer = zoom. Un nouveau point apparaît avec un saut ; une nouvelle partie est annoncée
+  (« New research area: Museum! »).
+- `selftest` : nouveau contrôle « point acquis sans le point d'avant » ; `selftestBroken` 12/11 ✅.
+
+Tests (en Play) : cadre noir avec seulement Camp + 2 points ✅ ; clic → fiche, achat → Shovel II révélé ✅ ;
+14 achats d'affilée → 3 annonces de nouvelles parties ✅ ; glisser + zoom ✅ ; toucher le vide ferme la fiche ✅ ;
+X ferme ✅ ; `selftest` PASS ✅ ; console sans erreur du jeu ✅ ; `check_texts.py` 0 ✅.
+À voir : la molette zoome aussi la caméra 3D derrière le cadre ; pincer non testé sur un vrai téléphone.
+
+### Troisième lot de retouches de l'auteur (2026-11-30)
+| Demande | Fait |
+|---|---|
+| Structure rose → plus métallique, avec un toit | Charpente en acier (poteaux `Metal` + pieds, poutres et bord de sol en tôle striée), y compris étages et ascenseur. Toit à deux pans en tôle nervurée, faîtage, gouttières, pignons vitrés (`MuseumService.buildRoof`), posé sur le dernier étage et qui monte avec les étages. Non solide ; le client l'efface (85 %) quand on est dessous pour voir le musée |
+| Visiteurs qui tombent du plafond | Ils tombent du plafond du rez-de-chaussée à un endroit au hasard (rebond), visitent, puis remontent d'un bond. Bloc central supprimé, la case du centre redevient libre (`Config.Place.reserved`) |
+| Monde = une île, couleurs plus nuancées | Le Baseplate devient la mer (plus basse) ; île ronde en herbe de 300 de rayon + plage ; 70 taches d'herbe claire/foncée. Palette plus profonde (sable ocre, terre cuite, herbe moins fluo), chaque dalle légèrement différente (`tint`). Saturation de l'éclairage 0,3 → 0,12, ombres un peu plus marquées. Sol du musée 1 : brun au lieu de rose |
+| Pas de fenêtre en fin de fouille | Plus de panneau « Dig complete » ni de carte : gros message au centre (« 📦 +1 BOX! », nom de l'objet trouvé ou « No whole box... ») qui va se ranger sous la barre de téléportation puis s'efface. Le tracé au sol mène ensuite au dépôt (box), à la box prête ou à la salle (objet), tutoriel ou non ; « My Museum » clignote quand on est loin |
+| Retirer l'onglet Bag | Sac supprimé (bouton, panneau). La barre de 5 cases se remplit toute seule côté serveur (`HotbarClean`) ; ce qui ne tient pas attend qu'une case se libère (« +N waiting » à droite de la barre). Les taux de drop, qui étaient dans le sac, s'affichent quand on tient une box |
+| Emojis plutôt qu'icônes 3D dans le HUD | 💰 argent, 💵 revenu, 🧪 recherche, 📜 tokens, 🔬 Research, 📖 Index, 🗺️ Map, 🏛️ Museum, 🛒 Store, 👥 Friends, ⛏️ Dig. (Les icônes Blender restent pour les objets et les box.) |
+| Revenu, recherche, tokens en bas à gauche | Colonne en bas à gauche (sur téléphone : un peu plus haut, au-dessus du joystick) ; l'argent reste en haut à droite |
+
+Tests (en Play) : `selftest` PASS, `selftestBroken` 12/11 ✅ ; visiteur suivi : y 16 → 1,5 avec rebond ✅ ; toit présent et
+effacé sous le toit ✅ ; fin de fouille : message puis rangement sous la barre ✅ ; barre remplie auto (5 cases + « +3 waiting ») ✅ ;
+taux affichés en tenant une box ✅ ; console sans erreur du jeu ✅ ; `check_texts.py` 0 ✅.
+Corrigé en route : une retouche du texte d'aide des box n'avait pas été appliquée (indentation), refaite.
+Non vérifié : rendu sur téléphone (position de la colonne en bas à gauche par rapport au joystick).
+→ Retour de l'auteur : « encore des retouches » (lot suivant).
+
+### Quatrième lot de retouches de l'auteur (2026-11-30)
+| Demande | Fait |
+|---|---|
+| Visiteurs : arrivent, tombent et repartent du même bloc | Trappe en acier bordée de jaune au plafond du rez-de-chaussée (centre) : le visiteur en tombe, visite, revient dessous et y remonte d'un bond. Case du centre de nouveau réservée (zone d'atterrissage) |
+| Toit plat (plusieurs étages), intérieur éclairé | Toit plat en tôle striée avec rebord, posé sur le dernier étage. Toit et planchers d'étage ne font plus d'ombre ; 4 plafonniers (néon + SurfaceLight) à chaque étage |
+| Au début : pas de gros DIG, apparition devant le bac + tracé jaune | Nouveau joueur (tutoriel 0) posé sur la place devant le bac, côté de son musée, caméra derrière lui ; tracé jaune jusqu'au sable. Le gros DIG n'apparaît que dans le bac (serveur : on ne creuse que dans le bac, tutoriel compris) |
+| Objet tenu à la main, tutoriel plus simple | Case choisie = petite copie de l'objet (ou de la box) soudée à la main droite. Textes : « Walk to the sand and tap DIG! », « Put your box on the blue zone! », « Tap your box to open it! », « Put your item in your museum! », « Buy a skill in Research! » ; aides de pose raccourcies |
+| Box : seulement dans le Box Drop, pas de rotation | Visée limitée à la zone de dépôt (plus le sol arrière) ; bouton Rotate caché et touche R ignorée pour une box |
+| Logo de la touche R pour Rotate | Touche « R » dessinée dans le coin du bouton Rotate (claviers) |
+| Plus rien en haut à droite | Colonne en bas à gauche : 🛒 Store, puis 💰 argent total, juste dessous 💵 argent/s, puis 🧪 recherche, 📜 tokens |
+| Moins d'éléments à l'écran | Flanc droit : Research et Index seulement. Friends supprimé. Bouton Museum retiré : le panneau du musée (ouvriers, renaissance) s'ouvre par l'invite « Manage museum » à l'entrée de SON musée |
+| La carte seulement au DIG | Après le tutoriel, DIG ouvre « Where do you dig? » : « ⛏️ Dig here! » sur chaque région possédée (choisit la région puis lance la fouille), déblocage des suivantes au même endroit |
+
+Tests (en Play) : nouveau joueur à 40 studs du centre, face au bac, tracé jaune visible, DIG absent hors du bac puis présent
+dedans ✅ ; toit plat + étage + plafonniers + trappe (captures) ✅ ; objet en main, Rotate avec « R » ; box en main, Rotate caché,
+taux affichés ✅ ; DIG → carte → « Dig here! » → fouille ✅ ; panneau du musée par l'invite de l'entrée ✅ ; pose au centre refusée ✅ ;
+`selftest` PASS, `selftestBroken` 12/11 ✅ ; console sans erreur du jeu ✅ ; `check_texts.py` 0 ✅.
+Corrigé en route : boucle client qui plantait quand le musée n'était pas encore chargé (streaming : le joueur apparaît loin de
+son musée) ; tracé qui passait sous le sable ; DIG qui sautait la carte (le clic était pris pour « vient de la carte ») ;
+taches d'herbe qui transparaissaient dans les musées (plus aucune sous un terrain).
+Non vérifié : tutoriel complet rejoué de bout en bout avec ces changements, l'objet tenu n'est visible que par soi (pas par
+les autres joueurs), téléphone.
+**En attente : retour de l'auteur sur ce lot.**
+
+### Cinquième lot de retouches de l'auteur (2026-11-30)
+| Demande | Fait |
+|---|---|
+| Recentrer Place / Cancel quand il n'y a plus que deux boutons | Box en main (pas de Rotate) : Place et Cancel se recentrent ; avec un objet, les trois boutons reprennent leur place |
+| Sol du musée blanc | Sols des 6 musées blancs (238, 238, 234) ; les étages reprennent la couleur du sol |
+| Index façon livre / « pokédex » | Livre en cuir à deux pages : à gauche les mondes (onglets : emoji ou 🔒, nom, x / n, 🏆), à droite les objets du monde choisi dans un encadré qui défile, 3 cartes par ligne (numéro, image, nom, rareté, niveau ; « ? » et « ??? » de la couleur de rareté si pas trouvé). Le monde ouvert reste choisi d'une ouverture à l'autre |
+
+Tests (en Play) : index ouvert, changement de monde, défilement, 3 colonnes ✅ ; box en main : Place / Cancel centrés ✅ ;
+sol blanc ✅ ; `selftest` PASS ✅ ; `check_texts.py` 0 ✅.
+Corrigé en route : cartes de l'index trop grandes puis minuscules (taille calculée pendant l'animation d'ouverture, puis
+toile de défilement de largeur nulle) → proportions + contrainte de format.
+Note : pendant ce lot, `Config` (objets supplémentaires, `a.number`) et la numérotation de l'index ont été modifiés en
+parallèle par ailleurs ; pas touché à ces changements.
+**En attente : retour de l'auteur sur ce lot.**
+
+### 2026-11-30 — Modèles 3D téléchargés (consoles et manettes)
+
+| Demande | Fait |
+|---|---|
+| Mettre 10 modèles GLB (Sketchfab) dans le jeu | 9 modèles distincts (les 2 PS Vita étaient identiques). Remplacent Pixel Controller (manette 8BitDo), Arcade Joystick (stick 8BitDo), Pocket Console (Gameboy) ; **6 nouveaux objets en région 1** (choix de l'auteur) : Woodgrain Console (Common), Gray Disc Console (Common), Slim Disc Console (Rare), Widescreen Handheld (Rare), Slim White Console (Epic), Next-Gen Tower (Legendary). Région 1 : 11 objets |
+| Logos | Effacés (choix de l'auteur) : `assets/models/clean_textures.py` repeint SONY, PS4, PS2, Atari, 8BITDO, étiquettes ; écran d'accueil de la Vita remplacé par un dégradé bleu ; logos en relief de la PS4 retirés |
+| Conversion | `assets/blender/import_glb.py` : une pièce, simplifiée (≤ 8 000 triangles ; PS5 en 8 pièces par couleur), texture unique, icône même style. 9 FBX envoyés (Open Cloud, approuvés), textures et icônes envoyées ; `tools/ImportItemModels.luau` pose la texture → `ReplicatedStorage.ItemModels` (place sauvegardée, v3) |
+| Taille au sol | `Visuals.item` : les objets plats ne dépassent plus 1,8 × leur hauteur de rareté en largeur |
+| Index | Numéros `#001…` = rang dans `Config.Artifacts` (n'est plus « 5 par région ») |
+
+Tests : rangée des 9 modèles vue dans Studio (faces avant vers -Z, textures OK) ✅ ; `selftest` PASS ✅ ; `check_texts.py` 0 ✅.
+À décider : le modèle Atari est sous licence CC-BY-NC (non commercial) → à remplacer avant les gamepasses.
+Crédits CC-BY à afficher (liste : `assets/models/CREDITS.md`).

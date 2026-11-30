@@ -8,8 +8,8 @@ local Lighting = game:GetService("Lighting")
 Lighting.ClockTime = 14
 Lighting.Brightness = 3.2
 Lighting.ExposureCompensation = 0.05
-Lighting.Ambient = Color3.fromRGB(150, 150, 160) -- était 70,70,70 : ombres beaucoup moins sombres
-Lighting.OutdoorAmbient = Color3.fromRGB(190, 190, 205)
+Lighting.Ambient = Color3.fromRGB(128, 128, 140) -- ombres douces mais présentes (relief, nuances)
+Lighting.OutdoorAmbient = Color3.fromRGB(160, 162, 178)
 Lighting.EnvironmentDiffuseScale = 1
 Lighting.EnvironmentSpecularScale = 0.5
 Lighting.ShadowSoftness = 0.3
@@ -33,10 +33,10 @@ atmo.Decay = Color3.fromRGB(120, 175, 255)
 atmo.Glare = 0
 atmo.Haze = 0
 
--- Couleurs plus vives
+-- Couleurs vives sans être criardes (retour de l'auteur, 2026-11-30 : plus de nuances)
 local cc = get("ColorCorrectionEffect", "Vivid")
-cc.Saturation = 0.3
-cc.Contrast = 0.1
+cc.Saturation = 0.12
+cc.Contrast = 0.08
 cc.Brightness = 0.02
 cc.TintColor = Color3.new(1, 1, 1)
 
@@ -51,12 +51,7 @@ if dof then
 	dof.Enabled = false -- pas de flou : tout doit rester net et lisible
 end
 
--- Sol : vert vif
-local base = workspace:FindFirstChild("Baseplate")
-if base then
-	base.Color = Color3.fromRGB(130, 215, 60)
-	base.Material = Enum.Material.SmoothPlastic
-end
+-- Le sol (île, mer) est réglé par tools/BuildMap.luau
 
 print("Éclairage plein soleil appliqué ✔")
 

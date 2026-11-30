@@ -12,6 +12,8 @@
 		teleport "museum"|"dig"|"shops"  déplace le personnage
 		selftest                         vérifie les invariants serveur, renvoie un rapport
 		selftestBroken                   vérifie que selftest détecte des défauts injectés exprès
+		readyBoxes                       termine le minuteur de toutes les box déposées
+		item "<id>"                      donne un objet (comme s'il sortait d'une box)
 ]]
 local Players = game:GetService("Players")
 local HttpService = game:GetService("HttpService")
@@ -78,8 +80,11 @@ local function checkPlayer(S, player, override)
 	end
 
 	count()
-	for _, field in { "money", "research", "permits", "prestige", "workers", "pity" } do
+	for _, field in { "money", "research", "permits", "prestige", "workers", "pity", "likes" } do
 		check(isNumber(data[field]) and data[field] >= 0, field .. " invalide : " .. tostring(data[field]))
+	end
+	for _, field in { "visitors", "earned" } do
+		check(isNumber(data.stats[field]) and data.stats[field] >= 0, "stats." .. field .. " invalide : " .. tostring(data.stats[field]))
 	end
 
 	count()
@@ -99,21 +104,45 @@ local function checkPlayer(S, player, override)
 	end
 
 	count()
-	local seen = {}
-	for key, id in data.displayed do
-		local idx = tonumber(key)
-		check(idx ~= nil and idx >= 1 and idx <= data.pedestals, "socle exposé hors limites : " .. tostring(key))
-		check(data.artifacts[id] ~= nil, "objet exposé non possédé : " .. tostring(id))
-		check(not seen[id], "objet exposé deux fois : " .. tostring(id))
-		seen[id] = true
+	local seen, cells = {}, {}
+	for uid, p in data.placed do
+		check(type(p) == "table" and data.artifacts[p.id] ~= nil, "objet posé non possédé : " .. tostring(uid))
+		if type(p) == "table" then
+			check(not seen[p.id], "objet posé deux fois : " .. tostring(p.id))
+			seen[p.id] = true
+			check(Config.PlaceCellOk(p.x, p.z), "objet posé hors grille / hors limites : " .. tostring(uid))
+			check(isNumber(p.f) and p.f >= 0 and p.f <= data.prestige, "objet posé sur un étage verrouillé : " .. tostring(uid))
+			check(p.r == 0 or p.r == 1 or p.r == 2 or p.r == 3, "rotation invalide : " .. tostring(uid))
+			local cell = ("%s:%s:%s"):format(tostring(p.f), tostring(p.x), tostring(p.z))
+			check(not cells[cell], "deux objets sur la même case : " .. cell)
+			cells[cell] = true
+			check(tonumber(uid) ~= nil and tonumber(uid) < data.nextUid, "identifiant d'objet posé invalide : " .. tostring(uid))
+		end
 	end
 	for _, id in data.inventory do
 		check(data.artifacts[id] ~= nil, "objet en inventaire non possédé : " .. tostring(id))
-		check(not seen[id], "objet à la fois exposé et en inventaire : " .. tostring(id))
+		check(not seen[id], "objet à la fois posé et en inventaire : " .. tostring(id))
 	end
 
 	count()
-	check(data.pedestals >= Config.Museum.startPedestals and data.pedestals <= Config.Museum.maxPedestals, "nombre de socles hors limites : " .. tostring(data.pedestals))
+	for slot, ref in data.hotbar do
+		local n = tonumber(slot)
+		check(n ~= nil and n >= 1 and n <= Config.Hotbar.slots, "case de barre invalide : " .. tostring(slot))
+		check(type(ref) == "string" and (ref:sub(1, 2) == "i:" or ref:sub(1, 2) == "b:"), "entrée de barre invalide : " .. tostring(ref))
+	end
+
+	count()
+	local depCount, depCells = 0, {}
+	for uid, d in data.deposits do
+		depCount += 1
+		check(BOX_KINDS[d.k] == true and Config.Regions[d.r] ~= nil, "box déposée invalide : " .. tostring(uid))
+		check(Config.DepositCellOk(d.x, d.z), "box déposée hors zone : " .. tostring(uid))
+		check(isNumber(d.at), "minuteur de box invalide : " .. tostring(uid))
+		local cell = tostring(d.x) .. ":" .. tostring(d.z)
+		check(not depCells[cell], "deux box au même endroit : " .. cell)
+		depCells[cell] = true
+	end
+	check(depCount <= Config.Deposit.max + S.Progression.GetEffects(data).depositSlots, "trop de box déposées : " .. depCount)
 
 	count()
 	for i, b in data.boxes do
@@ -126,8 +155,13 @@ local function checkPlayer(S, player, override)
 	check(table.find(data.regions, data.currentRegion) ~= nil, "région courante non débloquée : " .. tostring(data.currentRegion))
 
 	count()
-	for id in data.nodes do
-		check(Config.NodesById[id] ~= nil, "nœud inconnu : " .. tostring(id))
+	for id, level in data.nodes do
+		local node = Config.NodesById[id]
+		check(node ~= nil, "nœud inconnu : " .. tostring(id))
+		check(node == nil or (isNumber(level) and level >= 1 and level <= node.max), "niveau de nœud invalide : " .. tostring(id) .. " = " .. tostring(level))
+		for _, r in node and node.requires or {} do
+			check(data.nodes[r] ~= nil, ("point acquis sans le point d'avant : %s (manque %s)"):format(id, r))
+		end
 	end
 
 	count()
@@ -166,13 +200,16 @@ return function(S)
 			end
 			local broken = HttpService:JSONDecode(HttpService:JSONEncode(real))
 			broken.money = -5
-			broken.displayed = { ["1"] = "objet_fantome" }
+			broken.placed = { ["1"] = { id = "objet_fantome", f = 0, x = 3, z = 0, r = 0 } }
 			broken.collections = { [2] = true }
 			broken.boxes = { { k = "Mega", r = 99 } }
 			broken.tutorial = 42
-			broken.nodes = { inconnu = true }
+			broken.nodes = { inconnu = 1, shovel_1 = 99, golden_3 = 1 }
+			broken.deposits = { ["7"] = { k = "Basic", r = 1, x = 5, z = 0, at = 0 } }
 			local fails = checkPlayer(S, player, broken)
-			local expected = 7 -- money, socle non possédé, clé numérique, type box, région box, tutoriel, nœud
+			-- money, objet non possédé, hors grille, clé numérique, type box, région box, tutoriel, nœud inconnu,
+			-- niveau de nœud, point sans le point d'avant, box déposée hors zone
+			local expected = 11
 			return (#fails >= expected and "PASS" or "FAIL") .. (" — %d défaut(s) détecté(s) sur %d injectés\n  "):format(#fails, expected) .. table.concat(fails, "\n  ")
 		end
 
@@ -194,6 +231,16 @@ return function(S)
 				return "type de box inconnu : " .. tostring(value)
 			end
 			table.insert(data.boxes, { k = value or "Basic", r = data.currentRegion })
+			S.Progression.HotbarAdd(data, "b:" .. (value or "Basic"))
+		elseif cmd == "readyBoxes" then
+			for _, d in data.deposits do
+				d.at = os.time()
+			end
+		elseif cmd == "item" then
+			if not Config.ArtifactsById[value] then
+				return "objet inconnu : " .. tostring(value)
+			end
+			S.Box.Grant(player, data, value)
 		elseif cmd == "state" then
 			return HttpService:JSONEncode(data)
 		elseif cmd == "reset" then

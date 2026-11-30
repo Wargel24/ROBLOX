@@ -1,5 +1,6 @@
 --[[
-	BoxService : roulette côté serveur, pity, doublons -> niveaux, collections.
+	BoxService : box posées à l'arrière du musée (minuteur), tirage côté serveur, pity,
+	doublons -> niveaux, collections.
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -101,9 +102,10 @@ function Box.Grant(player, data, id)
 		data.artifacts[id] = { level = 1, sold = 0 }
 		res.isNew = true
 		res.level = 1
-		data.research += 1
-		res.research = 1
+		data.research += Config.Research.perNewItem
+		res.research = Config.Research.perNewItem
 		table.insert(data.inventory, id)
+		S.Progression.HotbarAdd(data, "i:" .. id)
 		if def.rarity == "Legendary" and not data.firstLegendary then
 			data.firstLegendary = true
 			data.permits += 1
@@ -117,15 +119,15 @@ function Box.Grant(player, data, id)
 	elseif owned.level < Config.MaxLevel then
 		owned.level += 1
 		res.level = owned.level
+		data.research += Config.Research.perLevelUp
+		res.research = Config.Research.perLevelUp
 		if owned.level >= Config.MaxLevel then
-			data.research += 1
-			res.research = 1
 			res.maxed = true
 		end
 	else
 		local value = math.max(1, math.floor(def.sellValue * (0.85 ^ owned.sold) * S.Progression.IncomeMultiplier(data)))
 		owned.sold += 1
-		data.money += value
+		S.Progression.Earn(data, value)
 		res.level = owned.level
 		res.sold = value
 	end
@@ -134,40 +136,122 @@ function Box.Grant(player, data, id)
 	return res
 end
 
-function Box.Start()
-	Remotes.OpenBox.OnServerInvoke = function(player, kind)
-		local data = S.Data.Get(player)
-		if not data then
-			return nil
-		end
-		if kind ~= nil and (typeof(kind) ~= "string" or not Config.Boxes[kind]) then
-			return nil
-		end
-		local index
-		for i, b in data.boxes do
-			if kind == nil or b.k == kind then
-				index = i
-				break
-			end
-		end
-		if not index then
-			return nil
-		end
-		local b = table.remove(data.boxes, index)
-		local id, pityUsed = Box.RollArtifact(data, b.k, b.r)
-		local res = Box.Grant(player, data, id)
-		res.box = b.k
-		res.region = b.r
-		res.pity = pityUsed
-		res.remaining = #data.boxes
-		data.stats.opened += 1
-		if data.tutorial == 4 then
-			data.tutorial = 5
-			S.Progression.CheckDaily(player, data)
-		end
-		S.Progression.MarkDirty(player)
-		return res
+-- Temps d'ouverture d'une box posée (la toute première du tutoriel s'ouvre presque tout de suite)
+function Box.OpenTime(data, kind)
+	if data.tutorial <= 2 and data.stats.opened == 0 then
+		return Config.Deposit.tutorialTime
 	end
+	local e = S.Progression.GetEffects(data)
+	return math.max(1, math.ceil(Config.Boxes[kind].openTime / (1 + e.openSpeed)))
+end
+
+-- Pose une box du sac sur la zone de dépôt (x, z : repère local de BoxDeposit)
+function Box.Drop(player, kind, x, z)
+	local data = S.Data.Get(player)
+	if not data or typeof(kind) ~= "string" or not Config.Boxes[kind] then
+		return false
+	end
+	if not Config.DepositCellOk(x, z) then
+		return false, "You can't put a box here"
+	end
+	local plot = S.Museum.GetPlot(player)
+	local zone = plot and plot:FindFirstChild("Backroom") and plot.Backroom:FindFirstChild("BoxDeposit")
+	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not zone or not hrp then
+		return false
+	end
+	local d = (hrp.Position - zone.Position) * Vector3.new(1, 0, 1)
+	if d.Magnitude > Config.Deposit.range then
+		return false, "Go behind your museum to drop boxes!"
+	end
+	local count = 0
+	for _, dep in data.deposits do
+		count += 1
+		if dep.x == x and dep.z == z then
+			return false, "There's already a box here"
+		end
+	end
+	if count >= Config.Deposit.max + S.Progression.GetEffects(data).depositSlots then
+		return false, "The drop zone is full: open your boxes first!"
+	end
+	local index
+	for i, b in data.boxes do
+		if b.k == kind then
+			index = i
+			break
+		end
+	end
+	if not index then
+		return false, "You don't have this box"
+	end
+	local b = table.remove(data.boxes, index)
+	local uid = tostring(data.nextUid)
+	data.nextUid += 1
+	data.deposits[uid] = { k = b.k, r = b.r, x = x, z = z, at = os.time() + Box.OpenTime(data, b.k) }
+	if data.tutorial == 1 then
+		data.tutorial = 2
+	end
+	S.Museum.Refresh(player)
+	S.Progression.MarkDirty(player)
+	return true
+end
+
+-- Ouvre une box posée dont le minuteur est fini
+function Box.OpenDeposit(player, uid)
+	local data = S.Data.Get(player)
+	if not data or typeof(uid) ~= "string" then
+		return nil
+	end
+	local d = data.deposits[uid]
+	if not d then
+		return nil, "This box isn't yours"
+	end
+	if os.time() < d.at then
+		return nil, ("Ready in %ds"):format(d.at - os.time())
+	end
+	data.deposits[uid] = nil
+	local id, pityUsed
+	if data.tutorial == 2 then
+		id, pityUsed = "r1_manette", false -- première box du tutoriel : toujours la manette
+	else
+		id, pityUsed = Box.RollArtifact(data, d.k, d.r)
+	end
+	local res = Box.Grant(player, data, id)
+	res.box = d.k
+	res.region = d.r
+	res.pity = pityUsed
+	-- Compétence Double Find : parfois un 2e objet dans la même box
+	local e = S.Progression.GetEffects(data)
+	if data.tutorial >= 5 and e.doubleFind > 0 and rng:NextNumber() < e.doubleFind then
+		local id2 = Box.RollArtifact(data, d.k, d.r)
+		res.bonus = Box.Grant(player, data, id2)
+		res.bonus.box = d.k
+	end
+	data.stats.opened += 1
+	if data.tutorial == 2 then
+		data.tutorial = 3
+	end
+	S.Museum.Refresh(player)
+	S.Progression.MarkDirty(player)
+	return res
+end
+
+function Box.Start()
+	local lastDrop = {}
+	Remotes.DropBox.OnServerInvoke = function(player, kind, x, z)
+		local now = os.clock()
+		if lastDrop[player] and now - lastDrop[player] < 0.2 then
+			return false
+		end
+		lastDrop[player] = now
+		return Box.Drop(player, kind, x, z)
+	end
+	Remotes.OpenDeposit.OnServerInvoke = function(player, uid)
+		return Box.OpenDeposit(player, uid)
+	end
+	game:GetService("Players").PlayerRemoving:Connect(function(player)
+		lastDrop[player] = nil
+	end)
 end
 
 return Box

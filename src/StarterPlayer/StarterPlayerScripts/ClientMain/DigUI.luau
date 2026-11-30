@@ -1,6 +1,8 @@
 --[[
 	DigUI : le mini-jeu de fouille en 2D (grille, chrono, coups de pelle, box qui sortent du sol).
 	Le client ne connaît pas l'emplacement des box : il reçoit seulement le résultat de chaque coup.
+	Chaque case a des couches : un coup creuse un trou au milieu de la couche du dessus (qui grandit à
+	chaque coup) ; quand la couche est finie, la case prend la couleur de la couche suivante.
 ]]
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -41,7 +43,7 @@ function DigUI.run(C, info)
 	setChatVisible(false)
 
 	UIKit.text({
-		Text = info.tutorial and "⛏️ First dig: dig the glowing tile!" or (region.emoji .. " " .. region.name .. "  ·  " .. region.soil),
+		Text = info.tutorial and "⛏️ Dig the glowing tile: a box is hiding there!" or (region.emoji .. " " .. region.name .. "  ·  " .. region.soil),
 		Outline = true, OutlinePx = 3.5, Max = 44, TextColor3 = Color3.fromRGB(0, 240, 255),
 		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.02), Size = UDim2.fromScale(0.62, 0.065), Parent = overlay,
 	})
@@ -112,12 +114,15 @@ function DigUI.run(C, info)
 			BackgroundColor3 = layerColor(0), Parent = grid,
 		})
 		UIKit.corner(b, 0.12)
-		local crack = UIKit.new("Frame", {
-			Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1, Parent = b,
+		-- Trou qui grandit dans la couche du dessus (montre la couche suivante)
+		local hole = UIKit.new("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0, 0),
+			BackgroundColor3 = layerColor(1), Visible = false, Parent = b,
 		})
-		UIKit.corner(crack, 0.12)
-		local icon = UIKit.label({ Text = "", Size = UDim2.fromScale(0.8, 0.8), Position = UDim2.fromScale(0.1, 0.1), Parent = b })
-		cells[i] = { btn = b, crack = crack, icon = icon, depth = 0, cleared = false }
+		UIKit.corner(hole, 0.22)
+		UIKit.new("UIStroke", { Color = Color3.new(0, 0, 0), Transparency = 0.6, Thickness = UIKit.px(2), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = hole })
+		local icon = UIKit.label({ Text = "", Size = UDim2.fromScale(0.8, 0.8), Position = UDim2.fromScale(0.1, 0.1), ZIndex = 3, Parent = b })
+		cells[i] = { btn = b, hole = hole, icon = icon, depth = 0, cleared = false }
 		b.InputBegan:Connect(function(input)
 			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 				hit(i)
@@ -156,6 +161,7 @@ function DigUI.run(C, info)
 		end
 		local layerBroke = u.d ~= cell.depth
 		cell.depth = u.d
+		local frac = u.f or 0
 		if u.w then
 			UIKit.burst(overlay, cell.btn, layerColor(cell.depth), 3)
 			UIKit.shake(cell.btn)
@@ -164,7 +170,7 @@ function DigUI.run(C, info)
 			cell.cleared = true
 			UIKit.pulse(cell.btn, false)
 			cell.btn.BackgroundColor3 = region.hole
-			cell.crack.BackgroundTransparency = 1
+			cell.hole.Visible = false
 			cell.icon.TextTransparency = 0
 			cell.icon.Text = ""
 			if u.box then
@@ -184,9 +190,13 @@ function DigUI.run(C, info)
 		else
 			if layerBroke then
 				cell.btn.BackgroundColor3 = layerColor(cell.depth)
+				cell.hole.BackgroundColor3 = layerColor(cell.depth + 1)
 				UIKit.burst(overlay, cell.btn, layerColor(cell.depth - 1), 8)
 			end
-			cell.crack.BackgroundTransparency = 1 - (1 - u.hp) * 0.55
+			-- La moitié de la couche enlevée = un trou de la moitié de la case
+			cell.hole.Visible = frac > 0
+			local size = frac > 0 and (0.3 + 0.62 * frac) or 0
+			TweenService:Create(cell.hole, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.fromScale(size, size) }):Play()
 		end
 		if u.extracted then
 			foundCount += 1
@@ -252,88 +262,11 @@ function DigUI.run(C, info)
 	result = result or { boxes = {}, artifacts = {} }
 	task.wait(0.4)
 
-	-- Cartes des artefacts trouvés seuls
-	for _, res in result.artifacts do
-		C.BoxUI.showCard(C, res, false)
-	end
-
-	-- Écran de résultats
-	grid.Visible = false
-	timerBack.Visible = false
-	finishBtn.Visible = false
-	foundLabel.Visible = false
-	local compact = UIKit.compact()
-	local root, panel, closeBtn = UIKit.panel({
-		Title = "⛏️ Dig complete!", Position = UDim2.fromScale(0.5, 0.55),
-		Size = UDim2.fromOffset(math.min(vp.Y * (compact and 1.4 or 1.1), vp.X * 0.94), vp.Y * (compact and 0.78 or 0.62)), Parent = overlay,
-	})
-	UIKit.popIn(root)
-
-	local counts = {}
-	for _, k in result.boxes do
-		counts[k] = (counts[k] or 0) + 1
-	end
-	local row = UIKit.new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromScale(0.02, 0.02), Size = UDim2.fromScale(0.96, 0.56), Parent = panel })
-	UIKit.new("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0.03, 0), Parent = row,
-	})
-	local total = 0
-	for order, kind in Config.BoxOrder do
-		local c = counts[kind]
-		if c then
-			total += c
-			local rar = Config.Rarity[Config.Boxes[kind].rarity]
-			local f = UIKit.new("Frame", { BackgroundColor3 = rar.color, Size = UDim2.fromScale(1, 1), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = order, Parent = row })
-			UIKit.corner(f, 0.2)
-			UIKit.stroke(f, UIKit.Theme.outline, UIKit.px(3.5))
-			UIKit.label({ Text = "📦", Size = UDim2.fromScale(0.8, 0.55), Position = UDim2.fromScale(0.1, 0.05), Parent = f })
-			UIKit.text({ Text = "×" .. c, Outline = true, Max = 34, Size = UDim2.fromScale(0.8, 0.35), Position = UDim2.fromScale(0.1, 0.62), Parent = f })
-			UIKit.popIn(f, 0.2)
-		end
-	end
-	if total == 0 then
-		local txt = #result.artifacts > 0 and "You found an item! Go place it in your museum." or "No whole box this time... dig them out completely!"
-		UIKit.text({ Text = txt, Max = 28, TextWrapped = true, Size = UDim2.fromScale(1, 0.5), Position = UDim2.fromScale(0, 0.25), Parent = row })
-	else
-		UIKit.sound("reward", 1, 0.6)
-	end
-
-	local choice
-	if total > 0 then
-		local openBtn = UIKit.button({
-			Text = ("📦 OPEN (%d)"):format(total), BackgroundColor3 = UIKit.Role.ok, Max = 40,
-			Position = UDim2.fromScale(0.04, 0.64), Size = UDim2.fromScale(0.56, 0.32), Parent = panel,
-		})
-		UIKit.pulse(openBtn, true)
-		openBtn.Activated:Connect(function()
-			choice = "open"
-		end)
-		local laterBtn = UIKit.button({
-			Text = "Later", BackgroundColor3 = UIKit.Role.off, Position = UDim2.fromScale(0.64, 0.64), Size = UDim2.fromScale(0.32, 0.32), Parent = panel,
-		})
-		laterBtn.Activated:Connect(function()
-			choice = "close"
-		end)
-	else
-		local okBtn = UIKit.button({
-			Text = "Continue", BackgroundColor3 = UIKit.Role.go, Max = 40, Position = UDim2.fromScale(0.28, 0.64), Size = UDim2.fromScale(0.44, 0.32), Parent = panel,
-		})
-		okBtn.Activated:Connect(function()
-			choice = "close"
-		end)
-	end
-	closeBtn.Activated:Connect(function()
-		choice = "close"
-	end)
-	while not choice do
-		task.wait()
-	end
+	-- Plus de fenêtre de résultats (retour de l'auteur, 2026-11-30 : elle coupait l'action) : on rend
+	-- la main tout de suite, le client affiche un gros message puis le tracé vers la suite.
 	overlay:Destroy()
 	setChatVisible(true)
-	if choice == "open" then
-		C.BoxUI.openSequence(C, nil)
-	end
+	return result
 end
 
 return DigUI

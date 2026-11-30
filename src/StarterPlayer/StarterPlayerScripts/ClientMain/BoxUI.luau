@@ -83,7 +83,7 @@ function BoxUI.roulette(C, res)
 		local rar = Config.Rarity[def.rarity]
 		-- Revenu par seconde affiché en phase 5 (argent par objet) ; d'ici là : la rareté
 		local f = UIKit.itemCard({
-			Color = rar.color, Title = def.name, Icon = def.emoji, Subtitle = rar.name,
+			Color = rar.color, Title = def.name, Image = UIKit.icon(def.id), Icon = def.emoji, Subtitle = rar.name,
 			Position = UDim2.fromOffset((i - 1) * (slot + gap), (winH - slotH) / 2), Size = UDim2.fromOffset(slot, slotH), Parent = strip,
 		})
 		if i == winIndex then
@@ -174,7 +174,7 @@ function BoxUI.showCard(C, res, sequence)
 	end
 	UIKit.text({ Text = title, Outline = true, OutlinePx = 3.5, Max = 44, TextColor3 = UIKit.Role.special, Position = UDim2.fromScale(0.05, 0.03), Size = UDim2.fromScale(0.9, 0.09), Parent = card })
 
-	local emoji = UIKit.label({ Text = def.emoji, Position = UDim2.fromScale(0.15, 0.13), Size = UDim2.fromScale(0.7, 0.32), Parent = card })
+	local emoji = UIKit.image({ Image = UIKit.icon(def.id), Position = UDim2.fromScale(0.12, 0.1), Size = UDim2.fromScale(0.76, 0.36), Parent = card })
 	UIKit.popIn(emoji, 0.2)
 	TweenService:Create(emoji, TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Rotation = 6 }):Play()
 
@@ -198,7 +198,7 @@ function BoxUI.showCard(C, res, sequence)
 
 	local extras = {}
 	if res.research then
-		table.insert(extras, "+1 🔬 research point")
+		table.insert(extras, ("+%d 🔬 research point%s"):format(res.research, res.research == 1 and "" or "s"))
 	end
 	if res.permit then
 		table.insert(extras, "+1 📜 permit")
@@ -235,19 +235,5 @@ function BoxUI.showCard(C, res, sequence)
 	return choice
 end
 
--- Ouvre les box une par une (kind = nil : toutes)
-function BoxUI.openSequence(C, kind)
-	while true do
-		local res = C.Remotes.OpenBox:InvokeServer(kind)
-		if not res then
-			break
-		end
-		BoxUI.roulette(C, res)
-		local choice = BoxUI.showCard(C, res, true)
-		if choice ~= "next" then
-			break
-		end
-	end
-end
 
 return BoxUI

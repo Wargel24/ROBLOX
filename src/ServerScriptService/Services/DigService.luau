@@ -71,6 +71,7 @@ function Dig.End(player, s)
 	for _, b in s.boxes do
 		if b.found then
 			table.insert(data.boxes, { k = b.kind, r = s.region })
+			S.Progression.HotbarAdd(data, "b:" .. b.kind)
 			table.insert(result.boxes, b.kind)
 		end
 	end
@@ -78,14 +79,12 @@ function Dig.End(player, s)
 		table.insert(result.artifacts, S.Box.Grant(player, data, id))
 	end
 	data.stats.digs += 1
-	if s.tutorial and data.tutorial == 0 then
+	-- Tutoriel (même boucle que le jeu) : 0 creuser une box → 1 la poser derrière le musée → 2 l'ouvrir
+	-- → 3 poser l'objet trouvé → 4 acheter une compétence → 5 terminé
+	if s.tutorial and data.tutorial == 0 and #result.boxes > 0 then
 		data.tutorial = 1
-	elseif not s.tutorial and data.tutorial == 3 then
-		if #data.boxes > 0 then
-			data.tutorial = 4
-		else
-			S.Progression.Notify(player, "Tip: dig out a whole box to keep it!")
-		end
+	elseif not s.tutorial and #result.boxes == 0 and #result.artifacts == 0 and data.stats.digs <= 4 then
+		S.Progression.Notify(player, "Tip: dig out a WHOLE box to keep it!")
 	end
 	S.Progression.MarkDirty(player)
 	Remotes.DigEnded:FireClient(player, s.id, result)
@@ -99,16 +98,18 @@ function Dig.Hit(player, s, idx, byWorker)
 	if not c or c.cleared then
 		return
 	end
-	c.hp -= s.damage
-	if c.hp <= 0 then
-		c.depth += 1
-		if c.depth >= c.layers then
-			c.cleared = true
-		else
-			c.hp = s.layerHp
-		end
+	-- Les dégâts « débordent » : un coup peut finir une couche et entamer la suivante.
+	-- Coup chanceux (compétence Lucky Strike) : la case entière d'un coup.
+	local dmg = s.damage
+	if s.crit > 0 and not byWorker and rng:NextNumber() < s.crit then
+		dmg = c.layers * s.layerHp
 	end
-	local upd = { i = idx, d = c.depth, hp = c.cleared and 0 or c.hp / s.layerHp }
+	c.removed = math.min(c.layers * s.layerHp, c.removed + dmg)
+	c.depth = math.min(c.layers, math.floor(c.removed / s.layerHp + 1e-6))
+	c.cleared = c.removed >= c.layers * s.layerHp - 1e-6
+	local frac = c.cleared and 0 or (c.removed - c.depth * s.layerHp) / s.layerHp
+	-- d : couches entièrement enlevées ; f : part enlevée de la couche du dessus (0 à 1)
+	local upd = { i = idx, d = c.depth, f = frac }
 	if c.cleared then
 		upd.c = true
 	end
@@ -169,8 +170,8 @@ function Dig.Begin(player)
 	if not data or sessions[player] then
 		return nil
 	end
-	-- On creuse dans le bac au centre de la place (la toute première fouille du tutoriel : partout)
-	if data.tutorial ~= 0 and not S.City.InDigZone(player, Config.City.digZoneMargin) then
+	-- On creuse dans le bac au centre de la place (tutoriel compris : on y est guidé)
+	if not S.City.InDigZone(player, Config.City.digZoneMargin) then
 		return nil, "Go to the dig site first!"
 	end
 	local e = S.Progression.GetEffects(data)
@@ -178,7 +179,7 @@ function Dig.Begin(player)
 	nextId += 1
 	local s = {
 		id = nextId, region = region.id, cells = {}, boxes = {}, occupied = {}, loose = {}, found = {},
-		damage = Config.Dig.baseDamage + e.damage, layerHp = region.layerHp,
+		damage = Config.Dig.baseDamage + e.damage, layerHp = region.layerHp, crit = math.min(0.5, e.crit),
 		ended = false, hitWindowStart = os.clock(), hitCount = 0,
 		tutorial = data.tutorial == 0,
 	}
@@ -189,20 +190,22 @@ function Dig.Begin(player)
 		s.size = n
 		s.layerHp = 1
 		for i = 1, n * n do
-			s.cells[i] = { layers = 1, depth = 0, hp = 1 }
+			s.cells[i] = { layers = 1, depth = 0, removed = 0 }
 		end
+		-- Sous la case qui brille : une box basique (le joueur découvre tout de suite la vraie boucle)
 		s.glow = rng:NextInteger(1, n * n)
-		s.loose[s.glow] = "r1_manette"
+		table.insert(s.boxes, { kind = "Basic", cells = { s.glow }, found = false })
+		s.occupied[s.glow] = 1
 	else
 		n = Config.Dig.gridSize
 		s.size = n
 		for i = 1, n * n do
-			s.cells[i] = { layers = rng:NextInteger(region.layers[1], region.layers[2]), depth = 0, hp = region.layerHp }
+			s.cells[i] = { layers = rng:NextInteger(region.layers[1], region.layers[2]), depth = 0, removed = 0 }
 		end
 		local count = rng:NextInteger(region.boxCount[1], region.boxCount[2]) + e.extraBoxes
 		local weights = S.Box.ApplyLuck(region.boxWeights, e.luck)
-		-- Pendant le tutoriel, la 2e fouille contient forcément une box basique facile
-		if data.tutorial == 3 then
+		-- Les premières fouilles contiennent forcément une box basique facile (1 case)
+		if data.stats.digs <= 2 then
 			placeBox(s, "Basic")
 		end
 		for _ = 1, count do
@@ -267,6 +270,7 @@ function Dig.Begin(player)
 		end)
 	end
 
+	-- Le nombre de couches de chaque case n'est pas envoyé : il trahirait les grosses box (plus profondes)
 	return {
 		id = s.id, size = n, region = region.id, duration = duration, hints = hints,
 		glow = s.glow, tutorial = s.tutorial, workers = workers,

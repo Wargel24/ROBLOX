@@ -6,6 +6,9 @@
       "$ignoreUnknownInstances": true,
       "Config": {
         "$path": "src/ReplicatedStorage/Config.luau"
+      },
+      "Visuals": {
+        "$path": "src/ReplicatedStorage/Visuals.luau"
       }
     },
     "ServerScriptService": {
@@ -38,6 +41,9 @@
         },
         "Lighting": {
           "$path": "tools/Lighting.luau"
+        },
+        "ImportItemModels": {
+          "$path": "tools/ImportItemModels.luau"
         }
       }
     }

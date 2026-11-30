@@ -1,0 +1,578 @@
+--[[
+	Build : barre d'objets en bas de l'écran (5 cases, pas de sac : elle se remplit toute seule) et mode « pose ».
+	- PC : touches 1 à 5 pour prendre une case, clic pour poser, R pour tourner (90° à chaque appui).
+	- Téléphone : toucher une case, le fantôme se place devant le personnage (ou là où on touche le sol),
+	  boutons Rotate / Place / Cancel au-dessus de la barre. Pas de glisser-déposer.
+	- Une case « objet » se pose au sol du musée (n'importe quel étage débloqué) ;
+	  une case « box » se pose sur la zone de dépôt derrière le musée.
+	Le serveur revérifie tout (case libre, objet possédé, zone, distance).
+]]
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Visuals = require(ReplicatedStorage:WaitForChild("Visuals"))
+
+local Build = {}
+local C, UIKit, Config
+local player = Players.LocalPlayer
+
+local selected = nil -- numéro de la case tenue
+local rot = 0
+local ghost, ghostRef
+local highlight
+local target = nil -- { kind, ok, f, x, z } ou nil
+local lastTap = nil -- point touché au sol (téléphone)
+local bar, slots, actions, hintLabel, waitLabel = nil, {}, nil, nil, nil
+local barKey = ""
+
+-- RÉFÉRENCES « i:<id> » / « b:<type> » ----------------------------------------------------
+local function parse(ref)
+	if type(ref) ~= "string" then
+		return nil
+	end
+	return ref:sub(1, 1), ref:sub(3)
+end
+
+local function refAt(slot)
+	local st = C.state
+	return st and st.hotbar[tostring(slot)]
+end
+
+function Build.active()
+	return selected ~= nil
+end
+
+function Build.selectedRef()
+	return selected and refAt(selected)
+end
+
+-- FANTÔME ---------------------------------------------------------------------------------
+-- Objet tenu à la main : une petite copie soudée à la main droite tant que la case est choisie
+local held
+local function clearHeld()
+	if held then
+		held:Destroy()
+		held = nil
+	end
+end
+
+local function makeHeld(kind, value)
+	clearHeld()
+	local char = player.Character
+	local hand = char and (char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm"))
+	if not hand then
+		return
+	end
+	local m
+	if kind == "i" then
+		local owned = C.state.artifacts[value]
+		m = Visuals.item(value, owned and owned.level or 1)
+	else
+		m = Visuals.box(value)
+	end
+	local _, size = m:GetBoundingBox()
+	local big = math.max(size.X, size.Y, size.Z)
+	if big > 0 then
+		m:ScaleTo(m:GetScale() * 1.8 / big)
+	end
+	m.Name = "HeldItem"
+	-- Sous la main, un peu devant : comme si le personnage le portait
+	local _, size2 = m:GetBoundingBox()
+	m:PivotTo(hand.CFrame * CFrame.new(0, -hand.Size.Y / 2 - size2.Y / 2 + 0.2, -0.4))
+	for _, d in m:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = false
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+			d.Massless = true
+			local w = Instance.new("WeldConstraint")
+			w.Part0 = hand
+			w.Part1 = d
+			w.Parent = d
+		elseif d:IsA("ClickDetector") or d:IsA("BillboardGui") then
+			d:Destroy()
+		end
+	end
+	m.Parent = char
+	held = m
+end
+
+local function clearGhost()
+	if ghost then
+		ghost:Destroy()
+	end
+	clearHeld()
+	ghost, ghostRef, highlight, target = nil, nil, nil, nil
+end
+
+local function makeGhost(ref)
+	clearGhost()
+	local kind, value = parse(ref)
+	local m
+	if kind == "i" then
+		local owned = C.state.artifacts[value]
+		m = Visuals.item(value, owned and owned.level or 1)
+	elseif kind == "b" then
+		m = Visuals.box(value)
+	else
+		return
+	end
+	for _, d in m:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Transparency = math.max(d.Transparency, 0.35)
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+			d.CastShadow = false
+		end
+	end
+	highlight = Instance.new("Highlight")
+	highlight.FillTransparency = 0.55
+	highlight.OutlineColor = Color3.new(1, 1, 1)
+	highlight.DepthMode = Enum.HighlightDepthMode.Occluded
+	highlight.Parent = m
+	m.Name = "PlacementGhost"
+	m.Parent = workspace
+	ghost, ghostRef = m, ref
+	makeHeld(kind, value)
+end
+
+-- CIBLAGE ---------------------------------------------------------------------------------
+local function myPlot()
+	return C.myPlot and C.myPlot()
+end
+
+local function storyStep(plot)
+	return (plot:GetAttribute("StoryHeight") or 16) + 1
+end
+
+-- Surfaces où poser : sols du musée (rez-de-chaussée + étages) ou zone de dépôt des box
+local function surfaces(kind)
+	local plot = myPlot()
+	if not plot then
+		return {}
+	end
+	if kind == "b" then
+		local back = plot:FindFirstChild("Backroom")
+		return { back and back:FindFirstChild("BoxDeposit") } -- les box ne se posent QUE dans la zone de dépôt
+	end
+	local list = { plot:FindFirstChild("Floor") }
+	local floorsFolder = plot:FindFirstChild("Floors")
+	for _, d in floorsFolder and floorsFolder:GetDescendants() or {} do
+		if d:IsA("BasePart") and d:GetAttribute("Slab") then
+			table.insert(list, d)
+		end
+	end
+	return list
+end
+
+local function castRay(origin, dir, kind)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = surfaces(kind)
+	params.RespectCanCollide = kind ~= "b" -- les étages au-dessus de nous sont rendus non solides : ignorés
+	return workspace:Raycast(origin, dir, params)
+end
+
+-- Point visé : souris (PC) ; au téléphone, dernier point touché, sinon devant le personnage
+local function aimHit(kind)
+	local cam = workspace.CurrentCamera
+	if UserInputService.MouseEnabled and not UserInputService.TouchEnabled then
+		local m = UserInputService:GetMouseLocation()
+		local ray = cam:ViewportPointToRay(m.X, m.Y)
+		return castRay(ray.Origin, ray.Direction * 500, kind)
+	end
+	if lastTap then
+		local ray = cam:ScreenPointToRay(lastTap.X, lastTap.Y)
+		return castRay(ray.Origin, ray.Direction * 500, kind)
+	end
+	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not hrp then
+		return nil
+	end
+	local origin = hrp.Position + hrp.CFrame.LookVector * 6 + Vector3.new(0, 2, 0)
+	return castRay(origin, Vector3.new(0, -12, 0), kind)
+end
+
+local function snap(v, step)
+	return math.floor(v / step + 0.5) * step
+end
+
+local function computeTarget(kind)
+	local hit = aimHit(kind)
+	local plot = myPlot()
+	if not hit or not plot or not plot:FindFirstChild("Floor") or not plot:FindFirstChild("Backroom") then
+		return nil
+	end
+	local st = C.state
+	if kind == "i" then
+		local f = hit.Instance:GetAttribute("Slab") or 0
+		local loc = plot.Floor.CFrame:PointToObjectSpace(hit.Position)
+		local P = Config.Place
+		local x = math.clamp(snap(loc.X, P.grid), -P.halfW, P.halfW)
+		local z = math.clamp(snap(loc.Z, P.grid), -P.halfD, P.halfD)
+		local ok = Config.PlaceCellOk(x, z) and f <= st.prestige
+		for _, p in st.placed do
+			if p.f == f and p.x == x and p.z == z then
+				ok = false
+			end
+		end
+		local cf = plot.Floor.CFrame * CFrame.new(x, plot.Floor.Size.Y / 2 + f * storyStep(plot), z)
+		return { kind = "i", ok = ok, f = f, x = x, z = z, cf = cf }
+	else
+		local zone = plot.Backroom:FindFirstChild("BoxDeposit")
+		if not zone then
+			return nil
+		end
+		local D = Config.Deposit
+		local loc = zone.CFrame:PointToObjectSpace(hit.Position)
+		local x = math.clamp(snap(loc.X, D.grid), -D.halfX, D.halfX)
+		local z, best = D.zRows[1], math.huge
+		for _, row in D.zRows do
+			if math.abs(row - loc.Z) < best then
+				z, best = row, math.abs(row - loc.Z)
+			end
+		end
+		local ok = math.abs(loc.Z) <= zone.Size.Z / 2 and math.abs(loc.X) <= zone.Size.X / 2 and (st.deposits or 0) < (st.depositMax or D.max)
+		local folder = plot.Backroom:FindFirstChild("Deposits")
+		for _, m in folder and folder:GetChildren() or {} do
+			local p = zone.CFrame:PointToObjectSpace(m:GetPivot().Position)
+			if math.abs(p.X - x) < 0.5 and math.abs(p.Z - z) < 0.5 then
+				ok = false
+			end
+		end
+		return { kind = "b", ok = ok, x = x, z = z, cf = zone.CFrame * CFrame.new(x, zone.Size.Y / 2, z) }
+	end
+end
+
+-- ACTIONS ---------------------------------------------------------------------------------
+local function hint(text)
+	if hintLabel then
+		hintLabel.Text = text
+	end
+end
+
+function Build.deselect()
+	selected = nil
+	lastTap = nil
+	clearGhost()
+	Build.refresh()
+end
+
+function Build.select(slot)
+	if C.busy or not C.state then
+		return
+	end
+	if selected == slot then
+		Build.deselect()
+		return
+	end
+	local ref = refAt(slot)
+	if not ref then
+		selected = nil
+		clearGhost()
+		Build.refresh()
+		return
+	end
+	selected = slot
+	rot = 0
+	lastTap = nil
+	UIKit.sound("ui", 1.25, 0.4)
+	makeGhost(ref)
+	Build.refresh()
+end
+
+function Build.rotate()
+	if not selected or parse(refAt(selected)) ~= "i" then
+		return -- une box ne se tourne pas
+	end
+	rot = (rot + 1) % 4
+	UIKit.sound("tick", 1.3, 0.35)
+end
+
+function Build.confirm()
+	if not selected or C.busy then
+		return
+	end
+	local ref = refAt(selected)
+	local kind, value = parse(ref)
+	if not kind then
+		return
+	end
+	if not target then
+		C.toast(kind == "b" and "Put it on the blue BOX DROP zone!" or "Put it on your museum floor!", "error")
+		return
+	end
+	if not target.ok then
+		C.toast(kind == "b" and "You can't drop a box here" or "You can't place it here", "error")
+		return
+	end
+	local ok, msg
+	if kind == "i" then
+		ok, msg = C.Remotes.PlaceItem:InvokeServer(value, target.f, target.x, target.z, rot)
+	else
+		ok, msg = C.Remotes.DropBox:InvokeServer(value, target.x, target.z)
+	end
+	if ok then
+		UIKit.sound("place", 1, 0.8)
+		if kind == "i" then
+			Build.deselect() -- l'objet est posé : la case se vide
+		end
+	elseif msg then
+		C.toast(msg, "error")
+	end
+end
+
+-- BARRE -----------------------------------------------------------------------------------
+local function slotVisual(i)
+	local s = slots[i]
+	local st = C.state
+	local ref = refAt(i)
+	local kind, value = parse(ref)
+	for _, c in s.content:GetChildren() do
+		c:Destroy()
+	end
+	local color = Color3.fromRGB(20, 80, 90)
+	if kind == "i" and Config.ArtifactsById[value] then
+		local def = Config.ArtifactsById[value]
+		color = Config.Rarity[def.rarity].color
+		UIKit.image({ Image = UIKit.icon(value), Position = UDim2.fromScale(0.08, 0.02), Size = UDim2.fromScale(0.84, 0.72), Parent = s.content })
+		local lv = st.artifacts[value] and st.artifacts[value].level or 1
+		UIKit.text({ Text = "Lv " .. lv, Outline = true, Max = 18, Position = UDim2.fromScale(0.05, 0.68), Size = UDim2.fromScale(0.9, 0.28), Parent = s.content })
+	elseif kind == "b" and Config.Boxes[value] then
+		color = Config.Rarity[Config.Boxes[value].rarity].color
+		UIKit.image({ Image = UIKit.icon("box_" .. value), Position = UDim2.fromScale(0.08, 0.02), Size = UDim2.fromScale(0.84, 0.72), Parent = s.content })
+		UIKit.text({ Text = "×" .. (st.boxes[value] or 0), Outline = true, Max = 20, Position = UDim2.fromScale(0.05, 0.66), Size = UDim2.fromScale(0.9, 0.3), Parent = s.content })
+	end
+	UIKit.recolor(s.btn, color)
+	s.btn.BackgroundTransparency = ref and 0 or 0.35
+	s.stroke.Color = selected == i and Color3.new(1, 1, 1) or UIKit.Theme.outline
+	s.stroke.Thickness = UIKit.px(selected == i and 5 or 3)
+	UIKit.getScale(s.btn).Scale = selected == i and 1.1 or 1
+end
+
+function Build.refresh()
+	if not bar or not C.state then
+		return
+	end
+	local st = C.state
+	-- La case tenue a été vidée (objet posé ailleurs, plus de box de ce type) : on la lâche
+	if selected and not refAt(selected) then
+		selected = nil
+		clearGhost()
+	elseif selected and ghostRef ~= refAt(selected) then
+		makeGhost(refAt(selected))
+	end
+	bar.Visible = st.tutorial >= 1
+	-- Pas de sac : ce qui ne tient pas dans les 5 cases attend qu'une case se libère
+	local shown = {}
+	for _, r in st.hotbar do
+		shown[r] = true
+	end
+	local waiting = 0
+	for _, id in st.inventory do
+		if not shown["i:" .. id] then
+			waiting += 1
+		end
+	end
+	for kind, n in st.boxes do
+		if n > 0 and not shown["b:" .. kind] then
+			waiting += 1
+		end
+	end
+	waitLabel.Visible = waiting > 0 and bar.Visible
+	waitLabel.Text = ("+%d waiting"):format(waiting)
+	local parts = { tostring(selected), tostring(C.nextAction) }
+	for i = 1, Config.Hotbar.slots do
+		local ref = refAt(i)
+		local kind, value = parse(ref)
+		local extra = kind == "b" and (st.boxes[value] or 0) or (kind == "i" and st.artifacts[value] and st.artifacts[value].level or "")
+		table.insert(parts, tostring(ref) .. ":" .. tostring(extra))
+	end
+	local key = table.concat(parts, "|")
+	if key ~= barKey then
+		barKey = key
+		for i = 1, Config.Hotbar.slots do
+			slotVisual(i)
+		end
+	end
+	-- Un seul signal : la case utile pulse (objet à poser ou box à déposer)
+	local pulseSlot
+	if not selected then
+		for i = 1, Config.Hotbar.slots do
+			local kind = parse(refAt(i))
+			if (C.nextAction == "inventory" and kind == "i") or (C.nextAction == "box" and kind == "b") then
+				pulseSlot = i
+				break
+			end
+		end
+	end
+	for i = 1, Config.Hotbar.slots do
+		UIKit.pulse(slots[i].btn, i == pulseSlot)
+	end
+	actions.Visible = selected ~= nil
+	if C.rotateBtn then
+		-- Box : pas de Rotate, Place et Cancel se recentrent
+		local canRotate = selected ~= nil and parse(refAt(selected)) == "i"
+		C.rotateBtn.Visible = canRotate
+		C.placeBtn.Position = UDim2.fromScale(canRotate and 0.335 or 0.15, 0)
+		C.cancelBtn.Position = UDim2.fromScale(canRotate and 0.7 or 0.52, 0)
+	end
+	if selected then
+		local kind = parse(refAt(selected))
+		local pc = UserInputService.KeyboardEnabled and not UserInputService.TouchEnabled
+		if kind == "b" then
+			-- Taux de drop toujours affichés quand on tient une box (garde-fou public jeune ; le sac qui
+			-- les montrait a été retiré)
+			local _, value = parse(refAt(selected))
+			local box = Config.Boxes[value]
+			local rates, sum = {}, 0
+			for _, w in box and box.weights or {} do
+				sum += w
+			end
+			for _, r in Config.RarityOrder do
+				local w = box and box.weights[r] or 0
+				if w > 0 and sum > 0 then
+					table.insert(rates, ("%s %d%%"):format(Config.Rarity[r].name, math.floor(w / sum * 100 + 0.5)))
+				end
+			end
+			hint((pc and "Click the blue zone to drop it" or "Go to the blue zone and tap Place")
+				.. "\n" .. table.concat(rates, " · "))
+		else
+			hint(pc and "Click to place it" or "Tap Place to put it here")
+		end
+	end
+end
+
+function Build.init(ctx)
+	C = ctx
+	UIKit, Config = C.UIKit, C.Config
+	local compact = UIKit.compact()
+	local n = Config.Hotbar.slots
+	-- Collée au bas de l'écran, au centre (le joystick est à gauche, le saut à droite)
+	bar = UIKit.new("Frame", {
+		Name = "Hotbar", BackgroundColor3 = Color3.fromRGB(10, 60, 70), BackgroundTransparency = 0.25,
+		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -2),
+		Size = UDim2.fromScale(n * 0.118 + 0.03, compact and 0.15 or 0.12), SizeConstraint = Enum.SizeConstraint.RelativeYY,
+		Visible = false, Parent = C.hud,
+	})
+	UIKit.corner(bar, 0.22)
+	UIKit.new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0.012, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = bar,
+	})
+	for i = 1, n do
+		local b, stroke = UIKit.chunky({ Name = "Slot" .. i, Color = Color3.fromRGB(20, 80, 90), Size = UDim2.fromScale(0.86, 0.86), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = i, Round = 0.2, Parent = bar })
+		local content = UIKit.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 2, Parent = b })
+		UIKit.text({ Text = tostring(i), Outline = true, Max = 16, Position = UDim2.fromScale(0.04, 0.02), Size = UDim2.fromScale(0.3, 0.3), ZIndex = 3, Parent = b })
+		slots[i] = { btn = b, stroke = stroke, content = content }
+		b.Activated:Connect(function()
+			Build.select(i)
+		end)
+	end
+
+	-- « +N waiting » à droite de la barre
+	waitLabel = UIKit.text({
+		Text = "", Outline = true, Max = 22, AnchorPoint = Vector2.new(0, 0.5), Size = UDim2.fromScale(0.2, 0.06),
+		TextXAlignment = Enum.TextXAlignment.Left, Visible = false, Parent = C.hud,
+	})
+	local function placeWait()
+		waitLabel.Position = UDim2.new(0.5, bar.AbsoluteSize.X / 2 + 8, 1, -2 - bar.AbsoluteSize.Y / 2)
+	end
+	bar:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeWait)
+	placeWait()
+
+	-- Boutons du mode pose, juste au-dessus de la barre
+	actions = UIKit.new("Frame", {
+		Name = "PlaceActions", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, 0),
+		Size = UDim2.fromScale(0.9, compact and 0.12 or 0.09), SizeConstraint = Enum.SizeConstraint.RelativeYY, Visible = false, Parent = C.hud,
+	})
+	local function placeAbove()
+		actions.Position = UDim2.new(0.5, 0, 1, -(bar.AbsoluteSize.Y + 10))
+	end
+	bar:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeAbove)
+	placeAbove()
+	local rotateBtn = UIKit.roleButton({ Name = "Rotate", Role = "go", Text = "🔄 Rotate", Position = UDim2.fromScale(0, 0), Size = UDim2.fromScale(0.3, 1), Parent = actions })
+	local placeBtn = UIKit.roleButton({ Name = "Place", Role = "ok", Text = "✔ Place", Position = UDim2.fromScale(0.335, 0), Size = UDim2.fromScale(0.33, 1), Parent = actions })
+	local cancelBtn = UIKit.roleButton({ Name = "Cancel", Role = "danger", Text = "✖ Cancel", Position = UDim2.fromScale(0.7, 0), Size = UDim2.fromScale(0.3, 1), Parent = actions })
+	for _, b in { rotateBtn, placeBtn, cancelBtn } do
+		UIKit.minTouch(b)
+	end
+	rotateBtn.Activated:Connect(Build.rotate)
+	C.rotateBtn = rotateBtn
+	C.placeBtn, C.cancelBtn = placeBtn, cancelBtn
+	-- Logo de la touche R (clavier) dans le coin du bouton Rotate
+	if UserInputService.KeyboardEnabled then
+		local key = UIKit.new("Frame", {
+			Name = "KeyR", BackgroundColor3 = Color3.fromRGB(245, 245, 250), AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.02, 0.1), Size = UDim2.fromScale(0.62, 0.62), SizeConstraint = Enum.SizeConstraint.RelativeYY,
+			ZIndex = rotateBtn.ZIndex + 5, Parent = rotateBtn,
+		})
+		UIKit.corner(key, 0.25)
+		UIKit.stroke(key, UIKit.Theme.outline, UIKit.px(3))
+		UIKit.text({ Text = "R", Max = 30, TextColor3 = UIKit.Theme.outline, Size = UDim2.fromScale(1, 1), ZIndex = key.ZIndex + 1, Parent = key })
+	end
+	placeBtn.Activated:Connect(Build.confirm)
+	cancelBtn.Activated:Connect(Build.deselect)
+	hintLabel = UIKit.text({
+		Text = "", Outline = true, Max = 22, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -6),
+		Size = UDim2.new(1.4, 0, 0.55, 0), Parent = actions,
+	})
+
+	-- Clavier : 1 à 5, R, Échap ; clic gauche pour poser
+	local KEYS = { [Enum.KeyCode.One] = 1, [Enum.KeyCode.Two] = 2, [Enum.KeyCode.Three] = 3, [Enum.KeyCode.Four] = 4, [Enum.KeyCode.Five] = 5 }
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if processed or not C.state or C.busy then
+			return
+		end
+		local slot = KEYS[input.KeyCode]
+		if slot and slot <= Config.Hotbar.slots and bar.Visible then
+			Build.select(slot)
+		elseif input.KeyCode == Enum.KeyCode.R then
+			Build.rotate()
+		elseif input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.Q then
+			if selected then
+				Build.deselect()
+			end
+		elseif input.UserInputType == Enum.UserInputType.MouseButton1 and selected and not UserInputService.TouchEnabled then
+			Build.confirm()
+		end
+	end)
+	-- Téléphone : toucher le sol déplace le fantôme à cet endroit
+	UserInputService.TouchTapInWorld:Connect(function(pos, processed)
+		if not processed and selected then
+			lastTap = pos
+		end
+	end)
+
+	-- Le fantôme suit la visée à chaque image
+	RunService.RenderStepped:Connect(function()
+		if not selected or not ghost then
+			return
+		end
+		local kind = parse(refAt(selected))
+		target = kind and computeTarget(kind)
+		if target then
+			local cf = target.cf
+			if kind == "i" then
+				cf *= CFrame.Angles(0, rot * math.pi / 2, 0)
+			end
+			ghost:PivotTo(cf)
+			highlight.FillColor = target.ok and Color3.fromRGB(60, 255, 90) or Color3.fromRGB(255, 60, 60)
+			highlight.Enabled = true
+			for _, d in ghost:GetDescendants() do
+				if d:IsA("BasePart") then
+					d.LocalTransparencyModifier = 0
+				end
+			end
+		else
+			-- Pas de surface visée : le fantôme reste caché sous le sol
+			ghost:PivotTo(CFrame.new(0, -500, 0))
+		end
+	end)
+end
+
+return Build

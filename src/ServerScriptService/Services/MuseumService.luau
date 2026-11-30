@@ -1,13 +1,19 @@
 --[[
-	MuseumService : un plot par joueur, socles, étages (prestige), visiteurs PNJ qui paient,
-	bulles d'envie, likes entre joueurs.
+	MuseumService : un terrain par joueur.
+	- objets posés librement au sol (pas de socle), à chaque étage, tournés par quarts de tour ;
+	- étages gagnés par la renaissance + ascenseur dans le coin arrière gauche ;
+	- box déposées à l'arrière du musée (minuteur affiché au-dessus) ;
+	- petits visiteurs qui sortent du bloc central, paient devant chaque objet puis y retournent ;
+	- bulles d'envie, likes, barre de téléportation.
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local Players = game:GetService("Players")
 local Debris = game:GetService("Debris")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local Visuals = require(ReplicatedStorage:WaitForChild("Visuals"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local Museum = {}
@@ -19,13 +25,15 @@ local visitorsByPlot = {}
 local accum = {}
 local liked = {}
 local lastTeleport = {}
+local lastPlace = {}
 local rng = Random.new()
 local TELEPORT_COOLDOWN = 1.5
 
-local BODY_HALF = 1.2
+-- Visiteurs tout petits (le joueur fait ~5 studs de haut)
+local BODY_HALF = 0.5
 local VISITOR_COLORS = {
-	Color3.fromRGB(240, 110, 110), Color3.fromRGB(110, 170, 240), Color3.fromRGB(120, 210, 140),
-	Color3.fromRGB(240, 200, 90), Color3.fromRGB(190, 130, 230), Color3.fromRGB(250, 160, 90),
+	Color3.fromRGB(255, 70, 90), Color3.fromRGB(40, 150, 255), Color3.fromRGB(60, 210, 80),
+	Color3.fromRGB(255, 200, 0), Color3.fromRGB(170, 80, 255), Color3.fromRGB(255, 140, 0),
 }
 local SKIN = { Color3.fromRGB(255, 220, 185), Color3.fromRGB(225, 180, 140), Color3.fromRGB(160, 110, 75), Color3.fromRGB(110, 75, 50) }
 
@@ -50,151 +58,304 @@ function Museum.GetBoostLeft(player)
 	return t and math.max(0, t - os.clock()) or 0
 end
 
-local function floorY(plot)
-	return plot.Floor.Position.Y + plot.Floor.Size.Y / 2
+-- Hauteur d'un étage (plancher compris)
+local function storyStep(plot)
+	return (plot:GetAttribute("StoryHeight") or 16) + 1
 end
 
--- VISUELS -------------------------------------------------------------------
-local function makeDisplay(ped, id, level, plotIndex, pedIndex)
-	local def = Config.ArtifactsById[id]
-	local rar = Config.Rarity[def.rarity]
-	local top = ped.Top
-	local m = Instance.new("Model")
-	m.Name = "Display"
-	m:SetAttribute("Key", id .. ":" .. level)
+-- Repère au ras du sol de l'étage `f` (0 = rez-de-chaussée), au point local (x, z) du musée
+function Museum.FloorCFrame(plot, f, x, z)
+	local floor = plot.Floor
+	return floor.CFrame * CFrame.new(x or 0, floor.Size.Y / 2 + f * storyStep(plot), z or 0)
+end
 
-	local item = Instance.new("Part")
-	item.Name = "Item"
-	item.Anchored = true
-	item.CanCollide = false
-	item.TopSurface = Enum.SurfaceType.Smooth
-	item.BottomSurface = Enum.SurfaceType.Smooth
-	item.Shape = (rar.rank % 2 == 0) and Enum.PartType.Ball or Enum.PartType.Block
-	item.Size = Vector3.one * (1.4 + rar.rank * 0.2)
-	item.Color = rar.color
-	item.Material = rar.rank >= 3 and Enum.Material.Neon or Enum.Material.SmoothPlastic
-	item.Transparency = 0.15
-	item.CFrame = top.CFrame * CFrame.new(0, top.Size.Y / 2 + item.Size.Y / 2 + 0.2, 0) * CFrame.Angles(0, math.rad(45), 0)
-	item:SetAttribute("PedestalIndex", pedIndex)
-	item:SetAttribute("PlotIndex", plotIndex)
-	local cd = Instance.new("ClickDetector")
-	cd.Name = "PedClick"
-	cd.MaxActivationDistance = 400
-	cd.Parent = item
-	if rar.rank == 4 then
-		local light = Instance.new("PointLight")
-		light.Color = rar.color
-		light.Range = 12
-		light.Brightness = 2
-		light.Parent = item
+-- Charpente des musées en acier (retour de l'auteur, 2026-11-30 : plus de structure rose)
+local STEEL = Color3.fromRGB(128, 138, 152)
+local STEEL_DARK = Color3.fromRGB(78, 86, 100)
+local ROOF = Color3.fromRGB(150, 160, 172)
+local HATCH_X, HATCH_Z = 0, 0 -- trappe des visiteurs (centre de la salle)
+
+local function newPart(props, parent)
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Material = Enum.Material.SmoothPlastic
+	for k, v in props do
+		p[k] = v
 	end
-
-	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.new(4, 0, 5, 0)
-	bb.StudsOffset = Vector3.new(0, 3, 0)
-	bb.LightInfluence = 0
-	bb.MaxDistance = 160
-	bb.Parent = item
-	local emo = Instance.new("TextLabel")
-	emo.Size = UDim2.fromScale(1, 0.72)
-	emo.BackgroundTransparency = 1
-	emo.TextScaled = true
-	emo.Text = def.emoji
-	emo.Parent = bb
-	local lv = Instance.new("TextLabel")
-	lv.Position = UDim2.fromScale(0, 0.72)
-	lv.Size = UDim2.fromScale(1, 0.28)
-	lv.BackgroundTransparency = 1
-	lv.TextScaled = true
-	lv.Font = Enum.Font.FredokaOne
-	lv.TextColor3 = rar.color
-	lv.TextStrokeTransparency = 0.2
-	lv.Text = ("Nv %d"):format(level)
-	lv.Parent = bb
-
-	item.Parent = m
-	m.Parent = ped
-	top.Color = rar.color:Lerp(Color3.new(0, 0, 0), 0.35)
+	p.Parent = parent
+	return p
 end
 
--- Étages gagnés par la renaissance : empilés au-dessus du rez-de-chaussée, en verre avec des cadres
--- à la couleur du musée. Visuels pour l'instant : l'ascenseur et la pose à l'étage arrivent en phase 4.
+-- ASCENSEUR -------------------------------------------------------------------------
+-- Plateforme dans le coin arrière gauche de chaque étage. Le rez-de-chaussée est construit par
+-- BuildMap ; les étages par buildFloor (même modèle).
+function Museum.BuildElevator(plot, f, parent)
+	local E = Config.Elevator
+	local h = plot:GetAttribute("StoryHeight") or 16
+	local base = Museum.FloorCFrame(plot, f, E.x, E.z)
+	local m = Instance.new("Model")
+	m.Name = "Elevator" .. f
+	local pad = newPart({
+		Name = "Pad", Size = Vector3.new(E.size, 0.4, E.size), CFrame = base * CFrame.new(0, 0.2, 0),
+		Color = Color3.fromRGB(255, 255, 255), CanCollide = true,
+	}, m)
+	Visuals.studs(pad, { Enum.NormalId.Top }, false)
+	pad:SetAttribute("Elevator", true)
+	pad:SetAttribute("PlotIndex", plot:GetAttribute("PlotIndex"))
+	pad:SetAttribute("Floor", f)
+	for _, c in { { -1, -1 }, { -1, 1 }, { 1, -1 }, { 1, 1 } } do
+		newPart({
+			Name = "Rail", Size = Vector3.new(0.8, h, 0.8), CFrame = base * CFrame.new(c[1] * (E.size / 2 - 0.4), h / 2, c[2] * (E.size / 2 - 0.4)),
+			Color = STEEL, Material = Enum.Material.Metal, CanCollide = false, CanQuery = false,
+		}, m)
+	end
+	newPart({ Name = "Top", Size = Vector3.new(E.size, 0.6, E.size), CFrame = base * CFrame.new(0, h - 0.3, 0), Color = STEEL_DARK, Material = Enum.Material.DiamondPlate, CanCollide = false, CanQuery = false }, m)
+	local bb = Instance.new("BillboardGui")
+	bb.Size = UDim2.new(9, 0, 2.4, 0)
+	bb.StudsOffset = Vector3.new(0, 7, 0)
+	bb.LightInfluence = 0
+	bb.MaxDistance = 90
+	bb.Parent = pad
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.fromScale(1, 1)
+	t.BackgroundTransparency = 1
+	t.Font = Enum.Font.FredokaOne
+	t.TextScaled = true
+	t.TextColor3 = Color3.fromRGB(255, 230, 80)
+	t.TextStrokeTransparency = 0
+	t.Text = "⬆️ ELEVATOR"
+	t.Parent = bb
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "ElevatorPrompt"
+	prompt.ActionText = "Change floor"
+	prompt.ObjectText = "Elevator"
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 10
+	prompt.RequiresLineOfSight = false
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.Parent = pad
+	m.PrimaryPart = pad
+	m.Parent = parent
+	return m
+end
+
+-- ÉTAGES ------------------------------------------------------------------------------
+-- Étage k (gagné par la renaissance) : plancher à tenons posé sur le toit du dessous, piliers de
+-- couleur (on passe au travers), garde-corps invisible pour ne pas tomber, ascenseur.
 local function buildFloor(plot, k)
 	local floor = plot.Floor
 	local w, d = floor.Size.X, floor.Size.Z
 	local h = plot:GetAttribute("StoryHeight") or 16
-	local accent = plot:GetAttribute("Accent") or Color3.fromRGB(255, 205, 0)
-	local level = floor.Size.Y / 2 + k * (h + 1) -- plancher de l'étage k (posé sur le toit du dessous)
-	local function at(x, y, z)
-		return floor.CFrame * CFrame.new(x, level + y, z)
-	end
-	local function part(props)
-		local p = Instance.new("Part")
-		p.Anchored = true
-		p.TopSurface = Enum.SurfaceType.Smooth
-		p.BottomSurface = Enum.SurfaceType.Smooth
-		p.Material = Enum.Material.SmoothPlastic
-		for key, v in props do
-			p[key] = v
-		end
-		p.Parent = plot.Floors
-		return p
-	end
-	local function glass(name, size, cf)
-		return part({ Name = name, Size = size, CFrame = cf, Color = Color3.fromRGB(170, 225, 255), Material = Enum.Material.Glass, Transparency = 0.5 })
-	end
-	local front = glass("Glass" .. k, Vector3.new(w, h, 0.4), at(0, h / 2, -d / 2))
-	glass("GlassBack" .. k, Vector3.new(w, h, 0.4), at(0, h / 2, d / 2))
-	glass("GlassLeft" .. k, Vector3.new(0.4, h, d), at(-w / 2, h / 2, 0))
-	glass("GlassRight" .. k, Vector3.new(0.4, h, d), at(w / 2, h / 2, 0))
+	local base = Museum.FloorCFrame(plot, k, 0, 0)
+	local folder = Instance.new("Folder")
+	folder.Name = "Floor" .. k
+	local slab = newPart({ Name = "Slab", Size = Vector3.new(w, 1, d), CFrame = base * CFrame.new(0, -0.5, 0), Color = floor.Color, CastShadow = false }, folder)
+	slab:SetAttribute("Slab", k) -- le client le rend traversable (et transparent pour la caméra) quand on est dessous
+	Visuals.studs(slab, { Enum.NormalId.Top }, true)
+	newPart({ Name = "Edge", Size = Vector3.new(w + 1.2, 1.2, d + 1.2), CFrame = base * CFrame.new(0, -0.6, 0), Color = STEEL_DARK, Material = Enum.Material.DiamondPlate, CanCollide = false, CanQuery = false }, folder)
 	for _, x in { -w / 2, w / 2 } do
-		for _, z in { -d / 2, d / 2 } do
-			part({ Name = "Pillar", Size = Vector3.new(1.6, h, 1.6), CFrame = at(x, h / 2, z), Color = accent })
+		for _, z in { -d / 2, 0, d / 2 } do
+			newPart({ Name = "Pillar", Size = Vector3.new(1.6, h, 1.6), CFrame = base * CFrame.new(x, h / 2, z), Color = STEEL, Material = Enum.Material.Metal, CanCollide = false, CanQuery = false }, folder)
 		end
 	end
-	part({ Name = "Roof" .. k, Size = Vector3.new(w + 2, 1, d + 2), CFrame = at(0, h + 0.5, 0), Color = accent })
+	-- Garde-corps invisibles (seulement en hauteur : au rez-de-chaussée on passe partout)
+	for _, g in { { 0, -d / 2, w, 0.5 }, { 0, d / 2, w, 0.5 }, { -w / 2, 0, 0.5, d }, { w / 2, 0, 0.5, d } } do
+		newPart({ Name = "Guard", Size = Vector3.new(g[3], 6, g[4]), CFrame = base * CFrame.new(g[1], 3, g[2]), Transparency = 1, CanQuery = false }, folder)
+	end
+	-- Poutres d'acier en haut (le prochain étage ou le toit se pose dessus)
+	for _, z in { -d / 2 + 1, d / 2 - 1 } do
+		newPart({ Name = "RoofBeam", Size = Vector3.new(w + 1, 1, 2), CFrame = base * CFrame.new(0, h + 0.5, z), Color = STEEL_DARK, Material = Enum.Material.Metal, CanCollide = false, CanQuery = false }, folder)
+	end
+	for _, x in { -w / 2 + 1, w / 2 - 1 } do
+		newPart({ Name = "RoofBeam", Size = Vector3.new(2, 1, d - 2), CFrame = base * CFrame.new(x, h + 0.5, 0), Color = STEEL_DARK, Material = Enum.Material.Metal, CanCollide = false, CanQuery = false }, folder)
+	end
+	local label = newPart({ Name = "Label", Size = Vector3.new(14, 3, 0.4), CFrame = base * CFrame.new(0, h - 2.5, -d / 2 - 0.4), Color = Color3.fromRGB(28, 32, 70), CanCollide = false, CanQuery = false }, folder)
 	local sg = Instance.new("SurfaceGui")
 	sg.Face = Enum.NormalId.Front
 	sg.LightInfluence = 0
-	sg.PixelsPerStud = 20
-	sg.Parent = front
+	sg.PixelsPerStud = 30
+	sg.Parent = label
 	local t = Instance.new("TextLabel")
-	t.AnchorPoint = Vector2.new(0.5, 0.5)
-	t.Position = UDim2.fromScale(0.5, 0.5)
-	t.Size = UDim2.fromScale(0.4, 0.4)
+	t.Size = UDim2.fromScale(1, 1)
 	t.BackgroundTransparency = 1
 	t.Font = Enum.Font.FredokaOne
 	t.TextScaled = true
 	t.TextColor3 = Color3.new(1, 1, 1)
-	t.TextStrokeTransparency = 0.2
 	t.Text = ("FLOOR %d"):format(k + 1)
 	t.Parent = sg
+	Museum.BuildElevator(plot, k, folder)
+	folder.Parent = plot.Floors
+end
+
+-- TOIT --------------------------------------------------------------------------------
+-- Toit PLAT en tôle posé sur le dernier étage (les étages s'empilent dessous ; retour de l'auteur,
+-- 2026-11-30). Il ne fait pas d'ombre et chaque étage a ses plafonniers : l'intérieur reste éclairé.
+-- Au plafond du rez-de-chaussée : la trappe d'où tombent les visiteurs (et où ils remontent).
+
+local function lamps(plot, k, parent)
+	local floor = plot.Floor
+	local w, d = floor.Size.X, floor.Size.Z
+	local h = plot:GetAttribute("StoryHeight") or 16
+	local base = Museum.FloorCFrame(plot, k, 0, 0)
+	for _, x in { -w / 4, w / 4 } do
+		for _, z in { -d / 4, d / 4 } do
+			local lamp = newPart({
+				Name = "Lamp", Size = Vector3.new(8, 0.3, 3), CFrame = base * CFrame.new(x, h - 0.15, z),
+				Color = Color3.fromRGB(255, 244, 214), Material = Enum.Material.Neon,
+				CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false,
+			}, parent)
+			local light = Instance.new("SurfaceLight")
+			light.Face = Enum.NormalId.Bottom
+			light.Angle = 120
+			light.Range = 22
+			light.Brightness = 1.6
+			light.Color = Color3.fromRGB(255, 240, 210)
+			light.Shadows = false
+			light.Parent = lamp
+		end
+	end
+end
+
+local function buildRoof(plot, top)
+	local old = plot:FindFirstChild("Roof")
+	if old then
+		old:Destroy()
+	end
+	local floor = plot.Floor
+	local w, d = floor.Size.X, floor.Size.Z
+	local h = plot:GetAttribute("StoryHeight") or 16
+	local base = Museum.FloorCFrame(plot, top, 0, 0) * CFrame.new(0, h + 1, 0)
+	local m = Instance.new("Model")
+	m.Name = "Roof"
+	local function part(props)
+		props.CanCollide = false
+		props.CanQuery = false
+		props.CanTouch = false
+		props.CastShadow = false
+		props.Material = props.Material or Enum.Material.Metal
+		return newPart(props, m)
+	end
+	part({ Name = "Panel", Size = Vector3.new(w + 3, 0.8, d + 3), CFrame = base * CFrame.new(0, 0.4, 0), Color = ROOF, Material = Enum.Material.DiamondPlate })
+	-- Rebord en acier tout autour
+	for _, e in { { 0, -(d + 3) / 2, w + 4, 1 }, { 0, (d + 3) / 2, w + 4, 1 }, { -(w + 3) / 2, 0, 1, d + 4 }, { (w + 3) / 2, 0, 1, d + 4 } } do
+		part({ Name = "Rim", Size = Vector3.new(e[3], 1.6, e[4]), CFrame = base * CFrame.new(e[1], 1, e[2]), Color = STEEL_DARK })
+	end
+	-- Plafonniers de chaque étage (rez-de-chaussée compris)
+	for k = 0, top do
+		lamps(plot, k, m)
+	end
+	-- Trappe des visiteurs au plafond du rez-de-chaussée
+	local hb = Museum.FloorCFrame(plot, 0, HATCH_X, HATCH_Z) * CFrame.new(0, h - 0.6, 0)
+	part({ Name = "Hatch", Size = Vector3.new(5, 1.2, 5), CFrame = hb, Color = STEEL_DARK })
+	part({ Name = "HatchHole", Size = Vector3.new(3.6, 0.2, 3.6), CFrame = hb * CFrame.new(0, -0.62, 0), Color = Color3.fromRGB(20, 22, 28), Material = Enum.Material.SmoothPlastic })
+	for _, c in { { 0, -2.6, 5.4, 0.3 }, { 0, 2.6, 5.4, 0.3 }, { -2.6, 0, 0.3, 5.4 }, { 2.6, 0, 0.3, 5.4 } } do
+		part({ Name = "HatchTrim", Size = Vector3.new(c[3], 0.4, c[4]), CFrame = hb * CFrame.new(c[1], -0.5, c[2]), Color = Color3.fromRGB(255, 200, 40), Material = Enum.Material.SmoothPlastic })
+	end
+	m:SetAttribute("RoofSize", Vector3.new(w + 4, 2, d + 4))
+	m.WorldPivot = base
+	m.Parent = plot
+end
+
+-- RENDU -------------------------------------------------------------------------------
+local function itemKey(data, p)
+	local owned = data.artifacts[p.id]
+	return ("%s:%d:%d:%d:%d:%d"):format(p.id, owned and owned.level or 1, p.f, p.x, p.z, p.r)
+end
+
+local function renderItems(plot, data)
+	local folder = plot:FindFirstChild("Items")
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = "Items"
+		folder.Parent = plot
+	end
+	local want = data and data.placed or {}
+	for _, m in folder:GetChildren() do
+		local p = want[m.Name]
+		if not p or m:GetAttribute("Key") ~= itemKey(data, p) then
+			m:Destroy()
+		end
+	end
+	local plotIndex = plot:GetAttribute("PlotIndex")
+	for uid, p in want do
+		if not folder:FindFirstChild(uid) and Config.ArtifactsById[p.id] then
+			local owned = data.artifacts[p.id]
+			local m = Visuals.item(p.id, owned and owned.level or 1)
+			m.Name = uid
+			m:SetAttribute("Key", itemKey(data, p))
+			m:SetAttribute("Uid", uid)
+			m:SetAttribute("PlotIndex", plotIndex)
+			m:SetAttribute("Floor", p.f)
+			m:PivotTo(Museum.FloorCFrame(plot, p.f, p.x, p.z) * CFrame.Angles(0, p.r * math.pi / 2, 0))
+			-- Sur le modèle entier : un clic sur n'importe quelle pièce de l'objet compte
+			local cd = Instance.new("ClickDetector")
+			cd.Name = "ItemClick"
+			cd.MaxActivationDistance = 400
+			cd.Parent = m
+			m.Parent = folder
+		end
+	end
+end
+
+local function depositText(d)
+	local left = d.at - os.time()
+	if left <= 0 then
+		return "OPEN!", Color3.fromRGB(90, 255, 60)
+	end
+	return ("%d:%02d"):format(left // 60, left % 60), Color3.new(1, 1, 1)
+end
+
+local function renderDeposits(plot, data)
+	local zone = plot.Backroom:FindFirstChild("BoxDeposit")
+	local folder = plot.Backroom:FindFirstChild("Deposits")
+	if not zone or not folder then
+		return
+	end
+	local want = data and data.deposits or {}
+	for _, m in folder:GetChildren() do
+		if not want[m.Name] then
+			m:Destroy()
+		end
+	end
+	for uid, d in want do
+		if not folder:FindFirstChild(uid) and Config.Boxes[d.k] then
+			local m = Visuals.box(d.k)
+			m.Name = uid
+			m:SetAttribute("Uid", uid)
+			m:SetAttribute("PlotIndex", plot:GetAttribute("PlotIndex"))
+			m:SetAttribute("ReadyAt", d.at)
+			m:PivotTo(zone.CFrame * CFrame.new(d.x, zone.Size.Y / 2, d.z))
+			local body = m.PrimaryPart
+			local cd = Instance.new("ClickDetector")
+			cd.Name = "BoxClick"
+			cd.MaxActivationDistance = 400
+			cd.Parent = m -- couvercle et ruban recouvrent la caisse : le clic vaut pour tout le modèle
+			local bb = Instance.new("BillboardGui")
+			bb.Name = "Timer"
+			bb.Size = UDim2.new(5, 0, 1.8, 0)
+			bb.StudsOffset = Vector3.new(0, m:GetAttribute("Height") / 2 + 1.6, 0)
+			bb.LightInfluence = 0
+			bb.MaxDistance = 120
+			bb.Parent = body
+			local t = Instance.new("TextLabel")
+			t.Name = "Text"
+			t.Size = UDim2.fromScale(1, 1)
+			t.BackgroundTransparency = 1
+			t.Font = Enum.Font.FredokaOne
+			t.TextScaled = true
+			t.TextStrokeTransparency = 0
+			t.Text, t.TextColor3 = depositText(d)
+			t.Parent = bb
+			m.Parent = folder
+		end
+	end
 end
 
 function Museum.Render(plot, data)
-	local plotIndex = plot:GetAttribute("PlotIndex")
-	for i = 1, Config.Museum.maxPedestals do
-		local ped = plot.Pedestals:FindFirstChild("P" .. i)
-		if ped then
-			local owned = data ~= nil and i <= data.pedestals
-			local id = data and data.displayed[tostring(i)]
-			ped.Top.Transparency = (data == nil or owned) and 0 or 0.65
-			ped.Base.Transparency = (data == nil or owned) and 0 or 0.65
-			ped.Top.LockGui.Enabled = data ~= nil and not owned
-			local disp = ped:FindFirstChild("Display")
-			local key = id and (id .. ":" .. data.artifacts[id].level) or ""
-			local currentKey = disp and disp:GetAttribute("Key") or ""
-			if currentKey ~= key then
-				if disp then
-					disp:Destroy()
-				end
-				ped.Top.Color = Color3.fromRGB(90, 70, 110)
-				if id then
-					makeDisplay(ped, id, data.artifacts[id].level, plotIndex, i)
-				end
-			end
-		end
-	end
+	renderItems(plot, data)
+	renderDeposits(plot, data)
 	local want = data and data.prestige or 0
 	local have = plot:GetAttribute("FloorsBuilt") or 0
 	if have ~= want then
@@ -204,11 +365,16 @@ function Museum.Render(plot, data)
 		end
 		plot:SetAttribute("FloorsBuilt", want)
 	end
+	local roof = plot:FindFirstChild("Roof")
+	if not roof or roof:GetAttribute("Top") ~= want then
+		buildRoof(plot, want)
+		plot.Roof:SetAttribute("Top", want)
+	end
 	local sg = plot.Sign.SurfaceGui
 	if data then
 		sg.Info.Text = ("%d floor%s  ·  ❤️ %d"):format(want + 1, want == 0 and "" or "s", plot:GetAttribute("Likes") or 0)
 	else
-		sg.Title.Text = "Available Museum"
+		sg.Title.Text = "Available"
 		sg.Info.Text = ""
 	end
 end
@@ -220,7 +386,7 @@ function Museum.Refresh(player)
 	end
 end
 
--- PLOTS -------------------------------------------------------------------
+-- PLOTS -------------------------------------------------------------------------------
 function Museum.Assign(player)
 	local list = plotsFolder:GetChildren()
 	table.sort(list, function(a, b)
@@ -230,8 +396,9 @@ function Museum.Assign(player)
 		if (plot:GetAttribute("OwnerUserId") or 0) == 0 then
 			plot:SetAttribute("OwnerUserId", player.UserId)
 			plot:SetAttribute("OwnerName", player.DisplayName)
-			plot:SetAttribute("Likes", 0)
-			plot.Sign.SurfaceGui.Title.Text = player.DisplayName .. "'s Museum"
+			local data = S.Data.Get(player)
+			plot:SetAttribute("Likes", data and data.likes or 0)
+			plot.Sign.SurfaceGui.Title.Text = player.DisplayName .. "'s"
 			playerPlot[player] = plot
 			visitorsByPlot[plot] = {}
 			accum[player] = 0
@@ -249,7 +416,19 @@ function Museum.SpawnCharacter(player, character)
 	local hrp = character:WaitForChild("HumanoidRootPart", 10)
 	if hrp then
 		task.wait()
-		character:PivotTo(plot.SpawnPoint.CFrame + Vector3.new(0, 3, 0))
+		-- Nouveau joueur : il apparaît sur la place, juste devant le bac de fouille (côté de son musée),
+		-- le client trace le chemin jaune jusqu'au sable
+		local data = S.Data.Get(player)
+		local map = workspace:FindFirstChild("Map")
+		local site = map and map:FindFirstChild("DigSite")
+		if data and data.tutorial == 0 and site then
+			local dir = (plot.Floor.Position - site.Position) * Vector3.new(1, 0, 1)
+			dir = dir.Magnitude > 0 and dir.Unit or Vector3.new(0, 0, -1)
+			local pos = site.Position + dir * ((site:GetAttribute("Radius") or 28) + 12) + Vector3.new(0, 4, 0)
+			character:PivotTo(CFrame.lookAt(pos, Vector3.new(site.Position.X, pos.Y, site.Position.Z)))
+		else
+			character:PivotTo(plot.SpawnPoint.CFrame + Vector3.new(0, 3, 0))
+		end
 	end
 end
 
@@ -285,26 +464,71 @@ function Museum.Release(player)
 	accum[player] = nil
 	liked[player] = nil
 	lastTeleport[player] = nil
+	lastPlace[player] = nil
 end
 
+-- PLACEMENT -----------------------------------------------------------------------------
+local function cellTaken(data, f, x, z)
+	for _, p in data.placed do
+		if p.f == f and p.x == x and p.z == z then
+			return true
+		end
+	end
+	return false
+end
+
+-- Pose l'objet `id` (pris dans l'inventaire). Renvoie true ou false + message.
+function Museum.Place(player, data, id, f, x, z, r)
+	if typeof(id) ~= "string" or typeof(f) ~= "number" or typeof(r) ~= "number" then
+		return false
+	end
+	if f ~= math.floor(f) or f < 0 or f > data.prestige then
+		return false, "This floor is locked"
+	end
+	if r ~= math.floor(r) or r < 0 or r > 3 then
+		return false
+	end
+	if not Config.PlaceCellOk(x, z) then
+		return false, "You can't place it here"
+	end
+	local pos = table.find(data.inventory, id)
+	if not pos then
+		return false, "Item not found"
+	end
+	if cellTaken(data, f, x, z) then
+		return false, "Something is already here"
+	end
+	table.remove(data.inventory, pos)
+	local uid = tostring(data.nextUid)
+	data.nextUid += 1
+	data.placed[uid] = { id = id, f = f, x = x, z = z, r = r }
+	S.Progression.HotbarClean(data)
+	if data.tutorial == 3 then
+		data.tutorial = 4
+	end
+	return true, uid
+end
+
+-- Le Gardien (compétence) pose un nouvel objet dans la première case libre
 function Museum.AutoPlace(player, data, id)
-	for i = 1, data.pedestals do
-		if not data.displayed[tostring(i)] then
-			local pos = table.find(data.inventory, id)
-			if pos then
-				table.remove(data.inventory, pos)
-				data.displayed[tostring(i)] = id
+	local P = Config.Place
+	for f = 0, data.prestige do
+		for z = -P.halfD, P.halfD, P.grid do
+			for x = -P.halfW, P.halfW, P.grid do
+				if Config.PlaceCellOk(x, z) and not cellTaken(data, f, x, z) then
+					Museum.Place(player, data, id, f, x, z, 0)
+					return
+				end
 			end
-			return
 		end
 	end
 end
 
--- VISITEURS ---------------------------------------------------------------
+-- VISITEURS -------------------------------------------------------------------------------
 local function popMoney(part, amount)
 	local bb = Instance.new("BillboardGui")
 	bb.Size = UDim2.new(5, 0, 1.6, 0)
-	bb.StudsOffset = Vector3.new(0, 4, 0)
+	bb.StudsOffset = Vector3.new(0, 3, 0)
 	bb.AlwaysOnTop = true
 	bb.LightInfluence = 0
 	bb.MaxDistance = 140
@@ -318,22 +542,19 @@ local function popMoney(part, amount)
 	t.Text = "+$" .. Config.Format(amount)
 	t.Parent = bb
 	bb.Parent = part
-	TweenService:Create(bb, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { StudsOffset = Vector3.new(0, 7.5, 0) }):Play()
+	TweenService:Create(bb, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { StudsOffset = Vector3.new(0, 6.5, 0) }):Play()
 	TweenService:Create(t, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
 	Debris:AddItem(bb, 1.3)
 end
 
-local function payAt(player, idx)
+local function payAt(player, uid)
 	local data = S.Data.Get(player)
-	if not data then
+	local p = data and data.placed[uid]
+	if not p then
 		return 0
 	end
-	local id = data.displayed[tostring(idx)]
-	if not id then
-		return 0
-	end
-	local amount = S.Progression.ArtifactValue(data, id) * Museum.GetBoost(player)
-	data.money += amount
+	local amount = S.Progression.ArtifactValue(data, p.id) * Museum.GetBoost(player)
+	S.Progression.Earn(data, amount)
 	S.Progression.MarkDirty(player)
 	return amount
 end
@@ -341,26 +562,18 @@ end
 local function makeVisitor()
 	local m = Instance.new("Model")
 	m.Name = "Visitor"
-	local body = Instance.new("Part")
-	body.Name = "Body"
-	body.Size = Vector3.new(1.8, BODY_HALF * 2, 1.2)
-	body.Anchored = true
-	body.CanCollide = false
-	body.Material = Enum.Material.SmoothPlastic
-	body.TopSurface = Enum.SurfaceType.Smooth
-	body.BottomSurface = Enum.SurfaceType.Smooth
-	body.Color = VISITOR_COLORS[rng:NextInteger(1, #VISITOR_COLORS)]
+	local color = VISITOR_COLORS[rng:NextInteger(1, #VISITOR_COLORS)]
+	local body = newPart({ Name = "Body", Size = Vector3.new(0.9, BODY_HALF * 2, 0.6), Color = color, CanCollide = false, CanQuery = true })
 	body.Parent = m
-	local head = Instance.new("Part")
-	head.Name = "Head"
-	head.Shape = Enum.PartType.Ball
-	head.Size = Vector3.one * 1.5
-	head.Anchored = false
-	head.CanCollide = false
-	head.Massless = true
-	head.Material = Enum.Material.SmoothPlastic
-	head.Color = SKIN[rng:NextInteger(1, #SKIN)]
-	head.CFrame = body.CFrame * CFrame.new(0, BODY_HALF + 0.7, 0)
+	local head = newPart({
+		Name = "Head", Shape = Enum.PartType.Ball, Size = Vector3.one * 0.85, Color = SKIN[rng:NextInteger(1, #SKIN)],
+		Anchored = false, CanCollide = false, Massless = true,
+	})
+	head.CFrame = body.CFrame * CFrame.new(0, BODY_HALF + 0.38, 0)
+	local face = Instance.new("Decal")
+	face.Texture = "rbxasset://textures/face.png"
+	face.Face = Enum.NormalId.Front
+	face.Parent = head
 	head.Parent = m
 	local weld = Instance.new("WeldConstraint")
 	weld.Part0 = body
@@ -374,6 +587,12 @@ local function makeVisitor()
 	return m
 end
 
+local function tweenTo(body, cf, t, style, dir)
+	local tween = TweenService:Create(body, TweenInfo.new(t, style or Enum.EasingStyle.Linear, dir or Enum.EasingDirection.Out), { CFrame = cf })
+	tween:Play()
+	tween.Completed:Wait()
+end
+
 local function walkTo(body, pos, speed)
 	local from = body.Position
 	local dir = (pos - from) * Vector3.new(1, 0, 1)
@@ -382,9 +601,7 @@ local function walkTo(body, pos, speed)
 		return
 	end
 	body.CFrame = CFrame.lookAt(from, from + dir.Unit)
-	local tween = TweenService:Create(body, TweenInfo.new(dist / speed, Enum.EasingStyle.Linear), { CFrame = CFrame.lookAt(pos, pos + dir.Unit) })
-	tween:Play()
-	tween.Completed:Wait()
+	tweenTo(body, CFrame.lookAt(pos, pos + dir.Unit), dist / speed)
 end
 
 local function setWish(visitor, id)
@@ -398,8 +615,8 @@ local function setWish(visitor, id)
 	end
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "WishGui"
-	bb.Size = UDim2.new(3.4, 0, 3.4, 0)
-	bb.StudsOffset = Vector3.new(0, 4.4, 0)
+	bb.Size = UDim2.new(2.6, 0, 2.6, 0)
+	bb.StudsOffset = Vector3.new(0, 2.8, 0)
 	bb.LightInfluence = 0
 	bb.AlwaysOnTop = true
 	bb.MaxDistance = 160
@@ -424,69 +641,87 @@ local function setWish(visitor, id)
 	bb.Parent = visitor.Body
 end
 
+-- Un visiteur tombe du plafond (rez-de-chaussée), regarde jusqu'à 4 objets du rez-de-chaussée,
+-- revient à son point de chute et remonte d'un bond. Les objets des étages paient aussi, sans visite affichée.
 local function spawnVisitor(player, plot)
 	local data = S.Data.Get(player)
 	if not data then
 		return
 	end
-	local indices = {}
-	for k in data.displayed do
-		table.insert(indices, tonumber(k))
+	local ground, upper = {}, {}
+	for uid, p in data.placed do
+		table.insert(p.f == 0 and ground or upper, uid)
 	end
-	if #indices == 0 then
+	if #ground + #upper == 0 then
 		return
 	end
 	local list = visitorsByPlot[plot]
 	if not list then
 		return
 	end
-	if #list >= Config.Museum.maxVisibleVisitors then
-		-- Visiteur « invisible » : il paie quand même (le compteur montre le vrai nombre)
-		for _, i in indices do
-			payAt(player, i)
+	data.stats.visitors = (data.stats.visitors or 0) + 1
+	for _, uid in upper do
+		payAt(player, uid)
+	end
+	if #list >= Config.Museum.maxVisibleVisitors or #ground == 0 then
+		-- Visiteur « invisible » : il paie quand même
+		for _, uid in ground do
+			payAt(player, uid)
 		end
 		return
 	end
-	for i = #indices, 2, -1 do
+	for i = #ground, 2, -1 do
 		local j = rng:NextInteger(1, i)
-		indices[i], indices[j] = indices[j], indices[i]
+		ground[i], ground[j] = ground[j], ground[i]
 	end
+	-- Le visiteur tombe de la trappe du plafond, visite, puis revient sous la trappe et y remonte
+	local top = Museum.FloorCFrame(plot, 0, 0, 0)
+	local ceiling = (plot:GetAttribute("StoryHeight") or 16) - 1.5
+	local drop = Museum.FloorCFrame(plot, 0, HATCH_X, HATCH_Z) * CFrame.new(0, BODY_HALF, 0)
+	local center = drop.Position
 	local v = makeVisitor()
-	local y = floorY(plot) + BODY_HALF
-	local doorPos = (plot.Floor.CFrame * CFrame.new(rng:NextNumber(-3, 3), 0, -26)).Position
-	doorPos = Vector3.new(doorPos.X, y, doorPos.Z)
-	v.Body.CFrame = CFrame.new(doorPos)
-	v.Head.CFrame = v.Body.CFrame * CFrame.new(0, BODY_HALF + 0.7, 0)
+	local facing = rng:NextNumber(0, math.pi * 2)
+	v.Body.CFrame = CFrame.new(center + Vector3.new(0, ceiling, 0)) * CFrame.Angles(0, facing, 0)
+	v.Head.CFrame = v.Body.CFrame * CFrame.new(0, BODY_HALF + 0.38, 0)
 	v.Parent = plot.Visitors
 	table.insert(list, v)
 
 	task.spawn(function()
-		local visualStops = math.min(#indices, 4)
-		for k, idx in indices do
+		-- Chute avec rebond
+		tweenTo(v.Body, CFrame.new(center) * CFrame.Angles(0, facing, 0), 0.9, Enum.EasingStyle.Bounce)
+		local y = top.Position.Y + BODY_HALF
+		local speed = Config.Museum.visitorSpeed
+		for k, uid in ground do
 			if not v.Parent or playerPlot[player] ~= plot then
 				break
 			end
-			if k <= visualStops then
-				local top = plot.Pedestals["P" .. idx].Top
-				local stand = top.Position + plot.Floor.CFrame.LookVector * 3.6 + plot.Floor.CFrame.RightVector * rng:NextNumber(-1, 1)
-				stand = Vector3.new(stand.X, y, stand.Z)
-				walkTo(v.Body, stand, 8)
+			local items = plot:FindFirstChild("Items")
+			local item = items and items:FindFirstChild(uid)
+			if k <= 4 and item then
+				local front = item:GetPivot() * CFrame.new(rng:NextNumber(-0.6, 0.6), 0, -3)
+				local stand = Vector3.new(front.Position.X, y, front.Position.Z)
+				walkTo(v.Body, stand, speed)
 				if not v.Parent then
 					break
 				end
-				v.Body.CFrame = CFrame.lookAt(stand, Vector3.new(top.Position.X, y, top.Position.Z))
-				task.wait(1)
-				local amount = payAt(player, idx)
-				if amount > 0 then
-					popMoney(top, amount)
+				local look = item:GetPivot().Position
+				v.Body.CFrame = CFrame.lookAt(stand, Vector3.new(look.X, y, look.Z))
+				task.wait(0.9)
+				local amount = payAt(player, uid)
+				if amount > 0 and item.PrimaryPart then
+					popMoney(item.PrimaryPart, amount)
 				end
 				task.wait(0.3)
 			else
-				payAt(player, idx)
+				payAt(player, uid)
 			end
 		end
 		if v.Parent then
-			walkTo(v.Body, doorPos, 8)
+			walkTo(v.Body, Vector3.new(center.X, y, center.Z), speed)
+		end
+		if v.Parent then
+			-- Il repart en sautant jusqu'au plafond
+			tweenTo(v.Body, v.Body.CFrame + Vector3.new(0, ceiling, 0), 0.5, Enum.EasingStyle.Back, Enum.EasingDirection.In)
 		end
 		local pos = table.find(list, v)
 		if pos then
@@ -496,18 +731,53 @@ local function spawnVisitor(player, plot)
 	end)
 end
 
--- START -------------------------------------------------------------------
+-- START ---------------------------------------------------------------------------------
 function Museum.Start()
-	-- Revenus : un visiteur toutes les X secondes, il paie devant chaque artefact
+	-- Ascenseur du rez-de-chaussée de chaque terrain (les étages ont le leur, construit avec l'étage)
+	for _, plot in plotsFolder:GetChildren() do
+		if not plot:FindFirstChild("Elevator0") then
+			Museum.BuildElevator(plot, 0, plot)
+		end
+		if not plot:FindFirstChild("Roof") then
+			buildRoof(plot, 0)
+			plot.Roof:SetAttribute("Top", 0)
+		end
+	end
+
+	-- Revenus : un visiteur toutes les X secondes, il paie devant chaque objet posé
 	RunService.Heartbeat:Connect(function(dt)
 		for player, plot in playerPlot do
 			local data = S.Data.Get(player)
-			if data and next(data.displayed) then
+			if data and next(data.placed) then
 				accum[player] = (accum[player] or 0) + dt
 				local interval = S.Progression.VisitorInterval(data)
 				if accum[player] >= interval then
 					accum[player] -= interval
 					spawnVisitor(player, plot)
+				end
+			end
+		end
+	end)
+
+	-- Minuteurs des box déposées (texte au-dessus de chaque box)
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			for player, plot in playerPlot do
+				local data = S.Data.Get(player)
+				local folder = plot.Backroom:FindFirstChild("Deposits")
+				if data and folder then
+					for _, m in folder:GetChildren() do
+						local d = data.deposits[m.Name]
+						local label = d and m.PrimaryPart and m.PrimaryPart:FindFirstChild("Timer")
+						if label then
+							label.Text.Text, label.Text.TextColor3 = depositText(d)
+							if os.time() >= d.at and not m:GetAttribute("Ready") then
+								m:SetAttribute("Ready", true)
+								S.Progression.MarkDirty(player) -- le HUD apprend qu'une box est prête
+							end
+						end
+					end
 				end
 			end
 		end
@@ -522,8 +792,8 @@ function Museum.Start()
 				local list = visitorsByPlot[plot]
 				if data and list and #list > 0 and data.tutorial >= 5 then
 					local ids = {}
-					for _, id in data.displayed do
-						table.insert(ids, id)
+					for _, p in data.placed do
+						table.insert(ids, p.id)
 					end
 					local candidates = {}
 					for _, v in list do
@@ -552,7 +822,7 @@ function Museum.Start()
 		setWish(visitor, nil)
 		local e = S.Progression.GetEffects(data)
 		local amount = Config.Museum.wishReward * S.Progression.ArtifactValue(data, wish) * (1 + e.wishMult)
-		data.money += amount
+		S.Progression.Earn(data, amount)
 		boosts[player] = os.clock() + Config.Museum.boostTime
 		popMoney(visitor.Body, amount)
 		S.Progression.MarkDirty(player)
@@ -560,67 +830,96 @@ function Museum.Start()
 	end
 
 	-- Barre de téléportation : destination connue, personnage vivant, pas en pleine fouille, 1 fois / 1,5 s
-	local teleportRemote = Remotes:FindFirstChild("Teleport")
-	if teleportRemote then
-		teleportRemote.OnServerInvoke = function(player, where)
-			if typeof(where) ~= "string" then
-				return false
-			end
-			local now = os.clock()
-			if lastTeleport[player] and now - lastTeleport[player] < TELEPORT_COOLDOWN then
-				return false
-			end
-			if S.Dig.IsDigging(player) then
-				return false, "Finish your dig first"
-			end
-			local cf = Museum.TeleportTarget(player, where)
-			local char = player.Character
-			local hum = char and char:FindFirstChildOfClass("Humanoid")
-			if not cf or not hum or hum.Health <= 0 then
-				return false
-			end
-			lastTeleport[player] = now
-			char:PivotTo(cf + Vector3.new(0, 4, 0))
-			return true
-		end
-	else
-		warn("[MuseumService] Remote Teleport absent : relancer tools/BuildMap.luau")
-	end
-
-	Remotes.PlaceArtifact.OnServerInvoke = function(player, pedIndex, id)
-		local data = S.Data.Get(player)
-		if not data or typeof(pedIndex) ~= "number" then
+	Remotes.Teleport.OnServerInvoke = function(player, where)
+		if typeof(where) ~= "string" then
 			return false
 		end
-		pedIndex = math.floor(pedIndex)
-		if pedIndex < 1 or pedIndex > data.pedestals then
-			return false, "This pedestal is locked"
+		local now = os.clock()
+		if lastTeleport[player] and now - lastTeleport[player] < TELEPORT_COOLDOWN then
+			return false
 		end
-		local key = tostring(pedIndex)
-		if id == nil then
-			local cur = data.displayed[key]
-			if cur then
-				data.displayed[key] = nil
-				table.insert(data.inventory, cur)
-			end
-		else
-			if typeof(id) ~= "string" then
-				return false
-			end
-			local pos = table.find(data.inventory, id)
-			if not pos then
-				return false, "Item not found"
-			end
-			table.remove(data.inventory, pos)
-			local cur = data.displayed[key]
-			if cur then
-				table.insert(data.inventory, cur)
-			end
-			data.displayed[key] = id
-			if data.tutorial == 1 then
-				data.tutorial = 2
+		if S.Dig.IsDigging(player) then
+			return false, "Finish your dig first"
+		end
+		local cf = Museum.TeleportTarget(player, where)
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not cf or not hum or hum.Health <= 0 then
+			return false
+		end
+		lastTeleport[player] = now
+		char:PivotTo(cf + Vector3.new(0, 4, 0))
+		return true
+	end
+
+	-- Ascenseur : il faut être près d'une plateforme de ce musée ; étages jusqu'à la renaissance du propriétaire
+	Remotes.Elevator.OnServerInvoke = function(player, plotIndex, floor)
+		if typeof(plotIndex) ~= "number" or typeof(floor) ~= "number" or floor ~= math.floor(floor) then
+			return false
+		end
+		local plot = plotsFolder:FindFirstChild("Plot" .. tostring(plotIndex))
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not plot or not hrp or not hum or hum.Health <= 0 then
+			return false
+		end
+		local owner = Players:GetPlayerByUserId(plot:GetAttribute("OwnerUserId") or 0)
+		local ownerData = owner and S.Data.Get(owner)
+		local maxFloor = ownerData and ownerData.prestige or 0
+		if floor < 0 or floor > maxFloor then
+			return false, "This floor is locked: sign The Buyout to build it!"
+		end
+		local near = false
+		for _, d in plot:GetDescendants() do
+			if d:IsA("BasePart") and d:GetAttribute("Elevator") and (d.Position - hrp.Position).Magnitude <= Config.Elevator.useRange then
+				near = true
+				break
 			end
 		end
+		if not near then
+			return false, "Walk onto the elevator first"
+		end
+		local E = Config.Elevator
+		-- On sort de l'ascenseur tourné vers le centre de l'étage
+		local from = Museum.FloorCFrame(plot, floor, E.x, E.z).Position + Vector3.new(0, 3.5, 0)
+		local center = Museum.FloorCFrame(plot, floor, 0, 0).Position + Vector3.new(0, 3.5, 0)
+		char:PivotTo(CFrame.lookAt(from, center))
+		return true
+	end
+
+	-- Placement libre : objet de l'inventaire -> case du sol (étage f, x, z, quart de tour r)
+	Remotes.PlaceItem.OnServerInvoke = function(player, id, f, x, z, r)
+		local data = S.Data.Get(player)
+		if not data then
+			return false
+		end
+		local now = os.clock()
+		if lastPlace[player] and now - lastPlace[player] < Config.Place.cooldown then
+			return false
+		end
+		lastPlace[player] = now
+		local ok, res = Museum.Place(player, data, id, f, x, z, r)
+		if ok then
+			Museum.Refresh(player)
+			S.Progression.MarkDirty(player)
+		end
+		return ok, res
+	end
+
+	-- Reprendre un objet posé (il revient dans l'inventaire et dans la barre)
+	Remotes.StoreItem.OnServerInvoke = function(player, uid)
+		local data = S.Data.Get(player)
+		if not data or typeof(uid) ~= "string" then
+			return false
+		end
+		local p = data.placed[uid]
+		if not p then
+			return false
+		end
+		data.placed[uid] = nil
+		table.insert(data.inventory, p.id)
+		S.Progression.HotbarAdd(data, "i:" .. p.id)
 		Museum.Refresh(player)
 		S.Progression.MarkDirty(player)
 		return true
@@ -645,13 +944,17 @@ function Museum.Start()
 					return
 				end
 				liked[liker][ownerId] = true
-				plot:SetAttribute("Likes", (plot:GetAttribute("Likes") or 0) + 1)
-				local owner = game:GetService("Players"):GetPlayerByUserId(ownerId)
+				local owner = Players:GetPlayerByUserId(ownerId)
+				local ownerData = owner and S.Data.Get(owner)
+				if ownerData then
+					ownerData.likes = (ownerData.likes or 0) + 1 -- gardé dans la sauvegarde (classement)
+				end
+				plot:SetAttribute("Likes", ownerData and ownerData.likes or (plot:GetAttribute("Likes") or 0) + 1)
 				for _, p in { liker, owner } do
 					local d = p and S.Data.Get(p)
 					if d then
 						local bonus = math.max(25, S.Progression.IncomePerSecond(d) * 60)
-						d.money += bonus
+						S.Progression.Earn(d, bonus)
 						S.Progression.MarkDirty(p)
 						S.Progression.Notify(p, (p == liker and "❤️ Like sent! +$%s" or ("❤️ " .. liker.DisplayName .. " liked your museum! +$%s")):format(Config.Format(bonus)), "big")
 					end

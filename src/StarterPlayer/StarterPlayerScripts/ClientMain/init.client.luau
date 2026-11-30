@@ -1,5 +1,6 @@
 --[[
-	Fouilles & Musée — client : HUD, onboarding, caméra du musée, clics sur socles et visiteurs.
+	Fouilles & Musée — client : HUD, onboarding, barre d'objets (module Build), clics sur les objets
+	posés, les box déposées et les visiteurs, ascenseur, étages traversables d'en dessous, flèches du tapis.
 	Le client affiche et envoie des intentions ; le serveur décide.
 ]]
 local Players = game:GetService("Players")
@@ -13,11 +14,17 @@ local UIKit = require(script:WaitForChild("UIKit"))
 local DigUI = require(script:WaitForChild("DigUI"))
 local BoxUI = require(script:WaitForChild("BoxUI"))
 local Panels = require(script:WaitForChild("Panels"))
+local Build = require(script:WaitForChild("Build"))
+
+-- Les touches 1 à 5 servent à la barre d'objets : on retire le sac à outils de Roblox
+pcall(function()
+	game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
+end)
 
 local colors = UIKit.Colors
 local C = {
 	player = player, Config = Config, Remotes = Remotes, UIKit = UIKit,
-	DigUI = DigUI, BoxUI = BoxUI, Panels = Panels,
+	DigUI = DigUI, BoxUI = BoxUI, Panels = Panels, Build = Build,
 	state = nil, selected = nil, busy = false,
 }
 
@@ -35,20 +42,24 @@ function C.setHudVisible(v)
 	hud.Visible = v and C.state ~= nil
 end
 
--- MONNAIES (en haut à droite, gros chiffres vifs à contour) ---------------------
+-- COLONNE EN BAS À GAUCHE (retour de l'auteur, 2026-11-30 : plus rien en haut à droite) : Store, puis
+-- l'argent total, juste dessous l'argent par seconde, puis recherche et tokens. Sur téléphone, un peu
+-- plus haut pour rester au-dessus du joystick. Icônes du HUD en emojis (plus lisibles pour les jeunes).
 local T, R = UIKit.Theme, UIKit.Role
-local wallet = UIKit.new("Frame", {
-	Name = "Wallet", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(0.985, 0.015),
-	Size = UDim2.fromScale(0.42, 0.3), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
+local stats = UIKit.new("Frame", {
+	Name = "Stats", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1),
+	Position = UIKit.compact() and UDim2.fromScale(0.015, 0.79) or UDim2.new(0.012, 0, 1, -10),
+	Size = UDim2.fromScale(0.55, 0.4), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
 })
 UIKit.new("UIListLayout", {
-	FillDirection = Enum.FillDirection.Vertical, HorizontalAlignment = Enum.HorizontalAlignment.Right,
-	Padding = UDim.new(0.02, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = wallet,
+	FillDirection = Enum.FillDirection.Vertical, HorizontalAlignment = Enum.HorizontalAlignment.Left, VerticalAlignment = Enum.VerticalAlignment.Bottom,
+	Padding = UDim.new(0.015, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = stats,
 })
-local moneyPill, moneyLabel = UIKit.counter({ Name = "Money", Icon = "💵", Text = "$0", Color = T.money, Height = 0.4, Max = 58, OutlinePx = 4, LayoutOrder = 1, Parent = wallet })
-local incomePill, incomeLabel = UIKit.counter({ Name = "Income", Text = "+$0/s", Color = T.money, Height = 0.17, Max = 26, LayoutOrder = 2, Parent = wallet })
-local researchPill, researchLabel = UIKit.counter({ Name = "Research", Icon = "🔬", Text = "0", Color = Color3.fromRGB(80, 210, 255), Height = 0.19, Max = 30, LayoutOrder = 3, Parent = wallet })
-local permitPill, permitLabel = UIKit.counter({ Name = "Permits", Icon = "📜", Text = "0", Color = Color3.fromRGB(255, 110, 170), Height = 0.17, Max = 28, LayoutOrder = 4, Parent = wallet })
+local LEFT = Enum.HorizontalAlignment.Left
+local moneyPill, moneyLabel = UIKit.counter({ Name = "Money", Icon = "💰", Text = "$0", Color = T.money, Height = 0.2, Max = 50, OutlinePx = 4, Align = LEFT, LayoutOrder = 2, Parent = stats })
+local incomePill, incomeLabel = UIKit.counter({ Name = "Income", Icon = "💵", Text = "+$0/s", Color = T.money, Height = 0.13, Max = 28, Align = LEFT, LayoutOrder = 3, Parent = stats })
+local researchPill, researchLabel = UIKit.counter({ Name = "Research", Icon = "🧪", Text = "0", Color = Color3.fromRGB(80, 230, 255), Height = 0.13, Max = 28, Align = LEFT, LayoutOrder = 4, Parent = stats })
+local permitPill, permitLabel = UIKit.counter({ Name = "Permits", Icon = "📜", Text = "0", Color = Color3.fromRGB(255, 200, 90), Height = 0.13, Max = 28, Align = LEFT, LayoutOrder = 5, Parent = stats })
 
 local moneyValue = Instance.new("NumberValue")
 moneyValue.Changed:Connect(function(v)
@@ -66,28 +77,39 @@ local function rollMoney(target)
 	moneyTween:Play()
 end
 
--- BARRE DE TÉLÉPORTATION (en haut au centre) ------------------------------------
-local topBar = UIKit.new("Frame", { Name = "TeleportBar", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.015), Parent = hud })
+-- BARRE DE TÉLÉPORTATION (collée en haut au centre ; les stands sont sur la place, à côté du bac) --
+local topBar = UIKit.new("Frame", { Name = "TeleportBar", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 2), Parent = hud })
 UIKit.new("UIListLayout", {
 	FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
 	Padding = UDim.new(0.025, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = topBar,
 })
 local teleportButtons = {}
-for order, d in { { "dig", "dig", "⛏️ Dig", 0.29 }, { "museum", "go", "🏛️ My Museum", 0.38 }, { "shops", "special", "🛒 Shops", 0.29 } } do
-	local b = UIKit.roleButton({ Name = d[1], Role = d[2], Text = d[3], Size = UDim2.fromScale(d[4], 1), LayoutOrder = order, Parent = topBar })
+for order, d in { { "dig", "dig", "Dig", 0.45, "⛏️" }, { "museum", "go", "My Museum", 0.52, "🏛️" } } do
+	local b, lbl = UIKit.roleButton({ Name = d[1], Role = d[2], Text = d[3], Size = UDim2.fromScale(d[4], 1), LayoutOrder = order, Parent = topBar })
+	-- Emoji à gauche, texte décalé à droite
+	UIKit.label({ Text = d[5], AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.05, 0.5), Size = UDim2.fromScale(0.85, 0.85), SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = b.ZIndex + 2, Parent = b })
+	lbl.Position = UDim2.fromScale(0.6, 0.5)
+	lbl.Size = UDim2.fromScale(0.7, 0.66)
 	UIKit.minTouch(b)
 	teleportButtons[d[1]] = b
 end
 
 -- BANDEAU D'AIDE (sous la barre : gros texte cyan à contour sur bande sombre) ----
 local banner = UIKit.new("Frame", {
-	Name = "Banner", BackgroundColor3 = Color3.fromRGB(16, 18, 50), BackgroundTransparency = 0.45, BorderSizePixel = 0,
+	Name = "Banner", BackgroundColor3 = Color3.fromRGB(10, 70, 80), BackgroundTransparency = 0.08, BorderSizePixel = 0,
 	AnchorPoint = Vector2.new(0.5, 0), Visible = false, Parent = hud,
 })
-UIKit.corner(banner, 0.25)
+UIKit.corner(banner, 0.3)
+UIKit.gradient(banner, Color3.fromRGB(0, 150, 145), Color3.fromRGB(10, 70, 80))
+UIKit.new("UIStroke", { Color = UIKit.Theme.gold, Thickness = UIKit.px(4), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = banner })
+UIKit.label({ Text = "📜", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 4, 0.5, 0), Size = UDim2.fromScale(1.1, 1.1), SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = 3, Parent = banner })
+local bannerStep = UIKit.text({
+	Text = "", Outline = true, Max = 18, TextColor3 = UIKit.Theme.gold, TextXAlignment = Enum.TextXAlignment.Left,
+	Position = UDim2.fromScale(0.16, 0.04), Size = UDim2.fromScale(0.8, 0.34), Parent = banner,
+})
 local bannerText = UIKit.text({
-	Text = "", Outline = true, OutlinePx = 3.5, Max = 40, TextColor3 = Color3.fromRGB(0, 240, 255),
-	AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.94, 0.8), Parent = banner,
+	Text = "", Outline = true, OutlinePx = 3.5, Max = 34, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left,
+	Position = UDim2.fromScale(0.16, 0.36), Size = UDim2.fromScale(0.82, 0.58), Parent = banner,
 })
 
 -- Bord droit de la fenêtre de chat Roblox sur grand écran (0 si absente). Sur PC elle occupe le haut
@@ -115,7 +137,7 @@ local function layoutTop()
 	end
 	local compact = UIKit.compact()
 	local hudW = vp.Y * 0.42 + vp.X * 0.015
-	local barW = math.clamp(vp.X - 2 * hudW - 20, 260, vp.X * 0.52)
+	local barW = math.clamp(vp.X - 2 * hudW - 20, 240, vp.X * (compact and 0.42 or 0.34))
 	local bannerW = math.clamp(vp.X - 2 * hudW - 20, 260, vp.X * 0.62)
 	local center = vp.X / 2
 	local chatRight = chatRightEdge()
@@ -128,9 +150,9 @@ local function layoutTop()
 	end
 	local barH = vp.Y * (compact and 0.13 or 0.085)
 	topBar.Size = UDim2.fromOffset(barW, barH)
-	topBar.Position = UDim2.new(0, center, 0.015, 0)
-	banner.Size = UDim2.fromOffset(bannerW, vp.Y * (compact and 0.11 or 0.075))
-	banner.Position = UDim2.new(0, center, 0.015, barH + vp.Y * 0.015)
+	topBar.Position = UDim2.new(0, center, 0, 2)
+	banner.Size = UDim2.fromOffset(bannerW, vp.Y * (compact and 0.14 or 0.1))
+	banner.Position = UDim2.new(0, center, 0, 2 + barH + vp.Y * 0.012)
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutTop)
 layoutTop()
@@ -146,41 +168,51 @@ UIKit.new("UIGridLayout", {
 	HorizontalAlignment = Enum.HorizontalAlignment.Right, SortOrder = Enum.SortOrder.LayoutOrder, Parent = side,
 })
 
-local function sideButton(emoji, text, color, order)
-	local b = UIKit.chunky({ Name = text, Color = color, LayoutOrder = order, Round = 0.25, StrokePx = 3, Parent = side })
-	UIKit.label({ Text = emoji, Position = UDim2.fromScale(0.15, 0.05), Size = UDim2.fromScale(0.7, 0.6), Parent = b })
-	UIKit.text({ Text = text, Outline = true, Max = 20, Position = UDim2.fromScale(-0.08, 0.64), Size = UDim2.fromScale(1.16, 0.33), Parent = b })
-	return b, UIKit.badge(b)
-end
-
-local researchBtn, researchBadge = sideButton("🔬", "Research", R.go, 1)
-local indexBtn, indexBadge = sideButton("📖", "Index", R.ok, 2)
-local boxBtn, boxBadge = sideButton("📦", "Boxes", R.dig, 3)
-local mapBtn, mapBadge = sideButton("🗺️", "Map", Color3.fromRGB(180, 70, 255), 4)
-local shopBtn, shopBadge = sideButton("🏛️", "Museum", Color3.fromRGB(255, 70, 170), 5)
-
--- BOUTIQUE + AMIS (à gauche, au-dessus de la zone du joystick) ---------------------
-local social = UIKit.new("Frame", {
-	Name = "Social", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 0), Position = UDim2.fromScale(0.015, 0.3),
-	Size = UDim2.fromScale(0.38, 0.27), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
-})
-UIKit.new("UIListLayout", { Padding = UDim.new(0.08, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = social })
-
-local function wideButton(emoji, text, color, order)
-	local b = UIKit.chunky({ Name = text, Color = color, Size = UDim2.fromScale(1, 0.46), LayoutOrder = order, Round = 0.3, Parent = social })
-	UIKit.label({ Text = emoji, Position = UDim2.fromScale(0.05, 0.14), Size = UDim2.fromScale(0.26, 0.72), Parent = b })
-	UIKit.text({ Text = text, Outline = true, OutlinePx = 3, Max = 32, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.32, 0.18), Size = UDim2.fromScale(0.64, 0.64), Parent = b })
+-- Bouton « emoji + libellé » sans fond
+local function iconButton(emoji, text, parent, props)
+	local b = UIKit.new("TextButton", { Name = text, Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Parent = parent })
+	for k, v in props or {} do
+		b[k] = v
+	end
+	UIKit.label({ Name = "Icon", Text = emoji, Position = UDim2.fromScale(0.1, 0), Size = UDim2.fromScale(0.8, 0.7), Parent = b })
+	UIKit.text({ Text = text, Outline = true, OutlinePx = 3, Max = 22, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(-0.15, 0.7), Size = UDim2.fromScale(1.3, 0.3), Parent = b })
+	b.MouseButton1Down:Connect(function()
+		UIKit.getScale(b).Scale = 0.9
+	end)
+	b.MouseButton1Up:Connect(function()
+		UIKit.getScale(b).Scale = 1
+	end)
+	b.MouseLeave:Connect(function()
+		UIKit.getScale(b).Scale = 1
+	end)
+	b.Activated:Connect(function()
+		UIKit.sound("ui", 1.1, 0.35)
+	end)
 	return b
 end
-local storeBtn = wideButton("⭐", "STORE", R.special, 1)
-local friendsBtn = wideButton("👥", "FRIENDS", R.go, 2)
+
+local function sideButton(emoji, text, order)
+	local b = iconButton(emoji, text, side, { LayoutOrder = order })
+	local badge = UIKit.badge(b)
+	badge.Position = UDim2.fromScale(0.85, 0.08)
+	return b, badge
+end
+
+-- Flanc droit : seulement Research et Index (la carte s'ouvre au moment de creuser, le panneau du
+-- musée depuis l'entrée de son musée)
+local researchBtn, researchBadge = sideButton("🔬", "Research", 1)
+local indexBtn, indexBadge = sideButton("📖", "Index", 2)
+
+-- BOUTIQUE : juste au-dessus de l'argent (plus de bouton Friends) -----------------------
+local storeBtn = iconButton("🛒", "Store", stats, { LayoutOrder = 1, Size = UDim2.fromScale(0.3, 0.27) })
 
 -- BOUTON CREUSER ----------------------------------------------------------
 local digBtn = UIKit.chunky({
 	Name = "Dig", Color = R.dig, AnchorPoint = Vector2.new(0.5, 1), Round = 0.35, StrokePx = 4,
-	Position = UDim2.fromScale(0.5, 0.965), Size = UDim2.fromScale(0.56, 0.14), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
+	Position = UDim2.new(0.5, 0, 1, -8), Size = UDim2.fromScale(0.56, 0.14), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
 })
-UIKit.text({ Text = "⛏️ DIG", Outline = true, OutlinePx = 3.5, Max = 54, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.88, 0.7), Parent = digBtn })
+UIKit.label({ Text = "⛏️", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.06, 0.5), Size = UDim2.fromScale(0.85, 0.85), SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = 3, Parent = digBtn })
+UIKit.text({ Text = "DIG", Outline = true, OutlinePx = 3.5, Max = 54, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.58, 0.5), Size = UDim2.fromScale(0.6, 0.7), Parent = digBtn })
 
 -- Vrai quand le personnage est dans le grand bac de fouille au centre de la place
 local function inDigZone()
@@ -194,26 +226,6 @@ local function inDigZone()
 	local d = hrp.Position - site.Position
 	return Vector2.new(d.X, d.Z).Magnitude <= (site:GetAttribute("Radius") or 0) and math.abs(d.Y) < 30
 end
-
--- SALLE D'ACCUEIL (objets à poser) ---------------------------------------------
-local inv = UIKit.new("Frame", {
-	AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 0.815), Size = UDim2.fromScale(1.05, 0.16),
-	SizeConstraint = Enum.SizeConstraint.RelativeYY, BackgroundColor3 = Color3.fromRGB(16, 18, 50), BackgroundTransparency = 0.35, Visible = false, Parent = hud,
-})
-UIKit.corner(inv, 0.18)
-UIKit.text({
-	Text = "🏛️ Lobby · tap an item, then a pedestal", Outline = true, Max = 22, Size = UDim2.fromScale(0.96, 0.26),
-	Position = UDim2.fromScale(0.02, 0.03), Parent = inv,
-})
-local invScroll = UIKit.new("ScrollingFrame", {
-	BackgroundTransparency = 1, Position = UDim2.fromScale(0.02, 0.31), Size = UDim2.fromScale(0.96, 0.66),
-	ScrollBarThickness = 4, ScrollingDirection = Enum.ScrollingDirection.X, AutomaticCanvasSize = Enum.AutomaticSize.X,
-	CanvasSize = UDim2.new(0, 0, 0, 0), BorderSizePixel = 0, Parent = inv,
-})
-UIKit.new("UIListLayout", {
-	FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder,
-	VerticalAlignment = Enum.VerticalAlignment.Center, Parent = invScroll,
-})
 
 -- TOASTS ----------------------------------------------------------------------
 local toastHolder = UIKit.new("Frame", {
@@ -233,7 +245,7 @@ function C.toast(text, kind)
 	local color = kind == "error" and UIKit.Role.danger or (kind == "big" and UIKit.Role.special or UIKit.Role.go)
 	local t = UIKit.text({
 		Text = text, Outline = true, Max = 26, Size = UDim2.fromScale(1, 0.19), BackgroundTransparency = 0.2,
-		BackgroundColor3 = Color3.fromRGB(16, 18, 50), LayoutOrder = toastCount, Parent = toastHolder,
+		BackgroundColor3 = Color3.fromRGB(10, 60, 70), LayoutOrder = toastCount, Parent = toastHolder,
 	})
 	UIKit.corner(t, 0.3)
 	UIKit.stroke(t, color, UIKit.px(3.5))
@@ -264,6 +276,51 @@ function C.toast(text, kind)
 end
 Remotes.Notify.OnClientEvent:Connect(C.toast)
 
+-- GROS MESSAGE (fin de fouille…) : apparaît en grand au centre sans bloquer le jeu, puis va se ranger
+-- sous la barre de téléportation et s'efface. Pas de fenêtre à fermer (retour de l'auteur, 2026-11-30).
+local bigMsg
+function C.bigMessage(title, sub, color)
+	if bigMsg then
+		bigMsg:Destroy()
+	end
+	local vp = gui.AbsoluteSize
+	local w, h = math.min(vp.X * 0.9, vp.Y * 1.5), vp.Y * 0.2
+	local g = UIKit.new("CanvasGroup", {
+		Name = "BigMessage", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromOffset(w, h), ZIndex = 80, Parent = gui,
+	})
+	bigMsg = g
+	UIKit.text({
+		Text = title, Outline = true, OutlinePx = 5, Max = 90, TextColor3 = color or UIKit.Theme.gold,
+		Size = UDim2.fromScale(1, sub and 0.66 or 1), Parent = g,
+	})
+	if sub then
+		UIKit.text({ Text = sub, Outline = true, OutlinePx = 3.5, Max = 40, Position = UDim2.fromScale(0, 0.66), Size = UDim2.fromScale(1, 0.34), Parent = g })
+	end
+	UIKit.popIn(g, 0.35)
+	UIKit.sound("reward", 1, 0.5)
+	task.delay(1.5, function()
+		if bigMsg ~= g then
+			return
+		end
+		-- Sous la barre (et sous le bandeau du tutoriel s'il est affiché)
+		local below = topBar.AbsolutePosition.Y + topBar.AbsoluteSize.Y
+		if banner.Visible then
+			below = banner.AbsolutePosition.Y + banner.AbsoluteSize.Y
+		end
+		local x = topBar.AbsolutePosition.X + topBar.AbsoluteSize.X / 2
+		local tw = TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
+		TweenService:Create(g, tw, { Position = UDim2.fromOffset(x, below + 8 + h * 0.25), Size = UDim2.fromOffset(w * 0.5, h * 0.5) }):Play()
+		task.wait(5)
+		if bigMsg == g then
+			TweenService:Create(g, TweenInfo.new(0.6), { GroupTransparency = 1 }):Play()
+			task.wait(0.6)
+			g:Destroy()
+			bigMsg = nil
+		end
+	end)
+end
+
 -- AIDES -------------------------------------------------------------------------
 local function myPlot()
 	local st = C.state
@@ -274,21 +331,31 @@ local function myPlot()
 end
 C.myPlot = myPlot
 
+function C.nodeLevel(st, id)
+	local l = st.nodes[id]
+	return type(l) == "number" and l or 0
+end
+
+-- Vrai si la compétence peut monter d'un niveau (pas au max, compétences requises acquises)
 function C.nodeAvailable(st, n)
-	if st.nodes[n.id] then
+	if C.nodeLevel(st, n.id) >= n.max then
 		return false
 	end
 	for _, r in n.requires do
-		if not st.nodes[r] then
+		if C.nodeLevel(st, r) < 1 then
 			return false
 		end
 	end
 	return true
 end
 
+function C.nodeCost(st, n)
+	return Config.NodeCost(n, C.nodeLevel(st, n.id))
+end
+
 function C.affordableNode(st)
 	for _, n in Config.Nodes do
-		if C.nodeAvailable(st, n) and (st[n.currency] or 0) >= n.cost then
+		if C.nodeAvailable(st, n) and (st[n.currency] or 0) >= C.nodeCost(st, n) then
 			return n
 		end
 	end
@@ -303,44 +370,33 @@ function C.totalBoxes(st)
 	return t
 end
 
-local function freePedestal(st)
-	for i = 1, st.pedestals do
-		if not st.displayed[tostring(i)] then
-			return i
-		end
-	end
-	return nil
-end
-
 -- Un seul signal fort à la fois
 local function nextAction(st)
 	local t = st.tutorial
-	if t == 0 or t == 3 then
+	if t == 0 then
 		return "dig"
 	elseif t == 1 then
-		return "inventory"
-	elseif t == 2 then
-		return "research"
-	elseif t == 4 then
 		return "box"
+	elseif t == 2 then
+		return "deposit"
+	elseif t == 3 then
+		return "inventory"
+	elseif t == 4 then
+		return "research"
 	end
-	if #st.inventory > 0 and freePedestal(st) then
+	if #st.inventory > 0 then
 		return "inventory"
 	end
-	if C.totalBoxes(st) > 0 then
+	if (st.depositsReady or 0) > 0 then
+		return "deposit"
+	end
+	if C.totalBoxes(st) > 0 and st.deposits < (st.depositMax or Config.Deposit.max) then
 		return "box"
 	end
 	if C.affordableNode(st) then
 		return "research"
 	end
-	if st.pedestals < Config.Museum.maxPedestals and st.money >= st.nextPedestalCost then
-		return "shop"
-	end
-	local nextRegion = Config.Regions[#st.regions + 1]
-	if nextRegion and st.money >= nextRegion.unlockCost then
-		return "map"
-	end
-	return "dig"
+	return "dig" -- (une nouvelle région se débloque dans la carte qui s'ouvre au moment de creuser)
 end
 
 -- Flèche lumineuse au sol (onboarding)
@@ -361,10 +417,14 @@ local function setGuide(target)
 		return
 	end
 	local a0 = Instance.new("Attachment")
-	a0.Position = Vector3.new(0, -2.6, 0)
+	a0.Position = Vector3.new(0, -2.3, 0)
 	a0.Parent = hrp
 	local a1 = Instance.new("Attachment")
 	a1.Parent = target
+	-- Au ras du DESSUS de la cible (sinon le tracé passe sous le sable ou le sol)
+	local up = target.CFrame:VectorToObjectSpace(Vector3.yAxis)
+	local half = (math.abs(up.X) * target.Size.X + math.abs(up.Y) * target.Size.Y + math.abs(up.Z) * target.Size.Z) / 2
+	a1.WorldPosition = target.Position + Vector3.new(0, half + 0.4, 0)
 	local beam = Instance.new("Beam")
 	beam.Attachment0 = a0
 	beam.Attachment1 = a1
@@ -386,53 +446,21 @@ local function setGuide(target)
 	guide = { target = target, hrp = hrp, beam = beam, a0 = a0, a1 = a1, arrow = arrow }
 end
 
--- Socles qui brillent quand un objet est sélectionné
-local highlights = {}
-local highlightKey = ""
-local function refreshHighlights()
-	local st, plot = C.state, myPlot()
-	local key = st and (tostring(C.selected) .. "|" .. st.pedestals .. "|" .. tostring(st.tutorial == 1) .. "|" .. tostring(plot)) or ""
-	if key == highlightKey then
-		return
-	end
-	highlightKey = key
-	for _, h in highlights do
-		h:Destroy()
-	end
-	table.clear(highlights)
-	if not st or not plot then
-		return
-	end
-	for i = 1, st.pedestals do
-		if C.selected ~= nil or (st.tutorial == 1 and i == 1) then
-			local ped = plot.Pedestals:FindFirstChild("P" .. i)
-			if ped then
-				local h = Instance.new("Highlight")
-				h.FillColor = Color3.fromRGB(255, 230, 90)
-				h.OutlineColor = Color3.new(1, 1, 1)
-				h.FillTransparency = 0.6
-				h.Adornee = ped
-				h.Parent = ped
-				TweenService:Create(h, TweenInfo.new(0.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { FillTransparency = 0.2 }):Play()
-				table.insert(highlights, h)
-			end
-		end
-	end
-end
-C.refreshHighlights = refreshHighlights
 
 -- RAFRAÎCHISSEMENT -------------------------------------------------------------
+-- Tutoriel = la boucle du jeu : creuser une box → la poser derrière le musée → l'ouvrir → poser
+-- l'objet trouvé → acheter une compétence. (Étape 5 = terminé.)
 local TUTORIAL_TEXT = {
-	[0] = "⛏️ Tap DIG for your first dig!",
-	[1] = "🎮 Tap your item, then the glowing pedestal!",
-	[2] = "💰 Visitors pay to see it! Open Research 🔬",
-	[3] = "⛏️ Your shovel is stronger: dig out a whole box!",
-	[4] = "📦 Open your box!",
+	[0] = "Walk to the sand and tap DIG!",
+	[1] = "Put your box on the blue zone!",
+	[2] = "Tap your box to open it!",
+	[3] = "Put your item in your museum!",
+	[4] = "Buy a skill in Research!",
 }
+local TUTORIAL_STEPS = 5
 
 local boostEnd = 0
 local lastIncome = 0
-local invKey = ""
 
 -- « +$12.5/s », orange avec 2x et compte à rebours pendant un boost
 local function updateIncome()
@@ -446,87 +474,26 @@ local function updateIncome()
 	incomeLabel.Text = txt
 end
 
-local function refreshInventory(st)
-	inv.Visible = #st.inventory > 0 and st.tutorial >= 1
-	if C.selected and not table.find(st.inventory, C.selected) then
-		C.selected = nil
-	end
-	local parts = {}
-	for _, id in st.inventory do
-		table.insert(parts, id .. ":" .. st.artifacts[id].level)
-	end
-	local key = table.concat(parts, ",") .. "|" .. tostring(C.selected) .. "|" .. tostring(C.nextAction == "inventory") .. "|" .. invScroll.AbsoluteSize.Y
-	if key == invKey then
-		return
-	end
-	invKey = key
-	for _, c in invScroll:GetChildren() do
-		if c:IsA("GuiObject") then
-			c:Destroy()
-		end
-	end
-	local px = math.max(30, invScroll.AbsoluteSize.Y - 8)
-	for i, id in st.inventory do
-		local def = Config.ArtifactsById[id]
-		local rar = Config.Rarity[def.rarity]
-		local selected = C.selected == id
-		local slot = UIKit.new("TextButton", {
-			Text = "", AutoButtonColor = true, BackgroundColor3 = rar.color,
-			Size = UDim2.fromOffset(px, px), LayoutOrder = i, Parent = invScroll,
-		})
-		UIKit.corner(slot, 0.2)
-		UIKit.stroke(slot, selected and Color3.new(1, 1, 1) or UIKit.Theme.outline, UIKit.px(selected and 4.5 or 3))
-		UIKit.label({ Text = def.emoji, Size = UDim2.fromScale(0.8, 0.6), Position = UDim2.fromScale(0.1, 0.05), Parent = slot })
-		UIKit.text({ Text = "Lv. " .. st.artifacts[id].level, Outline = true, Max = 20, Size = UDim2.fromScale(0.9, 0.3), Position = UDim2.fromScale(0.05, 0.66), Parent = slot })
-		slot.Activated:Connect(function()
-			UIKit.sound("ui", 1.2, 0.4)
-			if C.selected == id then
-				C.selected = nil
-			else
-				C.selected = id
-				C.toast(def.name .. ": tap a pedestal in your museum")
-			end
-			invKey = ""
-			refreshInventory(C.state)
-			refreshHighlights()
-		end)
-		if i == 1 and C.nextAction == "inventory" and not C.selected then
-			UIKit.pulse(slot, true)
-		end
-	end
-end
-
 local function refreshHud(st)
 	local t = st.tutorial
 	rollMoney(st.money)
 	researchLabel.Text = tostring(st.research)
 	permitLabel.Text = tostring(st.permits)
-	moneyPill.Visible = t >= 2
-	researchPill.Visible = t >= 2
+	moneyPill.Visible = t >= 3
+	researchPill.Visible = t >= 3
 	permitPill.Visible = st.permits > 0 or st.effects.workers
 	boostEnd = os.clock() + (st.boostLeft or 0)
-	incomePill.Visible = t >= 2
+	incomePill.Visible = t >= 4
 	lastIncome = st.income
 	updateIncome()
 
-	researchBtn.Visible = t >= 2
-	indexBtn.Visible = t >= 2
-	boxBtn.Visible = t >= 4
-	mapBtn.Visible = t >= 5
-	shopBtn.Visible = t >= 5
-	social.Visible = t >= 2
-	topBar.Visible = t >= 2
+	researchBtn.Visible = t >= 4
+	indexBtn.Visible = t >= 4
+	storeBtn.Visible = t >= 5
+	topBar.Visible = t >= 1
 
-	local nb = C.totalBoxes(st)
-	boxBadge.Visible = nb > 0
-	boxBadge.Text = tostring(nb)
 	researchBadge.Visible = C.affordableNode(st) ~= nil
 	researchBadge.Text = "!"
-	shopBadge.Visible = st.pedestals < Config.Museum.maxPedestals and st.money >= st.nextPedestalCost
-	shopBadge.Text = "!"
-	local nextRegion = Config.Regions[#st.regions + 1]
-	mapBadge.Visible = nextRegion ~= nil and st.money >= nextRegion.unlockCost
-	mapBadge.Text = "!"
 	-- Index : « ! » quand un nouvel objet a été trouvé depuis la dernière visite
 	local found = 0
 	for _ in st.artifacts do
@@ -539,12 +506,16 @@ local function refreshHud(st)
 	indexBadge.Text = tostring(found - C.indexSeen)
 
 	local txt = TUTORIAL_TEXT[t]
+	if t == 2 and st.depositsReady == 0 then
+		txt = "Wait for your box to open!"
+	end
 	banner.Visible = txt ~= nil
 	bannerText.Text = txt or ""
+	bannerStep.Text = txt and ("STEP %d/%d"):format(t + 1, TUTORIAL_STEPS) or ""
 
-	-- Un seul « Dig » à la fois : le gros bouton n'apparaît que dans le bac de fouille (et pour la
-	-- toute première fouille du tutoriel) ; ailleurs, le « Dig » de la barre y emmène.
-	local canDig = t == 0 or C.inDig == true
+	-- Un seul « Dig » à la fois : le gros bouton n'apparaît que dans le bac de fouille ; ailleurs, le
+	-- « Dig » de la barre y emmène. Au tout début, on apparaît devant le bac avec le tracé jaune.
+	local canDig = C.inDig == true
 	digBtn.Visible = canDig
 	UIKit.recolor(teleportButtons.dig, C.inDig and R.off or R.dig)
 
@@ -552,17 +523,47 @@ local function refreshHud(st)
 	C.nextAction = act
 	UIKit.pulse(digBtn, act == "dig" and canDig)
 	UIKit.pulse(teleportButtons.dig, act == "dig" and not canDig)
-	UIKit.pulse(boxBtn, act == "box")
 	UIKit.pulse(researchBtn, act == "research")
-	UIKit.pulse(shopBtn, act == "shop")
-	UIKit.pulse(mapBtn, act == "map")
 
-	if t == 1 then
-		local plot = myPlot()
-		setGuide(plot and plot.Pedestals.P1.Top)
+	-- Tracé au sol vers l'endroit où aller ensuite (tutoriel, puis après chaque fouille) : box à
+	-- poser → dépôt derrière le musée ; box prête → la box ; objet en main → la salle du musée
+	local plot = myPlot()
+	local back = plot and plot:FindFirstChild("Backroom")
+	local digSite = workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("DigSite")
+	if t == 0 then
+		setGuide(not C.inDig and digSite or nil)
+	elseif plot and (act == "box" or (t == 1)) then
+		setGuide(back and back:FindFirstChild("BoxDeposit"))
+	elseif plot and (act == "deposit" or t == 2) then
+		local target
+		local deps = back and back:FindFirstChild("Deposits")
+		for _, m in deps and deps:GetChildren() or {} do
+			if m:IsA("Model") and m.PrimaryPart and (target == nil or m:GetAttribute("Ready")) then
+				target = m.PrimaryPart
+			end
+		end
+		setGuide(target or (back and back:FindFirstChild("BoxDeposit")))
+	elseif plot and (act == "inventory" or t == 3) then
+		setGuide(plot:FindFirstChild("Floor"))
 	else
 		setGuide(nil)
 	end
+	-- Panneau du musée (ouvriers, nouvel étage) : à l'entrée de SON musée, plus de bouton à l'écran
+	local like = plot and plot:FindFirstChild("LikePart")
+	if like and not like:FindFirstChild("ManagePrompt") and t >= 5 then
+		local pr = Instance.new("ProximityPrompt")
+		pr.Name = "ManagePrompt"
+		pr.ActionText = "Manage museum"
+		pr.ObjectText = "🏛️ My Museum"
+		pr.HoldDuration = 0
+		pr.MaxActivationDistance = 12
+		pr.RequiresLineOfSight = false
+		pr.KeyboardKeyCode = Enum.KeyCode.E
+		pr.UIOffset = Vector2.new(0, 60)
+		pr.Parent = like
+	end
+	-- Loin de son musée avec quelque chose à y faire : le bouton « My Museum » clignote
+	C.needMuseum = plot ~= nil and (act == "box" or act == "deposit" or act == "inventory")
 end
 
 function C.refresh()
@@ -571,8 +572,7 @@ function C.refresh()
 		return
 	end
 	refreshHud(st)
-	refreshInventory(st)
-	refreshHighlights()
+	Build.refresh()
 	Panels.refresh(C)
 end
 
@@ -583,6 +583,25 @@ Remotes.State.OnClientEvent:Connect(function(st)
 		moneyValue.Value = st.money
 		moneyLabel.Text = "$" .. Config.Format(st.money)
 		hud.Visible = not C.busy
+		if st.tutorial == 0 then
+			-- Nouveau joueur posé devant le bac : la caméra se place derrière lui, le bac droit devant
+			task.spawn(function()
+				local site = workspace:WaitForChild("Map"):WaitForChild("DigSite", 5)
+				local hrp
+				for _ = 1, 40 do -- attend que le serveur ait posé le personnage devant le bac
+					hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+					if hrp and site and (hrp.Position - site.Position).Magnitude < 60 then
+						break
+					end
+					task.wait(0.1)
+				end
+				task.wait(0.2)
+				if hrp then
+					local cam = workspace.CurrentCamera
+					cam.CFrame = CFrame.lookAt((hrp.CFrame * CFrame.new(0, 7, 16)).Position, hrp.Position + hrp.CFrame.LookVector * 20)
+				end
+			end)
+		end
 	end
 	C.refresh()
 end)
@@ -591,6 +610,17 @@ task.spawn(function()
 	while true do
 		task.wait(0.25)
 		updateIncome()
+		-- Tracé : caché quand on est déjà tout près ; « My Museum » clignote quand on en est loin
+		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		local plot = myPlot()
+		if guide.beam and hrp and guide.target then
+			local near = (guide.target.Position - hrp.Position).Magnitude < (guide.target.Name == "Floor" and 40 or 16)
+			guide.beam.Enabled = not near
+		end
+		-- (le musée peut ne pas être chargé : le jeu charge la carte par morceaux)
+		local floorPart = plot and plot:FindFirstChild("Floor")
+		local far = hrp ~= nil and (floorPart == nil or (floorPart.Position - hrp.Position).Magnitude > 110)
+		UIKit.pulse(teleportButtons.museum, C.needMuseum == true and far == true)
 		local here = inDigZone()
 		if here ~= C.inDig then
 			C.inDig = here
@@ -602,13 +632,21 @@ task.spawn(function()
 end)
 
 -- ACTIONS -----------------------------------------------------------------------
-function C.startDig()
+-- DIG : après le tutoriel, on choisit d'abord où creuser sur la carte (seul endroit où elle s'ouvre,
+-- décision de l'auteur 2026-11-30) ; « Dig here » relance C.startDig(true)
+function C.startDig(fromMap)
+	fromMap = fromMap == true
 	if C.busy or not C.state then
+		return
+	end
+	if not fromMap and C.state.tutorial >= 5 then
+		Build.deselect()
+		Panels.open(C, "map")
 		return
 	end
 	C.busy = true
 	Panels.close()
-	C.selected = nil
+	Build.deselect()
 	local info, msg = Remotes.StartDig:InvokeServer()
 	if not info then
 		C.busy = false
@@ -618,68 +656,77 @@ function C.startDig()
 		return
 	end
 	hud.Visible = false
-	local ok, err = pcall(DigUI.run, C, info)
+	local ok, result = pcall(DigUI.run, C, info)
 	if not ok then
-		warn("[DigUI] " .. tostring(err))
+		warn("[DigUI] " .. tostring(result))
 	end
 	DigUI.restoreChat()
 	C.busy = false
 	hud.Visible = true
-	invKey = ""
 	C.refresh()
+	if ok and type(result) == "table" then
+		local boxes, found = #(result.boxes or {}), result.artifacts or {}
+		if boxes > 0 then
+			C.bigMessage(boxes == 1 and "📦 +1 BOX!" or ("📦 +%d BOXES!"):format(boxes), "Follow the arrow: drop it behind your museum!")
+		elseif #found > 0 then
+			local def = Config.ArtifactsById[found[1].id]
+			C.bigMessage(("%s %s!"):format(def and def.emoji or "✨", def and def.name or "New item"), "Follow the arrow: place it in your museum!")
+		else
+			C.bigMessage("No whole box...", "Dig every layer of a box to get it!", Color3.fromRGB(255, 170, 120))
+		end
+	end
 end
 
-function C.openBoxes(kind)
-	if C.busy then
+-- Box déposée à l'arrière : si le minuteur est fini, le serveur tire l'objet, puis roue + carte
+function C.openDeposit(model)
+	if C.busy or not model then
+		return
+	end
+	local st = C.state
+	if not st or model:GetAttribute("PlotIndex") ~= st.plotIndex then
+		C.toast("This box belongs to another player")
+		return
+	end
+	if Build.active() then
 		return
 	end
 	C.busy = true
+	local res, msg = Remotes.OpenDeposit:InvokeServer(model:GetAttribute("Uid"))
+	if not res then
+		C.busy = false
+		C.toast(msg or "You can't open this box", "error")
+		return
+	end
 	Panels.close()
 	hud.Visible = false
-	local ok, err = pcall(BoxUI.openSequence, C, kind)
+	local ok, err = pcall(function()
+		BoxUI.roulette(C, res)
+		BoxUI.showCard(C, res, false)
+	end)
 	if not ok then
 		warn("[BoxUI] " .. tostring(err))
 	end
 	C.busy = false
 	hud.Visible = true
-	invKey = ""
 	C.refresh()
 end
 
-function C.onPedestalClicked(plotIdx, i)
+-- Toucher un objet posé : infos + « reprendre » (seulement dans son musée, hors mode pose)
+function C.onItemClicked(model)
 	local st = C.state
-	if not st or C.busy or not plotIdx or not i then
+	if not st or C.busy or not model or Build.active() then
 		return
 	end
+	local plotIdx = model:GetAttribute("PlotIndex")
 	if plotIdx ~= st.plotIndex then
-		local plot = workspace.Plots:FindFirstChild("Plot" .. plotIdx)
+		local plot = workspace.Plots:FindFirstChild("Plot" .. tostring(plotIdx))
 		local name = plot and plot:GetAttribute("OwnerName") or ""
 		C.toast(name ~= "" and (name .. "'s Museum: leave a like ❤️ at the entrance!") or "Nobody owns this museum yet")
 		return
 	end
-	if i > st.pedestals then
-		Panels.open(C, "shop")
-		C.toast("Buy more pedestals here!")
-		return
-	end
-	local current = st.displayed[tostring(i)]
-	if C.selected then
-		local id = C.selected
-		C.selected = nil
-		local ok, msg = Remotes.PlaceArtifact:InvokeServer(i, id)
-		if ok then
-			UIKit.sound("place", 1, 0.7)
-		else
-			C.toast(msg or "You can't do that", "error")
-		end
-		invKey = ""
-		refreshHighlights()
-	elseif current then
-		Panels.pedestalInfo(C, i, current)
-	elseif #st.inventory > 0 then
-		C.toast("First tap an item in your lobby (at the bottom)")
-	else
-		C.toast("Empty pedestal: dig to find items!")
+	local p = st.placed[model:GetAttribute("Uid")]
+	if p then
+		Panels.itemInfo(C, model:GetAttribute("Uid"), p.id)
 	end
 end
 
@@ -696,18 +743,11 @@ function C.onVisitorClicked(model)
 	end
 end
 
-digBtn.Activated:Connect(C.startDig)
-boxBtn.Activated:Connect(function()
-	Panels.open(C, "boxes")
+digBtn.Activated:Connect(function()
+	C.startDig()
 end)
 researchBtn.Activated:Connect(function()
 	Panels.open(C, "research")
-end)
-mapBtn.Activated:Connect(function()
-	Panels.open(C, "map")
-end)
-shopBtn.Activated:Connect(function()
-	Panels.open(C, "shop")
 end)
 indexBtn.Activated:Connect(function()
 	Panels.open(C, "index")
@@ -716,15 +756,6 @@ indexBtn.Activated:Connect(function()
 end)
 storeBtn.Activated:Connect(function()
 	Panels.open(C, "store")
-end)
-friendsBtn.Activated:Connect(function()
-	local SocialService = game:GetService("SocialService")
-	local ok, can = pcall(SocialService.CanSendGameInviteAsync, SocialService, player)
-	if ok and can then
-		pcall(SocialService.PromptGameInvite, SocialService, player)
-	else
-		C.toast("Invites will work once the game is published 👥")
-	end
 end)
 
 -- Barre de téléportation : le serveur vérifie et déplace le personnage
@@ -749,7 +780,7 @@ for where, b in teleportButtons do
 	end)
 end
 
--- Clics sur socles et visiteurs (ClickDetector = marche aussi au doigt sur mobile)
+-- Clics sur les objets posés, les box déposées et les visiteurs (ClickDetector = marche aussi au doigt)
 local plotsFolder = workspace:WaitForChild("Plots")
 local function hookClick(cd)
 	if not cd:IsA("ClickDetector") then
@@ -757,8 +788,11 @@ local function hookClick(cd)
 	end
 	cd.MouseClick:Connect(function()
 		local part = cd.Parent
-		if cd.Name == "PedClick" then
-			C.onPedestalClicked(part:GetAttribute("PlotIndex"), part:GetAttribute("PedestalIndex"))
+		local model = part:IsA("Model") and part or part.Parent
+		if cd.Name == "ItemClick" then
+			C.onItemClicked(model)
+		elseif cd.Name == "BoxClick" then
+			C.openDeposit(model)
 		elseif cd.Name == "VisitorClick" then
 			C.onVisitorClicked(part.Parent)
 		end
@@ -769,11 +803,129 @@ for _, d in plotsFolder:GetDescendants() do
 end
 plotsFolder.DescendantAdded:Connect(hookClick)
 
+-- Ascenseur : la plateforme ouvre le menu des étages
+game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt)
+	if prompt.Name == "ManagePrompt" and not C.busy then
+		Panels.open(C, "shop")
+	elseif prompt.Name == "ElevatorPrompt" and not C.busy then
+		local pad = prompt.Parent
+		Panels.floors(C, pad:GetAttribute("PlotIndex"), pad:GetAttribute("Floor"))
+	end
+end)
+
+-- Étages : un plancher au-dessus de nous devient non solide (pour nous seulement) ; la caméra de
+-- Roblox ignore les pièces non solides, donc elle ne se colle plus au plafond dans le musée.
+local slabs = {}
+local function trackSlab(d)
+	if d:IsA("BasePart") and d:GetAttribute("Slab") then
+		slabs[d] = true
+		d.Destroying:Connect(function()
+			slabs[d] = nil
+		end)
+	end
+end
+for _, d in plotsFolder:GetDescendants() do
+	trackSlab(d)
+end
+plotsFolder.DescendantAdded:Connect(trackSlab)
+
+-- Toits : effacés (pour nous seulement) quand on est dessous, pour voir le musée depuis la caméra
+local roofs = {}
+local function trackRoof(d)
+	if d:IsA("Model") and d.Name == "Roof" and d:GetAttribute("RoofSize") then
+		roofs[d] = false
+		d.Destroying:Connect(function()
+			roofs[d] = nil
+		end)
+	end
+end
+for _, d in plotsFolder:GetDescendants() do
+	trackRoof(d)
+end
+plotsFolder.DescendantAdded:Connect(trackRoof)
+local function updateRoofs(pos)
+	for roof, hidden in roofs do
+		local size = roof:GetAttribute("RoofSize")
+		local p = roof:GetPivot():PointToObjectSpace(pos)
+		local under = math.abs(p.X) < size.X / 2 and math.abs(p.Z) < size.Z / 2 and p.Y < 0
+		if under ~= hidden then
+			roofs[roof] = under
+			for _, part in roof:GetDescendants() do
+				if part:IsA("BasePart") and (part.Name == "Panel" or part.Name == "Rim") then
+					part.LocalTransparencyModifier = under and 0.85 or 0
+				end
+			end
+		end
+	end
+end
+
+-- Flèches du tapis roulant : elles défilent dans le sens du mouvement. Le jeu charge la carte par
+-- morceaux (streaming) : les segments arrivent et repartent, on suit donc leur arrivée.
+local arrows = {}
+local function trackArrow(d)
+	if d:IsA("Texture") and d.Name == "Arrows" then
+		arrows[d] = true
+		d.Destroying:Connect(function()
+			arrows[d] = nil
+		end)
+	end
+end
+local walkway = workspace:WaitForChild("Map"):WaitForChild("Walkway", 10)
+if walkway then
+	for _, d in walkway:GetDescendants() do
+		trackArrow(d)
+	end
+	walkway.DescendantAdded:Connect(trackArrow)
+	walkway.DescendantRemoving:Connect(function(d)
+		arrows[d] = nil
+	end)
+end
+
+local RunService = game:GetService("RunService")
+RunService.Heartbeat:Connect(function()
+	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if hrp then
+		local feet = hrp.Position.Y - 2.5
+		for slab in slabs do
+			local below = feet < slab.Position.Y + slab.Size.Y / 2 - 0.6
+			if slab.CanCollide == below then
+				slab.CanCollide = not below
+			end
+		end
+		updateRoofs(hrp.Position)
+	end
+	-- Un décalage qui diminue fait avancer la texture dans le sens de la marche (vérifié en jeu)
+	local offset = 8 - (os.clock() * Config.City.walkwaySpeed) % 8
+	for t in arrows do
+		t.OffsetStudsV = offset
+	end
+end)
+
 player.CharacterAdded:Connect(function()
 	task.wait(0.5)
 	if C.state then
 		refreshHud(C.state)
 	end
 end)
+
+Build.init(C)
+
+-- Icônes 3D : on les charge dès l'arrivée (sinon la roue et les cartes s'affichent d'abord vides)
+task.spawn(function()
+	local list = {}
+	for _, id in Config.Icons or {} do
+		table.insert(list, id)
+	end
+	pcall(function()
+		game:GetService("ContentProvider"):PreloadAsync(list)
+	end)
+end)
+-- Le gros bouton DIG se pose juste au-dessus de la barre d'objets
+local hotbar = hud:WaitForChild("Hotbar")
+local function placeDig()
+	digBtn.Position = UDim2.new(0.5, 0, 1, -(hotbar.AbsoluteSize.Y + 14))
+end
+hotbar:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeDig)
+placeDig()
 
 -- Caméra et déplacements : ceux de Roblox par défaut (décision de l'auteur, 2026-11-30)

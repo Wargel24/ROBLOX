@@ -7,3 +7,10 @@
 desktop.ini
 Thumbs.db
 .DS_Store
+
+# Exports FBX régénérables (assets/blender/build_assets.py -- fbx)
+assets/blender/out/fbx/
+
+# Copies sans logos et vues de contrôle (régénérables)
+assets/models/clean/
+assets/blender/out/check/

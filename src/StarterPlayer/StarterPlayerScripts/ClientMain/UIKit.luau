@@ -7,61 +7,63 @@ local Debris = game:GetService("Debris")
 
 local UIKit = {}
 
+-- PALETTE « SABLE + TURQUOISE ÉGYPTIEN + OR » (décision de l'auteur, 2026-11-30).
+-- Règle : jamais de couleur pâle ; les fonds sont du sable chaud, les bandeaux turquoise profond, les cadres or.
 UIKit.Colors = {
-	-- Fonds sombres (écrans plein écran : fouille, roue, toasts) : bleu nuit plutôt que gris
-	bg = Color3.fromRGB(28, 32, 70),
-	panel = Color3.fromRGB(44, 52, 110),
-	panel2 = Color3.fromRGB(165, 170, 190), -- bouton indisponible (gris clair)
-	accent = Color3.fromRGB(255, 200, 0), -- jaune vif
-	green = Color3.fromRGB(50, 230, 60),
-	red = Color3.fromRGB(255, 60, 100),
-	blue = Color3.fromRGB(0, 215, 255),
+	-- Fonds sombres (écrans plein écran : fouille, roue, toasts) : bleu nuit égyptien
+	bg = Color3.fromRGB(20, 40, 58),
+	panel = Color3.fromRGB(16, 72, 84),
+	panel2 = Color3.fromRGB(150, 125, 95), -- bouton indisponible (sable sombre, pas gris pâle)
+	accent = Color3.fromRGB(255, 190, 20), -- or
+	green = Color3.fromRGB(60, 210, 60),
+	red = Color3.fromRGB(235, 60, 60),
+	blue = Color3.fromRGB(0, 195, 190),
 	text = Color3.new(1, 1, 1),
-	muted = Color3.fromRGB(190, 205, 255),
-	dark = Color3.fromRGB(18, 20, 48),
+	muted = Color3.fromRGB(240, 215, 160),
+	dark = Color3.fromRGB(14, 30, 44),
 }
 
--- Palette claire des menus (panneaux blancs) : texte foncé, cases bleutées, couleurs vives
+-- Palette des menus (panneaux sable) : texte brun foncé, cases sable doré, couleurs vives
 UIKit.Light = {
-	bg = Color3.fromRGB(250, 250, 252),
-	panel = Color3.fromRGB(228, 236, 250),
-	panel2 = Color3.fromRGB(165, 170, 190),
-	accent = Color3.fromRGB(255, 140, 0),
-	green = Color3.fromRGB(50, 230, 60),
-	red = Color3.fromRGB(255, 60, 100),
-	blue = Color3.fromRGB(0, 215, 255),
-	text = Color3.fromRGB(35, 38, 70),
-	muted = Color3.fromRGB(90, 100, 140),
-	dark = Color3.fromRGB(60, 66, 110),
-	good = Color3.fromRGB(20, 150, 40), -- texte vert lisible sur blanc
-	bad = Color3.fromRGB(210, 30, 70), -- texte rouge lisible sur blanc
+	bg = Color3.fromRGB(236, 196, 128),
+	panel = Color3.fromRGB(250, 220, 160),
+	panel2 = Color3.fromRGB(150, 125, 95),
+	accent = Color3.fromRGB(255, 150, 0),
+	green = Color3.fromRGB(60, 210, 60),
+	red = Color3.fromRGB(235, 60, 60),
+	blue = Color3.fromRGB(0, 180, 175),
+	text = Color3.fromRGB(62, 36, 18),
+	muted = Color3.fromRGB(120, 78, 40),
+	dark = Color3.fromRGB(90, 58, 30),
+	good = Color3.fromRGB(25, 130, 35), -- texte vert lisible sur sable
+	bad = Color3.fromRGB(190, 30, 40), -- texte rouge lisible sur sable
 }
 
 -- Couleurs vives du HUD (style « cartoon » : remplissage en dégradé + contour sombre)
 UIKit.Vivid = {
-	gold = Color3.fromRGB(255, 196, 30),
+	gold = Color3.fromRGB(255, 190, 20),
 	orange = Color3.fromRGB(255, 132, 30),
-	green = Color3.fromRGB(80, 220, 70),
-	blue = Color3.fromRGB(40, 150, 255),
-	purple = Color3.fromRGB(165, 90, 255),
-	pink = Color3.fromRGB(255, 80, 160),
-	teal = Color3.fromRGB(30, 205, 195),
-	red = Color3.fromRGB(255, 70, 70),
-	navy = Color3.fromRGB(28, 34, 78),
-	outline = Color3.fromRGB(16, 18, 40),
+	green = Color3.fromRGB(70, 210, 60),
+	blue = Color3.fromRGB(30, 140, 255),
+	purple = Color3.fromRGB(160, 80, 250),
+	pink = Color3.fromRGB(255, 80, 150),
+	teal = Color3.fromRGB(0, 190, 180),
+	red = Color3.fromRGB(240, 60, 60),
+	navy = Color3.fromRGB(14, 52, 64),
+	outline = Color3.fromRGB(30, 20, 12),
 }
 
--- STYLE V2 (refonte phase 2) : couleurs très vives, panneaux blancs, bandeau titre cyan électrique,
--- boutons colorés par rôle. Règle : jamais de couleur « grisée » sauf pour ce qui est indisponible.
 UIKit.Theme = {
-	body = Color3.fromRGB(250, 250, 252), -- fond des panneaux : blanc lumineux
-	inner = Color3.fromRGB(228, 236, 250), -- cases et lignes dans un panneau (blanc bleuté)
-	innerEdge = Color3.fromRGB(150, 175, 215),
-	headerTop = Color3.fromRGB(0, 235, 255), -- bandeau titre : cyan électrique
-	headerBottom = Color3.fromRGB(0, 160, 255),
-	ink = Color3.fromRGB(35, 38, 70), -- texte foncé sur fond clair
-	inkSoft = Color3.fromRGB(90, 100, 140),
-	outline = Color3.fromRGB(20, 22, 48), -- contour des textes blancs et des boutons
+	body = Color3.fromRGB(236, 196, 128), -- fond des panneaux : sable chaud
+	inner = Color3.fromRGB(250, 220, 160), -- cases et lignes dans un panneau (sable doré)
+	innerEdge = Color3.fromRGB(190, 130, 50),
+	headerTop = Color3.fromRGB(0, 190, 180), -- bandeau titre : turquoise égyptien
+	headerBottom = Color3.fromRGB(0, 120, 128),
+	gold = Color3.fromRGB(255, 190, 20), -- cadres
+	goldDark = Color3.fromRGB(190, 120, 10),
+	ink = Color3.fromRGB(62, 36, 18), -- texte brun foncé sur sable
+	inkSoft = Color3.fromRGB(120, 78, 40),
+	outline = Color3.fromRGB(30, 20, 12), -- contour des textes blancs et des boutons
 	money = Color3.fromRGB(90, 255, 60), -- vert fluo
 	token = Color3.fromRGB(185, 100, 255),
 	luck = Color3.fromRGB(255, 165, 0),
@@ -69,13 +71,28 @@ UIKit.Theme = {
 
 -- Une couleur par rôle : l'enfant comprend sans lire
 UIKit.Role = {
-	go = Color3.fromRGB(0, 215, 255), -- aller, naviguer, se téléporter
-	ok = Color3.fromRGB(50, 230, 60), -- valider, récupérer, acheter
-	special = Color3.fromRGB(255, 205, 0), -- spécial, récompense
-	danger = Color3.fromRGB(255, 60, 100), -- fermer, annuler
-	off = Color3.fromRGB(165, 170, 190), -- indisponible
-	dig = Color3.fromRGB(255, 125, 0), -- action principale : creuser
+	go = Color3.fromRGB(0, 190, 180), -- aller, naviguer, se téléporter (turquoise)
+	ok = Color3.fromRGB(60, 210, 60), -- valider, récupérer, acheter
+	special = Color3.fromRGB(255, 190, 20), -- spécial, récompense (or)
+	danger = Color3.fromRGB(235, 55, 55), -- fermer, annuler
+	off = Color3.fromRGB(150, 125, 95), -- indisponible (sable sombre)
+	dig = Color3.fromRGB(255, 120, 10), -- action principale : creuser
 }
+
+-- Icônes 3D (rendues dans Blender, ids dans Config.Icons) : renvoie l'image d'une clé, ou nil
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Config"))
+function UIKit.icon(key)
+	return Config.Icons and Config.Icons[key]
+end
+
+-- Image (icône 3D) qui garde ses proportions
+function UIKit.image(props)
+	local p = { BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit }
+	for k, v in props do
+		p[k] = v
+	end
+	return UIKit.new("ImageLabel", p)
+end
 
 -- Épaisseur de contour proportionnelle à l'écran (fin sur téléphone, épais sur PC)
 function UIKit.px(n)
@@ -188,13 +205,15 @@ end
 function UIKit.counter(props)
 	local row = UIKit.new("Frame", { Name = props.Name, BackgroundTransparency = 1, Size = UDim2.fromScale(1, props.Height or 0.2), LayoutOrder = props.LayoutOrder or 0, Parent = props.Parent })
 	UIKit.new("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right,
+		FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = props.Align or Enum.HorizontalAlignment.Right,
 		VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, UIKit.px(6)), SortOrder = Enum.SortOrder.LayoutOrder, Parent = row,
 	})
-	if props.Coin then
+	if props.Image then
+		UIKit.image({ Image = props.Image, Size = UDim2.fromScale(1.15, 1.15), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = 1, Parent = row })
+	elseif props.Coin then
 		UIKit.coin({ Kind = props.Coin, Size = UDim2.fromScale(0.9, 0.9), LayoutOrder = 1, Parent = row })
 	elseif props.Icon then
-		UIKit.label({ Text = props.Icon, Size = UDim2.fromScale(0.95, 0.95), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = 1, Parent = row })
+		UIKit.label({ Text = props.Icon, Size = UDim2.fromScale(1.05, 1.05), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = 1, Parent = row })
 	end
 	local value = UIKit.new("TextLabel", {
 		Name = "Value", BackgroundTransparency = 1, Font = Enum.Font.FredokaOne, Text = props.Text or "0",
@@ -370,7 +389,14 @@ function UIKit.panel(props)
 		ZIndex = props.ZIndex or 1, Parent = props.Parent,
 	})
 	UIKit.corner(root, 0.05)
-	UIKit.new("UIStroke", { Color = T.outline, Thickness = UIKit.px(4), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = root })
+	-- Cadre or épais + contour sombre (panneau « précieux » de musée)
+	UIKit.new("UIStroke", { Color = T.gold, Thickness = UIKit.px(6), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = root })
+	local edge = UIKit.new("Frame", {
+		Name = "Edge", BackgroundTransparency = 1, Size = UDim2.new(1, UIKit.px(12), 1, UIKit.px(12)), Position = UDim2.fromOffset(-UIKit.px(6), -UIKit.px(6)),
+		ZIndex = root.ZIndex, Parent = root,
+	})
+	UIKit.corner(edge, 0.05)
+	UIKit.new("UIStroke", { Color = T.outline, Thickness = UIKit.px(3), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = edge })
 	-- Bandeau titre
 	-- Bandeau de hauteur fixe (≥ 48 px) : même rendu sur un grand ou un petit panneau
 	local headerH = math.max(48, UIKit.textPx(64))
@@ -380,6 +406,19 @@ function UIKit.panel(props)
 	})
 	UIKit.corner(header, 0.3)
 	UIKit.gradient(header, T.headerTop, T.headerBottom)
+	-- Frise égyptienne : une rangée de losanges or et turquoise le long du haut du bandeau
+	local frieze = UIKit.new("Frame", {
+		Name = "Frieze", BackgroundTransparency = 1, Position = UDim2.new(0, 0, 0, 3), Size = UDim2.new(1, 0, 0, math.floor(headerH * 0.22)),
+		ClipsDescendants = true, ZIndex = root.ZIndex + 1, Parent = header,
+	})
+	UIKit.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, math.floor(headerH * 0.12)), Parent = frieze })
+	for i = 1, 40 do
+		local d = UIKit.new("Frame", {
+			BackgroundColor3 = i % 2 == 0 and T.gold or Color3.fromRGB(0, 90, 100), Rotation = 45, BorderSizePixel = 0,
+			Size = UDim2.fromScale(0.7, 0.7), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = i, ZIndex = root.ZIndex + 1, Parent = frieze,
+		})
+		UIKit.new("UIStroke", { Color = T.outline, Thickness = 1, Parent = d })
+	end
 	-- Masque les coins arrondis du bas du bandeau (le bandeau colle au corps)
 	local flat = UIKit.new("Frame", {
 		BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Position = UDim2.fromScale(0, 0.5), Size = UDim2.fromScale(1, 0.5),
@@ -439,7 +478,11 @@ function UIKit.itemCard(props)
 		Rotation = 90, Parent = card,
 	})
 	UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(3.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = card })
-	UIKit.label({ Text = props.Icon or "❔", Position = UDim2.fromScale(0.14, 0.2), Size = UDim2.fromScale(0.72, 0.56), Parent = card })
+	if props.Image then
+		UIKit.image({ Image = props.Image, Position = UDim2.fromScale(0.1, 0.18), Size = UDim2.fromScale(0.8, 0.6), Parent = card })
+	else
+		UIKit.label({ Text = props.Icon or "❔", Position = UDim2.fromScale(0.14, 0.2), Size = UDim2.fromScale(0.72, 0.56), Parent = card })
+	end
 	UIKit.text({
 		Text = props.Title or "", Outline = true, Max = 24, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
 		TextWrapped = true, Position = UDim2.fromScale(0.07, 0.05), Size = UDim2.fromScale(0.88, 0.3), ZIndex = card.ZIndex + 1, Parent = card,
