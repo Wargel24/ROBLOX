@@ -13,6 +13,8 @@
 		teleport "museum"|"dig"|"shops"  déplace le personnage
 		selftest                         vérifie les invariants serveur, renvoie un rapport
 		selftestBroken                   vérifie que selftest détecte des défauts injectés exprès
+		saveTest                         rejoue les pannes de sauvegarde sur un faux DataStore (lecture ratée,
+		                                 verrou d'un autre serveur, verrou perdu…) → PASS/FAIL
 		readyBoxes                       termine le minuteur de toutes les box déposées
 		item "<id>"                      donne un objet (comme s'il sortait d'une box)
 ]]
@@ -185,11 +187,119 @@ local function checkPlayer(S, player, override)
 	return fails, checks
 end
 
+-- Faux DataStore pour saveTest : UpdateAsync seulement, pannes à la demande
+local function fakeStore()
+	local fake = { values = {}, failNext = 0, failMsg = "502: API Services rejected request with error. HTTP 500", writes = 0 }
+	local function copy(v)
+		return v == nil and nil or HttpService:JSONDecode(HttpService:JSONEncode(v))
+	end
+	function fake:UpdateAsync(key, fn)
+		if self.failNext > 0 then
+			self.failNext -= 1
+			error(self.failMsg, 0) -- niveau 0 : message brut, comme une vraie erreur Roblox (sans le nom du script)
+		end
+		local new = fn(copy(self.values[key]))
+		if new ~= nil then
+			self.values[key] = copy(new)
+			self.writes += 1
+		end
+		return new
+	end
+	return fake
+end
+
+-- Scénarios de panne de la sauvegarde. Ne touche pas aux vrais joueurs (faux joueurs, faux DataStore).
+local function saveTest(S)
+	local results = {}
+	local function check(cond, label)
+		table.insert(results, (cond and "✓ " or "✗ ") .. label)
+		return cond
+	end
+	local timing = S.Data.Timing
+	local saved = table.clone(timing)
+	timing.retryWait, timing.lockWait, timing.lockWaits = 0, 0, 2
+	local fake = fakeStore()
+	local previous = S.Data.SwapStoreForTest(fake)
+	local ok, err = pcall(function()
+		local p1 = { UserId = -101, Name = "SaveTest1" }
+		-- 1. Aller-retour normal
+		local d = S.Data.Load(p1)
+		check(d ~= nil and d.money == 0, "nouveau joueur : partie neuve")
+		d.money = 123
+		S.Data.Save(p1)
+		local v = fake.values["p_-101"]
+		check(v and v.money == 123, "sauvegarde écrite")
+		check(v and type(v._lock) == "table" and v._lock.job == game.JobId, "verrou posé par ce serveur")
+		S.Data.Release(p1)
+		check(fake.values["p_-101"]._lock == nil, "départ : verrou rendu")
+		d = S.Data.Load(p1)
+		check(d ~= nil and d.money == 123 and d._lock == nil, "relecture : argent retrouvé, pas de verrou dans la partie")
+		S.Data.Release(p1)
+
+		-- 2. Lecture impossible : pas de partie, rien d'écrit
+		local writes = fake.writes
+		fake.failNext = 99
+		d = S.Data.Load(p1)
+		fake.failNext = 0
+		check(d == nil, "3 lectures ratées : Load renvoie nil (le joueur sera expulsé)")
+		check(fake.writes == writes and fake.values["p_-101"].money == 123, "lecture ratée : vraie sauvegarde intacte")
+		S.Data.Save(p1)
+		check(fake.writes == writes, "lecture ratée : aucune sauvegarde ensuite")
+		check(S.Data.SwapStoreForTest(fake) == fake, "panne « API Services » en ligne : DataStore toujours actif")
+
+		-- 3. Panne passagère puis succès
+		fake.failNext = 2
+		d = S.Data.Load(p1)
+		check(d ~= nil and d.money == 123, "2 échecs puis succès : partie chargée")
+		S.Data.Release(p1)
+
+		-- 4. Partie encore tenue par un autre serveur (changement de serveur) : on attend puis on la reprend
+		local p2 = { UserId = -102, Name = "SaveTest2" }
+		fake.values["p_-102"] = { money = 5, version = 3, _lock = { job = "autre-serveur", t = os.time() } }
+		d = S.Data.Load(p2)
+		check(d ~= nil and d.money == 5, "verrou d'un autre serveur : partie reprise après attente")
+		check(fake.values["p_-102"]._lock.job == game.JobId, "verrou repris par ce serveur")
+
+		-- 5. Un autre serveur a pris la partie : on n'écrase plus rien
+		fake.values["p_-102"]._lock = { job = "autre-serveur", t = os.time() }
+		fake.values["p_-102"].money = 999
+		d.money = 1
+		S.Data.Save(p2)
+		check(fake.values["p_-102"].money == 999, "verrou perdu : la partie de l'autre serveur n'est pas écrasée")
+		S.Data.Release(p2)
+		check(fake.values["p_-102"].money == 999, "verrou perdu : départ sans écriture")
+
+		-- 6. Verrou périmé (serveur planté) : repris tout de suite
+		local p3 = { UserId = -103, Name = "SaveTest3" }
+		fake.values["p_-103"] = { money = 7, version = 3, _lock = { job = "planté", t = os.time() - 1000 } }
+		writes = fake.writes
+		d = S.Data.Load(p3)
+		check(d ~= nil and d.money == 7 and fake.writes == writes + 1, "verrou périmé : repris en une écriture")
+		S.Data.Release(p3)
+	end)
+	S.Data.SwapStoreForTest(previous)
+	for k, v in saved do
+		timing[k] = v
+	end
+	if not ok then
+		table.insert(results, "✗ erreur : " .. tostring(err))
+	end
+	local failed = 0
+	for _, line in results do
+		if line:sub(1, 3) == "✗" then
+			failed += 1
+		end
+	end
+	return (failed == 0 and "PASS" or "FAIL") .. (" — %d vérifications, %d échec(s)\n  "):format(#results, failed) .. table.concat(results, "\n  ")
+end
+
 return function(S)
 	local debug = Instance.new("BindableFunction")
 	debug.Name = "StudioDebug"
 	debug.OnInvoke = function(cmd, value)
-		if cmd == "selftest" then
+		if cmd == "saveTest" then
+			return saveTest(S)
+		elseif cmd == "selftest" then
 			local lines, total, failed = {}, 0, 0
 			for _, player in Players:GetPlayers() do
 				local fails, checks = checkPlayer(S, player)

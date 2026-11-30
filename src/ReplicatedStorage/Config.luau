@@ -83,9 +83,13 @@ Config.Museum = {
 	offlineRate = 0.5,
 }
 
--- OBJETS POSÉS : vraie taille × studsPerMeter (un téléphone est petit, un fauteuil grand), sur un socle cube
-Config.Display = { studsPerMeter = 4, minSize = 0.4, defaultSize = 0.3 }
-Config.Pedestal = { size = 3.6, height = 2.5, top = 3.4, color = Color3.fromRGB(255, 255, 255) } -- top = largeur max d'un objet
+-- OBJETS POSÉS « échelle musée » : les proportions réelles sont gardées (un fauteuil reste plus grand qu'un téléphone),
+-- mais tout est agrandi (studsPerMeter) et chaque objet a une taille minimale selon sa rareté (index = rang 1..4),
+-- pour qu'on le reconnaisse depuis l'entrée du musée. maxSize : plus grande dimension maximale.
+Config.Display = { studsPerMeter = 12, minByRank = { 2.6, 2.9, 3.2, 3.4 }, maxSize = 6, defaultSize = 0.3 }
+-- Socle cube : couleur de la rareté de l'objet (le blanc disparaissait sur le sol blanc), liseré lumineux dès Epic.
+-- top = largeur max d'un objet
+Config.Pedestal = { size = 3.6, height = 2.5, top = 3.4, glowFromRank = 3 }
 
 -- PLACEMENT LIBRE au sol (repère local du sol du musée, en studs ; un objet par case, sur son socle)
 Config.Place = {
@@ -93,7 +97,11 @@ Config.Place = {
 	halfW = 32, -- x de -32 à 32 (sol de 70 de large)
 	halfD = 28, -- z de -28 à 28 (sol de 60 de profondeur)
 	-- Cases réservées : sous la trappe des visiteurs (centre) et ascenseur (coin arrière gauche)
-	reserved = { { x0 = -4, x1 = 4, z0 = -4, z1 = 4 }, { x0 = -36, x1 = -24, z0 = 20, z1 = 32 } },
+	-- `why` : raison montrée au joueur quand il vise une de ces cases
+	reserved = {
+		{ x0 = -4, x1 = 4, z0 = -4, z1 = 4, why = "Keep the center free for visitors!" },
+		{ x0 = -36, x1 = -24, z0 = 20, z1 = 32, why = "That's the elevator spot!" },
+	},
 	cooldown = 0.12, -- secondes entre deux poses
 }
 Config.Elevator = { x = -30, z = 26, size = 8, useRange = 14 }
@@ -413,21 +421,26 @@ function Config.NodeCost(node)
 	return node.cost
 end
 
--- Vrai si la case (x, z) du sol est dans les limites, sur la grille et hors des zones réservées
-function Config.PlaceCellOk(x, z)
+-- Raison pour laquelle la case (x, z) du sol est interdite (texte pour le joueur), ou nil si elle est permise
+function Config.PlaceCellWhy(x, z)
 	local P = Config.Place
 	if type(x) ~= "number" or type(z) ~= "number" or x ~= x or z ~= z then
-		return false
+		return "Put it on your museum floor!"
 	end
 	if x % P.grid ~= 0 or z % P.grid ~= 0 or math.abs(x) > P.halfW or math.abs(z) > P.halfD then
-		return false
+		return "Put it on your museum floor!"
 	end
 	for _, r in P.reserved do
 		if x >= r.x0 and x <= r.x1 and z >= r.z0 and z <= r.z1 then
-			return false
+			return r.why
 		end
 	end
-	return true
+	return nil
+end
+
+-- Vrai si la case (x, z) du sol est dans les limites, sur la grille et hors des zones réservées
+function Config.PlaceCellOk(x, z)
+	return Config.PlaceCellWhy(x, z) == nil
 end
 
 -- Vrai si (x, z) est un emplacement de dépôt de box valide (repère local de BoxDeposit)

@@ -34,8 +34,6 @@ local function part(props)
 	return p
 end
 
--- Taille des objets posés : leur vraie taille (Config.Artifacts[].size, en mètres) × Config.Display.studsPerMeter,
--- sans dépasser le dessus du socle (Config.Pedestal.top) en largeur / profondeur
 local function levelTag(parent, level, offset)
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "Level"
@@ -79,28 +77,48 @@ function Visuals.setRate(model, perSecond)
 	end
 end
 
--- Socle sous un objet posé : cube coloré (blanc pour l'instant ; les paliers de couleur viendront plus tard)
-local function pedestal(m)
+-- Socle sous un objet posé : cube à la couleur de la rareté ; dès Config.Pedestal.glowFromRank, un liseré lumineux en haut
+local function pedestal(m, rar)
 	local P = Config.Pedestal
 	local cube = part({
 		Name = "Pedestal",
 		Size = Vector3.new(P.size, P.height, P.size),
 		CFrame = CFrame.new(0, P.height / 2, 0),
-		Color = P.color,
+		Color = rar.color,
 	})
 	Visuals.studs(cube, { Enum.NormalId.Top }, false)
 	cube.Parent = m
+	if rar.rank >= P.glowFromRank then
+		local rim = part({
+			Name = "PedestalGlow",
+			Size = Vector3.new(P.size + 0.2, 0.25, P.size + 0.2),
+			CFrame = CFrame.new(0, P.height - 0.15, 0),
+			Color = rar.color:Lerp(Color3.new(1, 1, 1), 0.35),
+			Material = Enum.Material.Neon,
+		})
+		rim.Parent = m
+	end
 	return cube
 end
 
--- Objet posé : le modèle 3D (ReplicatedStorage.ItemModels.<id>, importé par tools/ImportItemModels.luau) à sa
--- taille réelle, sur un socle cube. S'il manque : un bloc à tenons de cette taille avec l'icône 3D en façade.
+-- Taille d'affichage (plus grande dimension, en studs) : vraie taille (Config.Artifacts[].size, en mètres)
+-- × Config.Display.studsPerMeter, au moins la taille minimale de sa rareté, au plus maxSize.
+-- La largeur / profondeur reste bornée au dessus du socle (Config.Pedestal.top) dans Visuals.item.
+function Visuals.displaySize(id)
+	local def = Config.ArtifactsById[id]
+	local D = Config.Display
+	local rank = Config.Rarity[def.rarity].rank
+	return math.clamp((def.size or D.defaultSize) * D.studsPerMeter, D.minByRank[rank], D.maxSize)
+end
+
+-- Objet posé : le modèle 3D (ReplicatedStorage.ItemModels.<id>, importé par tools/ImportItemModels.luau) à
+-- l'échelle musée (Visuals.displaySize), sur un socle cube. S'il manque : un bloc à tenons avec l'icône 3D en façade.
 -- La face avant de l'objet regarde -Z. opts.noPedestal : sans socle (objet tenu en main).
 function Visuals.item(id, level, opts)
 	local def = Config.ArtifactsById[id]
 	local rar = Config.Rarity[def.rarity]
-	local D, P = Config.Display, Config.Pedestal
-	local target = math.max(D.minSize, (def.size or D.defaultSize) * D.studsPerMeter) -- plus grande dimension
+	local P = Config.Pedestal
+	local target = Visuals.displaySize(id) -- plus grande dimension
 	local base = (opts and opts.noPedestal) and 0 or P.height
 	local m = Instance.new("Model")
 	m.Name = "Item"
@@ -146,13 +164,13 @@ function Visuals.item(id, level, opts)
 		body.Parent = m
 	end
 	if base > 0 then
-		pedestal(m)
+		pedestal(m, rar)
 	end
 	local _, all = m:GetBoundingBox()
 	m.PrimaryPart = body
 	body.PivotOffset = body.CFrame:Inverse() -- pivot du modèle = centre du bas du socle
 	levelTag(body, level, all.Y - body.Position.Y + 1.2)
-	if rar.rank >= 4 then
+	if rar.rank >= P.glowFromRank then
 		local light = Instance.new("PointLight")
 		light.Color = rar.color
 		light.Range = 10

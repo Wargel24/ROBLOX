@@ -1,15 +1,34 @@
 --[[
 	DataService : sauvegarde DataStore, autosave toutes les 60 s et à la déconnexion.
+
+	Règles de sûreté :
+	- Une partie qui n'a pas pu être LUE n'est jamais sauvegardée (sinon une panne de Roblox écraserait la vraie
+	  sauvegarde par une partie neuve) : Load renvoie nil et Main expulse le joueur avec « rejoin ».
+	- Verrou de session (`_lock` = serveur + heure, rafraîchi à chaque sauvegarde) : un serveur n'écrit que s'il
+	  tient le verrou. Si un autre serveur l'a pris (le joueur a changé de serveur), on n'écrase plus rien.
+	- Écritures par UpdateAsync ; sauvegarde de départ réessayée 3 fois.
+	- Seul Studio sans accès aux API coupe le DataStore (on joue alors sans sauvegarde).
 ]]
 local DataStoreService = game:GetService("DataStoreService")
+local RunService = game:GetService("RunService")
 
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Config"))
 
 local Data = {}
 local profiles = {}
+local lostLock = {} -- [player] = true : un autre serveur a pris la partie, on n'écrit plus
 local store = nil
 
 local STORE_NAME = "FouillesMusee_v2"
+-- Délais (en secondes). Modifiables par l'outil de test pour aller vite.
+Data.Timing = {
+	readRetries = 3, -- lectures ratées avant d'abandonner
+	retryWait = 1.5,
+	lockWaits = 6, -- attentes quand un autre serveur tient encore la partie, puis on la reprend
+	lockWait = 2.5,
+	lockTTL = 150, -- un verrou plus vieux est abandonné (serveur planté) ; l'autosave le rafraîchit toutes les 60 s
+	saveRetries = 3,
+}
 
 local function defaultData()
 	return {
@@ -125,33 +144,106 @@ function Data.Init(_services)
 	end
 end
 
-function Data.Load(player)
-	local loaded = nil
-	if store then
-		for attempt = 1, 3 do
-			local ok, result = pcall(function()
-				return store:GetAsync("p_" .. player.UserId)
-			end)
-			if ok then
-				loaded = result
-				break
+local function keyOf(player)
+	return "p_" .. player.UserId
+end
+
+local function myLock()
+	return { job = game.JobId, t = os.time() }
+end
+
+-- Seule l'erreur « Studio sans accès aux API » coupe le DataStore (une panne en ligne ne doit jamais le couper)
+local function isStudioNoAccess(msg)
+	-- (ex. « 403: Cannot write to DataStore from studio if API access is not enabled. »)
+	local m = msg:lower()
+	return RunService:IsStudio() and (m:find("studio", 1, true) ~= nil or m:find("403", 1, true) ~= nil)
+end
+
+-- Lecture + prise du verrou en une seule opération. Renvoie (ok, valeur lue, verrouillée par un autre serveur)
+local function readAndLock(player)
+	local read, lockedElsewhere = nil, false
+	local ok, err = pcall(function()
+		store:UpdateAsync(keyOf(player), function(old)
+			read, lockedElsewhere = old, false
+			if type(old) ~= "table" then
+				return nil -- nouveau joueur : rien à écrire, la 1re sauvegarde posera le verrou
 			end
-			warn(("[DataService] Lecture échouée (%d/3) : %s"):format(attempt, tostring(result)))
-			local msg = tostring(result)
-			if msg:find("403") or msg:find("Studio") or msg:find("API") then
+			local lock = old._lock
+			if type(lock) == "table" and lock.job ~= game.JobId and os.time() - (tonumber(lock.t) or 0) < Data.Timing.lockTTL then
+				lockedElsewhere = true
+				return nil
+			end
+			local new = table.clone(old)
+			new._lock = myLock()
+			return new
+		end)
+	end)
+	return ok, ok and read or err, lockedElsewhere
+end
+
+-- Renvoie les données du joueur, ou nil si elles n'ont pas pu être lues (le joueur doit alors être expulsé)
+function Data.Load(player)
+	if not store then
+		local data = defaultData() -- Studio sans accès aux API : partie non sauvegardée
+		profiles[player] = data
+		return data
+	end
+	local loaded, readOk = nil, false
+	local failures, lockWaits = 0, 0
+	while true do
+		local ok, value, lockedElsewhere = readAndLock(player)
+		if not ok then
+			local msg = tostring(value)
+			warn(("[DataService] Lecture échouée (%d/%d) : %s"):format(failures + 1, Data.Timing.readRetries, msg))
+			if isStudioNoAccess(msg) then
 				warn("[DataService] Active 'Enable Studio Access to API Services' pour sauvegarder en test.")
 				store = nil
+				return Data.Load(player)
+			end
+			failures += 1
+			if failures >= Data.Timing.readRetries then
 				break
 			end
-			task.wait(1)
+			task.wait(Data.Timing.retryWait)
+		elseif lockedElsewhere and lockWaits < Data.Timing.lockWaits then
+			-- L'ancien serveur est en train de sauvegarder (changement de serveur) : on lui laisse le temps
+			lockWaits += 1
+			task.wait(Data.Timing.lockWait)
+		elseif lockedElsewhere then
+			-- Il ne relâche pas : on reprend la partie (l'ancien serveur verra qu'il a perdu le verrou)
+			local stole, err = pcall(function()
+				store:UpdateAsync(keyOf(player), function(old)
+					if type(old) ~= "table" then
+						return nil
+					end
+					loaded = old
+					local new = table.clone(old)
+					new._lock = myLock()
+					return new
+				end)
+			end)
+			readOk = stole
+			if not stole then
+				warn("[DataService] Reprise du verrou échouée : " .. tostring(err))
+			end
+			break
+		else
+			loaded, readOk = value, true
+			break
 		end
+	end
+	if not readOk then
+		return nil
 	end
 	local data
 	if type(loaded) == "table" then
+		loaded = table.clone(loaded)
+		loaded._lock = nil
 		data = reconcile(migrate(loaded), defaultData())
 	else
 		data = defaultData()
 	end
+	lostLock[player] = nil
 	profiles[player] = data
 	return data
 end
@@ -167,23 +259,65 @@ function Data.Reset(player)
 	end
 end
 
-function Data.Save(player)
-	local data = profiles[player]
-	if not data or not store then
-		return
-	end
-	data.lastOnline = os.time()
+-- Une écriture. `release` = le joueur part : on rend le verrou. Renvoie true si c'est écrit.
+local function writeOnce(player, data, release)
+	local refused = false
 	local ok, err = pcall(function()
-		store:SetAsync("p_" .. player.UserId, data)
+		store:UpdateAsync(keyOf(player), function(old)
+			refused = false
+			local lock = type(old) == "table" and old._lock
+			if type(lock) == "table" and lock.job ~= game.JobId then
+				refused = true -- un autre serveur a la partie : ne rien écraser
+				return nil
+			end
+			local new = table.clone(data)
+			new._lock = (not release) and myLock() or nil
+			return new
+		end)
 	end)
 	if not ok then
 		warn("[DataService] Échec de sauvegarde : " .. tostring(err))
+		return false
+	end
+	if refused then
+		lostLock[player] = true
+		warn("[DataService] " .. player.Name .. " : partie reprise par un autre serveur, plus d'écriture ici.")
+		return true -- rien à réessayer
+	end
+	return true
+end
+
+function Data.Save(player, release)
+	local data = profiles[player]
+	if not data or not store or lostLock[player] then
+		return
+	end
+	data.lastOnline = os.time()
+	local tries = release and Data.Timing.saveRetries or 1
+	for attempt = 1, tries do
+		if writeOnce(player, data, release) then
+			if lostLock[player] and not release and typeof(player) == "Instance" and player.Parent then
+				player:Kick("Your game was opened on another server. Please rejoin!")
+			end
+			return
+		end
+		if attempt < tries then
+			task.wait(Data.Timing.retryWait)
+		end
 	end
 end
 
 function Data.Release(player)
-	Data.Save(player)
+	Data.Save(player, true)
 	profiles[player] = nil
+	lostLock[player] = nil
+end
+
+-- Outil de test (StudioDebug) : remplace le DataStore par un faux, renvoie l'ancien
+function Data.SwapStoreForTest(fake)
+	local old = store
+	store = fake
+	return old
 end
 
 function Data.Start()
@@ -196,10 +330,18 @@ function Data.Start()
 		end
 	end)
 	game:BindToClose(function()
+		local pending = 0
 		for player in profiles do
-			task.spawn(Data.Save, player)
+			pending += 1
+			task.spawn(function()
+				Data.Save(player, true)
+				pending -= 1
+			end)
 		end
-		task.wait(3)
+		local t0 = os.clock()
+		while pending > 0 and os.clock() - t0 < 25 do
+			task.wait(0.2)
+		end
 	end)
 end
 

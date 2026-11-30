@@ -21,6 +21,7 @@ local player = Players.LocalPlayer
 local selected = nil -- numéro de la case tenue
 local rot = 0
 local ghost, ghostRef
+local ghostParts, ghostOk = {}, nil -- pièces du fantôme, teintées vert / rouge (le surlignage seul ne se voyait pas)
 local highlight
 local target = nil -- { kind, ok, f, x, z } ou nil
 local lastTap = nil -- point touché au sol (téléphone)
@@ -120,6 +121,7 @@ local function makeGhost(ref)
 	else
 		return
 	end
+	ghostParts, ghostOk = {}, nil
 	for _, d in m:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.Transparency = math.max(d.Transparency, 0.35)
@@ -127,11 +129,12 @@ local function makeGhost(ref)
 			d.CanQuery = false
 			d.CanTouch = false
 			d.CastShadow = false
+			table.insert(ghostParts, d)
 		end
 	end
 	highlight = Instance.new("Highlight")
-	highlight.FillTransparency = 0.55
-	highlight.OutlineColor = Color3.new(1, 1, 1)
+	highlight.FillTransparency = 0.3 -- bien vert / bien rouge, même sur le sol blanc du musée
+	highlight.OutlineTransparency = 0
 	highlight.DepthMode = Enum.HighlightDepthMode.Occluded
 	highlight.Parent = m
 	m.Name = "PlacementGhost"
@@ -214,14 +217,14 @@ local function computeTarget(kind)
 		local P = Config.Place
 		local x = math.clamp(snap(loc.X, P.grid), -P.halfW, P.halfW)
 		local z = math.clamp(snap(loc.Z, P.grid), -P.halfD, P.halfD)
-		local ok = Config.PlaceCellOk(x, z) and f <= st.prestige
+		local why = Config.PlaceCellWhy(x, z) or (f > st.prestige and "This floor is locked!" or nil)
 		for _, p in st.placed do
 			if p.f == f and p.x == x and p.z == z then
-				ok = false
+				why = why or "Something is already here!"
 			end
 		end
 		local cf = plot.Floor.CFrame * CFrame.new(x, plot.Floor.Size.Y / 2 + f * storyStep(plot), z)
-		return { kind = "i", ok = ok, f = f, x = x, z = z, cf = cf }
+		return { kind = "i", ok = why == nil, why = why, f = f, x = x, z = z, cf = cf }
 	else
 		local zone = plot.Backroom:FindFirstChild("BoxDeposit")
 		if not zone then
@@ -236,30 +239,76 @@ local function computeTarget(kind)
 				z, best = row, math.abs(row - loc.Z)
 			end
 		end
-		local ok = math.abs(loc.Z) <= zone.Size.Z / 2 and math.abs(loc.X) <= zone.Size.X / 2 and (st.deposits or 0) < (st.depositMax or D.max)
+		local why = nil
+		if math.abs(loc.Z) > zone.Size.Z / 2 or math.abs(loc.X) > zone.Size.X / 2 then
+			why = "Put it on the blue BOX DROP zone!"
+		elseif (st.deposits or 0) >= (st.depositMax or D.max) then
+			why = "Your drop zone is full: open a box first!"
+		end
 		local folder = plot.Backroom:FindFirstChild("Deposits")
 		for _, m in folder and folder:GetChildren() or {} do
 			local p = zone.CFrame:PointToObjectSpace(m:GetPivot().Position)
 			if math.abs(p.X - x) < 0.5 and math.abs(p.Z - z) < 0.5 then
-				ok = false
+				why = why or "A box is already here!"
 			end
 		end
-		return { kind = "b", ok = ok, x = x, z = z, cf = zone.CFrame * CFrame.new(x, zone.Size.Y / 2, z) }
+		return { kind = "b", ok = why == nil, why = why, x = x, z = z, cf = zone.CFrame * CFrame.new(x, zone.Size.Y / 2, z) }
 	end
 end
 
 -- ACTIONS ---------------------------------------------------------------------------------
+local baseHint = "" -- consigne normale ; remplacée par la raison du refus quand le fantôme est rouge
+local BAD = Color3.fromRGB(255, 120, 110)
 local function hint(text)
+	baseHint = text
 	if hintLabel then
 		hintLabel.Text = text
+		hintLabel.TextColor3 = Color3.new(1, 1, 1)
 	end
 end
+
+-- Zone où l'on pose ce type de case : dépôt des box, ou salle du musée (même emprise à chaque étage)
+local function zoneFor(kind)
+	local plot = myPlot()
+	if not plot then
+		return nil
+	end
+	if kind == "b" then
+		local back = plot:FindFirstChild("Backroom")
+		return back and back:FindFirstChild("BoxDeposit")
+	end
+	return plot:FindFirstChild("Floor")
+end
+
+local function insideZone(part, margin)
+	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not part or not hrp then
+		return false
+	end
+	local p = part.CFrame:PointToObjectSpace(hrp.Position)
+	return math.abs(p.X) <= part.Size.X / 2 + margin and math.abs(p.Z) <= part.Size.Z / 2 + margin
+end
+
+local autoZone = nil -- zone qui a mis la case en main toute seule (on la lâche en sortant de cette zone)
 
 function Build.deselect()
 	selected = nil
 	lastTap = nil
+	autoZone = nil
 	clearGhost()
 	Build.refresh()
+	if C.onBuildChanged then
+		C.onBuildChanged()
+	end
+end
+
+-- Annulé par le joueur (bouton Cancel, Échap) : pas de reprise automatique tant qu'il reste dans la zone
+local dismissedZone = nil
+local function cancelByPlayer()
+	if selected then
+		dismissedZone = zoneFor(parse(refAt(selected)))
+	end
+	Build.deselect()
 end
 
 function Build.select(slot)
@@ -280,9 +329,13 @@ function Build.select(slot)
 	selected = slot
 	rot = 0
 	lastTap = nil
+	autoZone = nil
 	UIKit.sound("ui", 1.25, 0.4)
 	makeGhost(ref)
 	Build.refresh()
+	if C.onBuildChanged then
+		C.onBuildChanged()
+	end
 end
 
 function Build.rotate()
@@ -307,7 +360,7 @@ function Build.confirm()
 		return
 	end
 	if not target.ok then
-		C.toast(kind == "b" and "You can't drop a box here" or "You can't place it here", "error")
+		C.toast(target.why or (kind == "b" and "You can't drop a box here" or "You can't place it here"), "error")
 		return
 	end
 	local ok, msg
@@ -519,7 +572,7 @@ function Build.init(ctx)
 		UIKit.text({ Text = "R", Max = 30, TextColor3 = UIKit.Theme.outline, Size = UDim2.fromScale(1, 1), ZIndex = key.ZIndex + 1, Parent = key })
 	end
 	placeBtn.Activated:Connect(Build.confirm)
-	cancelBtn.Activated:Connect(Build.deselect)
+	cancelBtn.Activated:Connect(cancelByPlayer)
 	hintLabel = UIKit.text({
 		Text = "", Outline = true, Max = 22, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -6),
 		Size = UDim2.new(1.4, 0, 0.55, 0), Parent = actions,
@@ -538,7 +591,7 @@ function Build.init(ctx)
 			Build.rotate()
 		elseif input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.Q then
 			if selected then
-				Build.deselect()
+				cancelByPlayer()
 			end
 		elseif input.UserInputType == Enum.UserInputType.MouseButton1 and selected and not UserInputService.TouchEnabled then
 			Build.confirm()
@@ -551,21 +604,94 @@ function Build.init(ctx)
 		end
 	end)
 
+	-- PC : la souris sur la barre ou sur Place / Cancel ne déplace pas le fantôme (sinon cliquer « Place »
+	-- visait l'endroit caché derrière le bouton)
+	local function mouseOverButtons()
+		if not (UserInputService.MouseEnabled and not UserInputService.TouchEnabled) then
+			return false
+		end
+		local m = UserInputService:GetMouseLocation() - game:GetService("GuiService"):GetGuiInset()
+		for _, f in { actions, bar } do
+			local p, s = f.AbsolutePosition, f.AbsoluteSize
+			if f.Visible and m.X >= p.X and m.X <= p.X + s.X and m.Y >= p.Y - 40 and m.Y <= p.Y + s.Y then
+				return true
+			end
+		end
+		return false
+	end
+
+	-- La case utile (box ou objet à poser) passe en main toute seule quand on entre dans sa zone
+	local nextAuto = 0
+	local function autoSelect()
+		if C.busy or not C.state or not bar.Visible or os.clock() < nextAuto then
+			return
+		end
+		nextAuto = os.clock() + 0.25
+		if selected then
+			-- Prise toute seule : on la lâche quand on quitte la zone (sinon Place / Cancel restent sur le DIG)
+			if autoZone and not insideZone(autoZone, 10) then
+				Build.deselect()
+			end
+			return
+		end
+		local want = C.nextAction == "box" and "b" or (C.nextAction == "inventory" and "i") or nil
+		if dismissedZone and not insideZone(dismissedZone, 4) then
+			dismissedZone = nil
+		end
+		local zone = want and zoneFor(want)
+		if not zone or zone == dismissedZone or not insideZone(zone, 4) then
+			return
+		end
+		for i = 1, Config.Hotbar.slots do
+			if parse(refAt(i)) == want then
+				Build.select(i)
+				autoZone = zone
+				return
+			end
+		end
+	end
+
 	-- Le fantôme suit la visée à chaque image
 	RunService.RenderStepped:Connect(function()
+		autoSelect()
 		if not selected or not ghost then
 			return
 		end
 		local kind = parse(refAt(selected))
-		target = kind and computeTarget(kind)
+		if not (target and mouseOverButtons()) then
+			target = kind and computeTarget(kind)
+		end
 		if target then
 			local cf = target.cf
 			if kind == "i" then
 				cf *= CFrame.Angles(0, rot * math.pi / 2, 0)
 			end
 			ghost:PivotTo(cf)
-			highlight.FillColor = target.ok and Color3.fromRGB(60, 255, 90) or Color3.fromRGB(255, 60, 60)
+			local color = target.ok and Color3.fromRGB(60, 255, 90) or Color3.fromRGB(255, 60, 60)
+			highlight.FillColor = color
+			highlight.OutlineColor = color
 			highlight.Enabled = true
+			if ghostOk ~= target.ok then
+				ghostOk = target.ok
+				for _, p in ghostParts do
+					p.Color = color
+					if p:IsA("MeshPart") then
+						pcall(function()
+							p.TextureID = "" -- sinon la texture du modèle cache la teinte
+						end)
+					end
+					local sa = p:FindFirstChildOfClass("SurfaceAppearance")
+					if sa then
+						sa:Destroy()
+					end
+				end
+			end
+			-- Fantôme rouge : on dit pourquoi, à la place de la consigne
+			local text = target.why or baseHint
+			if hintLabel.Text ~= text then
+				hintLabel.Text = text
+				hintLabel.TextColor3 = target.why and BAD or Color3.new(1, 1, 1)
+			end
 			for _, d in ghost:GetDescendants() do
 				if d:IsA("BasePart") then
 					d.LocalTransparencyModifier = 0

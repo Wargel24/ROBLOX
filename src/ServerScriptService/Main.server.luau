@@ -30,6 +30,11 @@ end
 
 local function onPlayerAdded(player)
 	local data = S.Data.Load(player)
+	if not data then
+		-- Lecture impossible (panne Roblox) : surtout ne pas jouer sur une partie neuve qui écraserait la vraie
+		player:Kick("Your save couldn't load. Please rejoin in a minute!")
+		return
+	end
 	if not player.Parent then
 		S.Data.Release(player)
 		return

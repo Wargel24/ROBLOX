@@ -565,3 +565,32 @@ argent 0, améliorations 0, `runEarned` 0, prestige 1, 2e prestige demande « $1
 ouvert au clavier (E) et achat au clic ✅ ; console sans erreur de script ✅ ; place sauvegardée (v18).
 Non fait : test sur écran de téléphone, pas de signal « prochaine action » vers le stand quand une amélioration est
 payable, le 2e prestige ne demande plus de « monde 5 » (seulement l'argent).
+
+### 2026-12-01 — Les 3 corrections de l'évaluation (`docs/evaluations/2026-11-30-dig-it-treasure-museum.md`)
+
+Décision de l'auteur : faire les 3 corrections proposées (dont l'abandon de la « vraie taille » stricte des objets).
+
+| Correction | Fait |
+|---|---|
+| **Sauvegarde sûre** (`DataService`, `Main`) | Une partie qui n'a pas pu être lue n'est plus jamais sauvegardée : `Load` renvoie nil après 3 échecs et `Main` expulse le joueur (« Your save couldn't load. Please rejoin in a minute! »). Écritures par `UpdateAsync` ; verrou de session `_lock` (serveur + heure, rafraîchi par l'autosave, rendu au départ, abandonné après 150 s) : si un autre serveur tient la partie, on attend ~15 s puis on la reprend ; si on perd le verrou, plus aucune écriture et le joueur est expulsé. Seule l'erreur « Studio sans accès aux API » coupe le DataStore (avant : toute erreur contenant « API », donc les pannes Roblox courantes, coupait la sauvegarde de tout le serveur). Sauvegarde de départ réessayée 3 fois ; `BindToClose` attend la fin des sauvegardes (25 s max) |
+| **Objets échelle musée** (`Config.Display`, `Config.Pedestal`, `Visuals`) | `studsPerMeter` 4 → 12, taille mini par rareté (2,6 / 2,9 / 3,2 / 3,4 studs), maxi 6 (`Visuals.displaySize`) ; socle à la couleur de la rareté (fini le blanc sur sol blanc) ; liseré néon + lumière dès Epic |
+| **Tutoriel / pose** (`Build`, `init.client`, `Config.PlaceCellWhy`) | La box (ou l'objet) passe en main toute seule en entrant dans sa zone, et se lâche en la quittant (sinon Place / Cancel recouvraient le DIG) ; « Cancel » empêche la reprise tant qu'on reste dans la zone. Fantôme teinté vert / rouge (pièces recolorées : le surlignage seul ne se voyait pas) et raison écrite en rouge (« Keep the center free for visitors! », « That's the elevator spot! », « Something is already here! », « Your drop zone is full: open a box first! »…). PC : la souris sur Place / Cancel ne déplace plus le fantôme (le clic sur Place posait derrière le bouton). Gros DIG caché pendant les étapes 1 à 4 du tutoriel et quand on tient quelque chose |
+| **DIG relance le dernier monde** (`init.client`) | Plus de fenêtre « Where do you dig? » à chaque fouille : elle ne s'ouvre d'elle-même que si un nouveau monde est payable ; sinon petit bouton 🗺️ collé à droite du DIG |
+
+Tests (Play) :
+| Test | Résultat |
+|---|---|
+| `saveTest` (nouvelle commande, faux DataStore) : aller-retour, 3 lectures ratées, panne « 502 API Services », 2 échecs puis succès, verrou d'un autre serveur, verrou perdu, verrou périmé | ✅ 15/15 |
+| `selftest` / `selftestBroken` | ✅ PASS / 15 sur 14 |
+| Joueur chargé en Studio sans accès aux API (le 1er essai l'expulsait : message « 403 … from studio » pas reconnu, corrigé) | ✅ |
+| Tutoriel : DIG caché après la box, box en main toute seule au dépôt, Place cliqué à la souris → box posée du 1er coup | ✅ |
+| Objet en main tout seul dans la salle, fantôme rouge + « Keep the center free for visitors! » au centre | ✅ |
+| 8 objets de 4 raretés posés : reconnaissables depuis l'entrée, socles colorés | ✅ capture 03 |
+| Téléportation au bac avec un objet pris tout seul → lâché, DIG + 🗺️ visibles | ✅ |
+| DIG avec monde 2 payable → carte ; après déblocage, DIG → fouille directe | ✅ |
+| Console | ✅ aucune erreur du jeu |
+| `check_texts.py` | ✅ 0 chaîne française |
+
+Captures : `docs/captures/corrections-2026-12-01/`.
+Non vérifié : téléphone (auto-prise en main, bouton 🗺️ au pouce), vrai DataStore (place non publiée : le verrou n'a été testé que sur le faux DataStore), deux serveurs réels.
+Note : deux autres sessions modifiaient `UIKit` / `init.client` / `Build` en même temps (boutons « jouet ») ; Rojo a raté une mise à jour de `ClientMain` (recopiée à la main). Rien n'est commité : en attente de validation de l'auteur.

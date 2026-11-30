@@ -213,6 +213,13 @@ local digBtn = UIKit.chunky({
 })
 UIKit.label({ Text = "⛏️", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.06, 0.5), Size = UDim2.fromScale(0.85, 0.85), SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = 3, Parent = digBtn })
 UIKit.text({ Text = "DIG", Outline = true, OutlinePx = 3.5, Max = 54, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.58, 0.5), Size = UDim2.fromScale(0.6, 0.7), Parent = digBtn })
+-- Petit bouton carte collé à droite du DIG : changer de monde ou en débloquer un (DIG relance le dernier monde)
+local mapBtn = UIKit.chunky({
+	Name = "DigMap", Color = R.go, AnchorPoint = Vector2.new(0, 0.5), Round = 0.3, StrokePx = 3,
+	Position = UDim2.new(1, 10, 0.5, 0), Size = UDim2.fromScale(0.8, 0.8), SizeConstraint = Enum.SizeConstraint.RelativeYY, Visible = false, Parent = digBtn,
+})
+UIKit.label({ Text = "🗺️", Size = UDim2.fromScale(0.8, 0.8), Position = UDim2.fromScale(0.1, 0.1), ZIndex = 3, Parent = mapBtn })
+UIKit.minTouch(mapBtn)
 
 -- Vrai quand le personnage est dans le grand bac de fouille au centre de la place
 local function inDigZone()
@@ -357,6 +364,20 @@ function C.affordableNode(st)
 	for _, n in Config.Nodes do
 		if C.nodeAvailable(st, n) and (st[n.currency] or 0) >= C.nodeCost(st, n) then
 			return n
+		end
+	end
+	return nil
+end
+
+-- Prochain monde qu'on peut débloquer tout de suite (assez d'argent, renaissance faite si besoin), ou nil
+function C.unlockableRegion(st)
+	for i, r in Config.Regions do
+		local owned = table.find(st.regions, i) ~= nil
+		if not owned and table.find(st.regions, i - 1) ~= nil then
+			local gated = r.minPrestige and (st.prestige or 0) < r.minPrestige
+			if not gated and st.money >= (r.unlockCost or math.huge) then
+				return i
+			end
 		end
 	end
 	return nil
@@ -515,8 +536,11 @@ local function refreshHud(st)
 
 	-- Un seul « Dig » à la fois : le gros bouton n'apparaît que dans le bac de fouille ; ailleurs, le
 	-- « Dig » de la barre y emmène. Au tout début, on apparaît devant le bac avec le tracé jaune.
-	local canDig = C.inDig == true
+	-- Pendant les étapes 1 à 4 du tutoriel, il reste caché : la consigne emmène ailleurs (un seul signal).
+	-- Caché aussi quand on tient un objet ou une box : les boutons Place / Cancel prennent sa place.
+	local canDig = C.inDig == true and (t == 0 or t >= TUTORIAL_STEPS) and not Build.active()
 	digBtn.Visible = canDig
+	mapBtn.Visible = t >= TUTORIAL_STEPS
 	UIKit.recolor(teleportButtons.dig, C.inDig and R.off or R.dig)
 
 	local act = nextAction(st)
@@ -564,6 +588,13 @@ local function refreshHud(st)
 	end
 	-- Loin de son musée avec quelque chose à y faire : le bouton « My Museum » clignote
 	C.needMuseum = plot ~= nil and (act == "box" or act == "deposit" or act == "inventory")
+end
+
+-- Build prévient quand on prend ou lâche une case (le gros DIG se cache pendant la pose)
+function C.onBuildChanged()
+	if C.state then
+		refreshHud(C.state)
+	end
 end
 
 function C.refresh()
@@ -639,7 +670,9 @@ function C.startDig(fromMap)
 	if C.busy or not C.state then
 		return
 	end
-	if not fromMap and C.state.tutorial >= 5 then
+	-- DIG relance le dernier monde ; la carte ne s'ouvre d'elle-même que si un nouveau monde est payable
+	-- (c'est là qu'on le débloque). Sinon elle s'ouvre par le petit bouton 🗺️.
+	if not fromMap and C.state.tutorial >= TUTORIAL_STEPS and C.unlockableRegion(C.state) then
 		Build.deselect()
 		Panels.open(C, "map")
 		return
@@ -726,6 +759,13 @@ end
 
 digBtn.Activated:Connect(function()
 	C.startDig()
+end)
+mapBtn.Activated:Connect(function()
+	if C.busy then
+		return
+	end
+	Build.deselect()
+	Panels.open(C, "map")
 end)
 researchBtn.Activated:Connect(function()
 	Panels.open(C, "research")
