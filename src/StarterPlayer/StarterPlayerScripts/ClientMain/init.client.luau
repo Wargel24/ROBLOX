@@ -4,7 +4,6 @@
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local ProximityPromptService = game:GetService("ProximityPromptService")
 local TweenService = game:GetService("TweenService")
 
 local player = Players.LocalPlayer
@@ -182,6 +181,19 @@ local digBtn = UIKit.chunky({
 	Position = UDim2.fromScale(0.5, 0.965), Size = UDim2.fromScale(0.56, 0.14), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
 })
 UIKit.text({ Text = "⛏️ DIG", Outline = true, OutlinePx = 3.5, Max = 54, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.88, 0.7), Parent = digBtn })
+
+-- Vrai quand le personnage est dans le grand bac de fouille au centre de la place
+local function inDigZone()
+	local map = workspace:FindFirstChild("Map")
+	local site = map and map:FindFirstChild("DigSite")
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not site or not hrp then
+		return false
+	end
+	local d = hrp.Position - site.Position
+	return Vector2.new(d.X, d.Z).Magnitude <= (site:GetAttribute("Radius") or 0) and math.abs(d.Y) < 30
+end
 
 -- SALLE D'ACCUEIL (objets à poser) ---------------------------------------------
 local inv = UIKit.new("Frame", {
@@ -530,9 +542,16 @@ local function refreshHud(st)
 	banner.Visible = txt ~= nil
 	bannerText.Text = txt or ""
 
+	-- Un seul « Dig » à la fois : le gros bouton n'apparaît que dans le bac de fouille (et pour la
+	-- toute première fouille du tutoriel) ; ailleurs, le « Dig » de la barre y emmène.
+	local canDig = t == 0 or C.inDig == true
+	digBtn.Visible = canDig
+	UIKit.recolor(teleportButtons.dig, C.inDig and R.off or R.dig)
+
 	local act = nextAction(st)
 	C.nextAction = act
-	UIKit.pulse(digBtn, act == "dig")
+	UIKit.pulse(digBtn, act == "dig" and canDig)
+	UIKit.pulse(teleportButtons.dig, act == "dig" and not canDig)
 	UIKit.pulse(boxBtn, act == "box")
 	UIKit.pulse(researchBtn, act == "research")
 	UIKit.pulse(shopBtn, act == "shop")
@@ -572,6 +591,13 @@ task.spawn(function()
 	while true do
 		task.wait(0.25)
 		updateIncome()
+		local here = inDigZone()
+		if here ~= C.inDig then
+			C.inDig = here
+			if C.state then
+				refreshHud(C.state)
+			end
+		end
 	end
 end)
 
@@ -583,9 +609,12 @@ function C.startDig()
 	C.busy = true
 	Panels.close()
 	C.selected = nil
-	local info = Remotes.StartDig:InvokeServer()
+	local info, msg = Remotes.StartDig:InvokeServer()
 	if not info then
 		C.busy = false
+		if msg then
+			C.toast(msg, "error")
+		end
 		return
 	end
 	hud.Visible = false
@@ -719,12 +748,6 @@ for where, b in teleportButtons do
 		C.teleport(where)
 	end)
 end
-
-ProximityPromptService.PromptTriggered:Connect(function(prompt)
-	if prompt.Name == "DigPrompt" then
-		C.startDig()
-	end
-end)
 
 -- Clics sur socles et visiteurs (ClickDetector = marche aussi au doigt sur mobile)
 local plotsFolder = workspace:WaitForChild("Plots")

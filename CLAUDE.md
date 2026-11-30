@@ -20,13 +20,13 @@ milieu du développement (ClientMain vide, DigUI/BoxUI/Panels absents) : ne pas 
 | `src/ServerScriptService/Services/*.luau` | `ServerScriptService.Services.<Nom>` (ModuleScripts) |
 | `src/StarterPlayer/StarterPlayerScripts/ClientMain/init.client.luau` | `StarterPlayerScripts.ClientMain` (LocalScript) |
 | `src/StarterPlayer/StarterPlayerScripts/ClientMain/*.luau` | modules enfants de ClientMain (UIKit, DigUI, BoxUI, Panels) |
-| `tools/BuildMap.luau` | à exécuter (barre de commande ou `execute_luau` en Édition) : crée Map, Plots, Remotes, dossier Services |
+| `tools/BuildMap.luau` | à exécuter (barre de commande ou `execute_luau` en Édition) : construit la ville v2 (Map, Plots), Remotes, dossier Services |
 | `tools/Lighting.luau` | à exécuter en Édition : éclairage « plein soleil » (lumineux, saturé) |
 
 Pour remettre le jeu dans Studio : lancer `tools/BuildMap.luau`, puis synchroniser les scripts avec **Rojo**
 (installé via winget, exe : `%LOCALAPPDATA%\Microsoft\WinGet\Packages\Rojo.Rojo_Microsoft.Winget.Source_8wekyb3d8bbwe\rojo.exe`) :
 `rojo serve default.project.json` (en tâche de fond), puis dans Studio onglet Plugins > Rojo > Connect.
-`default.project.json` ne synchronise que les scripts de `src/` (la carte et les Remotes restent gérées par BuildMap).
+`default.project.json` synchronise les scripts de `src/` et copie `tools/BuildMap.luau` et `tools/Lighting.luau` dans `ServerStorage.Tools` (ModuleScripts : `require(game.ServerStorage.Tools.BuildMap:Clone())` en Édition ; nécessite de relancer `rojo serve` après un changement du projet). La carte et les Remotes restent gérées par BuildMap.
 Toute modification faite dans Studio doit être recopiée dans `src/`.
 Place locale : `FouillesMusee.rbxl` à la racine du projet (ignorée par git).
 Vérifier les textes : `python tools/check_texts.py` doit répondre 0 chaîne française.
@@ -40,9 +40,10 @@ Vérifier les textes : `python tools/check_texts.py` doit répondre 0 chaîne fr
 | `ServerScriptService.Services.ProgressionService` | Effets des nœuds, revenus, état envoyé au client (max 5/s), arbre, régions, prestige, récompense du jour, hors ligne |
 | `ServerScriptService.Services.DigService` | Grille générée côté serveur, coups validés, limite de coups/s, ouvriers, tutoriel |
 | `ServerScriptService.Services.BoxService` | Tirage, pity, doublons → niveaux, collections, permis |
-| `ServerScriptService.Services.MuseumService` | Plots, socles, affichage des objets, étages, visiteurs PNJ, bulles d'envie, likes |
+| `ServerScriptService.Services.MuseumService` | Plots, socles, affichage des objets, étages, visiteurs PNJ, bulles d'envie, likes, remote Teleport |
+| `ServerScriptService.Services.CityService` | Ville v2 : vitesse du tapis roulant, zone de fouille (on ne creuse que dans le bac central), points d'arrivée Dig / Shops |
 | `StarterPlayerScripts.ClientMain` (+ UIKit, DigUI, BoxUI, Panels) | HUD, onboarding, clics socles/visiteurs, fouille 2D, roulette, menus. Caméra et déplacements : ceux de Roblox par défaut. `UIKit` contient le style v2 (`Theme`, `Role`, `text`, `roleButton`, `panel`, `itemCard`, `counter`, `compact`) |
-| `Workspace.Map`, `Workspace.Plots.Plot1..6` | Hub + 6 terrains. Repère local d'un plot : -Z = vers le hub (entrée), socles P1..P10 |
+| `Workspace.Map`, `Workspace.Plots.Plot1..6` | Ville ronde : `Map.DigSite` (bac central, attribut `Radius`), `Map.Walkway` (tapis, 72 segments), `Map.Stalls`, `Map.Teleports.Shops`, `Map.HubSpawn`. Terrains de 100 × 110 : repère local -Z = vers la place (entrée) ; `Floor` (salle du musée), socles P1..P10, `Backroom` (`BoxDeposit`, `DrillSlots.D1..D4`), `SpawnPoint`, `Floors` (étages) |
 
 ## Règles du projet
 
@@ -57,7 +58,7 @@ Vérifier les textes : `python tools/check_texts.py` doit répondre 0 chaîne fr
 ## Tester
 
 - La place n'est pas publiée : le DataStore est désactivé en test (avertissement normal dans la console). Après publication, activer *Enable Studio Access to API Services*.
-- Outil de test (Studio uniquement, code dans `StudioDebug.luau`) : `game.ServerStorage.StudioDebug:Invoke(cmd, valeur)` depuis un `execute_luau` côté **Server**, avec `cmd` = `money`, `research`, `permits`, `skipTutorial`, `box` (valeur = "Basic"/"Rare"/"Epic"/"Legendary"), `state` (JSON des données), `reset` (données neuves), `teleport` ("museum"/"dig"/"shops"), `selftest` (invariants serveur → PASS/FAIL) et `selftestBroken` (vérifie que `selftest` détecte des défauts injectés). Lancer `selftest` après chaque changement.
+- Outil de test (Studio uniquement, code dans `StudioDebug.luau`) : `game.ServerStorage.StudioDebug:Invoke(cmd, valeur)` depuis un `execute_luau` côté **Server**, avec `cmd` = `money`, `research`, `permits`, `skipTutorial`, `box` (valeur = "Basic"/"Rare"/"Epic"/"Legendary"), `state` (JSON des données), `reset` (données neuves), `teleport` ("museum"/"dig"/"shops"), `floors` (n étages en plus, 0 à 20), `selftest` (invariants serveur → PASS/FAIL) et `selftestBroken` (vérifie que `selftest` détecte des défauts injectés). Lancer `selftest` après chaque changement.
 - `git` local (aucun dépôt distant) : un commit par étape validée de la refonte.
 - `execute_luau` tourne dans une VM séparée : un `require` d'un service ne voit pas l'état du jeu en cours, d'où `StudioDebug`.
 - Clics simulés (`user_mouse_input`) : utiliser les coordonnées `AbsolutePosition` des GUI (la capture d'écran a ~58 px de décalage vertical en plus). Le ScreenGui a `IgnoreGuiInset = false` pour que rien ne passe sous la barre Roblox.

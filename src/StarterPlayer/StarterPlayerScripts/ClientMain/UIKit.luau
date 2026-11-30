@@ -102,6 +102,14 @@ function UIKit.outlineText(label, thickness, color)
 	return s
 end
 
+-- Change la couleur d'un bouton déjà créé (chunky, roleButton, button) : refait le dégradé du fond
+function UIKit.recolor(b, color)
+	local g = b:FindFirstChildOfClass("UIGradient")
+	if g then
+		g.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.18), color:Lerp(Color3.new(0, 0, 0), 0.1))
+	end
+end
+
 -- Gros bouton coloré : dégradé, contour sombre, reflet, icône + texte
 function UIKit.chunky(props)
 	local color = props.Color or UIKit.Vivid.orange

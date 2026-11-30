@@ -125,7 +125,7 @@ Trouvé, **laissé pour la phase 2** (disposition de l'écran, pas de la traduct
 
 ---
 
-## Phase 2 — Nouveau style d'interface (en cours, 2026-11-30)
+## Phase 2 — Nouveau style d'interface (2026-11-30, validée)
 
 ### Décisions de l'auteur
 - Argent + jetons + bonus amis : **en haut à droite** (le bas gauche est la zone du joystick sur téléphone).
@@ -199,3 +199,35 @@ Rapport complet : `docs/playtests/2026-11-30-phase2-leo.md`.
 ### Décisions de l'auteur après la mise en situation
 - Deux boutons « Dig » : **gardés, à revoir en phase 3** (la fouille passe au centre de la place ; le gros bouton n'apparaîtra que là-bas). Ajouté aux points d'attention de la phase 3.
 - Téléphone : l'auteur teste lui-même le HUD réel avec l'émulateur de Studio et fait son retour.
+
+### Validation
+- 2026-11-30 : l'auteur passe à la phase 3 (« passons à la phase 3, on fera les tests après »). **Phase 2 validée, test du HUD réel sur téléphone reporté** : à faire par l'auteur avec l'émulateur de Studio avant la fin de la refonte (rappel en phase 11 au plus tard).
+
+## Phase 3 — La nouvelle ville (en cours, 2026-11-30)
+
+### Décisions de l'auteur
+- Place centrale de **200 studs** de diamètre (au lieu de 160), tapis roulant **dans un seul sens** (horaire vu de dessus), décor **ville-jouet colorée**, **un seul grand bac** de fouille au centre (la région se choisit toujours dans le menu Map).
+- Tests sur téléphone de la phase 2 : reportés (« on fera les tests après »).
+
+### Passe « boîtes grises » (étape 1)
+- `tools/BuildMap.luau` réécrit : bac de fouille (rayon 28) → 3 stands (rayon 62 : Box Shop, Sell, Upgrades, entre les musées pour laisser les allées libres) → place (rayon 100) → tapis roulant (100 à 112, 72 segments aux couleurs alternées) → trottoir (jusqu'à 128) → 6 terrains de 100 × 110 : allée d'entrée 15, musée vitré 70 × 60 × 16 (baies vitrées, cadres et toit à la couleur du musée, verrière), arrière-boutique 70 × 35 (dépôt des box côté musée, 4 emplacements de foreuses au fond).
+- Nouveau `CityService` : vitesse du tapis (`Config.City.walkwaySpeed` = 20), zone de fouille, points d'arrivée Dig / Shops.
+- `DigService` : on ne creuse que dans le bac (marge `Config.City.digZoneMargin` = 6), sauf la toute première fouille du tutoriel. Message « Go to the dig site first! ».
+- **Un seul « Dig » à la fois** : le gros bouton DIG n'apparaît que dans le bac (ou pour la 1re fouille du tutoriel) ; ailleurs le « Dig » de la barre pulse ; dans le bac il devient gris. Ancien carré de fouille par terrain et son `ProximityPrompt` supprimés.
+- Étages de renaissance : empilés au-dessus du musée (verre + cadres de couleur, « FLOOR n ») ; visuels seulement jusqu'à la phase 4 (ascenseur).
+- `StudioDebug` : nouvelle commande `floors n`.
+- Pièces dans Workspace : 444 (ville vide, sans décor).
+
+### Premiers tests (en Play)
+| Test | Résultat |
+|---|---|
+| Tapis : personnage posé dessus, 3 s | ✅ rayon stable (106,0 ± 0,1), vitesse mesurée 20,2 studs/s, tour ≈ 33 s |
+| Téléportation dig / shops / museum / dig | ✅ dans le bac (r = 10 et 11), devant le Box Shop (r = 44), devant son musée |
+| Gros DIG dans le bac / hors du bac | ✅ visible + « Dig » de la barre gris / caché + « Dig » de la barre orange qui pulse |
+| `StartDig` hors du bac | ✅ refusé : « Go to the dig site first! » |
+| `floors 2` / `-1` / `abc` | ✅ 2 étages construits / refusé / refusé |
+| `selftest` | ✅ PASS, 11 groupes |
+| Console | ✅ avertissements connus seulement |
+
+Captures : `docs/captures/phase3/grisee_*.jpg`. **En attente : validation intermédiaire de l'auteur sur les tailles et l'emplacement des éléments.**
+

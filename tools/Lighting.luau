@@ -59,3 +59,6 @@ if base then
 end
 
 print("Éclairage plein soleil appliqué ✔")
+
+-- Synchronisé par Rojo dans ServerStorage.Tools (ModuleScript) : require(ServerStorage.Tools.Lighting:Clone()) en Édition.
+return true

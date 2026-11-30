@@ -44,6 +44,12 @@ Config.Dig = {
 	looseArtifactChance = 0.5, -- artefact enterré seul, sans box
 }
 
+-- VILLE (la carte elle-même est dans tools/BuildMap.luau) ----------------------
+Config.City = {
+	walkwaySpeed = 20, -- studs/s : un tour du tapis ≈ 33 s
+	digZoneMargin = 6, -- studs de tolérance autour du bac (décalage réseau)
+}
+
 -- MUSÉE --------------------------------------------------------------------
 Config.Museum = {
 	startPedestals = 3,

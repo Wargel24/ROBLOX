@@ -8,6 +8,7 @@
 		box "Basic"|"Rare"|"Epic"|"Legendary"
 		state                            données du joueur en JSON
 		reset                            données neuves (comme un nouveau joueur)
+		floors n                         n étages en plus (niveau de renaissance, 0 à 20)
 		teleport "museum"|"dig"|"shops"  déplace le personnage
 		selftest                         vérifie les invariants serveur, renvoie un rapport
 		selftestBroken                   vérifie que selftest détecte des défauts injectés exprès
@@ -197,6 +198,13 @@ return function(S)
 			return HttpService:JSONEncode(data)
 		elseif cmd == "reset" then
 			S.Data.Reset(player)
+		elseif cmd == "floors" then
+			-- Nombre d'étages en plus (= niveau de renaissance), pour voir le bâtiment
+			local n = tonumber(value)
+			if not n or n < 0 or n > 20 or n ~= math.floor(n) then
+				return "nombre d'étages invalide (0 à 20) : " .. tostring(value)
+			end
+			data.prestige = n
 		elseif cmd == "teleport" then
 			local cf = S.Museum.TeleportTarget(player, value)
 			local char = player.Character

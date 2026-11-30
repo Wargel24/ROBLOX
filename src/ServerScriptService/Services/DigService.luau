@@ -169,6 +169,10 @@ function Dig.Begin(player)
 	if not data or sessions[player] then
 		return nil
 	end
+	-- On creuse dans le bac au centre de la place (la toute première fouille du tutoriel : partout)
+	if data.tutorial ~= 0 and not S.City.InDigZone(player, Config.City.digZoneMargin) then
+		return nil, "Go to the dig site first!"
+	end
 	local e = S.Progression.GetEffects(data)
 	local region = Config.Regions[data.currentRegion] or Config.Regions[1]
 	nextId += 1

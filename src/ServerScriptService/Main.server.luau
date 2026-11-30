@@ -13,6 +13,7 @@ local S = {
 	Box = require(Services:WaitForChild("BoxService")),
 	Dig = require(Services:WaitForChild("DigService")),
 	Museum = require(Services:WaitForChild("MuseumService")),
+	City = require(Services:WaitForChild("CityService")),
 }
 
 for _, service in S do

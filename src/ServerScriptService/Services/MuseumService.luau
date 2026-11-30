@@ -117,9 +117,17 @@ local function makeDisplay(ped, id, level, plotIndex, pedIndex)
 	top.Color = rar.color:Lerp(Color3.new(0, 0, 0), 0.35)
 end
 
+-- Étages gagnés par la renaissance : empilés au-dessus du rez-de-chaussée, en verre avec des cadres
+-- à la couleur du musée. Visuels pour l'instant : l'ascenseur et la pose à l'étage arrivent en phase 4.
 local function buildFloor(plot, k)
-	local cf = plot.Floor.CFrame
-	local y = 0.5 + k * 10
+	local floor = plot.Floor
+	local w, d = floor.Size.X, floor.Size.Z
+	local h = plot:GetAttribute("StoryHeight") or 16
+	local accent = plot:GetAttribute("Accent") or Color3.fromRGB(255, 205, 0)
+	local level = floor.Size.Y / 2 + k * (h + 1) -- plancher de l'étage k (posé sur le toit du dessous)
+	local function at(x, y, z)
+		return floor.CFrame * CFrame.new(x, level + y, z)
+	end
 	local function part(props)
 		local p = Instance.new("Part")
 		p.Anchored = true
@@ -132,26 +140,33 @@ local function buildFloor(plot, k)
 		p.Parent = plot.Floors
 		return p
 	end
-	part({ Name = "Slab" .. k, Size = Vector3.new(56, 1, 12), CFrame = cf * CFrame.new(0, y, 22), Color = plot.Floor.Color, Material = Enum.Material.Marble })
-	for _, x in { -27.5, 27.5 } do
-		for _, z in { 16.5, 27.5 } do
-			part({ Name = "Pillar", Size = Vector3.new(1, 10, 1), CFrame = cf * CFrame.new(x, y - 5, z), Color = Color3.fromRGB(250, 246, 238) })
+	local function glass(name, size, cf)
+		return part({ Name = name, Size = size, CFrame = cf, Color = Color3.fromRGB(170, 225, 255), Material = Enum.Material.Glass, Transparency = 0.5 })
+	end
+	local front = glass("Glass" .. k, Vector3.new(w, h, 0.4), at(0, h / 2, -d / 2))
+	glass("GlassBack" .. k, Vector3.new(w, h, 0.4), at(0, h / 2, d / 2))
+	glass("GlassLeft" .. k, Vector3.new(0.4, h, d), at(-w / 2, h / 2, 0))
+	glass("GlassRight" .. k, Vector3.new(0.4, h, d), at(w / 2, h / 2, 0))
+	for _, x in { -w / 2, w / 2 } do
+		for _, z in { -d / 2, d / 2 } do
+			part({ Name = "Pillar", Size = Vector3.new(1.6, h, 1.6), CFrame = at(x, h / 2, z), Color = accent })
 		end
 	end
-	local glass = part({ Name = "Glass" .. k, Size = Vector3.new(56, 8, 0.4), CFrame = cf * CFrame.new(0, y + 4.5, 16.2), Color = Color3.fromRGB(170, 220, 255), Material = Enum.Material.Glass, Transparency = 0.45 })
-	part({ Name = "Roof" .. k, Size = Vector3.new(56, 0.6, 12), CFrame = cf * CFrame.new(0, y + 8.8, 22), Color = Color3.fromRGB(200, 70, 60) })
+	part({ Name = "Roof" .. k, Size = Vector3.new(w + 2, 1, d + 2), CFrame = at(0, h + 0.5, 0), Color = accent })
 	local sg = Instance.new("SurfaceGui")
 	sg.Face = Enum.NormalId.Front
 	sg.LightInfluence = 0
 	sg.PixelsPerStud = 20
-	sg.Parent = glass
+	sg.Parent = front
 	local t = Instance.new("TextLabel")
-	t.Size = UDim2.fromScale(1, 1)
+	t.AnchorPoint = Vector2.new(0.5, 0.5)
+	t.Position = UDim2.fromScale(0.5, 0.5)
+	t.Size = UDim2.fromScale(0.4, 0.4)
 	t.BackgroundTransparency = 1
 	t.Font = Enum.Font.FredokaOne
 	t.TextScaled = true
 	t.TextColor3 = Color3.new(1, 1, 1)
-	t.TextStrokeTransparency = 0.3
+	t.TextStrokeTransparency = 0.2
 	t.Text = ("FLOOR %d"):format(k + 1)
 	t.Parent = sg
 end
@@ -238,19 +253,16 @@ function Museum.SpawnCharacter(player, character)
 	end
 end
 
--- Destination de la barre de téléportation ("dig" | "museum" | "shops"), ou nil si inconnue.
--- v1 de la carte : la fouille est devant le musée, les boutiques au centre (phase 3 : nouvelle ville).
+-- Destination de la barre de téléportation ("dig" | "museum" | "shops"), ou nil si inconnue
 function Museum.TeleportTarget(player, where)
-	local plot = playerPlot[player]
 	if where == "museum" then
-		return plot and plot:FindFirstChild("SpawnPoint") and plot.SpawnPoint.CFrame
-	elseif where == "dig" then
-		local patch = plot and plot:FindFirstChild("DigPatch")
-		return patch and patch.CFrame * CFrame.new(0, 0, -8)
-	elseif where == "shops" then
-		local map = workspace:FindFirstChild("Map")
-		local spawn = map and map:FindFirstChild("HubSpawn")
+		local plot = playerPlot[player]
+		local spawn = plot and plot:FindFirstChild("SpawnPoint")
 		return spawn and spawn.CFrame
+	elseif where == "dig" then
+		return S.City.DigTarget()
+	elseif where == "shops" then
+		return S.City.ShopsTarget()
 	end
 	return nil
 end

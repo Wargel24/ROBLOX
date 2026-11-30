@@ -28,6 +28,18 @@
           "$path": "src/StarterPlayer/StarterPlayerScripts/ClientMain"
         }
       }
+    },
+    "ServerStorage": {
+      "$ignoreUnknownInstances": true,
+      "Tools": {
+        "$className": "Folder",
+        "BuildMap": {
+          "$path": "tools/BuildMap.luau"
+        },
+        "Lighting": {
+          "$path": "tools/Lighting.luau"
+        }
+      }
     }
   }
 }
