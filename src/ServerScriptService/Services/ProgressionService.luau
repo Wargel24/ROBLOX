@@ -55,11 +55,12 @@ function Progression.HotbarValid(data, ref)
 	if kind == "i" then
 		return table.find(data.inventory, value) ~= nil
 	elseif kind == "b" then
-		if not Config.Boxes[value] then
+		local k, r = Config.ParseBoxKey(value)
+		if not Config.Boxes[k] then
 			return false
 		end
 		for _, b in data.boxes do
-			if b.k == value then
+			if b.k == k and (b.r or 1) == r then
 				return true
 			end
 		end
@@ -88,7 +89,7 @@ function Progression.HotbarClean(data)
 		end
 	end
 	for _, b in data.boxes do
-		local ref = "b:" .. tostring(b.k)
+		local ref = "b:" .. Config.BoxKey(b.k, b.r)
 		if not present[ref] and Config.Boxes[b.k] then
 			present[ref] = true
 			table.insert(waiting, ref)
@@ -137,10 +138,30 @@ function Progression.PrestigeFinds(data)
 	return n
 end
 
--- Prestige possible à la fin du monde 2 : monde débloqué et assez d'objets de ce monde trouvés
+-- Meilleur monde débloqué (prix des ouvriers)
+function Progression.BestRegion(data)
+	local best = 1
+	for _, id in data.regions do
+		best = math.max(best, id)
+	end
+	return best
+end
+
+function Progression.UpgradeLevel(data, id)
+	local l = data.upgrades and data.upgrades[id]
+	return type(l) == "number" and l or 0
+end
+
+-- Argent à gagner dans la partie en cours pour le prochain prestige
+function Progression.PrestigeNeed(data)
+	return Config.PrestigeNeed(data.prestige)
+end
+
+-- Prestige : monde 2 débloqué, assez d'objets de ce monde trouvés, et assez d'argent gagné dans la partie
 function Progression.CanPrestige(data)
 	return Progression.HasRegion(data, Config.Prestige.requiredRegion)
 		and Progression.PrestigeFinds(data) >= Config.Prestige.requiredFinds
+		and (data.runEarned or 0) >= Progression.PrestigeNeed(data)
 end
 
 function Progression.CollectionCount(data)
@@ -154,7 +175,8 @@ end
 function Progression.IncomeMultiplier(data)
 	local e = Progression.GetEffects(data)
 	return (1 + e.valueMult)
-		* (1 + data.prestige * Config.Prestige.incomeBonus)
+		* Config.Upgrades.ticket.value ^ Progression.UpgradeLevel(data, "ticket")
+		* Config.Prestige.incomeMult ^ data.prestige
 		* (1 + Progression.CollectionCount(data) * Config.CollectionBonus)
 end
 
@@ -166,12 +188,13 @@ function Progression.ArtifactValue(data, id)
 	end
 	local owned = data.artifacts[id]
 	local level = owned and owned.level or 1
-	return def.value * (1 + (level - 1) * Config.Museum.levelBonus) * Progression.IncomeMultiplier(data)
+	return def.value * Config.Museum.levelMult ^ (level - 1) * Progression.IncomeMultiplier(data)
 end
 
 function Progression.VisitorInterval(data)
 	local e = Progression.GetEffects(data)
-	return Config.Museum.visitorInterval / (1 + e.visitorMult)
+	local flow = Config.Upgrades.flow.visitors ^ Progression.UpgradeLevel(data, "flow")
+	return Config.Museum.visitorInterval / ((1 + e.visitorMult) * flow)
 end
 
 function Progression.IncomePerSecond(data)
@@ -190,6 +213,7 @@ end
 -- Argent gagné en jouant : compte aussi pour le classement « Top Money »
 function Progression.Earn(data, amount)
 	data.money += amount
+	data.runEarned = (data.runEarned or 0) + amount -- partie en cours (seuil du prestige)
 	data.stats.earned = (data.stats.earned or 0) + amount
 end
 
@@ -202,9 +226,10 @@ function Progression.MarkDirty(player)
 end
 
 function Progression.BuildState(player, data)
-	local boxes = { Basic = 0, Rare = 0, Epic = 0, Legendary = 0 }
+	local boxes = {} -- nombre de box du sac par clé "type:monde"
 	for _, b in data.boxes do
-		boxes[b.k] = (boxes[b.k] or 0) + 1
+		local key = Config.BoxKey(b.k, b.r)
+		boxes[key] = (boxes[key] or 0) + 1
 	end
 	local e = Progression.GetEffects(data)
 	local plot = S.Museum.GetPlot(player)
@@ -243,7 +268,10 @@ function Progression.BuildState(player, data)
 		boostLeft = S.Museum.GetBoostLeft(player),
 		multiplier = Progression.IncomeMultiplier(data),
 		plotIndex = plot and plot:GetAttribute("PlotIndex") or 0,
-		nextWorkerCost = Config.WorkerCost(data.workers),
+		nextWorkerCost = Config.WorkerCost(data.workers, Progression.BestRegion(data)),
+		upgrades = data.upgrades,
+		runEarned = data.runEarned or 0,
+		prestigeNeed = Progression.PrestigeNeed(data),
 		canPrestige = Progression.CanPrestige(data),
 		prestigeFinds = Progression.PrestigeFinds(data),
 	}
@@ -284,7 +312,7 @@ function Progression.CheckDaily(player, data)
 	data.daily.last = now
 	local kind = Config.DailyBoxes[((data.daily.streak - 1) % #Config.DailyBoxes) + 1]
 	table.insert(data.boxes, { k = kind, r = data.currentRegion })
-	Progression.HotbarAdd(data, "b:" .. kind)
+	Progression.HotbarAdd(data, "b:" .. Config.BoxKey(kind, data.currentRegion))
 	Progression.Notify(player, ("🎁 Day %d: a free %s!"):format(data.daily.streak, Config.Boxes[kind].name), "big")
 	Progression.MarkDirty(player)
 end
@@ -315,6 +343,8 @@ local function doPrestige(player, data)
 	data.boxes = {}
 	data.workers = 0
 	data.pity = 0
+	data.upgrades = { ticket = 0, flow = 0 }
+	data.runEarned = 0
 	-- conservés : arbre (nodes), recherche, permis, collections, tutoriel ; un étage de plus (ascenseur)
 end
 
@@ -400,7 +430,7 @@ function Progression.Start()
 		if data.workers >= Config.Workers.max then
 			return false, "Your team is full"
 		end
-		local cost = Config.WorkerCost(data.workers)
+		local cost = Config.WorkerCost(data.workers, Progression.BestRegion(data))
 		if data.money < cost then
 			return false, "Not enough money"
 		end
@@ -409,6 +439,36 @@ function Progression.Start()
 		Progression.MarkDirty(player)
 		return true
 	end
+
+	-- Stand Upgrades : un niveau d'amélioration payé en argent
+	local lastUpgrade = {}
+	Remotes.BuyUpgrade.OnServerInvoke = function(player, id)
+		local data = S.Data.Get(player)
+		if not data or typeof(id) ~= "string" or not Config.Upgrades[id] then
+			return false
+		end
+		local now = os.clock()
+		if lastUpgrade[player] and now - lastUpgrade[player] < 0.1 then
+			return false
+		end
+		lastUpgrade[player] = now
+		local level = Progression.UpgradeLevel(data, id)
+		if level >= Config.UpgradeMaxLevel then
+			return false, "Max level!"
+		end
+		local cost = Config.UpgradeCost(id, level)
+		if data.money < cost then
+			return false, "Not enough money"
+		end
+		data.money -= cost
+		data.upgrades[id] = level + 1
+		S.Museum.Refresh(player) -- les étiquettes « +$X/s » des objets changent
+		Progression.MarkDirty(player)
+		return true, level + 1
+	end
+	game:GetService("Players").PlayerRemoving:Connect(function(player)
+		lastUpgrade[player] = nil
+	end)
 
 	Remotes.UnlockRegion.OnServerInvoke = function(player, regionId)
 		local data = S.Data.Get(player)
@@ -455,6 +515,9 @@ function Progression.Start()
 			return false, "Finish your dig first"
 		end
 		if not Progression.CanPrestige(data) then
+			if (data.runEarned or 0) < Progression.PrestigeNeed(data) then
+				return false, ("Earn $%s first"):format(Config.FormatName(Progression.PrestigeNeed(data)))
+			end
 			return false, ("Find %d treasures in %s first"):format(
 				Config.Prestige.requiredFinds, Config.Regions[Config.Prestige.requiredRegion].name)
 		end

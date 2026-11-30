@@ -473,3 +473,95 @@ monde 3 = 3 C / 3 R / 3 E / 1 L ; monde 4 = 5 C / 3 R / 2 E / 2 L ; monde 5 = 2 
 Tests : tirages des 4 box × 200 dans chaque monde (bon monde, pas d'erreur) ✅ ; prestige refusé avant 5 trouvailles,
 accepté après ✅ ; monde 3 refusé avant prestige, accepté après ✅ ; `selftest` PASS ✅ ; `check_texts.py` 0 ✅.
 Non vérifié à l'écran : les nouveaux textes des menus Carte / Prestige.
+
+### 2026-11-30 — Simulation de l'économie actuelle (avant refonte « incrémental »)
+
+Simulateur : `tools/sim/economy_sim.py` (reprend les règles des services et les valeurs de `Config`, 40 parties par profil,
+3 profils : enfant sur mobile, joueur moyen, joueur actif PC). Résultats (médianes, joueur moyen) :
+
+| Temps | Argent | Revenu/s | Objets trouvés |
+|---|---|---|---|
+| 5 min | 4,4K | 67 | 10 |
+| 10 min | 60K | 237 | 14 |
+| 30 min | 770K | 650 | 16 (tout) |
+| 1 h | 2,4M | 820 | 16 |
+| 3 h | 9,9M | 864 (plafond) | 16 |
+
+Constats : prestige possible dès **3 à 7 min** (avec ~$5–6K) ; revenu **plafonné à ~860/s** après ~1 h (tous les objets
+au niveau 5, rien d'autre à acheter) ; l'argent n'a presque **aucun usage** (monde 2 = $250, ouvriers = $5 250 au total) ;
+la recherche (seule vraie progression) est bornée à ~78 points par partie pour un arbre de 229 points.
+
+### 2026-11-30 — Caisse 3D pour les box
+
+Modèle « Crate » (PhoenixGod, CC-BY-4.0) : une seule pièce, teintée selon la rareté de la box (vert Basic, bleu Rare,
+violet Epic, or Legendary) par `Visuals.box` ; tailles 3 / 3,4 / 3,8 / 4,3 studs. Nouvelles icônes `box_*` (même caisse
+en 4 couleurs) pour la fouille, le sac et la barre d'objets. Tests : 4 box déposées puis ouvertes en Play ✅, `selftest` PASS ✅.
+
+### 2026-11-30 — Proposition d'économie « incrémental » (simulée, pas encore codée)
+
+Paliers voulus par l'auteur : monde 2 vers **$50K à ~5 min**, prestige 1 (fin du monde 2) à **$100M vers ~35 min**,
+puis de grands nombres. Simulateur : `tools/sim/economy_sim_v2.py` (valeurs dans `P`), `tools/sim/tune.py` (résumé),
+`tune_cli.py`, `search.py`, `search2.py` (recherche de réglages).
+
+Règles proposées : valeur d'un objet = rareté (8 / 40 / 200 / 1 200) × monde × 1,25^(niveau − 1) ; stand Upgrades payé
+en argent : Ticket Price (× 1,2 de valeur, prix 50 × 5,5^niveau) et More Visitors (× 1,15 de visiteurs, prix 200 × 7^niveau) ;
+doublon au max vendu 20 s de son revenu ; prestige = × 10 000 de revenu, cumulé.
+
+| Palier | Prix | Mult. monde | Joueur moyen | Enfant mobile | Actif PC |
+|---|---|---|---|---|---|
+| Monde 2 | 50K | × 2 | 5,2 min | 6,6 | 3,4 |
+| Prestige 1 | 100M gagnés | — | 32,7 min | 34,4 | 21,5 |
+| Monde 3 | 1 Trillion | × 200 | +15 min | +17 | +11 |
+| Monde 4 | 1 Quadrillion | × 500K | +28 min | +34 | +21 |
+| Monde 5 | 1 Quintillion | × 2B | +34 min | +40 | +25 |
+| Prestige 2 | 1 Sextillion gagnés | — | +35 min | +42 | +26 |
+
+Limites : les mondes 4 et 5 sont incomplets (le monde 5 arrive vite après le 4) ; l'écart monde 5 → prestige 2 est court.
+
+### 2026-11-30 — Numéro du monde sur les caisses
+
+Chaque box garde son monde d'origine partout : clé « type:monde » (`Config.BoxKey`, ex. `Basic:2`), entrée de barre
+`b:Basic:2`, une case par type ET par monde. La caisse 3D porte le numéro du monde en noir sur ses 4 côtés et le dessus ;
+l'icône de la barre aussi ; l'écran d'ouverture affiche « Rare Box · World 2 ». Anciennes entrées `b:Basic` lues comme monde 1.
+Tests : box Basic des mondes 1 et 2 dans deux cases séparées ✅, posées avec le bon numéro ✅, `selftest` PASS ✅.
+Vu en passant : l'argent affiche « $1000K » au lieu de « $1M » juste sous le million (arrondi de `Config.Format`).
+
+### 2026-11-30 — Économie étirée à ~10 h (remplace la proposition précédente)
+
+Demande de l'auteur : beaucoup plus de temps à partir du monde 3, ~10 h de durée de vie ; calcul avec la répartition
+prévue des objets (les objets sans modèle 3D sont simulés en objets fictifs : `PLANNED` dans `economy_sim_v2.py`).
+Outil : `python tools/sim/chain.py "joueur moyen" 12 12` (enchaîne les parties, prestige dès que possible).
+
+Changements par rapport à la proposition précédente : mult. des mondes 3/4/5 = × 200 / × 20 000 / × 2 000 000 ;
+prestige = × 600 de revenu (cumulé) ; seuils de prestige 100M, 1 Sextillion, 1 Septillion, 10 Octillion, puis × 1 000.
+
+| Palier (temps de jeu actif cumulé) | Prix | Joueur moyen | Enfant mobile | Actif PC |
+|---|---|---|---|---|
+| Monde 2 | 50K | 5 min | 7 min | 4 min |
+| Prestige 1 | 100M gagnés | 34 min | 42 min | 23 min |
+| Monde 3 | 1 Trillion | 1 h 34 | 1 h 52 | 1 h 08 |
+| Monde 4 | 1 Quadrillion | 2 h 57 | 3 h 23 | 2 h 11 |
+| Monde 5 | 1 Quintillion | 5 h 02 | 5 h 49 | 3 h 51 |
+| Prestige 2 | 1 Sextillion | 6 h 35 | 7 h 39 | 5 h 05 |
+| Prestige 3 | 1 Septillion | 7 h 33 | 8 h 47 | 5 h 51 |
+| Prestige 4 | 10 Octillion | ~10 h | ~11 h 30 | 7 h 50 |
+
+### 2026-11-30 — Économie « incrémental » codée dans le jeu
+
+| Fait | Détail |
+|---|---|
+| `Config` | Valeurs de la simulation (raretés 8/40/200/1 200, mondes ×1/×2/×200/×20 000/×2 000 000 à 0/50K/1T/1Qa/1Qi, niveau × 1,25, vente d'un doublon au max = 20 s de revenu). `Config.Upgrades` (Ticket Price, More Visitors), `Config.UpgradeCost`, `Config.Prestige` (`need`, `needStep`, `incomeMult` = 600), `Config.PrestigeNeed`, ouvriers × valueMult du meilleur monde |
+| Grands nombres | `Config.Format` : K, M, B, T, Qa, Qi, Sx, Sp, Oc, No, Dc, UDc… Vg (1e63), Tg (1e93)… Ce (1e303), puis notation « 1.7e308 » ; `Config.FormatName` : « 1 Quadrillion » (prestige, annonces) |
+| Serveur | Revenu = … × 1,2^Ticket × 600^prestiges ; visiteurs × 1,15^More Visitors ; remote `BuyUpgrade` (id validé, 0,1 s entre deux achats, plafond 200) ; `data.upgrades`, `data.runEarned` (gain de la partie) ; prestige refusé tant que `runEarned` < seuil (« Earn $100 Million first ») ; prestige remet améliorations et `runEarned` à zéro |
+| Classement « Top Money » | OrderedDataStore limité à 2^63 → on y range log10 × 1e6 (`LB_earned_v2`) |
+| Stand Upgrades | `CityService` pose un bouton (ProximityPrompt « Upgrades ») sur le comptoir du stand ; le client ouvre le menu `upgrades` (2 lignes, prix en vert si on peut payer) |
+| Prestige (client) | Ligne de la boutique : « Earn $100 Million in this run » ; contrat et cérémonie : « x600 money forever » |
+| Test | `StudioDebug` : commande `earn` (gain comme en jeu) ; `selftest` vérifie `runEarned` et `upgrades` |
+
+Tests (Play) : `selftest` PASS ✅ ; `selftestBroken` 15/14 défauts détectés ✅ ; formats 1K… 1Ce, ∞, négatifs ✅ ;
+`BuyUpgrade` avec "hack", 123, nil, {} refusés ✅, achats corrects (50 puis 275) ✅, refus sans argent ✅ ;
+monde 3 refusé avant prestige ✅ ; prestige refusé à 99 999 990 gagnés, accepté à 100M ✅ ; après prestige :
+argent 0, améliorations 0, `runEarned` 0, prestige 1, 2e prestige demande « $1 Sextillion » ✅ ; menu du stand
+ouvert au clavier (E) et achat au clic ✅ ; console sans erreur de script ✅ ; place sauvegardée (v18).
+Non fait : test sur écran de téléphone, pas de signal « prochaine action » vers le stand quand une amélioration est
+payable, le 2e prestige ne demande plus de « monde 5 » (seulement l'argent).

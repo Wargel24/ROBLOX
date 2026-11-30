@@ -2,7 +2,8 @@
 	CityService : la ville v2 (carte construite par tools/BuildMap.luau).
 	- donne sa vitesse au tapis roulant (Config.City.walkwaySpeed) ;
 	- dit si un joueur est dans le bac de fouille (le serveur refuse de creuser ailleurs) ;
-	- fournit les points d'arrivée « dig » et « shops » de la barre de téléportation.
+	- fournit les points d'arrivée « dig » et « shops » de la barre de téléportation ;
+	- pose le bouton « Upgrades » sur le stand du même nom (le client ouvre le menu des améliorations).
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
@@ -51,7 +52,26 @@ function City.ShopsTarget()
 	return point and point.CFrame
 end
 
+-- Bouton du stand Upgrades (ProximityPrompt : marche au pouce, au clavier et à la manette)
+local function addStallPrompt()
+	local stalls = find("Stalls")
+	local stall = stalls and stalls:FindFirstChild("Upgrades")
+	local counter = stall and stall:FindFirstChild("Counter")
+	if not counter or counter:FindFirstChild("UpgradesPrompt") then
+		return
+	end
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "UpgradesPrompt"
+	prompt.ActionText = "Upgrades"
+	prompt.ObjectText = "Make more money"
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 14
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = counter
+end
+
 function City.Start()
+	addStallPrompt()
 	local walkway = find("Walkway")
 	if not walkway then
 		warn("[CityService] Map.Walkway absent : relancer tools/BuildMap.luau")

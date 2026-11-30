@@ -47,7 +47,7 @@ function BoxUI.roulette(C, res)
 	local vp = C.gui.AbsoluteSize
 	local overlay = overlayFrame(C, 30)
 
-	UIKit.text({ Text = box.name, Outline = true, OutlinePx = 4, Max = 60, TextColor3 = boxRar.color, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.15), Size = UDim2.fromScale(0.7, 0.1), Parent = overlay })
+	UIKit.text({ Text = box.name .. " · World " .. tostring(res.region or 1), Outline = true, OutlinePx = 4, Max = 60, TextColor3 = boxRar.color, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.15), Size = UDim2.fromScale(0.7, 0.1), Parent = overlay })
 
 	local winW = math.min(vp.X * 0.96, vp.Y * 1.9)
 	local winH = vp.Y * (UIKit.compact() and 0.36 or 0.3)

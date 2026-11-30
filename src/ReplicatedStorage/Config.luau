@@ -8,16 +8,32 @@ local Config = {}
 Config.GameName = "Dig It! Treasure Museum"
 
 -- RARETÉS ---------------------------------------------------------------
+-- baseValue = argent par visiteur au niveau 1 dans le monde 1 (× valueMult du monde). Économie « incrémental »
+-- simulée avec tools/sim (cibles : monde 2 vers 5 min, prestige 1 vers 35 min, ~10 h de jeu) : voir JOURNAL_V2.
 Config.RarityOrder = { "Common", "Rare", "Epic", "Legendary" }
 Config.Rarity = {
-	Common = { name = "Common", color = Color3.fromRGB(70, 215, 60), rank = 1, baseValue = 1, sell = 5 },
-	Rare = { name = "Rare", color = Color3.fromRGB(20, 160, 255), rank = 2, baseValue = 3, sell = 20 },
-	Epic = { name = "Epic", color = Color3.fromRGB(180, 60, 255), rank = 3, baseValue = 8, sell = 80 },
-	Legendary = { name = "Legendary", color = Color3.fromRGB(255, 180, 0), rank = 4, baseValue = 20, sell = 300 },
+	Common = { name = "Common", color = Color3.fromRGB(70, 215, 60), rank = 1, baseValue = 8 },
+	Rare = { name = "Rare", color = Color3.fromRGB(20, 160, 255), rank = 2, baseValue = 40 },
+	Epic = { name = "Epic", color = Color3.fromRGB(180, 60, 255), rank = 3, baseValue = 200 },
+	Legendary = { name = "Legendary", color = Color3.fromRGB(255, 180, 0), rank = 4, baseValue = 1200 },
 }
 
 -- BOX (taille = rareté) ---------------------------------------------------
 Config.BoxOrder = { "Basic", "Rare", "Epic", "Legendary" }
+
+-- Une box du sac garde son monde d'origine : clé "Basic:2" (type:monde), entrée de barre "b:Basic:2"
+function Config.BoxKey(kind, region)
+	return tostring(kind) .. ":" .. tostring(region or 1)
+end
+
+-- "Basic:2" → "Basic", 2 (ancienne clé "Basic" sans monde → monde 1)
+function Config.ParseBoxKey(key)
+	local k, r = string.match(tostring(key), "^(%a+):(%d+)$")
+	if not k then
+		return key, 1
+	end
+	return k, tonumber(r)
+end
 Config.Boxes = {
 	Basic = { name = "Basic Box", rarity = "Common", w = 1, h = 1, minLayers = 1, openTime = 10,
 		weights = { Common = 82, Rare = 15, Epic = 3, Legendary = 0 } },
@@ -61,7 +77,8 @@ Config.Museum = {
 	wishReward = 25, -- × valeur de l'artefact voulu
 	boostMult = 2,
 	boostTime = 20,
-	levelBonus = 0.5, -- +50 % de valeur par niveau
+	levelMult = 1.25, -- valeur × 1,25 par niveau (niveau 5 = × 2,4)
+	sellSeconds = 20, -- un doublon d'un objet déjà au max se vend 20 s de son revenu
 	offlineCapHours = 4,
 	offlineRate = 0.5,
 }
@@ -101,10 +118,27 @@ Config.Textures = {
 	chevron = "rbxassetid://75145172583608", -- flèche du tapis roulant (le bas de l'image = sens de la marche)
 }
 
-Config.Workers = { max = 3, baseCost = 250, costGrowth = 4, hitInterval = 1 }
--- Prestige à la fin du monde 2 : avoir trouvé `requiredFinds` objets du monde 2. Les mondes avec `minPrestige`
--- ne se débloquent qu'après au moins ce nombre de prestiges.
-Config.Prestige = { requiredRegion = 2, requiredFinds = 5, incomeBonus = 0.5 }
+Config.Workers = { max = 3, baseCost = 250, costGrowth = 4, hitInterval = 1 } -- prix × valueMult du meilleur monde débloqué
+-- Prestige : le 1er à la fin du monde 2 (monde débloqué + `requiredFinds` objets du monde 2). Chaque prestige demande
+-- d'avoir GAGNÉ `need[n]` dans la partie en cours (au-delà de la liste : × `needStep` à chaque fois) et multiplie
+-- tout le revenu par `incomeMult` (cumulé : incomeMult ^ prestiges). Les mondes avec `minPrestige` ne se
+-- débloquent qu'après au moins ce nombre de prestiges.
+Config.Prestige = {
+	requiredRegion = 2,
+	requiredFinds = 5,
+	need = { 1e8, 1e21, 1e24, 1e28 }, -- 100M, 1 Sextillion, 1 Septillion, 10 Octillion
+	needStep = 1e3,
+	incomeMult = 600,
+}
+
+-- STAND UPGRADES (payé en argent) : effet multiplié à chaque niveau, prix = base × growth ^ niveau.
+-- Remis à zéro au prestige. `value` multiplie la valeur des objets, `visitors` le nombre de visiteurs.
+Config.UpgradeOrder = { "ticket", "flow" }
+Config.Upgrades = {
+	ticket = { name = "Ticket Price", emoji = "🎟️", desc = "x1.2 money from every item", value = 1.2, base = 50, growth = 5.5 },
+	flow = { name = "More Visitors", emoji = "🚶", desc = "x1.15 visitors", visitors = 1.15, base = 200, growth = 7 },
+}
+Config.UpgradeMaxLevel = 200 -- garde-fou (le prix est astronomique bien avant)
 
 -- BOUTIQUE (gamepasses) : gamepassId = 0 → affiché « Bientôt ». Effets à coder côté serveur.
 -- Jamais de box payantes (garde-fou public jeune).
@@ -122,19 +156,19 @@ Config.Regions = {
 		boxWeights = { Basic = 78, Rare = 20, Epic = 2, Legendary = 0 },
 		layerColors = { rgb(244, 224, 160), rgb(214, 178, 104), rgb(176, 136, 76) }, hole = rgb(120, 95, 60) },
 	{ id = 2, name = "Console Forest", theme = "Consoles", emoji = "🌲", soil = "Dirt",
-		layers = { 2, 2 }, layerHp = 2.5, unlockCost = 250, valueMult = 3, boxCount = { 2, 4 },
+		layers = { 2, 2 }, layerHp = 2.5, unlockCost = 5e4, valueMult = 2, boxCount = { 2, 4 },
 		boxWeights = { Basic = 62, Rare = 28, Epic = 9, Legendary = 1 },
 		layerColors = { rgb(166, 120, 80), rgb(122, 84, 52), rgb(86, 58, 36) }, hole = rgb(50, 34, 22) },
 	{ id = 3, name = "Tech Quarry", theme = "Phones & Computers", emoji = "⛰️", soil = "Gravel", minPrestige = 1,
-		layers = { 2, 3 }, layerHp = 3, unlockCost = 4000, valueMult = 10, boxCount = { 3, 4 },
+		layers = { 2, 3 }, layerHp = 3, unlockCost = 1e12, valueMult = 2e2, boxCount = { 3, 4 },
 		boxWeights = { Basic = 48, Rare = 33, Epic = 15, Legendary = 4 },
 		layerColors = { rgb(180, 180, 175), rgb(135, 135, 132), rgb(95, 95, 96) }, hole = rgb(45, 45, 48) },
 	{ id = 4, name = "Gamer Town", theme = "Gaming Setup", emoji = "🏙️", soil = "Cobblestone", minPrestige = 1,
-		layers = { 3, 3 }, layerHp = 3.5, unlockCost = 40000, valueMult = 35, boxCount = { 3, 5 },
+		layers = { 3, 3 }, layerHp = 3.5, unlockCost = 1e15, valueMult = 2e4, boxCount = { 3, 5 },
 		boxWeights = { Basic = 36, Rare = 35, Epic = 21, Legendary = 8 },
 		layerColors = { rgb(190, 110, 90), rgb(160, 88, 72), rgb(120, 66, 56) }, hole = rgb(48, 30, 28) },
 	{ id = 5, name = "Legend Volcano", theme = "Legendary Tech", emoji = "🌋", soil = "Rock", minPrestige = 1,
-		layers = { 3, 4 }, layerHp = 4, unlockCost = 400000, valueMult = 120, boxCount = { 3, 5 },
+		layers = { 3, 4 }, layerHp = 4, unlockCost = 1e18, valueMult = 2e6, boxCount = { 3, 5 },
 		boxWeights = { Basic = 0, Rare = 40, Epic = 35, Legendary = 25 }, -- pas de Common dans ce monde
 		layerColors = { rgb(95, 80, 80), rgb(70, 55, 58), rgb(50, 36, 40) }, hole = rgb(140, 40, 20) },
 }
@@ -294,10 +328,10 @@ end
 -- ICÔNES 3D (rendues dans Blender : assets/blender/build_assets.py ; ids aussi dans assets/blender/icon_ids.json)
 -- Clés : hud_<menu>, box_<type>, et l'id de chaque objet (Config.Artifacts).
 Config.Icons = {
-	box_Basic = "rbxassetid://79595891528535",
-	box_Epic = "rbxassetid://75645181702078",
-	box_Legendary = "rbxassetid://137828091706583",
-	box_Rare = "rbxassetid://72593743635869",
+	box_Basic = "rbxassetid://93896421809828",
+	box_Epic = "rbxassetid://82089413606698",
+	box_Legendary = "rbxassetid://87915518218389",
+	box_Rare = "rbxassetid://89501165410011",
 	hud_bag = "rbxassetid://77613543976384",
 	hud_box = "rbxassetid://87050040174613",
 	hud_dig = "rbxassetid://94207674049852",
@@ -356,7 +390,6 @@ for i, a in Config.Artifacts do
 	a.number = i -- numéro dans l'index (#001…)
 	local region = Config.Regions[a.region]
 	a.value = Config.Rarity[a.rarity].baseValue * region.valueMult
-	a.sellValue = Config.Rarity[a.rarity].sell * region.valueMult
 	Config.ArtifactsById[a.id] = a
 	table.insert(Config.ArtifactsByRegion[a.region][a.rarity], a.id)
 	table.insert(Config.ArtifactsByRegion[a.region].all, a.id)
@@ -406,29 +439,106 @@ function Config.DepositCellOk(x, z)
 	return x % D.grid == 0 and math.abs(x) <= D.halfX and table.find(D.zRows, z) ~= nil
 end
 
-function Config.WorkerCost(owned)
-	return math.floor(Config.Workers.baseCost * Config.Workers.costGrowth ^ owned)
+-- Prix du prochain ouvrier : `owned` ouvriers déjà achetés, `bestRegion` = meilleur monde débloqué
+function Config.WorkerCost(owned, bestRegion)
+	local region = Config.Regions[bestRegion or 1] or Config.Regions[1]
+	return math.floor(Config.Workers.baseCost * Config.Workers.costGrowth ^ owned * region.valueMult)
 end
 
--- 1234 -> "1.23K", 1000 -> "1K", 2500000 -> "2.5M"
-function Config.Format(n)
-	n = n or 0
-	local abs = math.abs(n)
-	for _, s in { { 1e12, "T" }, { 1e9, "B" }, { 1e6, "M" }, { 1e3, "K" } } do
-		if abs >= s[1] then
-			local v = n / s[1]
-			local fmt = math.abs(v) >= 100 and "%.0f" or (math.abs(v) >= 10 and "%.1f" or "%.2f")
-			local str = string.format(fmt, v)
-			if str:find("%.") then
-				str = str:gsub("0+$", ""):gsub("%.$", "") -- "1.00" -> "1", "2.50" -> "2.5"
-			end
-			return str .. s[2]
+-- Prix du prochain niveau d'une amélioration du stand Upgrades
+function Config.UpgradeCost(id, level)
+	local u = Config.Upgrades[id]
+	return u and math.floor(u.base * u.growth ^ (level or 0)) or math.huge
+end
+
+-- Argent à gagner dans la partie pour signer le prestige n° (prestiges + 1)
+function Config.PrestigeNeed(prestiges)
+	local P = Config.Prestige
+	local n = #P.need
+	if prestiges < n then
+		return P.need[prestiges + 1]
+	end
+	return P.need[n] * P.needStep ^ (prestiges - n + 1)
+end
+
+-- GRANDS NOMBRES ------------------------------------------------------------------
+-- Suffixes courts par paquet de 3 zéros : K, M, B, T, Qa, Qi, Sx, Sp, Oc, No, Dc (1e33), puis U/D/T… + Dc, Vg (1e63),
+-- Tg (1e93)… jusqu'à Ce (1e303, centillion). Les nombres Luau vont jusqu'à ~1,8e308.
+local SHORT = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No" }
+do
+	local units = { "", "U", "D", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No" }
+	for _, tens in { "Dc", "Vg", "Tg", "Qd", "Qq", "Sg", "St", "Og", "Nn" } do
+		for _, u in units do
+			table.insert(SHORT, u .. tens)
 		end
 	end
-	if abs > 0 and abs < 10 and math.floor(n) ~= n then
-		return string.format("%.1f", n)
+	table.insert(SHORT, "Ce")
+end
+-- Noms longs (annonces, prix des mondes et du prestige) : « 1 Quadrillion »
+local LONG = { "", "Thousand", "Million", "Billion", "Trillion", "Quadrillion", "Quintillion", "Sextillion", "Septillion",
+	"Octillion", "Nonillion", "Decillion", "Undecillion", "Duodecillion", "Tredecillion", "Quattuordecillion",
+	"Quindecillion", "Sexdecillion", "Septendecillion", "Octodecillion", "Novemdecillion", "Vigintillion" }
+Config.NumberSuffixes = SHORT
+
+-- Découpe n en (mantisse arrondie, rang du suffixe) ; 999 950 → (1, 3) et pas (1000, 2)
+local function split(n)
+	local abs = math.abs(n)
+	if abs < 1000 then
+		return n, 1
 	end
-	return tostring(math.floor(n))
+	local k = math.floor(math.log10(abs) / 3 + 1e-9)
+	local v = n / 10 ^ (3 * k)
+	if math.floor(math.abs(v) + 0.5) >= 1000 then
+		k += 1
+		v = n / 10 ^ (3 * k)
+	end
+	return v, k + 1
+end
+
+local function trim(str)
+	if str:find("%.") then
+		str = str:gsub("0+$", ""):gsub("%.$", "") -- "1.00" -> "1", "2.50" -> "2.5"
+	end
+	return str
+end
+
+-- 1234 -> "1.23K", 1000 -> "1K", 2.5e6 -> "2.5M", 3e45 -> "3TDc", 1e303 -> "1Ce"
+function Config.Format(n)
+	n = tonumber(n) or 0
+	if n ~= n then
+		return "0"
+	end
+	local abs = math.abs(n)
+	if abs == math.huge then
+		return n > 0 and "∞" or "-∞"
+	end
+	if abs < 1000 then
+		if abs > 0 and abs < 10 and math.floor(n) ~= n then
+			return string.format("%.1f", n)
+		end
+		return tostring(math.floor(n))
+	end
+	local v, i = split(n)
+	local va = math.abs(v)
+	local fmt = va >= 100 and "%.0f" or (va >= 10 and "%.1f" or "%.2f")
+	if i > #SHORT then
+		return trim(string.format("%.2f", n / 10 ^ math.floor(math.log10(abs)))) .. "e" .. math.floor(math.log10(abs))
+	end
+	return trim(string.format(fmt, v)) .. SHORT[i]
+end
+
+-- 1e15 -> "1 Quadrillion", 2.5e9 -> "2.5 Billion" (au-delà des noms longs : comme Config.Format)
+function Config.FormatName(n)
+	n = tonumber(n) or 0
+	if math.abs(n) < 1e6 or n ~= n or math.abs(n) == math.huge then
+		return Config.Format(n)
+	end
+	local v, i = split(n)
+	if i > #LONG then
+		return Config.Format(n)
+	end
+	local va = math.abs(v)
+	return trim(string.format(va >= 100 and "%.0f" or (va >= 10 and "%.1f" or "%.2f"), v)) .. " " .. LONG[i]
 end
 
 return Config

@@ -497,7 +497,7 @@ local function ceremony(C, level)
 	UIKit.sound("reward", 0.9, 0.8)
 	task.wait(1.4)
 	local sub2 = UIKit.text({ Outline = true, Max = 40,
-		Text = ("%sx money forever  ·  +1 📜 permit"):format(tostring(1 + level * C.Config.Prestige.incomeBonus)),
+		Text = ("x%s money forever  ·  +1 📜 permit"):format(C.Config.Format(C.Config.Prestige.incomeMult ^ level)),
 		TextColor3 = colors.green, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.65), Size = UDim2.fromScale(0.7, 0.07), Parent = overlay,
 	})
 	UIKit.popIn(sub2, 0.2)
@@ -522,9 +522,9 @@ local function openContract(C)
 	current = { name = "contract", dim = dim, content = content, render = function() end }
 	local lines = {
 		{ "🧐 The Collector buys your whole museum.", colors.text },
-		{ "❌ You lose: money, items, boxes, regions, workers.", colors.bad },
+		{ "❌ You lose: money, items, boxes, regions, workers, upgrades.", colors.bad },
 		{ "✅ You keep: skill tree, permits, collections.", colors.good },
-		{ "🎁 You get: a new floor (elevator), +50% money forever, +1 permit.", colors.accent },
+		{ ("🎁 You get: a new floor, x%s money forever, +1 permit."):format(C.Config.Format(C.Config.Prestige.incomeMult)), colors.accent },
 	}
 	for i, l in lines do
 		smallLabel(C, { Text = l[1], TextColor3 = l[2], TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.02, (i - 1) * 0.15), Size = UDim2.fromScale(0.96, 0.12), Parent = content })
@@ -608,7 +608,12 @@ local function renderShop(C, content)
 
 	-- Prestige
 	local P, pr = C.Config.Prestige, C.Config.Regions[C.Config.Prestige.requiredRegion]
-	local need = ("Find %d/%d treasures in %s"):format(math.min(st.prestigeFinds or 0, P.requiredFinds), P.requiredFinds, pr.name)
+	local need
+	if (st.prestigeFinds or 0) < P.requiredFinds then
+		need = ("Find %d/%d treasures in %s"):format(st.prestigeFinds or 0, P.requiredFinds, pr.name)
+	else
+		need = ("Earn $%s in this run"):format(Config.FormatName(st.prestigeNeed or 0))
+	end
 	row(0.56, "📜", "The Buyout (prestige)", st.canPrestige and "The Collector is waiting: new floor!" or need,
 		st.canPrestige and "See the contract" or "🔒", st.canPrestige, function()
 			if st.canPrestige then
@@ -622,6 +627,61 @@ local function renderShop(C, content)
 		Text = "💡 Tap visitors with a bubble for a 2x bonus!",
 		Position = UDim2.fromScale(0, 0.82), Size = UDim2.fromScale(1, 0.08), TextColor3 = colors.muted, Parent = content,
 	})
+end
+
+-- STAND UPGRADES : améliorations payées en argent, prix qui montent vite (économie « incrémental »)
+local function renderUpgrades(C, content)
+	local UIKit, Config = C.UIKit, C.Config
+	local colors = UIKit.Light
+	local st = C.state
+	clear(content)
+	local stats = smallLabel(C, { Name = "Stats", Size = UDim2.fromScale(1, 0.1), TextColor3 = colors.muted, Parent = content })
+	local buttons = {}
+	if current then
+		current.live = function(s)
+			stats.Text = ("💰 $%s   ·   +$%s/s"):format(Config.Format(s.money), Config.Format(s.income))
+			for id, b in buttons do
+				local cost = Config.UpgradeCost(id, (s.upgrades or {})[id] or 0)
+				b.BackgroundColor3 = s.money >= cost and colors.green or colors.panel2
+			end
+		end
+	end
+	for i, id in Config.UpgradeOrder do
+		local u = Config.Upgrades[id]
+		local level = (st.upgrades or {})[id] or 0
+		local cost = Config.UpgradeCost(id, level)
+		local total = (u.value or u.visitors) ^ level
+		local f = UIKit.tile({ Position = UDim2.fromScale(0, 0.13 + (i - 1) * 0.3), Size = UDim2.fromScale(1, 0.26), Round = 0.2, Parent = content })
+		label(C, { Text = u.emoji, Position = UDim2.fromScale(0.01, 0.12), Size = UDim2.fromScale(0.1, 0.76), Parent = f })
+		label(C, { Text = ("%s  Lv %d"):format(u.name, level), TextXAlignment = Enum.TextXAlignment.Left,
+			Position = UDim2.fromScale(0.12, 0.1), Size = UDim2.fromScale(0.52, 0.45), Parent = f })
+		smallLabel(C, { Text = ("%s  ·  now x%s"):format(u.desc, Config.Format(total)), TextXAlignment = Enum.TextXAlignment.Left,
+			TextColor3 = colors.muted, Position = UDim2.fromScale(0.12, 0.56), Size = UDim2.fromScale(0.52, 0.34), Parent = f })
+		local b = UIKit.button({ Text = "$" .. Config.Format(cost), BackgroundColor3 = st.money >= cost and colors.green or colors.panel2,
+			Position = UDim2.fromScale(0.66, 0.15), Size = UDim2.fromScale(0.32, 0.7), Parent = f })
+		buttons[id] = b
+		b.Activated:Connect(function()
+			local ok, msg = C.Remotes.BuyUpgrade:InvokeServer(id)
+			if ok then
+				UIKit.sound("reward", 1 + math.min(level, 20) * 0.02, 0.6)
+				UIKit.popIn(b, 0.15)
+			elseif msg then
+				C.toast(msg, "error")
+			end
+		end)
+	end
+	smallLabel(C, {
+		Text = "💡 Prices go up fast. Upgrades reset when you sign The Buyout.",
+		Position = UDim2.fromScale(0, 0.76), Size = UDim2.fromScale(1, 0.08), TextColor3 = colors.muted, Parent = content,
+	})
+	if current and current.live then
+		current.live(st)
+	end
+end
+
+local function keyUpgrades(C)
+	local u = C.state.upgrades or {}
+	return tostring(u.ticket or 0) .. "," .. tostring(u.flow or 0)
 end
 
 -- INDEX façon livre / « pokédex » (retour de l'auteur, 2026-11-30) : page de gauche = les mondes
@@ -817,6 +877,7 @@ local function keyShop(C)
 	end
 	return table.concat({
 		placed, #st.inventory, st.workers, tostring(st.effects.workers), tostring(st.canPrestige), tostring(st.money >= st.nextWorkerCost),
+		tostring((st.runEarned or 0) >= (st.prestigeNeed or 0)), st.prestigeFinds or 0,
 	}, ",")
 end
 
@@ -824,6 +885,7 @@ local RENDER = {
 	research = { open = openResearch, render = renderResearch, key = keyResearch },
 	map = { title = "🗺️ Where do you dig?", render = renderMap, key = keyMap, w = 1.7, h = 0.8 },
 	shop = { title = "🏛️ My Museum", render = renderShop, key = keyShop, w = 1.3, h = 0.8 },
+	upgrades = { title = "⬆️ Upgrades", render = renderUpgrades, key = keyUpgrades, w = 1.2, h = 0.7 },
 	index = { title = "📖 Item Index", render = renderIndex, key = keyIndex, w = 1.6, h = 0.88 },
 	store = { title = "⭐ Store", render = renderStore, w = 1.3, h = 0.75 },
 }

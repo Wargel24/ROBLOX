@@ -115,7 +115,7 @@ local remotes = Instance.new("Folder")
 remotes.Name = "Remotes"
 for _, n in {
 	"StartDig", "BuyNode", "BuyWorker", "UnlockRegion", "SelectRegion", "Prestige", "ServeVisitor", "Teleport",
-	"PlaceItem", "StoreItem", "SetHotbar", "DropBox", "OpenDeposit", "Elevator",
+	"PlaceItem", "StoreItem", "SetHotbar", "DropBox", "OpenDeposit", "Elevator", "BuyUpgrade",
 } do
 	local r = Instance.new("RemoteFunction")
 	r.Name = n

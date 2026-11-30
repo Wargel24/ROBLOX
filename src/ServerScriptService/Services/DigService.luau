@@ -71,7 +71,7 @@ function Dig.End(player, s)
 	for _, b in s.boxes do
 		if b.found then
 			table.insert(data.boxes, { k = b.kind, r = s.region })
-			S.Progression.HotbarAdd(data, "b:" .. b.kind)
+			S.Progression.HotbarAdd(data, "b:" .. Config.BoxKey(b.kind, s.region))
 			table.insert(result.boxes, b.kind)
 		end
 	end

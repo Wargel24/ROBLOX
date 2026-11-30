@@ -39,6 +39,19 @@ local FORMAT = {
 	end,
 }
 
+-- L'argent dépasse vite la limite d'un OrderedDataStore (entiers < 2^63) : on y range log10 × 1e6
+local ENCODE = {
+	earned = function(v)
+		return math.floor(math.log10(1 + math.max(0, v)) * 1e6)
+	end,
+}
+local DECODE = {
+	earned = function(v)
+		return 10 ^ (v / 1e6) - 1
+	end,
+}
+local STORE_VERSION = { earned = "v2" } -- v1 = valeurs brutes (ancienne économie)
+
 local stores = {}
 local stored = {} -- [kind] = { {userId, value} } dernier top lu dans le DataStore
 local names = {}
@@ -108,14 +121,15 @@ local function syncStores()
 		for _, p in Players:GetPlayers() do
 			local d = S.Data.Get(p)
 			if d then
-				pcall(store.SetAsync, store, tostring(p.UserId), math.floor(KINDS[kind](d)))
+				local v = KINDS[kind](d)
+				pcall(store.SetAsync, store, tostring(p.UserId), ENCODE[kind] and ENCODE[kind](v) or math.floor(v))
 			end
 		end
 		local ok, pages = pcall(store.GetSortedAsync, store, false, 10)
 		if ok and pages then
 			local list = {}
 			for _, e in pages:GetCurrentPage() do
-				table.insert(list, { userId = tonumber(e.key), value = e.value })
+				table.insert(list, { userId = tonumber(e.key), value = DECODE[kind] and DECODE[kind](e.value) or e.value })
 			end
 			stored[kind] = list
 		end
@@ -124,7 +138,7 @@ end
 
 function LB.Start()
 	for kind in KINDS do
-		local ok, store = pcall(DataStoreService.GetOrderedDataStore, DataStoreService, "LB_" .. kind .. "_v1")
+		local ok, store = pcall(DataStoreService.GetOrderedDataStore, DataStoreService, "LB_" .. kind .. "_" .. (STORE_VERSION[kind] or "v1"))
 		if ok then
 			stores[kind] = store
 		end

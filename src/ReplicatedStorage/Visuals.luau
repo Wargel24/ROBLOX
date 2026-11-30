@@ -164,13 +164,71 @@ end
 
 local BOX_SIZE = { Basic = 3, Rare = 3.4, Epic = 3.8, Legendary = 4.3 }
 
--- Box déposée à l'arrière du musée : caisse de la couleur de sa rareté, ruban blanc, tenons sur le dessus
-function Visuals.box(kind)
+-- Numéro du monde d'origine en noir sur les 4 côtés et le dessus d'une caisse
+local function worldNumber(part, region)
+	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left, Enum.NormalId.Right, Enum.NormalId.Top } do
+		local sg = Instance.new("SurfaceGui")
+		sg.Name = "World"
+		sg.Face = face
+		sg.LightInfluence = 0.3
+		sg.PixelsPerStud = 60
+		sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		sg.Parent = part
+		local t = Instance.new("TextLabel")
+		t.BackgroundTransparency = 1
+		t.AnchorPoint = Vector2.new(0.5, 0.5)
+		t.Position = UDim2.fromScale(0.5, 0.5)
+		t.Size = UDim2.fromScale(0.62, 0.62)
+		t.Font = Enum.Font.FredokaOne
+		t.TextScaled = true
+		t.TextColor3 = Color3.new(0, 0, 0)
+		t.Text = tostring(region)
+		t.Parent = sg
+	end
+end
+
+-- Box déposée à l'arrière du musée : la caisse 3D (ItemModels.box_crate) teintée de la couleur de sa rareté,
+-- avec le numéro de son monde d'origine. Sans le modèle : caisse en blocs avec ruban blanc.
+-- Visuals.box("Basic", 2) ou Visuals.box("Basic:2") (clé de la barre d'objets).
+function Visuals.box(kind, region)
+	if region == nil then
+		kind, region = Config.ParseBoxKey(kind)
+	end
 	local def = Config.Boxes[kind]
 	local rar = Config.Rarity[def.rarity]
 	local s = BOX_SIZE[kind] or 3
 	local m = Instance.new("Model")
 	m.Name = "Box"
+	local models = script.Parent:FindFirstChild("ItemModels")
+	local crate = models and models:FindFirstChild("box_crate")
+	if crate then
+		local obj = crate:Clone()
+		local _, size = obj:GetBoundingBox()
+		obj:ScaleTo(obj:GetScale() * s / math.max(size.X, size.Y, size.Z))
+		local cf, size2 = obj:GetBoundingBox()
+		obj:PivotTo(obj:GetPivot() + (Vector3.new(0, size2.Y / 2, 0) - cf.Position))
+		local body
+		for _, p in obj:GetDescendants() do
+			if p:IsA("BasePart") then
+				p.Anchored = true
+				p.CanCollide = false
+				p.CanTouch = false
+				p.Color = rar.color
+				p.Material = Enum.Material.SmoothPlastic
+				if not body or p.Size.Magnitude > body.Size.Magnitude then
+					body = p
+				end
+				p.Parent = m
+			end
+		end
+		obj:Destroy()
+		m.PrimaryPart = body
+		body.PivotOffset = body.CFrame:Inverse() -- pivot = centre du bas de la caisse
+		worldNumber(body, region)
+		m:SetAttribute("Height", size2.Y)
+		m:SetAttribute("Region", region)
+		return m
+	end
 	local body = part({ Name = "Body", Size = Vector3.new(s, s, s), CFrame = CFrame.new(0, s / 2, 0), Color = rar.color })
 	Visuals.studs(body, { Enum.NormalId.Top }, false)
 	body.Parent = m

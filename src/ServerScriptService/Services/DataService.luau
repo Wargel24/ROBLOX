@@ -30,6 +30,8 @@ local function defaultData()
 		boxes = {}, -- { {k = kind, r = region} }
 		pity = 0,
 		workers = 0,
+		upgrades = { ticket = 0, flow = 0 }, -- niveaux du stand Upgrades (remis à zéro au prestige)
+		runEarned = 0, -- argent gagné depuis le dernier prestige (seuil du prestige)
 		tutorial = 0,
 		collections = {}, -- ["1"] = true
 		firstLegendary = false,
@@ -106,7 +108,7 @@ local function reconcile(data, template)
 	for k, v in template do
 		if data[k] == nil then
 			data[k] = v
-		elseif type(v) == "table" and type(data[k]) == "table" and (k == "daily" or k == "stats") then
+		elseif type(v) == "table" and type(data[k]) == "table" and (k == "daily" or k == "stats" or k == "upgrades") then
 			reconcile(data[k], v)
 		end
 	end

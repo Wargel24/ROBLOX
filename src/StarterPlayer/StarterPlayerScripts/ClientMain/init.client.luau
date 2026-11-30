@@ -786,6 +786,8 @@ plotsFolder.DescendantAdded:Connect(hookClick)
 game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt)
 	if prompt.Name == "ManagePrompt" and not C.busy then
 		Panels.open(C, "shop")
+	elseif prompt.Name == "UpgradesPrompt" and not C.busy then
+		Panels.open(C, "upgrades")
 	elseif prompt.Name == "ElevatorPrompt" and not C.busy then
 		local pad = prompt.Parent
 		Panels.floors(C, pad:GetAttribute("PlotIndex"), pad:GetAttribute("Floor"))

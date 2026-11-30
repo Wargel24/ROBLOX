@@ -4,6 +4,7 @@
 		game.ServerStorage.StudioDebug:Invoke(cmd, value)
 	Commandes :
 		money / research / permits [n]   ajoute de la monnaie
+		earn [n]                         gagne n comme en jeu (compte pour le seuil du prestige)
 		skipTutorial                     termine le tutoriel
 		box "Basic"|"Rare"|"Epic"|"Legendary"
 		state                            données du joueur en JSON
@@ -85,6 +86,15 @@ local function checkPlayer(S, player, override)
 	end
 	for _, field in { "visitors", "earned" } do
 		check(isNumber(data.stats[field]) and data.stats[field] >= 0, "stats." .. field .. " invalide : " .. tostring(data.stats[field]))
+	end
+
+	count()
+	check(isNumber(data.runEarned) and data.runEarned >= 0, "runEarned invalide : " .. tostring(data.runEarned))
+	check(type(data.upgrades) == "table", "upgrades absent")
+	for id, level in type(data.upgrades) == "table" and data.upgrades or {} do
+		check(Config.Upgrades[id] ~= nil, "amélioration inconnue : " .. tostring(id))
+		check(isNumber(level) and level >= 0 and level <= Config.UpgradeMaxLevel and level == math.floor(level),
+			"niveau d'amélioration invalide : " .. tostring(id) .. "=" .. tostring(level))
 	end
 
 	count()
@@ -206,10 +216,13 @@ return function(S)
 			broken.tutorial = 42
 			broken.nodes = { inconnu = 1, shovel_1 = 99, golden_3 = 1 }
 			broken.deposits = { ["7"] = { k = "Basic", r = 1, x = 5, z = 0, at = 0 } }
+			broken.runEarned = -1
+			broken.upgrades = { ticket = 1.5, hack = 3 }
 			local fails = checkPlayer(S, player, broken)
 			-- money, objet non possédé, hors grille, clé numérique, type box, région box, tutoriel, nœud inconnu,
-			-- niveau de nœud, point sans le point d'avant, box déposée hors zone
-			local expected = 11
+			-- niveau de nœud, point sans le point d'avant, box déposée hors zone, runEarned, niveau d'amélioration,
+			-- amélioration inconnue
+			local expected = 14
 			return (#fails >= expected and "PASS" or "FAIL") .. (" — %d défaut(s) détecté(s) sur %d injectés\n  "):format(#fails, expected) .. table.concat(fails, "\n  ")
 		end
 
@@ -220,6 +233,8 @@ return function(S)
 		end
 		if cmd == "money" then
 			data.money += value or 1000
+		elseif cmd == "earn" then
+			S.Progression.Earn(data, value or 1000) -- comme un gain en jeu : compte pour le prestige
 		elseif cmd == "research" then
 			data.research += value or 10
 		elseif cmd == "permits" then
@@ -231,7 +246,7 @@ return function(S)
 				return "type de box inconnu : " .. tostring(value)
 			end
 			table.insert(data.boxes, { k = value or "Basic", r = data.currentRegion })
-			S.Progression.HotbarAdd(data, "b:" .. (value or "Basic"))
+			S.Progression.HotbarAdd(data, "b:" .. Config.BoxKey(value or "Basic", data.currentRegion))
 		elseif cmd == "readyBoxes" then
 			for _, d in data.deposits do
 				d.at = os.time()

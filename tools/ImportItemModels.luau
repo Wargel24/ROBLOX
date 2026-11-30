@@ -16,6 +16,7 @@ local RS = game:GetService("ReplicatedStorage")
 
 local IDS = {
 	-- id de l'objet = id de l'asset Roblox (modèles fournis par l'auteur)
+	box_crate = 96394454193133, -- caisse des box (teintée par Visuals.box)
 	r1_manette = 121550135497551,
 	r1_joystick = 89590386488710,
 	r1_poche = 127962116516275,

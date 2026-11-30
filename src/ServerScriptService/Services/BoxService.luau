@@ -131,7 +131,9 @@ function Box.Grant(player, data, id)
 			res.maxed = true
 		end
 	else
-		local value = math.max(1, math.floor(def.sellValue * (0.85 ^ owned.sold) * S.Progression.IncomeMultiplier(data)))
+		-- Doublon d'un objet au max : vendu `sellSeconds` secondes de ce que l'objet rapporte
+		local perSecond = S.Progression.ArtifactValue(data, id) / S.Progression.VisitorInterval(data)
+		local value = math.max(1, math.floor(perSecond * Config.Museum.sellSeconds))
 		owned.sold += 1
 		S.Progression.Earn(data, value)
 		res.level = owned.level
@@ -152,9 +154,14 @@ function Box.OpenTime(data, kind)
 end
 
 -- Pose une box du sac sur la zone de dépôt (x, z : repère local de BoxDeposit)
-function Box.Drop(player, kind, x, z)
+-- key = "type:monde" (Config.BoxKey) : la box posée est celle de ce monde
+function Box.Drop(player, key, x, z)
 	local data = S.Data.Get(player)
-	if not data or typeof(kind) ~= "string" or not Config.Boxes[kind] then
+	if not data or typeof(key) ~= "string" then
+		return false
+	end
+	local kind, region = Config.ParseBoxKey(key)
+	if not Config.Boxes[kind] then
 		return false
 	end
 	if not Config.DepositCellOk(x, z) then
@@ -182,7 +189,7 @@ function Box.Drop(player, kind, x, z)
 	end
 	local index
 	for i, b in data.boxes do
-		if b.k == kind then
+		if b.k == kind and (b.r or 1) == region then
 			index = i
 			break
 		end

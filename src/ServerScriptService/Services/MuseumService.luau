@@ -333,7 +333,7 @@ local function renderDeposits(plot, data)
 	end
 	for uid, d in want do
 		if not folder:FindFirstChild(uid) and Config.Boxes[d.k] then
-			local m = Visuals.box(d.k)
+			local m = Visuals.box(d.k, d.r)
 			m.Name = uid
 			m:SetAttribute("Uid", uid)
 			m:SetAttribute("PlotIndex", plot:GetAttribute("PlotIndex"))

@@ -342,9 +342,12 @@ local function slotVisual(i)
 		UIKit.image({ Image = UIKit.icon(value), Position = UDim2.fromScale(0.08, 0.02), Size = UDim2.fromScale(0.84, 0.72), Parent = s.content })
 		local lv = st.artifacts[value] and st.artifacts[value].level or 1
 		UIKit.text({ Text = "Lv " .. lv, Outline = true, Max = 18, Position = UDim2.fromScale(0.05, 0.68), Size = UDim2.fromScale(0.9, 0.28), Parent = s.content })
-	elseif kind == "b" and Config.Boxes[value] then
-		color = Config.Rarity[Config.Boxes[value].rarity].color
-		UIKit.image({ Image = UIKit.icon("box_" .. value), Position = UDim2.fromScale(0.08, 0.02), Size = UDim2.fromScale(0.84, 0.72), Parent = s.content })
+	elseif kind == "b" and Config.Boxes[(Config.ParseBoxKey(value))] then
+		local boxKind, region = Config.ParseBoxKey(value)
+		color = Config.Rarity[Config.Boxes[boxKind].rarity].color
+		local img = UIKit.image({ Image = UIKit.icon("box_" .. boxKind), Position = UDim2.fromScale(0.08, 0.02), Size = UDim2.fromScale(0.84, 0.72), Parent = s.content })
+		-- Numéro du monde d'origine, en noir sur la caisse (comme la caisse 3D)
+		UIKit.text({ Text = tostring(region), TextColor3 = Color3.new(0, 0, 0), Max = 40, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.42, 0.58), Size = UDim2.fromScale(0.5, 0.5), Parent = img })
 		UIKit.text({ Text = "×" .. (st.boxes[value] or 0), Outline = true, Max = 20, Position = UDim2.fromScale(0.05, 0.66), Size = UDim2.fromScale(0.9, 0.3), Parent = s.content })
 	end
 	UIKit.recolor(s.btn, color)
@@ -428,7 +431,7 @@ function Build.refresh()
 			-- Taux de drop toujours affichés quand on tient une box (garde-fou public jeune ; le sac qui
 			-- les montrait a été retiré)
 			local _, value = parse(refAt(selected))
-			local box = Config.Boxes[value]
+			local box = Config.Boxes[(Config.ParseBoxKey(value))]
 			local rates, sum = {}, 0
 			for _, w in box and box.weights or {} do
 				sum += w
