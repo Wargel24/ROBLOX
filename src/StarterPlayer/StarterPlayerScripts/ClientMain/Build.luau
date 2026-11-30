@@ -404,7 +404,7 @@ local function slotVisual(i)
 		UIKit.text({ Text = "×" .. (st.boxes[value] or 0), Outline = true, Max = 20, Position = UDim2.fromScale(0.05, 0.66), Size = UDim2.fromScale(0.9, 0.3), Parent = s.content })
 	end
 	UIKit.recolor(s.btn, color)
-	s.btn.BackgroundTransparency = ref and 0 or 0.35
+	UIKit.fade(s.btn, ref and 0 or 0.35)
 	s.stroke.Color = selected == i and Color3.new(1, 1, 1) or UIKit.Theme.outline
 	s.stroke.Thickness = UIKit.px(selected == i and 5 or 3)
 	UIKit.getScale(s.btn).Scale = selected == i and 1.1 or 1

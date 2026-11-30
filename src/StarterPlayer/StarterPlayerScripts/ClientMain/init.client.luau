@@ -86,8 +86,8 @@ UIKit.new("UIListLayout", {
 local teleportButtons = {}
 for order, d in { { "dig", "dig", "Dig", 0.45, "⛏️" }, { "museum", "go", "My Museum", 0.52, "🏛️" } } do
 	local b, lbl = UIKit.roleButton({ Name = d[1], Role = d[2], Text = d[3], Size = UDim2.fromScale(d[4], 1), LayoutOrder = order, Parent = topBar })
-	-- Emoji à gauche, texte décalé à droite
-	UIKit.label({ Text = d[5], AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.05, 0.5), Size = UDim2.fromScale(0.85, 0.85), SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = b.ZIndex + 2, Parent = b })
+	-- Icône à gauche, dans le bouton et centrée en hauteur ; texte décalé à droite
+	UIKit.label({ Text = d[5], AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.04, 0.5), Size = UDim2.fromScale(0.9, 0.9), SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = b.ZIndex + 2, Parent = b })
 	lbl.Position = UDim2.fromScale(0.6, 0.5)
 	lbl.Size = UDim2.fromScale(0.7, 0.66)
 	UIKit.minTouch(b)
@@ -168,43 +168,29 @@ UIKit.new("UIGridLayout", {
 	HorizontalAlignment = Enum.HorizontalAlignment.Right, SortOrder = Enum.SortOrder.LayoutOrder, Parent = side,
 })
 
--- Bouton « emoji + libellé » sans fond
-local function iconButton(emoji, text, parent, props)
-	local b = UIKit.new("TextButton", { Name = text, Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Parent = parent })
-	for k, v in props or {} do
-		b[k] = v
-	end
-	UIKit.label({ Name = "Icon", Text = emoji, Position = UDim2.fromScale(0.1, 0), Size = UDim2.fromScale(0.8, 0.7), Parent = b })
-	UIKit.text({ Text = text, Outline = true, OutlinePx = 3, Max = 22, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(-0.15, 0.7), Size = UDim2.fromScale(1.3, 0.3), Parent = b })
-	b.MouseButton1Down:Connect(function()
-		UIKit.getScale(b).Scale = 0.9
-	end)
-	b.MouseButton1Up:Connect(function()
-		UIKit.getScale(b).Scale = 1
-	end)
-	b.MouseLeave:Connect(function()
-		UIKit.getScale(b).Scale = 1
-	end)
-	b.Activated:Connect(function()
-		UIKit.sound("ui", 1.1, 0.35)
-	end)
+-- Tuile de menu « jouet » : carré coloré, icône centrée dans la tuile, libellé à contour dessous
+local function iconButton(emoji, text, parent, color, props)
+	local b = UIKit.chunky({ Name = text, Color = color, Round = 0.22, StrokePx = 3.5, Size = props.Size, LayoutOrder = props.LayoutOrder, Parent = parent })
+	UIKit.label({ Name = "Icon", Text = emoji, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), Size = UDim2.fromScale(0.74, 0.62), ZIndex = 2, Parent = b })
+	UIKit.text({ Text = text, Outline = true, OutlinePx = 2.5, Max = 22, Position = UDim2.fromScale(0.04, 0.62), Size = UDim2.fromScale(0.92, 0.34), ZIndex = 2, Parent = b })
 	return b
 end
 
-local function sideButton(emoji, text, order)
-	local b = iconButton(emoji, text, side, { LayoutOrder = order })
+local function sideButton(emoji, text, order, color)
+	local b = iconButton(emoji, text, side, color, { LayoutOrder = order })
 	local badge = UIKit.badge(b)
-	badge.Position = UDim2.fromScale(0.85, 0.08)
+	badge.Size = UDim2.fromScale(0.36, 0.36)
+	badge.Position = UDim2.fromScale(0.92, 0.04)
 	return b, badge
 end
 
 -- Flanc droit : seulement Research et Index (la carte s'ouvre au moment de creuser, le panneau du
 -- musée depuis l'entrée de son musée)
-local researchBtn, researchBadge = sideButton("🔬", "Research", 1)
-local indexBtn, indexBadge = sideButton("📖", "Index", 2)
+local researchBtn, researchBadge = sideButton("🔬", "Research", 1, UIKit.Vivid.purple)
+local indexBtn, indexBadge = sideButton("📖", "Index", 2, UIKit.Vivid.blue)
 
 -- BOUTIQUE : juste au-dessus de l'argent (plus de bouton Friends) -----------------------
-local storeBtn = iconButton("🛒", "Store", stats, { LayoutOrder = 1, Size = UDim2.fromScale(0.3, 0.27) })
+local storeBtn = iconButton("🛒", "Store", stats, UIKit.Vivid.gold, { LayoutOrder = 1, Size = UDim2.fromScale(0.21, 0.27) })
 
 -- BOUTON CREUSER ----------------------------------------------------------
 local digBtn = UIKit.chunky({

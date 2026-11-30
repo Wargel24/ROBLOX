@@ -119,39 +119,47 @@ function UIKit.outlineText(label, thickness, color)
 	return s
 end
 
--- Change la couleur d'un bouton déjà créé (chunky, roleButton, button) : refait le dégradé du fond
-function UIKit.recolor(b, color)
-	local g = b:FindFirstChildOfClass("UIGradient")
-	if g then
-		g.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.18), color:Lerp(Color3.new(0, 0, 0), 0.1))
-	end
+-- BOUTONS « JOUET » (retour de l'auteur, 2026-12-01) : une face colorée posée sur une lèvre plus
+-- foncée qui dépasse en bas (relief 3D), contour noir épais, reflet blanc en haut. À l'appui, la face
+-- descend sur la lèvre. Le fond du TextButton fait la lèvre ; la face est un enfant « Face » (ZIndex 0,
+-- donc sous tout ce que les appelants ajoutent) ; un UIPadding « Press » réserve la lèvre en bas, si bien
+-- que les textes et icônes des appelants restent centrés sur la face et descendent avec elle.
+local LIP = 0.13 -- hauteur de la lèvre (part de la hauteur du bouton)
+
+local function faceColors(color)
+	return color:Lerp(Color3.new(1, 1, 1), 0.2), color:Lerp(Color3.new(0, 0, 0), 0.08)
+end
+local function lipColor(color)
+	return color:Lerp(Color3.new(0, 0, 0), 0.42)
 end
 
--- Gros bouton coloré : dégradé, contour sombre, reflet, icône + texte
-function UIKit.chunky(props)
-	local color = props.Color or UIKit.Vivid.orange
-	local b = UIKit.new("TextButton", {
-		Name = props.Name, Text = "", AutoButtonColor = false, BackgroundColor3 = Color3.new(1, 1, 1),
-		Size = props.Size, Position = props.Position, AnchorPoint = props.AnchorPoint,
-		SizeConstraint = props.SizeConstraint or Enum.SizeConstraint.RelativeXY,
-		LayoutOrder = props.LayoutOrder or 0, Parent = props.Parent,
+-- Habille un TextButton en bouton jouet. Renvoie le contour et la face.
+local function toyBody(b, color, round, strokePx)
+	b.BackgroundColor3 = lipColor(color)
+	b.BackgroundTransparency = 0
+	UIKit.corner(b, round)
+	local pad = UIKit.new("UIPadding", { Name = "Press", PaddingBottom = UDim.new(LIP, 0), Parent = b })
+	local face = UIKit.new("Frame", {
+		Name = "Face", BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ZIndex = 0, Parent = b,
 	})
-	UIKit.corner(b, props.Round or 0.28)
-	UIKit.gradient(b, color:Lerp(Color3.new(1, 1, 1), 0.18), color:Lerp(Color3.new(0, 0, 0), 0.1))
-	local stroke = UIKit.new("UIStroke", {
-		Color = UIKit.Vivid.outline, Thickness = UIKit.px(props.StrokePx or 3.5),
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = b,
-	})
-	-- Reflet en haut
+	UIKit.corner(face, round)
+	UIKit.gradient(face, faceColors(color))
+	-- Reflet en haut de la face
 	local shine = UIKit.new("Frame", {
-		BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.72, BorderSizePixel = 0,
-		Position = UDim2.fromScale(0.08, 0.07), Size = UDim2.fromScale(0.84, 0.3), Parent = b,
+		Name = "Shine", BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.68, BorderSizePixel = 0,
+		Position = UDim2.fromScale(0.07, 0.08), Size = UDim2.fromScale(0.86, 0.3), ZIndex = 0, Parent = face,
 	})
 	UIKit.corner(shine, 0.5)
+	local stroke = UIKit.new("UIStroke", {
+		Color = UIKit.Vivid.outline, Thickness = UIKit.px(strokePx or 3.5),
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = b,
+	})
 	b.MouseButton1Down:Connect(function()
-		UIKit.getScale(b).Scale = 0.92
+		pad.PaddingTop, pad.PaddingBottom = UDim.new(LIP, 0), UDim.new(0, 0)
+		UIKit.getScale(b).Scale = 0.97
 	end)
 	local function release()
+		pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 0), UDim.new(LIP, 0)
 		UIKit.getScale(b).Scale = 1
 	end
 	b.MouseButton1Up:Connect(release)
@@ -159,6 +167,38 @@ function UIKit.chunky(props)
 	b.Activated:Connect(function()
 		UIKit.sound("ui", 1.1, 0.35)
 	end)
+	return stroke, face
+end
+
+-- Change la couleur d'un bouton déjà créé (chunky, roleButton, button) : face et lèvre
+function UIKit.recolor(b, color)
+	local face = b:FindFirstChild("Face")
+	local g = face and face:FindFirstChildOfClass("UIGradient")
+	if g then
+		g.Color = ColorSequence.new(faceColors(color))
+		b.BackgroundColor3 = lipColor(color)
+	end
+end
+
+-- Rend un bouton jouet plus ou moins transparent (face + lèvre ; ex. case vide de la barre d'objets)
+function UIKit.fade(b, transparency)
+	b.BackgroundTransparency = transparency
+	local face = b:FindFirstChild("Face")
+	if face then
+		face.BackgroundTransparency = transparency
+	end
+end
+
+-- Gros bouton coloré : face en dégradé sur lèvre foncée, contour sombre, reflet
+function UIKit.chunky(props)
+	local color = props.Color or UIKit.Vivid.orange
+	local b = UIKit.new("TextButton", {
+		Name = props.Name, Text = "", AutoButtonColor = false,
+		Size = props.Size, Position = props.Position, AnchorPoint = props.AnchorPoint,
+		SizeConstraint = props.SizeConstraint or Enum.SizeConstraint.RelativeXY,
+		LayoutOrder = props.LayoutOrder or 0, Visible = props.Visible ~= false, Parent = props.Parent,
+	})
+	local stroke = toyBody(b, color, props.Round or 0.28, props.StrokePx)
 	return b, stroke
 end
 
@@ -286,30 +326,12 @@ function UIKit.button(props)
 		end
 	end
 	local b = UIKit.new("TextButton", p)
-	UIKit.corner(b, 0.25)
-	UIKit.gradient(b, color:Lerp(Color3.new(1, 1, 1), 0.18), color:Lerp(Color3.new(0, 0, 0), 0.1))
-	UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(3), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = b })
-	local shine = UIKit.new("Frame", {
-		BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.72, BorderSizePixel = 0,
-		Position = UDim2.fromScale(0.08, 0.07), Size = UDim2.fromScale(0.84, 0.3), ZIndex = b.ZIndex, Parent = b,
-	})
-	UIKit.corner(shine, 0.5)
+	toyBody(b, color, 0.25, 3)
 	UIKit.text({
 		Name = "Label", Text = props.Text or "", Outline = true, Max = props.Max or 30, TextColor3 = props.TextColor3 or Color3.new(1, 1, 1),
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.88, 0.68),
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.88, 0.72),
 		ZIndex = b.ZIndex + 1, Parent = b,
 	})
-	b.MouseButton1Down:Connect(function()
-		UIKit.getScale(b).Scale = 0.94
-	end)
-	local function release()
-		UIKit.getScale(b).Scale = 1
-	end
-	b.MouseButton1Up:Connect(release)
-	b.MouseLeave:Connect(release)
-	b.Activated:Connect(function()
-		UIKit.sound("ui", 1.1, 0.35)
-	end)
 	return b
 end
 

@@ -1,6 +1,6 @@
 """Efface les vrais logos (marques) des textures des modèles GLB téléchargés.
 
-    python -I assets/models/clean_textures.py
+    python -I assets/models/clean_textures.py [noms...]
 
 Lit assets/models/src/<nom>.glb, repeint les zones listées dans FIX (couleur médiane du pourtour),
 remplace l'écran de la console portable par un dégradé bleu sans icônes, et écrit
@@ -54,8 +54,54 @@ FIX = {
     "apple_ipad_pro_2020": {},
     "xbox_first_generation": {},
     "model_curved_screen": {},
+    "crate": {},
+    # Lot 4 (remplace les modèles non commerciaux + nouveaux objets). 5e valeur facultative = couleur imposée
+    "atari_2600": {
+        0: [(0.0, 0.02, 0.22, 0.36, (64, 128, 52)), (0.79, 0.0, 1.0, 0.28, (210, 70, 40)),
+            (0.71, 0.585, 1.0, 0.80, (40, 110, 200)), (0.0, 0.845, 0.21, 0.90), (0.51, 0.87, 0.73, 0.93)],
+        12: [(0.03, 0.76, 0.11, 0.83)],
+    },
+    "xbox_one_slim": {},
+    "xbox_series_x": {},
+    "iphone_x_kng": {0: [(0.44, 0.27, 0.56, 0.315), (0.46, 0.63, 0.56, 0.75)]},
+    "free_gaming_pc": {
+        2: [(0.38, 0.045, 0.66, 0.095), (0.51, 0.45, 0.66, 0.49), (0.29, 0.715, 0.46, 0.755), (0.49, 0.77, 0.57, 0.94)],
+        4: [(0.14, 0.15, 0.20, 0.30), (0.275, 0.55, 0.315, 0.74)],
+        6: [(0.40, 0.40, 0.60, 0.60)],
+    },
+    "disque_dur": {},
+    "flip_phone": {},
+    "humanoid_robot_ai": {},
+    "dji_mavic3": {},
+    "rca_44bx_microphone": {0: [(0.115, 0.835, 0.175, 0.915), (0.395, 0.835, 0.455, 0.915)]},
+    "red_bull_can": {},
+    "tablette": {},
+    "samsung_galaxy_s21_ultra": {},
+    "wireless_gaming_headset": {},
+    "gaming_mouse": {},
+    "flat_tv_screen": {},
 }
-SCREENS = {"ps_vita": (7, 9), "portable_computer_laptop_notebook_computer": (0,)}  # images d'écran remplacées entièrement
+SCREENS = {"ps_vita": (7, 9), "portable_computer_laptop_notebook_computer": (0,),
+           "tablette": (2,), "samsung_galaxy_s21_ultra": (4,)}  # images d'écran remplacées entièrement
+# Écran repeint seulement dans une zone (fractions) : fond d'écran du téléphone d'origine
+SCREEN_ZONES = {"iphone_x_kng": {1: (0.335, 0.16, 0.675, 0.815)}}
+# Étiquette entièrement redessinée (vraie marque sur toute la texture)
+LABELS = {"red_bull_can": (0,)}
+
+
+def can_label(size):
+    """Étiquette de canette originale : bandes vert vif, centre noir, éclairs jaunes."""
+    w, h = size
+    im = Image.new("RGB", size, (20, 20, 24))
+    d = ImageDraw.Draw(im)
+    band = int(h * 0.16)
+    d.rectangle((0, 0, w, band), fill=(120, 230, 40))
+    d.rectangle((0, h - band, w, h), fill=(120, 230, 40))
+    for k in range(2):  # un éclair de chaque côté de la canette
+        cx, cy, s = w * (0.25 + 0.5 * k), h / 2, h * 0.30
+        pts = [(0.15, -1), (-0.45, 0.1), (0, 0.1), (-0.2, 1), (0.45, -0.15), (0.02, -0.15), (0.3, -1)]
+        d.polygon([(cx + x * s, cy + y * s) for x, y in pts], fill=(255, 215, 0))
+    return im
 
 
 def ring_color(im, box):
@@ -92,8 +138,10 @@ def patch(name):
     binc = bytearray(data[28 + jlen:28 + jlen + blen])
     fixes = FIX.get(name, {})
     screens = SCREENS.get(name, ())
+    zones = SCREEN_ZONES.get(name, {})
+    labels = LABELS.get(name, ())
     for i, img in enumerate(j.get("images", [])):
-        if i not in fixes and i not in screens:
+        if i not in fixes and i not in screens and i not in zones and i not in labels:
             continue
         bv = j["bufferViews"][img["bufferView"]]
         off = bv.get("byteOffset", 0)
@@ -101,10 +149,16 @@ def patch(name):
         im = im.convert("RGBA" if im.mode in ("RGBA", "LA", "P") else "RGB")
         if i in screens:
             im = screen(im.size, full=name != "ps_vita")
+        if i in labels:
+            im = can_label(im.size)
+        if i in zones:
+            z = zones[i]
+            box = (int(z[0] * im.width), int(z[1] * im.height), int(z[2] * im.width), int(z[3] * im.height))
+            im.paste(screen((box[2] - box[0], box[3] - box[1]), full=True).convert(im.mode), box[:2])
         d = ImageDraw.Draw(im)
         for b in fixes.get(i, []):
             box = (int(b[0] * im.width), int(b[1] * im.height), int(b[2] * im.width), int(b[3] * im.height))
-            d.rectangle(box, fill=ring_color(im, box))
+            d.rectangle(box, fill=b[4] if len(b) > 4 else ring_color(im, box))
         buf = io.BytesIO()
         im.save(buf, "PNG")
         while len(binc) % 4:
@@ -127,5 +181,6 @@ def patch(name):
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    for n in FIX:
+    import sys
+    for n in sys.argv[1:] or FIX:  # noms donnés en argument : seulement ceux-là
         patch(n)

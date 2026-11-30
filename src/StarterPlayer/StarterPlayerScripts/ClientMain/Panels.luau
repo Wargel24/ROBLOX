@@ -642,7 +642,7 @@ local function renderUpgrades(C, content)
 			stats.Text = ("💰 $%s   ·   +$%s/s"):format(Config.Format(s.money), Config.Format(s.income))
 			for id, b in buttons do
 				local cost = Config.UpgradeCost(id, (s.upgrades or {})[id] or 0)
-				b.BackgroundColor3 = s.money >= cost and colors.green or colors.panel2
+				UIKit.recolor(b, s.money >= cost and colors.green or colors.panel2)
 			end
 		end
 	end

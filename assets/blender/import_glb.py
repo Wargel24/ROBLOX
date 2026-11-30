@@ -32,7 +32,7 @@ MODELS = {
     "r1_manette": ("8bitdo_gamepad", 8000, (0, 0, 0), "bake"),
     "r1_joystick": ("8bitdo_arcade_controller", 8000, (0, 0, 0), "tex"),
     "r1_poche": ("psx_-_gameboy", 8000, (0, 0, 0), "tex"),
-    "r1_bois": ("atari2600_console", 8000, (0, 0, 0), "tex"),
+    "r1_bois": ("atari_2600", 8000, (0, 0, 0), "bake"),
     "r1_grise": ("play_station", 8000, (0, 0, 0), "tex"),
     "r1_noire": ("beamstation_2", 8000, (0, 0, 0), "tex"),
     "r1_portable": ("ps_vita", 8000, (0, 0, -90), "bake"),
@@ -44,17 +44,17 @@ MODELS = {
     "r1_croix": ("xbox_360_controller", 8000, (0, 0, 0), "tex"),
     "r1_pro": ("xbox_controller", 8000, (0, 0, 0), "tex"),
     "r1_boite": ("xbox_360_fat_low_poly", 8000, (0, 0, 0), "colors"),
-    "r1_media": ("xbox_one", 8000, (0, 0, 0), "colors"),
-    "r1_monolithe": ("xbox_series_x_console", 24000, (0, 0, 0), "colors"),
+    "r1_media": ("xbox_one_slim", 19000, (0, 0, 0), "bake"),
+    "r1_monolithe": ("xbox_series_x", 20000, (0, 0, 0), "colors"),
     "r3_ordi": ("imac_g3_-_upgraded", 8000, (0, 0, 90), "colors"),
     "r3_brique": ("iphone_6_model", 8000, (0, 0, 0), "bake"),
-    "r3_notch": ("iphone_x", 8000, (45, 0, 0), "colors"),
+    "r3_notch": ("iphone_x_kng", 4000, (0, 0, 0), "bake"),
     "r3_triple": ("apple_iphone_18_pro_max_burgundy_2026", 8000, (0, 0, 180), "colors"),
     "r3_portable": ("portable_computer_laptop_notebook_computer", 8000, (0, 0, -90), "bake"),
     "r3_alu": ("macbook", 8000, (0, 0, 0), "tex"),
     "r3_terminal": ("ibm_5110", 8000, (0, 0, 0), "bake"),
     "r3_clavier": ("hyperx_gaming_keyboard_low_poly", 8000, (0, 0, 0), "tex"),
-    "r3_tour": ("pc_gamer_-_low_poly", 8000, (0, 0, 0), "bake"),
+    "r3_tour": ("free_gaming_pc", 10000, (0, 0, 0), "bake"),
     "r3_carte": ("rtx_3090_asus_rog_strix_white_edition_videocard", 30000, (0, 0, 0), "colors"),
     "r3_fauteuil": ("black_gaming_chair", 8000, (0, 0, 0), "tex"),
     # Lot 3
@@ -63,12 +63,35 @@ MODELS = {
     "r3_tablette": ("apple_ipad_pro_2020", 10000, (-90, 0, 0), "colors"),
     "r5_vr": ("samsung_vr", 12000, (0, 0, 0), "colors"),
     "r3_ecran": ("model_curved_screen", 8000, (0, 0, -90), "colors"),
+    # Lot 4 : r1_bois, r1_media, r1_monolithe, r3_notch, r3_tour remplacés (licences non commerciales) ; nouveaux objets
+    "r3_clapet": ("flip_phone", 3000, (0, 0, 0), "tex"),
+    "r4_souris": ("gaming_mouse", 10000, (0, 0, 0), "colors"),
+    "r4_casque": ("wireless_gaming_headset", 10000, (0, 0, 0), "colors"),
+    "r4_canette": ("red_bull_can", 4000, (0, 0, 0), "bake"),
+    "r4_disque": ("disque_dur", 12000, (0, 0, 0), "colors"),
+    "r4_micro": ("rca_44bx_microphone", 4000, (0, 0, 0), "tex"),
+    "r4_tele": ("flat_tv_screen", 400, (0, 0, 0), "colors"),
+    "r5_tablette": ("tablette", 2000, (0, 0, 0), "bake"),
+    "r5_galaxy": ("samsung_galaxy_s21_ultra", 8000, (0, 0, 0), "bake"),
+    "r5_drone": ("dji_mavic3", 12000, (0, 0, 0), "tex"),
+    "r5_robot": ("humanoid_robot_ai", 15000, (0, 0, 0), "tex"),
+    # Caisse des box (une seule pièce, teintée dans le jeu selon la rareté de la box)
+    "box_crate": ("crate", 4000, (0, 0, 0), "colors"),
+}
+# Icônes des box : la caisse dans la couleur de chaque rareté (Config.Rarity, sRGB)
+BOX_ICONS = {
+    "box_Basic": (70, 215, 60),
+    "box_Rare": (20, 160, 255),
+    "box_Epic": (180, 60, 255),
+    "box_Legendary": (255, 180, 0),
 }
 # Pièces retirées (nom du matériau) : sol du décor, logo en relief
 DROP = {
     "r1_noire": ("Material",),
     "r1_blanche": ("Color_I11", "Color_008"),
-    "r1_monolithe": ("Xbox", "Metal"),
+    "r4_casque": ("Logo",),
+    "r1_bois": ("cartridge_mat", "joystick_mat", "cable_and_connector_mat", "plugs_mat"),
+    "r1_monolithe": ("Material.001", "Material.002"),
     "r3_triple": ("COLOUR_Cherry_Apple", "COLOUR_Cherry_Backpanel"),
     "r3_carte": ("ROGlogo1", "ROGSTRIX", "GEFARCERTX", "ROGlogo", "ROGtextur", "Curve"),
     "r3_tablette": ("Material.002",),
@@ -76,7 +99,9 @@ DROP = {
     "r3_portable": ("Niraj_01", "Niraj_02", "Niraj_03", "Niraj_04", "Niraj_Ha", "Niraj_Pa", "Niraj_Sh", "Niraj_Sk"),
 }
 # Couleur (linéaire) des pièces sans couleur dans le GLB, mode « colors »
-DEFAULT_COLOR = {"r1_media": (0.012, 0.012, 0.014)}
+DEFAULT_COLOR = {}
+# Couleur (linéaire) imposée à certains matériaux, mode « colors »
+COLOR_OVERRIDE = {"r1_media": {"Material": (0.75, 0.75, 0.74), "Material.007": (0.75, 0.75, 0.74)}}
 # Couleur de base de chaque matériau, lue dans le GLB (plus sûr que les nœuds créés par l'import)
 FACTORS = {}
 
@@ -252,7 +277,9 @@ def split_colors(obj, item):
             if mat.name.split(".")[0] == "Light":
                 flag = "N"
             base = mat.name if mat.name in FACTORS else mat.name.rsplit(".", 1)[0]
-            if base in FACTORS:
+            if base in COLOR_OVERRIDE.get(item, {}):
+                col = COLOR_OVERRIDE[item][base]
+            elif base in FACTORS:
                 col = FACTORS[base]
             elif item in DEFAULT_COLOR:
                 col = DEFAULT_COLOR[item]
@@ -363,6 +390,21 @@ def icon(item):
     bpy.ops.render.render(write_still=True)
 
 
+def box_icons(parts):
+    """Une icône par rareté de box : même caisse, teintée."""
+    BA.setup_render()
+    BA.add_lights_and_camera()
+    os.makedirs(os.path.join(OUT, "icons"), exist_ok=True)
+    for name, rgb in BOX_ICONS.items():
+        lin = tuple(((c / 255 + 0.055) / 1.055) ** 2.4 for c in rgb)
+        for o in parts:
+            m = o.data.materials[0]
+            m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*lin, 1)
+        bpy.context.scene.render.filepath = os.path.join(OUT, "icons", name + ".png")
+        bpy.ops.render.render(write_still=True)
+        print("BOXICON", name)
+
+
 def front_view(item):
     """Vue de face (caméra côté -Y = devant dans Roblox) pour vérifier l'orientation."""
     cam_data = bpy.data.cameras.new("Front")
@@ -395,6 +437,9 @@ def main():
         else:
             parts = split_colors(obj, item)
         export(parts, item)
+        if item == "box_crate":
+            box_icons(parts)
+            continue
         icon(item)
         front_view(item)
         print("MODEL", item, mode, "tris", tris, "dims", dims, "parts", len(parts))

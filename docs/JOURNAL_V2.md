@@ -594,3 +594,32 @@ Tests (Play) :
 Captures : `docs/captures/corrections-2026-12-01/`.
 Non vérifié : téléphone (auto-prise en main, bouton 🗺️ au pouce), vrai DataStore (place non publiée : le verrou n'a été testé que sur le faux DataStore), deux serveurs réels.
 Note : deux autres sessions modifiaient `UIKit` / `init.client` / `Build` en même temps (boutons « jouet ») ; Rojo a raté une mise à jour de `ClientMain` (recopiée à la main). Rien n'est commité : en attente de validation de l'auteur.
+
+## 2026-12-01 — Boutons « jouet » (style des simulateurs Roblox populaires)
+
+Demande de l'auteur : appliquer ce style aux boutons existants, sans en créer de nouveaux, y compris la barre de téléportation Dig / My Museum.
+
+| Changement | Fait |
+|---|---|
+| `UIKit` (`chunky`, `button`, `roleButton` via `toyBody`) | Face en dégradé posée sur une **lèvre plus foncée** en bas (relief 3D, 13 % de la hauteur), contour noir épais, reflet blanc. À l'appui, la face descend sur la lèvre (UIPadding `Press`) : textes et icônes des appelants suivent sans changement de leur code. `recolor` change face + lèvre ; nouveau `fade` (face + lèvre) |
+| Menus Research / Index / Store (`init.client`) | Étaient des emojis sans fond → tuiles colorées (violet / bleu / or), grosse icône qui dépasse en haut, libellé à contour dessous ; pastille rouge en coin |
+| Barre de téléportation Dig / My Museum | Lèvre 3D, icône agrandie qui dépasse en haut ; Dig passe en sable (face + lèvre) quand on est déjà au bac |
+| `Panels` (prix des Upgrades), `Build` (cases vides de la barre d'objets) | Passent par `recolor` / `fade` (l'ancien `BackgroundColor3` / `BackgroundTransparency` ne touchait plus que la lèvre) |
+
+Tests (Play) : `selftest` ✅ PASS ; HUD sur la place et au bac (Dig, My Museum, DIG, 🗺️, Store, Index, Research, barre d'objets) ✅ ; appui sur Research = face enfoncée ✅ ; panneau Research, bouton fermer rouge en relief ✅ ; console : aucune erreur de script.
+Non vérifié : téléphone, panneaux Upgrades / Store / roulette des box ouverts un par un.
+
+## 2026-12-01 — Modèles 3D lot 4 : fin des licences non commerciales + 11 nouveaux objets
+
+Demande de l'auteur : remplacer les 5 modèles CC-BY-NC (pas d'usage commercial) par des modèles utilisables et ajouter de nouveaux objets (17 GLB fournis).
+
+| Fait | Détail |
+|---|---|
+| Licences | Lues dans l'en-tête de chaque GLB : 16 en CC-BY-4.0 ; `bitcoin.glb` en **CC-BY-NC-4.0 → non utilisé**. `CREDITS.md` à jour |
+| Remplacements (ids gardés, sauvegardes intactes) | r1_bois (Atari 2600, seulement la console), r1_media (One S, renommé « TIBOX One S »), r1_monolithe (Series X, logo vert retiré), r3_notch, r3_tour |
+| Nouveaux objets (`Config.Artifacts`) | Monde 3 : r3_clapet Flip Phone (C). Monde 4 : r4_souris Gamer Mouse, r4_casque Gamer Headset, r4_canette Volt Energy Can, r4_disque Hard Drive (C), r4_micro Retro Studio Mic (R), r4_tele Flat TV (E). Monde 5 : r5_tablette Touch Tablet, r5_galaxy BLOXSUNG Galaxy Ultra (R), r5_drone Sky Drone (E), r5_robot AI Robot (L) |
+| Logos (`clean_textures.py`, nouvelle option couleur imposée / zone d'écran / étiquette redessinée) | Cartouches + logo Atari, Apple + « iPhone » + fond d'écran, NVIDIA / GeForce / Gigabyte / Cooler Master, RCA, fonds d'écran Samsung et tablette ; étiquette Red Bull remplacée par une canette verte et noire à éclairs |
+| Envoi | 16 FBX (Open Cloud, tous « Approved »), 11 textures, 16 icônes ; ids dans `model_ids.json`, `texture_ids.json`, `icon_ids.json`, `Config.Icons`, `ImportItemModels` ; place sauvegardée (v26) |
+
+Tests (Play) : `selftest` ✅ PASS ; les 16 objets posés sur socle (`Visuals.item`) : textures et couleurs de rareté OK ✅ ; console : aucune erreur de script.
+Reste : il manque toujours 1 Legendary au monde 4, 1 Epic et 1 Legendary au monde 5. La One S (r1_media) a des grilles d'aération en relief qui se simplifient mal (taches sombres irrégulières). Le logo DJI du drone n'a pas été cherché dans sa texture (scan photo). Non commité : en attente de validation.

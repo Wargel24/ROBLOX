@@ -1,10 +1,11 @@
 {
  "r1_blanche": "rbxassetid://73934952885019",
- "r1_bois": "rbxassetid://96777107586137",
+ "r1_bois": "rbxassetid://127933901849525",
  "r1_croix": "rbxassetid://118165564792548",
  "r1_grise": "rbxassetid://107231357968327",
  "r1_joystick": "rbxassetid://127588411406689",
  "r1_manette": "rbxassetid://93290426070146",
+ "r1_media": "rbxassetid://93002596493421",
  "r1_mouvement": "rbxassetid://128784861801362",
  "r1_noire": "rbxassetid://93190848358410",
  "r1_pad": "rbxassetid://138807889348005",
@@ -14,9 +15,17 @@
  "r1_vague": "rbxassetid://118724185736307",
  "r3_alu": "rbxassetid://136332243653812",
  "r3_brique": "rbxassetid://71338938412688",
+ "r3_clapet": "rbxassetid://88564862636455",
  "r3_clavier": "rbxassetid://85215616061414",
  "r3_fauteuil": "rbxassetid://123288893151226",
+ "r3_notch": "rbxassetid://74042837123271",
  "r3_portable": "rbxassetid://80213369834971",
  "r3_terminal": "rbxassetid://95909163115774",
- "r3_tour": "rbxassetid://110956038291048"
+ "r3_tour": "rbxassetid://121744384317531",
+ "r4_canette": "rbxassetid://134627572787428",
+ "r4_micro": "rbxassetid://85573359595414",
+ "r5_drone": "rbxassetid://108473539975217",
+ "r5_galaxy": "rbxassetid://94314345722355",
+ "r5_robot": "rbxassetid://99391108062841",
+ "r5_tablette": "rbxassetid://84224227663246"
 }
