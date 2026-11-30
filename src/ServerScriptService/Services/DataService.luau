@@ -9,7 +9,7 @@ local Data = {}
 local profiles = {}
 local store = nil
 
-local STORE_NAME = "FouillesMusee_v1"
+local STORE_NAME = "FouillesMusee_v2"
 
 local function defaultData()
 	return {
@@ -91,6 +91,13 @@ end
 
 function Data.Get(player)
 	return profiles[player]
+end
+
+-- Studio uniquement (StudioDebug "reset") : repart de données neuves
+function Data.Reset(player)
+	if profiles[player] then
+		profiles[player] = defaultData()
+	end
 end
 
 function Data.Save(player)

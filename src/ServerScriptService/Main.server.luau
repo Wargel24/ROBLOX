@@ -62,30 +62,5 @@ end)
 
 -- Outils de test, uniquement dans Studio (jamais en jeu publié)
 if game:GetService("RunService"):IsStudio() then
-	local debug = Instance.new("BindableFunction")
-	debug.Name = "StudioDebug"
-	debug.OnInvoke = function(cmd, value)
-		local player = Players:GetPlayers()[1]
-		local data = player and S.Data.Get(player)
-		if not data then
-			return "pas de joueur"
-		end
-		if cmd == "money" then
-			data.money += value or 1000
-		elseif cmd == "research" then
-			data.research += value or 10
-		elseif cmd == "permits" then
-			data.permits += value or 1
-		elseif cmd == "skipTutorial" then
-			data.tutorial = 5
-		elseif cmd == "box" then
-			table.insert(data.boxes, { k = value or "Basic", r = data.currentRegion })
-		elseif cmd == "state" then
-			return game:GetService("HttpService"):JSONEncode(data)
-		end
-		S.Museum.Refresh(player)
-		S.Progression.MarkDirty(player)
-		return "ok"
-	end
-	debug.Parent = game:GetService("ServerStorage")
+	require(ServerScriptService:WaitForChild("StudioDebug"))(S)
 end

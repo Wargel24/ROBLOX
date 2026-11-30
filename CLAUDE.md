@@ -16,6 +16,7 @@ milieu du développement (ClientMain vide, DigUI/BoxUI/Panels absents) : ne pas 
 |---|---|
 | `src/ReplicatedStorage/Config.luau` | `ReplicatedStorage.Config` (ModuleScript) |
 | `src/ServerScriptService/Main.server.luau` | `ServerScriptService.Main` (Script) |
+| `src/ServerScriptService/StudioDebug.luau` | `ServerScriptService.StudioDebug` (ModuleScript, chargé seulement dans Studio) |
 | `src/ServerScriptService/Services/*.luau` | `ServerScriptService.Services.<Nom>` (ModuleScripts) |
 | `src/StarterPlayer/StarterPlayerScripts/ClientMain/init.client.luau` | `StarterPlayerScripts.ClientMain` (LocalScript) |
 | `src/StarterPlayer/StarterPlayerScripts/ClientMain/*.luau` | modules enfants de ClientMain (UIKit, DigUI, BoxUI, Panels) |
@@ -29,7 +30,7 @@ Pour remettre le jeu dans Studio : lancer `tools/BuildMap.luau`, puis créer cha
 | `ReplicatedStorage.Config` | Tout l'équilibrage : raretés, box, régions, artefacts, nœuds de l'arbre, prix, `Config.Format` |
 | `ReplicatedStorage.Remotes` | RemoteFunctions : StartDig, OpenBox, PlaceArtifact, BuyNode, BuyPedestal, BuyWorker, UnlockRegion, SelectRegion, Prestige, ServeVisitor. RemoteEvents : DigHit, EndDig, DigUpdate, DigEnded, State, Notify |
 | `ServerScriptService.Main` | Point d'entrée serveur : charge les services (`Init(S)` puis `Start()`), arrivée/départ des joueurs, outil `StudioDebug` |
-| `ServerScriptService.Services.DataService` | DataStore `FouillesMusee_v1`, clé `p_<UserId>`, autosave 60 s |
+| `ServerScriptService.Services.DataService` | DataStore `FouillesMusee_v2`, clé `p_<UserId>`, autosave 60 s |
 | `ServerScriptService.Services.ProgressionService` | Effets des nœuds, revenus, état envoyé au client (max 5/s), arbre, régions, prestige, récompense du jour, hors ligne |
 | `ServerScriptService.Services.DigService` | Grille générée côté serveur, coups validés, limite de coups/s, ouvriers, tutoriel |
 | `ServerScriptService.Services.BoxService` | Tirage, pity, doublons → niveaux, collections, permis |
@@ -50,7 +51,8 @@ Pour remettre le jeu dans Studio : lancer `tools/BuildMap.luau`, puis créer cha
 ## Tester
 
 - La place n'est pas publiée : le DataStore est désactivé en test (avertissement normal dans la console). Après publication, activer *Enable Studio Access to API Services*.
-- Outil de test (Studio uniquement) : `game.ServerStorage.StudioDebug:Invoke(cmd, valeur)` depuis un `execute_luau` côté **Server**, avec `cmd` = `money`, `research`, `permits`, `skipTutorial`, `box` (valeur = "Basic"/"Rare"/"Epic"/"Legendary") ou `state` (JSON des données).
+- Outil de test (Studio uniquement, code dans `StudioDebug.luau`) : `game.ServerStorage.StudioDebug:Invoke(cmd, valeur)` depuis un `execute_luau` côté **Server**, avec `cmd` = `money`, `research`, `permits`, `skipTutorial`, `box` (valeur = "Basic"/"Rare"/"Epic"/"Legendary"), `state` (JSON des données), `reset` (données neuves), `teleport` ("museum"/"dig"/"shops"), `selftest` (invariants serveur → PASS/FAIL) et `selftestBroken` (vérifie que `selftest` détecte des défauts injectés). Lancer `selftest` après chaque changement.
+- `git` local (aucun dépôt distant) : un commit par étape validée de la refonte.
 - `execute_luau` tourne dans une VM séparée : un `require` d'un service ne voit pas l'état du jeu en cours, d'où `StudioDebug`.
 - Clics simulés (`user_mouse_input`) : utiliser les coordonnées `AbsolutePosition` des GUI (la capture d'écran a ~58 px de décalage vertical en plus). Le ScreenGui a `IgnoreGuiInset = false` pour que rien ne passe sous la barre Roblox.
 
