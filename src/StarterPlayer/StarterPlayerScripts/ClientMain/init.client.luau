@@ -711,25 +711,6 @@ function C.openDeposit(model)
 	C.refresh()
 end
 
--- Toucher un objet posé : infos + « reprendre » (seulement dans son musée, hors mode pose)
-function C.onItemClicked(model)
-	local st = C.state
-	if not st or C.busy or not model or Build.active() then
-		return
-	end
-	local plotIdx = model:GetAttribute("PlotIndex")
-	if plotIdx ~= st.plotIndex then
-		local plot = workspace.Plots:FindFirstChild("Plot" .. tostring(plotIdx))
-		local name = plot and plot:GetAttribute("OwnerName") or ""
-		C.toast(name ~= "" and (name .. "'s Museum: leave a like ❤️ at the entrance!") or "Nobody owns this museum yet")
-		return
-	end
-	local p = st.placed[model:GetAttribute("Uid")]
-	if p then
-		Panels.itemInfo(C, model:GetAttribute("Uid"), p.id)
-	end
-end
-
 function C.onVisitorClicked(model)
 	if not model or not model:GetAttribute("Wish") or C.busy then
 		return
@@ -780,7 +761,7 @@ for where, b in teleportButtons do
 	end)
 end
 
--- Clics sur les objets posés, les box déposées et les visiteurs (ClickDetector = marche aussi au doigt)
+-- Clics sur les box déposées et les visiteurs (les objets posés ne sont pas cliquables) (ClickDetector = marche aussi au doigt)
 local plotsFolder = workspace:WaitForChild("Plots")
 local function hookClick(cd)
 	if not cd:IsA("ClickDetector") then
@@ -789,9 +770,7 @@ local function hookClick(cd)
 	cd.MouseClick:Connect(function()
 		local part = cd.Parent
 		local model = part:IsA("Model") and part or part.Parent
-		if cd.Name == "ItemClick" then
-			C.onItemClicked(model)
-		elseif cd.Name == "BoxClick" then
+		if cd.Name == "BoxClick" then
 			C.openDeposit(model)
 		elseif cd.Name == "VisitorClick" then
 			C.onVisitorClicked(part.Parent)

@@ -450,6 +450,8 @@ local function renderMap(C, content)
 		local text, color, action
 		if owned then
 			text, color, action = "⛏️ Dig here!", isCurrent and UIKit.Role.dig or colors.blue, "dig"
+		elseif isNext and r.minPrestige and (st.prestige or 0) < r.minPrestige then
+			text, color = "🔒 After the Buyout 📜", colors.panel
 		elseif isNext then
 			text = "🔓 $" .. Config.Format(r.unlockCost)
 			color = st.money >= r.unlockCost and colors.green or colors.panel2
@@ -605,12 +607,14 @@ local function renderShop(C, content)
 	end
 
 	-- Prestige
-	row(0.56, "📜", "The Buyout (prestige)", st.canPrestige and "The Collector is waiting: new floor!" or "Unlock region 3 to sign",
+	local P, pr = C.Config.Prestige, C.Config.Regions[C.Config.Prestige.requiredRegion]
+	local need = ("Find %d/%d treasures in %s"):format(math.min(st.prestigeFinds or 0, P.requiredFinds), P.requiredFinds, pr.name)
+	row(0.56, "📜", "The Buyout (prestige)", st.canPrestige and "The Collector is waiting: new floor!" or need,
 		st.canPrestige and "See the contract" or "🔒", st.canPrestige, function()
 			if st.canPrestige then
 				openContract(C)
 			else
-				C.toast("Unlock Y2K Quarry on the map first 🗺️")
+				C.toast(need .. " 🗺️")
 			end
 		end, st.canPrestige)
 
@@ -861,30 +865,6 @@ function Panels.refresh(C)
 	end
 end
 
--- Petit panneau quand on touche un objet posé dans son musée
-function Panels.itemInfo(C, uid, id)
-	local UIKit, Config = C.UIKit, C.Config
-	local colors = UIKit.Light
-	local st = C.state
-	local def = Config.ArtifactsById[id]
-	local rar = Config.Rarity[def.rarity]
-	local level = st.artifacts[id] and st.artifacts[id].level or 1
-	Panels.close()
-	local dim, content = makePanel(C, def.emoji .. " " .. def.name, 0.95, 0.55)
-	current = { name = "item", dim = dim, content = content, render = function() end }
-	local value = def.value * (1 + (level - 1) * Config.Museum.levelBonus) * st.multiplier
-	smallLabel(C, { Text = ("%s  ·  Level %d/%d"):format(rar.name, level, Config.MaxLevel), TextColor3 = rar.color, Size = UDim2.fromScale(1, 0.16), Parent = content })
-	smallLabel(C, { Text = ("Earns $%s per visitor"):format(Config.Format(value)), Position = UDim2.fromScale(0, 0.2), Size = UDim2.fromScale(1, 0.14), Parent = content })
-	smallLabel(C, { Text = "Duplicates from boxes level it up.", TextColor3 = colors.muted, Position = UDim2.fromScale(0, 0.37), Size = UDim2.fromScale(1, 0.12), Parent = content })
-	local take = UIKit.button({ Text = "🎒 Take back", BackgroundColor3 = colors.panel2, Position = UDim2.fromScale(0.05, 0.62), Size = UDim2.fromScale(0.42, 0.3), Parent = content })
-	take.Activated:Connect(function()
-		C.Remotes.StoreItem:InvokeServer(uid)
-		Panels.close()
-	end)
-	local ok = UIKit.button({ Text = "OK", BackgroundColor3 = colors.accent, Position = UDim2.fromScale(0.53, 0.62), Size = UDim2.fromScale(0.42, 0.3), Parent = content })
-	ok.Activated:Connect(Panels.close)
-end
-
 -- Ascenseur : un bouton par étage ; les étages pas encore construits sont montrés verrouillés
 function Panels.floors(C, plotIndex, here)
 	local UIKit = C.UIKit
@@ -926,7 +906,7 @@ function Panels.floors(C, plotIndex, here)
 		local b = UIKit.button({ Text = text, BackgroundColor3 = color, Position = UDim2.fromScale(0.72, 0.12), Size = UDim2.fromScale(0.26, 0.76), Parent = f })
 		b.Activated:Connect(function()
 			if locked then
-				C.toast("Unlock region 3, then sign The Buyout at your museum entrance to build a new floor!")
+				C.toast("Find treasures in " .. C.Config.Regions[C.Config.Prestige.requiredRegion].name .. ", then sign The Buyout at your museum entrance to build a new floor!")
 				return
 			end
 			if k == here then

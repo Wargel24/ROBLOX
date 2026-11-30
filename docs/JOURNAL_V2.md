@@ -421,3 +421,55 @@ parallèle par ailleurs ; pas touché à ces changements.
 Tests : rangée des 9 modèles vue dans Studio (faces avant vers -Z, textures OK) ✅ ; `selftest` PASS ✅ ; `check_texts.py` 0 ✅.
 À décider : le modèle Atari est sous licence CC-BY-NC (non commercial) → à remplacer avant les gamepasses.
 Crédits CC-BY à afficher (liste : `assets/models/CREDITS.md`).
+
+### 2026-11-30 — Trésors non cliquables + lot 2 de modèles 3D
+
+| Demande | Fait |
+|---|---|
+| Les trésors ne sont plus cliquables | Plus de ClickDetector sur les objets posés (`MuseumService`), clic et panneau d'infos retirés côté client (`C.onItemClicked`, `Panels.itemInfo`). Conséquence : le bouton « Take back » (reprendre un objet) n'existe plus — le remote `StoreItem` reste en place côté serveur |
+| Infos sous « Lv N » | L'étiquette au-dessus de chaque objet affiche « Lv N » puis « +$X/s » en vert (part de l'objet dans le revenu : valeur ÷ intervalle des visiteurs). Mise à jour à la pose et chaque seconde (recherche, collections, prestige). Vérifié : somme des étiquettes = revenu du HUD (+$230/s) |
+| 18 modèles GLB | r3_ordi (Bubble Computer) ← iMac G3. **17 nouveaux objets** : région 1 (manettes et consoles) 11 → 18, région 3 (téléphones, ordinateurs, matériel de PC) 5 → 15. Logos effacés (Apple, Xbox, SONY, HyperX, IBM, GTXMAN, ROG/GeForce en relief) ; fond d'écran du portable (personnage de dessin animé) remplacé |
+| Conversion | `import_glb.py` : mode « colors » qui regroupe les pièces de même couleur et partage le budget de triangles ; couleurs lues dans le GLB ; pièces parasites retirées (personnage à côté du portable, cube perdu, logos 3D) |
+
+Tests : `selftest` PASS ✅ ; 0 ClickDetector sur les objets posés ✅ ; étiquettes et revenu vérifiés en Play ✅ ; `check_texts.py` 0 ✅ ; place sauvegardée (v8).
+Défauts connus : Series X avec quelques facettes en biais (géométrie d'origine) ; carte graphique peu lisible sur sol blanc.
+Licences non commerciales : r1_bois, r1_media, r1_monolithe, r3_notch, r3_tour (voir `assets/models/CREDITS.md`).
+
+### 2026-11-30 — Lot 3 de modèles 3D
+
+4 modèles : Prototype VR Headset (r5_vr) ← casque VR ; nouveaux objets Motion Console (r1_mouvement, Rare, Wii),
+Big Black Box (r1_gros, Epic, Xbox 1re génération), Pro Tablet (r3_tablette, Epic, iPad Pro). Région 1 : 20 objets, région 3 : 16.
+Logos retirés : pomme au dos de l'iPad, lettres « XBOX » en relief. `import_glb.py` : une pièce trop lourde (> 19 000 triangles)
+est coupée en morceaux avant simplification (la Xbox d'origine en avait 470 000). Tous en CC-BY-4.0.
+Tests : `selftest` PASS ✅, rendu vérifié dans Studio ✅, `check_texts.py` 0 ✅.
+
+### 2026-11-30 — Marques parodiques, vraie taille, socles
+
+| Demande | Fait |
+|---|---|
+| Noms parodiques | Patatstion (PlayStation), TIBOX (Xbox), INT ENDO (Nintendo), BLOXSUNG (Samsung), PAPLE (Apple) : 22 objets renommés (ex. « Patatstion 5 », « TIBOX Series X », « PAPLE Phone 18 Pro », « BLOXSUNG VR Headset ») |
+| Vraie taille | Chaque objet a `size` (plus grande dimension, en mètres) ; affiché à `size × Config.Display.studsPerMeter` (4). Fauteuil 5,2 studs, téléphone 0,6 stud. Largeur bornée au dessus du socle (3,4) |
+| Socle | Cube blanc 3,6 × 2,5 × 3,6 à tenons sous chaque objet posé (`Config.Pedestal`) ; pas de socle pour l'objet tenu en main. Paliers de couleur à faire plus tard |
+| Écran incurvé | Nouvel objet Curved Monitor (r3_ecran, Rare, CC-BY-4.0) |
+
+Corrigé en route : le pivot du modèle suivait la pièce principale (socle enfoncé dans le sol) → `PivotOffset` réglé sur le bas du socle.
+Tests : `selftest` PASS ✅, objets posés vérifiés en Play (socles au sol, tailles réelles) ✅, `check_texts.py` 0 ✅.
+
+### 2026-11-30 — Seulement les modèles de l'auteur, nouvelle répartition des mondes
+
+Décisions de l'auteur : on retire tous les objets faits dans Blender (cartouche, borne, musique, jouets, reliques…),
+on ne garde que les 32 modèles 3D fournis. Répartition voulue (46 places) :
+monde 1 = 5 C / 2 R / 1 E ; monde 2 = 5 C / 1 R / 1 E / 1 L ; prestige à la fin du monde 2 ;
+monde 3 = 3 C / 3 R / 3 E / 1 L ; monde 4 = 5 C / 3 R / 2 E / 2 L ; monde 5 = 2 R / 2 E / 4 L. Le monde 1 doit aller vite.
+
+| Fait | Détail |
+|---|---|
+| Mondes 1 à 3 complets | 1 Pixel Beach « Retro Games », 2 Console Forest « Consoles », 3 Tech Quarry « Phones & Computers » |
+| Mondes 4 et 5 incomplets | 4 Gamer Town : 2 R, 1 E, 1 L posés (manquent 5 C, 1 R, 1 E, 1 L) ; 5 Legend Volcano : 2 L (manquent 2 R, 2 E, 2 L) |
+| Prestige | Possible quand 5 objets différents du monde 2 sont trouvés (`Config.Prestige.requiredFinds`) ; mondes 3 à 5 : `minPrestige = 1` |
+| Monde 1 plus rapide | 1 à 2 couches, couche plus tendre (1,5), monde 2 à $250 |
+| Tirages | Une rareté absente d'un monde donne la plus proche (en dessous, sinon au-dessus) ; trouvailles libres de la fouille en Rare si pas de Common |
+
+Tests : tirages des 4 box × 200 dans chaque monde (bon monde, pas d'erreur) ✅ ; prestige refusé avant 5 trouvailles,
+accepté après ✅ ; monde 3 refusé avant prestige, accepté après ✅ ; `selftest` PASS ✅ ; `check_texts.py` 0 ✅.
+Non vérifié à l'écran : les nouveaux textes des menus Carte / Prestige.

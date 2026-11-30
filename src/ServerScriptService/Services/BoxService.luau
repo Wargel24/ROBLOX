@@ -69,11 +69,17 @@ function Box.RollArtifact(data, kind, regionId)
 		data.pity += 1
 	end
 	local pool = Config.ArtifactsByRegion[regionId] or Config.ArtifactsByRegion[1]
+	-- Rareté absente de ce monde : la plus proche en dessous, sinon au-dessus (ex. monde 5 sans Common)
 	local r = rarity
 	while #pool[r] == 0 and Config.Rarity[r].rank > 1 do
 		r = lowerRarity(r)
 	end
-	local list = pool[r]
+	local rank = Config.Rarity[rarity].rank
+	while #pool[r] == 0 and rank < #Config.RarityOrder do
+		rank += 1
+		r = Config.RarityOrder[rank]
+	end
+	local list = #pool[r] > 0 and pool[r] or pool.all
 	return list[rng:NextInteger(1, #list)], pityUsed
 end
 

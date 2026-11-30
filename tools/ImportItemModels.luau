@@ -3,7 +3,7 @@
 	À exécuter en mode Édition (require(ServerStorage.Tools.ImportItemModels:Clone()), ou execute_luau).
 
 	Chaîne complète :
-	1. assets/blender/build_assets.py -- fbx   → un FBX par objet (assets/blender/out/fbx/)
+	1. assets/blender/import_glb.py            → un FBX par objet (assets/blender/out/fbx/)
 	2. Envoi de chaque FBX sur Roblox (Open Cloud, type Model) → ids notés dans IDS ci-dessous
 	   (et dans assets/blender/model_ids.json)
 	3. Ce script charge chaque modèle, redonne à chaque pièce sa couleur et sa matière à partir de son
@@ -15,17 +15,43 @@ local InsertService = game:GetService("InsertService")
 local RS = game:GetService("ReplicatedStorage")
 
 local IDS = {
-	-- id de l'objet = id de l'asset Roblox (0 = pas encore envoyé)
-	r1_manette = 121550135497551, r1_cartouche = 0, r1_joystick = 89590386488710, r1_poche = 127962116516275, r1_borne = 0,
-	r1_bois = 71332541538662, r1_grise = 89075446541900, r1_noire = 120471487880900, r1_portable = 135004913697284, r1_blanche = 89012809862534, r1_tour = 109298009863587,
-	r2_cassette = 0, r2_casque = 0, r2_vinyle = 0, r2_radio = 0, r2_guitare = 0,
-	r3_clapet = 0, r3_oeuf = 0, r3_mp3 = 0, r3_photo = 0, r3_ordi = 0,
-	r4_robot = 0, r4_toupie = 0, r4_dino = 0, r4_heros = 0, r4_fusee = 0,
-	r5_disquette = 0, r5_vr = 0, r5_holo = 0, r5_couronne = 0, r5_dragon = 0,
+	-- id de l'objet = id de l'asset Roblox (modèles fournis par l'auteur)
+	r1_manette = 121550135497551,
+	r1_joystick = 89590386488710,
+	r1_poche = 127962116516275,
+	r1_bois = 71332541538662,
+	r1_grise = 89075446541900,
+	r1_noire = 120471487880900,
+	r1_portable = 135004913697284,
+	r1_blanche = 89012809862534,
+	r1_tour = 109298009863587,
+	r3_ordi = 133960443488621,
+	r1_vague = 106354027650310,
+	r1_pad = 83262117502877,
+	r1_croix = 107979353372360,
+	r1_pro = 70751096478002,
+	r1_boite = 74648779748830,
+	r1_media = 82321239120361,
+	r1_monolithe = 91716526519402,
+	r3_brique = 86510370871218,
+	r3_notch = 133085483979350,
+	r3_triple = 94103345848379,
+	r3_portable = 123034477457519,
+	r3_alu = 73177699173993,
+	r3_terminal = 78194785144287,
+	r3_clavier = 132765593186533,
+	r3_tour = 94719246969295,
+	r3_carte = 94714537142338,
+	r3_fauteuil = 73567898483102,
+	r1_mouvement = 106254322608744,
+	r1_gros = 72049292958502,
+	r3_tablette = 135042450993339,
+	r3_ecran = 124176740190979,
+	r5_vr = 126227063526677,
 }
 
 -- Modèles téléchargés (assets/blender/import_glb.py) : une texture de couleur par objet
--- (ids aussi dans assets/blender/texture_ids.json). r1_tour n'en a pas : pièces nommées NN_R_G_B_F.
+-- (ids aussi dans assets/blender/texture_ids.json). les objets absents de cette liste ont des pièces nommées NN_R_G_B_F.
 local TEXTURES = {
 	r1_manette = "rbxassetid://93290426070146",
 	r1_joystick = "rbxassetid://127588411406689",
@@ -35,6 +61,18 @@ local TEXTURES = {
 	r1_noire = "rbxassetid://93190848358410",
 	r1_portable = "rbxassetid://106551367283801",
 	r1_blanche = "rbxassetid://73934952885019",
+	r1_mouvement = "rbxassetid://128784861801362",
+	r1_pro = "rbxassetid://119850701475723",
+	r1_pad = "rbxassetid://138807889348005",
+	r3_brique = "rbxassetid://71338938412688",
+	r1_vague = "rbxassetid://118724185736307",
+	r1_croix = "rbxassetid://118165564792548",
+	r3_clavier = "rbxassetid://85215616061414",
+	r3_fauteuil = "rbxassetid://123288893151226",
+	r3_terminal = "rbxassetid://95909163115774",
+	r3_portable = "rbxassetid://80213369834971",
+	r3_alu = "rbxassetid://136332243653812",
+	r3_tour = "rbxassetid://110956038291048",
 }
 
 local folder = RS:FindFirstChild("ItemModels")

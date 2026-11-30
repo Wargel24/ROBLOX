@@ -34,20 +34,19 @@ local function part(props)
 	return p
 end
 
--- Hauteur d'un objet posé selon sa rareté (Common → Legendary)
-local ITEM_HEIGHT = { 3.4, 3.9, 4.4, 5.0 }
-local ITEM_MAX_WIDTH = 1.8
-
+-- Taille des objets posés : leur vraie taille (Config.Artifacts[].size, en mètres) × Config.Display.studsPerMeter,
+-- sans dépasser le dessus du socle (Config.Pedestal.top) en largeur / profondeur
 local function levelTag(parent, level, offset)
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "Level"
-	bb.Size = UDim2.new(2.6, 0, 1, 0)
-	bb.StudsOffset = Vector3.new(0, offset, 0)
+	bb.Size = UDim2.new(3.4, 0, 1.9, 0)
+	bb.StudsOffset = Vector3.new(0, offset + 0.45, 0)
 	bb.LightInfluence = 0
 	bb.MaxDistance = 70
 	bb.Parent = parent
 	local t = Instance.new("TextLabel")
-	t.Size = UDim2.fromScale(1, 1)
+	t.Name = "Lv"
+	t.Size = UDim2.fromScale(1, 0.54)
 	t.BackgroundTransparency = 1
 	t.Font = Enum.Font.FredokaOne
 	t.TextScaled = true
@@ -55,73 +54,111 @@ local function levelTag(parent, level, offset)
 	t.TextStrokeTransparency = 0
 	t.Text = ("Lv %d"):format(level or 1)
 	t.Parent = bb
+	local r = Instance.new("TextLabel")
+	r.Name = "Rate"
+	r.Position = UDim2.fromScale(0, 0.56)
+	r.Size = UDim2.fromScale(1, 0.44)
+	r.BackgroundTransparency = 1
+	r.Font = Enum.Font.FredokaOne
+	r.TextScaled = true
+	r.TextColor3 = Color3.fromRGB(110, 255, 90)
+	r.TextStrokeTransparency = 0
+	r.Text = ""
+	r.Parent = bb
 end
 
--- Objet posé au sol (pas de socle) : le modèle 3D fait dans Blender (ReplicatedStorage.ItemModels.<id>,
--- importé par tools/ImportItemModels.luau). S'il manque : un bloc à tenons avec l'icône 3D en façade.
--- La face avant de l'objet regarde -Z (on voit donc dans quel sens il est tourné).
-function Visuals.item(id, level)
+-- Met à jour « +$X/s » sous le niveau d'un objet posé
+function Visuals.setRate(model, perSecond)
+	local bb = model.PrimaryPart and model.PrimaryPart:FindFirstChild("Level")
+	local r = bb and bb:FindFirstChild("Rate")
+	if r then
+		local text = "+$" .. Config.Format(perSecond) .. "/s"
+		if r.Text ~= text then
+			r.Text = text
+		end
+	end
+end
+
+-- Socle sous un objet posé : cube coloré (blanc pour l'instant ; les paliers de couleur viendront plus tard)
+local function pedestal(m)
+	local P = Config.Pedestal
+	local cube = part({
+		Name = "Pedestal",
+		Size = Vector3.new(P.size, P.height, P.size),
+		CFrame = CFrame.new(0, P.height / 2, 0),
+		Color = P.color,
+	})
+	Visuals.studs(cube, { Enum.NormalId.Top }, false)
+	cube.Parent = m
+	return cube
+end
+
+-- Objet posé : le modèle 3D (ReplicatedStorage.ItemModels.<id>, importé par tools/ImportItemModels.luau) à sa
+-- taille réelle, sur un socle cube. S'il manque : un bloc à tenons de cette taille avec l'icône 3D en façade.
+-- La face avant de l'objet regarde -Z. opts.noPedestal : sans socle (objet tenu en main).
+function Visuals.item(id, level, opts)
 	local def = Config.ArtifactsById[id]
 	local rar = Config.Rarity[def.rarity]
-	local height = ITEM_HEIGHT[rar.rank] or 3.4
+	local D, P = Config.Display, Config.Pedestal
+	local target = math.max(D.minSize, (def.size or D.defaultSize) * D.studsPerMeter) -- plus grande dimension
+	local base = (opts and opts.noPedestal) and 0 or P.height
+	local m = Instance.new("Model")
+	m.Name = "Item"
 	local models = script.Parent:FindFirstChild("ItemModels")
 	local src = models and models:FindFirstChild(id)
+	local body
 	if src then
-		local m = src:Clone()
-		m.Name = "Item"
-		local _, size = m:GetBoundingBox()
-		if size.Y > 0 then
-			-- Hauteur de la rareté, mais un objet plat (console, manette) ne dépasse pas
-			-- ITEM_MAX_WIDTH × hauteur en largeur et en profondeur
-			local k = math.min(height / size.Y, height * ITEM_MAX_WIDTH / math.max(size.X, size.Z))
-			m:ScaleTo(m:GetScale() * k)
+		local obj = src:Clone()
+		local _, size = obj:GetBoundingBox()
+		local big = math.max(size.X, size.Y, size.Z)
+		if big > 0 then
+			local k = math.min(target / big, P.top / math.max(size.X, size.Z))
+			obj:ScaleTo(obj:GetScale() * k)
 		end
-		local cf, size2 = m:GetBoundingBox()
-		m.WorldPivot = CFrame.new(cf.Position - Vector3.new(0, size2.Y / 2, 0))
-		local biggest
-		for _, p in m:GetDescendants() do
+		local cf, size2 = obj:GetBoundingBox()
+		obj:PivotTo(obj:GetPivot() + (Vector3.new(0, base + size2.Y / 2, 0) - cf.Position))
+		for _, p in obj:GetDescendants() do
 			if p:IsA("BasePart") then
 				p.Anchored = true
 				p.CanCollide = false
 				p.CanTouch = false
-				if not biggest or p.Size.Magnitude > biggest.Size.Magnitude then
-					biggest = p
+				if not body or p.Size.Magnitude > body.Size.Magnitude then
+					body = p
 				end
+				p.Parent = m
 			end
 		end
-		m.PrimaryPart = biggest
-		if biggest then
-			levelTag(biggest, level, size2.Y - biggest.Position.Y + cf.Position.Y - size2.Y / 2 + 1.2)
-			if rar.rank >= 4 then
-				local light = Instance.new("PointLight")
-				light.Color = rar.color
-				light.Range = 10
-				light.Brightness = 1.5
-				light.Parent = biggest
-			end
-		end
-		return m
+		obj:Destroy()
+	else
+		local s = math.min(target, P.top)
+		body = part({ Name = "Body", Size = Vector3.new(s, s, s), CFrame = CFrame.new(0, base + s / 2, 0), Color = rar.color })
+		local sg = Instance.new("SurfaceGui")
+		sg.Face = Enum.NormalId.Front
+		sg.LightInfluence = 0
+		sg.PixelsPerStud = 60
+		sg.Parent = body
+		local img = Instance.new("ImageLabel")
+		img.BackgroundTransparency = 1
+		img.Size = UDim2.fromScale(1, 1)
+		img.ScaleType = Enum.ScaleType.Fit
+		img.Image = (Config.Icons and Config.Icons[id]) or ""
+		img.Parent = sg
+		body.Parent = m
 	end
-	local m = Instance.new("Model")
-	m.Name = "Item"
-	local body = part({ Name = "Body", Size = Vector3.new(3, height, 3), CFrame = CFrame.new(0, height / 2, 0), Color = rar.color })
-	Visuals.studs(body, { Enum.NormalId.Top }, false)
-	local sg = Instance.new("SurfaceGui")
-	sg.Face = Enum.NormalId.Front
-	sg.LightInfluence = 0
-	sg.PixelsPerStud = 40
-	sg.Parent = body
-	local img = Instance.new("ImageLabel")
-	img.BackgroundTransparency = 1
-	img.Size = UDim2.fromScale(1, 1)
-	img.ScaleType = Enum.ScaleType.Fit
-	img.Image = (Config.Icons and Config.Icons[id]) or ""
-	img.Parent = sg
-	part({ Name = "Trim", Size = Vector3.new(3.4, 0.3, 3.4), CFrame = CFrame.new(0, 0.15, 0), Color = rar.color:Lerp(Color3.new(0, 0, 0), 0.35), Parent = m })
-	levelTag(body, level, height / 2 + 1)
-	body.Parent = m
+	if base > 0 then
+		pedestal(m)
+	end
+	local _, all = m:GetBoundingBox()
 	m.PrimaryPart = body
-	m.WorldPivot = CFrame.new()
+	body.PivotOffset = body.CFrame:Inverse() -- pivot du modèle = centre du bas du socle
+	levelTag(body, level, all.Y - body.Position.Y + 1.2)
+	if rar.rank >= 4 then
+		local light = Instance.new("PointLight")
+		light.Color = rar.color
+		light.Range = 10
+		light.Brightness = 1.5
+		light.Parent = body
+	end
 	return m
 end
 

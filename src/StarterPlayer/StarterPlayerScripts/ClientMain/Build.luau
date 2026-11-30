@@ -68,7 +68,7 @@ local function makeHeld(kind, value)
 	local m
 	if kind == "i" then
 		local owned = C.state.artifacts[value]
-		m = Visuals.item(value, owned and owned.level or 1)
+		m = Visuals.item(value, owned and owned.level or 1, { noPedestal = true })
 	else
 		m = Visuals.box(value)
 	end

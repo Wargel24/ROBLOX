@@ -710,8 +710,9 @@ def export_fbx(name):
     )
 
 
-# Objets dont le modèle et l'icône viennent désormais de import_glb.py (modèles téléchargés)
-REPLACED = {"r1_manette", "r1_joystick", "r1_poche"}
+# Les objets du musée viennent tous de import_glb.py (modèles fournis par l'auteur) : ici seulement
+# les icônes du HUD et des box. Les fonctions des anciens objets restent pour mémoire.
+REPLACED = set(ITEMS)
 
 
 def main():

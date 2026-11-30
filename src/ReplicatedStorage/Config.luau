@@ -66,7 +66,11 @@ Config.Museum = {
 	offlineRate = 0.5,
 }
 
--- PLACEMENT LIBRE au sol (repère local du sol du musée, en studs ; pas de socle)
+-- OBJETS POSÉS : vraie taille × studsPerMeter (un téléphone est petit, un fauteuil grand), sur un socle cube
+Config.Display = { studsPerMeter = 4, minSize = 0.4, defaultSize = 0.3 }
+Config.Pedestal = { size = 3.6, height = 2.5, top = 3.4, color = Color3.fromRGB(255, 255, 255) } -- top = largeur max d'un objet
+
+-- PLACEMENT LIBRE au sol (repère local du sol du musée, en studs ; un objet par case, sur son socle)
 Config.Place = {
 	grid = 4, -- pas de la grille
 	halfW = 32, -- x de -32 à 32 (sol de 70 de large)
@@ -98,7 +102,9 @@ Config.Textures = {
 }
 
 Config.Workers = { max = 3, baseCost = 250, costGrowth = 4, hitInterval = 1 }
-Config.Prestige = { requiredRegion = 3, incomeBonus = 0.5 }
+-- Prestige à la fin du monde 2 : avoir trouvé `requiredFinds` objets du monde 2. Les mondes avec `minPrestige`
+-- ne se débloquent qu'après au moins ce nombre de prestiges.
+Config.Prestige = { requiredRegion = 2, requiredFinds = 5, incomeBonus = 0.5 }
 
 -- BOUTIQUE (gamepasses) : gamepassId = 0 → affiché « Bientôt ». Effets à coder côté serveur.
 -- Jamais de box payantes (garde-fou public jeune).
@@ -111,67 +117,71 @@ Config.Store = {
 -- RÉGIONS ------------------------------------------------------------------
 local rgb = Color3.fromRGB
 Config.Regions = {
-	{ id = 1, name = "Pixel Beach", theme = "Video Games", emoji = "🏖️", soil = "Sand",
-		layers = { 2, 2 }, layerHp = 2, unlockCost = 0, valueMult = 1, boxCount = { 2, 3 },
+	{ id = 1, name = "Pixel Beach", theme = "Retro Games", emoji = "🏖️", soil = "Sand",
+		layers = { 1, 2 }, layerHp = 1.5, unlockCost = 0, valueMult = 1, boxCount = { 2, 3 },
 		boxWeights = { Basic = 78, Rare = 20, Epic = 2, Legendary = 0 },
 		layerColors = { rgb(244, 224, 160), rgb(214, 178, 104), rgb(176, 136, 76) }, hole = rgb(120, 95, 60) },
-	{ id = 2, name = "Melody Forest", theme = "Music", emoji = "🌲", soil = "Dirt",
-		layers = { 2, 2 }, layerHp = 2.5, unlockCost = 400, valueMult = 3, boxCount = { 2, 4 },
+	{ id = 2, name = "Console Forest", theme = "Consoles", emoji = "🌲", soil = "Dirt",
+		layers = { 2, 2 }, layerHp = 2.5, unlockCost = 250, valueMult = 3, boxCount = { 2, 4 },
 		boxWeights = { Basic = 62, Rare = 28, Epic = 9, Legendary = 1 },
 		layerColors = { rgb(166, 120, 80), rgb(122, 84, 52), rgb(86, 58, 36) }, hole = rgb(50, 34, 22) },
-	{ id = 3, name = "Y2K Quarry", theme = "2000s", emoji = "⛰️", soil = "Gravel",
+	{ id = 3, name = "Tech Quarry", theme = "Phones & Computers", emoji = "⛰️", soil = "Gravel", minPrestige = 1,
 		layers = { 2, 3 }, layerHp = 3, unlockCost = 4000, valueMult = 10, boxCount = { 3, 4 },
 		boxWeights = { Basic = 48, Rare = 33, Epic = 15, Legendary = 4 },
 		layerColors = { rgb(180, 180, 175), rgb(135, 135, 132), rgb(95, 95, 96) }, hole = rgb(45, 45, 48) },
-	{ id = 4, name = "Toy Town", theme = "Toys", emoji = "🏙️", soil = "Cobblestone",
+	{ id = 4, name = "Gamer Town", theme = "Gaming Setup", emoji = "🏙️", soil = "Cobblestone", minPrestige = 1,
 		layers = { 3, 3 }, layerHp = 3.5, unlockCost = 40000, valueMult = 35, boxCount = { 3, 5 },
 		boxWeights = { Basic = 36, Rare = 35, Epic = 21, Legendary = 8 },
 		layerColors = { rgb(190, 110, 90), rgb(160, 88, 72), rgb(120, 66, 56) }, hole = rgb(48, 30, 28) },
-	{ id = 5, name = "Legend Volcano", theme = "Legendary Relics", emoji = "🌋", soil = "Rock",
+	{ id = 5, name = "Legend Volcano", theme = "Legendary Tech", emoji = "🌋", soil = "Rock", minPrestige = 1,
 		layers = { 3, 4 }, layerHp = 4, unlockCost = 400000, valueMult = 120, boxCount = { 3, 5 },
-		boxWeights = { Basic = 25, Rare = 35, Epic = 27, Legendary = 13 },
+		boxWeights = { Basic = 0, Rare = 40, Epic = 35, Legendary = 25 }, -- pas de Common dans ce monde
 		layerColors = { rgb(95, 80, 80), rgb(70, 55, 58), rgb(50, 36, 40) }, hole = rgb(140, 40, 20) },
 }
 
--- ARTEFACTS (designs originaux, sans marque réelle) ----------------------
+-- ARTEFACTS ------------------------------------------------------------------
+-- size = vraie taille (plus grande dimension, en mètres). Marques parodiques (décision de l'auteur) :
+-- Patatstion, TIBOX, INT ENDO, BLOXSUNG, PAPLE ; jamais les vraies marques ni leurs logos.
 Config.Artifacts = {
-	-- Région 1 : jeu vidéo
-	{ id = "r1_manette", region = 1, rarity = "Common", name = "Pixel Controller", emoji = "🎮" },
-	{ id = "r1_cartouche", region = 1, rarity = "Common", name = "Golden Cartridge", emoji = "💾" },
-	{ id = "r1_joystick", region = 1, rarity = "Rare", name = "Arcade Joystick", emoji = "🕹️" },
-	{ id = "r1_poche", region = 1, rarity = "Epic", name = "Pocket Console", emoji = "📟" },
-	{ id = "r1_borne", region = 1, rarity = "Legendary", name = "Mini Arcade Cabinet", emoji = "👾" },
-	-- Consoles (modèles 3D téléchargés, logos effacés : assets/models, crédits dans assets/models/CREDITS.md)
-	{ id = "r1_bois", region = 1, rarity = "Common", name = "Woodgrain Console", emoji = "🕹️" },
-	{ id = "r1_grise", region = 1, rarity = "Common", name = "Gray Disc Console", emoji = "💿" },
-	{ id = "r1_noire", region = 1, rarity = "Rare", name = "Slim Disc Console", emoji = "📀" },
-	{ id = "r1_portable", region = 1, rarity = "Rare", name = "Widescreen Handheld", emoji = "📱" },
-	{ id = "r1_blanche", region = 1, rarity = "Epic", name = "Slim White Console", emoji = "🎮" },
-	{ id = "r1_tour", region = 1, rarity = "Legendary", name = "Next-Gen Tower", emoji = "🗼" },
-	-- Région 2 : musique
-	{ id = "r2_cassette", region = 2, rarity = "Common", name = "Mixtape Cassette", emoji = "📼" },
-	{ id = "r2_casque", region = 2, rarity = "Common", name = "Retro Headphones", emoji = "🎧" },
-	{ id = "r2_vinyle", region = 2, rarity = "Rare", name = "Shiny Vinyl", emoji = "💿" },
-	{ id = "r2_radio", region = 2, rarity = "Epic", name = "Giant Boombox", emoji = "📻" },
-	{ id = "r2_guitare", region = 2, rarity = "Legendary", name = "Star Guitar", emoji = "🎸" },
-	-- Région 3 : années 2000
-	{ id = "r3_clapet", region = 3, rarity = "Common", name = "Flip Phone", emoji = "📱" },
-	{ id = "r3_oeuf", region = 3, rarity = "Common", name = "Virtual Pet", emoji = "🥚" },
-	{ id = "r3_mp3", region = 3, rarity = "Rare", name = "MP3 Player", emoji = "🎵" },
-	{ id = "r3_photo", region = 3, rarity = "Epic", name = "Disposable Camera", emoji = "📷" },
-	{ id = "r3_ordi", region = 3, rarity = "Legendary", name = "Bubble Computer", emoji = "🖥️" },
-	-- Région 4 : figurines
-	{ id = "r4_robot", region = 4, rarity = "Common", name = "Robot Figure", emoji = "🤖" },
-	{ id = "r4_toupie", region = 4, rarity = "Common", name = "Battle Top", emoji = "🌀" },
-	{ id = "r4_dino", region = 4, rarity = "Rare", name = "Action Dino", emoji = "🦖" },
-	{ id = "r4_heros", region = 4, rarity = "Epic", name = "Masked Hero", emoji = "🦸" },
-	{ id = "r4_fusee", region = 4, rarity = "Legendary", name = "Collector Rocket", emoji = "🚀" },
-	-- Région 5 : trésors cultes
-	{ id = "r5_disquette", region = 5, rarity = "Common", name = "Ancient Floppy Disk", emoji = "💽" },
-	{ id = "r5_vr", region = 5, rarity = "Common", name = "Prototype VR Headset", emoji = "🥽" },
-	{ id = "r5_holo", region = 5, rarity = "Rare", name = "Hologram Crystal", emoji = "🔮" },
-	{ id = "r5_couronne", region = 5, rarity = "Epic", name = "Champion's Crown", emoji = "👑" },
-	{ id = "r5_dragon", region = 5, rarity = "Legendary", name = "Pixel Dragon Egg", emoji = "🐉" },
+	-- Seulement les modèles 3D fournis par l'auteur. L'id garde son ancien préfixe (r1_, r3_…) : il est sauvegardé ;
+	-- c'est `region` qui place l'objet dans un monde.
+	-- Monde 1 : rétro (doit aller vite) : 5 Common, 2 Rare, 1 Epic
+	{ id = "r1_manette", region = 1, rarity = "Common", name = "INT ENDO Controller", size = 0.15, emoji = "🎮" },
+	{ id = "r1_pad", region = 1, rarity = "Common", name = "Patatstion Controller", size = 0.15, emoji = "🎮" },
+	{ id = "r1_bois", region = 1, rarity = "Common", name = "Woodgrain Console", size = 0.36, emoji = "🕹️" },
+	{ id = "r1_joystick", region = 1, rarity = "Common", name = "Arcade Joystick", size = 0.3, emoji = "🕹️" },
+	{ id = "r1_grise", region = 1, rarity = "Common", name = "Patatstion", size = 0.27, emoji = "💿" },
+	{ id = "r1_mouvement", region = 1, rarity = "Rare", name = "INT ENDO Motion Console", size = 0.22, emoji = "🎮" },
+	{ id = "r1_poche", region = 1, rarity = "Rare", name = "INT ENDO Pocket Console", size = 0.15, emoji = "📟" },
+	{ id = "r1_noire", region = 1, rarity = "Epic", name = "Patatstion 2", size = 0.3, emoji = "📀" },
+	-- Monde 2 : consoles : 5 Common, 1 Rare, 1 Epic, 1 Legendary (prestige à la fin du monde 2)
+	{ id = "r1_croix", region = 2, rarity = "Common", name = "TIBOX 360 Controller", size = 0.16, emoji = "🎮" },
+	{ id = "r1_boite", region = 2, rarity = "Common", name = "TIBOX 360", size = 0.31, emoji = "💡" },
+	{ id = "r1_portable", region = 2, rarity = "Common", name = "Patatstion Vita", size = 0.18, emoji = "📱" },
+	{ id = "r1_media", region = 2, rarity = "Common", name = "TIBOX One", size = 0.33, emoji = "📦" },
+	{ id = "r3_brique", region = 2, rarity = "Common", name = "PAPLE Phone 6", size = 0.14, emoji = "📱" },
+	{ id = "r1_gros", region = 2, rarity = "Rare", name = "TIBOX", size = 0.32, emoji = "❎" },
+	{ id = "r1_blanche", region = 2, rarity = "Epic", name = "Patatstion 4", size = 0.3, emoji = "🎮" },
+	{ id = "r1_tour", region = 2, rarity = "Legendary", name = "Patatstion 5", size = 0.39, emoji = "🗼" },
+	-- Monde 3 (après le prestige) : téléphones et ordinateurs : 3 Common, 3 Rare, 3 Epic, 1 Legendary — manque 1 Common
+	{ id = "r3_portable", region = 3, rarity = "Common", name = "Office Laptop", size = 0.38, emoji = "💻" },
+	{ id = "r3_clavier", region = 3, rarity = "Common", name = "Rainbow Keyboard", size = 0.36, emoji = "⌨️" },
+	{ id = "r3_notch", region = 3, rarity = "Rare", name = "PAPLE Phone X", size = 0.145, emoji = "📱" },
+	{ id = "r3_terminal", region = 3, rarity = "Rare", name = "Vintage Terminal", size = 0.6, emoji = "🖥️" },
+	{ id = "r3_ecran", region = 3, rarity = "Rare", name = "Curved Monitor", size = 0.8, emoji = "🖥️" },
+	{ id = "r3_ordi", region = 3, rarity = "Epic", name = "PAPLE Bubble Computer", size = 0.4, emoji = "🖥️" },
+	{ id = "r3_alu", region = 3, rarity = "Epic", name = "PAPLE Book", size = 0.31, emoji = "💻" },
+	{ id = "r3_tablette", region = 3, rarity = "Epic", name = "PAPLE Pad Pro", size = 0.28, emoji = "📲" },
+	{ id = "r3_triple", region = 3, rarity = "Legendary", name = "PAPLE Phone 18 Pro", size = 0.165, emoji = "📱" },
+	-- Monde 4 : setup de joueur. Prévu : 5 Common, 3 Rare, 2 Epic, 2 Legendary — manquent 4 Common, 1 Rare, 1 Epic, 1 Legendary
+	{ id = "r1_pro", region = 4, rarity = "Common", name = "TIBOX Controller", size = 0.155, emoji = "🎮" },
+	{ id = "r1_vague", region = 4, rarity = "Rare", name = "Patatstion 5 Controller", size = 0.16, emoji = "🎮" },
+	{ id = "r3_fauteuil", region = 4, rarity = "Rare", name = "Gamer Chair", size = 1.3, emoji = "🪑" },
+	{ id = "r3_tour", region = 4, rarity = "Epic", name = "Gamer Tower", size = 0.48, emoji = "🖥️" },
+	{ id = "r1_monolithe", region = 4, rarity = "Legendary", name = "TIBOX Series X", size = 0.3, emoji = "⬛" },
+	-- Monde 5 : légendes. Prévu : 2 Rare, 2 Epic, 4 Legendary — manquent 2 Rare, 2 Epic, 2 Legendary
+	{ id = "r3_carte", region = 5, rarity = "Legendary", name = "Monster Graphics Card", size = 0.32, emoji = "🟩" },
+	{ id = "r5_vr", region = 5, rarity = "Legendary", name = "BLOXSUNG VR Headset", size = 0.2, emoji = "🥽" },
 }
 
 -- ARBRE DE RECHERCHE (refonte 2026-11-30, décision de l'auteur)
@@ -304,35 +314,36 @@ Config.Icons = {
 	hud_store = "rbxassetid://78670453006118",
 	r1_blanche = "rbxassetid://108939483568854",
 	r1_bois = "rbxassetid://107306441083977",
-	r1_borne = "rbxassetid://133408376202481",
-	r1_cartouche = "rbxassetid://85650880411284",
+	r1_boite = "rbxassetid://98613189093817",
+	r1_croix = "rbxassetid://108718499172978",
 	r1_grise = "rbxassetid://96632091892131",
+	r1_gros = "rbxassetid://87270192189081",
 	r1_joystick = "rbxassetid://133641562219196",
 	r1_manette = "rbxassetid://77628996970955",
+	r1_media = "rbxassetid://70375941778427",
+	r1_monolithe = "rbxassetid://134307913676985",
+	r1_mouvement = "rbxassetid://98769043066731",
 	r1_noire = "rbxassetid://133895418704690",
+	r1_pad = "rbxassetid://130470831956124",
 	r1_poche = "rbxassetid://104478718562935",
 	r1_portable = "rbxassetid://96790873398382",
+	r1_pro = "rbxassetid://78156447830993",
 	r1_tour = "rbxassetid://121286258960794",
-	r2_casque = "rbxassetid://113785178860586",
-	r2_cassette = "rbxassetid://83937448897286",
-	r2_guitare = "rbxassetid://75561038063945",
-	r2_radio = "rbxassetid://97171291936471",
-	r2_vinyle = "rbxassetid://87864175038294",
-	r3_clapet = "rbxassetid://135510503356894",
-	r3_mp3 = "rbxassetid://93375182928109",
-	r3_oeuf = "rbxassetid://120296900507823",
-	r3_ordi = "rbxassetid://90524530654912",
-	r3_photo = "rbxassetid://140034504409047",
-	r4_dino = "rbxassetid://80610271288299",
-	r4_fusee = "rbxassetid://135218248945384",
-	r4_heros = "rbxassetid://111962761997295",
-	r4_robot = "rbxassetid://138602780463669",
-	r4_toupie = "rbxassetid://138206623280959",
-	r5_couronne = "rbxassetid://108521097899010",
-	r5_disquette = "rbxassetid://117096510072641",
-	r5_dragon = "rbxassetid://107517710249041",
-	r5_holo = "rbxassetid://74181304039266",
-	r5_vr = "rbxassetid://101561714248441",
+	r1_vague = "rbxassetid://96187930041937",
+	r3_alu = "rbxassetid://115164588801705",
+	r3_brique = "rbxassetid://75581852001073",
+	r3_carte = "rbxassetid://70611880228888",
+	r3_clavier = "rbxassetid://121712153395585",
+	r3_ecran = "rbxassetid://100335457347766",
+	r3_fauteuil = "rbxassetid://97459746116881",
+	r3_notch = "rbxassetid://120221523724072",
+	r3_ordi = "rbxassetid://132696857571704",
+	r3_portable = "rbxassetid://132429745223449",
+	r3_tablette = "rbxassetid://89243850805436",
+	r3_terminal = "rbxassetid://85992180602203",
+	r3_tour = "rbxassetid://103168648833787",
+	r3_triple = "rbxassetid://99229680084384",
+	r5_vr = "rbxassetid://117841902659696",
 }
 
 -- INDEX ---------------------------------------------------------------------

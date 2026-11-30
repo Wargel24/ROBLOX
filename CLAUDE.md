@@ -60,7 +60,9 @@ Vérifier les textes : `python tools/check_texts.py` doit répondre 0 chaîne fr
 - **Le serveur décide de tout ce qui vaut quelque chose** (argent, drops, niveaux). Le client affiche et envoie des intentions ; valider chaque argument de remote côté serveur.
 - L'équilibrage se fait uniquement dans `Config`.
 - Données sauvegardées : clés texte seulement (ex. `displayed["1"]`, `collections["2"]`), jamais de clés numériques creuses.
-- Univers, noms et objets 100 % originaux : objets pop culture reconnaissables par la forme, sans marque ni logo réel.
+- Univers et noms originaux : objets pop culture reconnaissables par la forme, sans vraie marque ni logo. Marques parodiques autorisées (décision de l'auteur) : Patatstion, TIBOX, INT ENDO, BLOXSUNG, PAPLE.
+- Objets du musée : uniquement les modèles 3D fournis par l'auteur (plus aucun objet fait dans Blender). Répartition voulue par monde dans `Config.Artifacts` (commentaires) ; prestige à la fin du monde 2, mondes 3 à 5 après le prestige.
+- Objets posés : à leur vraie taille (`size` en mètres × `Config.Display.studsPerMeter`) sur un socle cube (`Config.Pedestal`, blanc ; paliers de couleur prévus).
 - Mobile d'abord : boutons au pouce, pas de glisser-déposer obligatoire, menus à droite (le joystick est à gauche). Un seul signal « prochaine action » à la fois.
 - Garde-fous public jeune : taux de drop affichés, box obtenues uniquement en jouant, pas de pop-up d'achat après un échec.
 - **Textes du jeu en ANGLAIS** (UI, panneaux, tutoriel, notifications, noms d'objets) : public mondial. Les textes encore en français dans `src/` sont à traduire. Cette doc reste en français.

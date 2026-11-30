@@ -264,6 +264,21 @@ local function itemKey(data, p)
 	return ("%s:%d:%d:%d:%d:%d"):format(p.id, owned and owned.level or 1, p.f, p.x, p.z, p.r)
 end
 
+-- « +$X/s » sous le niveau de chaque objet posé (part de l'objet dans le revenu du musée)
+local function updateRates(plot, data)
+	local folder = plot:FindFirstChild("Items")
+	if not folder or not data then
+		return
+	end
+	local interval = S.Progression.VisitorInterval(data)
+	for _, m in folder:GetChildren() do
+		local p = data.placed[m.Name]
+		if p then
+			Visuals.setRate(m, S.Progression.ArtifactValue(data, p.id) / interval)
+		end
+	end
+end
+
 local function renderItems(plot, data)
 	local folder = plot:FindFirstChild("Items")
 	if not folder then
@@ -289,14 +304,11 @@ local function renderItems(plot, data)
 			m:SetAttribute("PlotIndex", plotIndex)
 			m:SetAttribute("Floor", p.f)
 			m:PivotTo(Museum.FloorCFrame(plot, p.f, p.x, p.z) * CFrame.Angles(0, p.r * math.pi / 2, 0))
-			-- Sur le modèle entier : un clic sur n'importe quelle pièce de l'objet compte
-			local cd = Instance.new("ClickDetector")
-			cd.Name = "ItemClick"
-			cd.MaxActivationDistance = 400
-			cd.Parent = m
+			-- Pas cliquable : les infos (niveau, argent par seconde) sont au-dessus de l'objet
 			m.Parent = folder
 		end
 	end
+	updateRates(plot, data)
 end
 
 local function depositText(d)
@@ -765,6 +777,7 @@ function Museum.Start()
 			task.wait(1)
 			for player, plot in playerPlot do
 				local data = S.Data.Get(player)
+				updateRates(plot, data) -- recherche, collections, prestige changent le revenu
 				local folder = plot.Backroom:FindFirstChild("Deposits")
 				if data and folder then
 					for _, m in folder:GetChildren() do

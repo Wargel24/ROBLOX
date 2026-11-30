@@ -218,8 +218,9 @@ function Dig.Begin(player)
 					table.insert(free, i)
 				end
 			end
-			if #free > 0 then
-				local pool = Config.ArtifactsByRegion[region.id].Common
+			local byRarity = Config.ArtifactsByRegion[region.id]
+			local pool = #byRarity.Common > 0 and byRarity.Common or byRarity.Rare
+			if #free > 0 and #pool > 0 then
 				s.loose[free[rng:NextInteger(1, #free)]] = pool[rng:NextInteger(1, #pool)]
 			end
 		end

@@ -14,3 +14,4 @@ assets/blender/out/fbx/
 # Copies sans logos et vues de contrôle (régénérables)
 assets/models/clean/
 assets/blender/out/check/
+__pycache__/

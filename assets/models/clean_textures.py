@@ -29,8 +29,33 @@ FIX = {
     "ps_vita": {4: [(0.495, 0.31, 0.56, 0.40), (0.27, 0.08, 0.31, 0.125), (0.595, 0.14, 0.67, 0.56)]},
     "psx_-_gameboy": {0: [(0.66, 0.695, 0.83, 0.76), (0.68, 0.61, 0.80, 0.65)]},
     "sony_playstation_5": {},
+    # Lot 2
+    "iphone_6_model": {3: [(0.0, 0.0, 1.0, 1.0)]},
+    "macbook": {0: [(0.19, 0.11, 0.30, 0.22)]},
+    "playstation_5_dualsense": {7: [(0.43, 0.44, 0.51, 0.55)]},
+    "sony_playstation_one_controller": {0: [(0.02, 0.10, 0.17, 0.25)]},
+    "xbox_360_controller": {0: [(0.0, 0.895, 0.095, 0.99)]},
+    "xbox_controller": {0: [(0.51, 0.92, 0.66, 0.99)], 1: [(0.0, 0.0, 1.0, 1.0)]},
+    "xbox_one": {0: [(0.11, 0.12, 0.18, 0.19), (0.0, 0.32, 0.21, 0.44)]},
+    "black_gaming_chair": {0: [(0.44, 0.11, 0.49, 0.23), (0.43, 0.49, 0.53, 0.56), (0.29, 0.85, 0.33, 0.93)]},
+    "hyperx_gaming_keyboard_low_poly": {0: [(0.10, 0.07, 0.135, 0.13)]},
+    "ibm_5110": {0: [(0.04, 0.73, 0.21, 0.86)]},
+    "apple_iphone_18_pro_max_burgundy_2026": {},
+    "iphone_x": {},
+    "pc_gamer_-_low_poly": {},
+    "rtx_3090_asus_rog_strix_white_edition_videocard": {},
+    "portable_computer_laptop_notebook_computer": {},
+    "imac_g3_-_upgraded": {},
+    "xbox_series_x_console": {},
+    "xbox_360_fat_low_poly": {},
+    # Lot 3
+    "wii_console": {},
+    "samsung_vr": {},
+    "apple_ipad_pro_2020": {},
+    "xbox_first_generation": {},
+    "model_curved_screen": {},
 }
-SCREENS = {"ps_vita": (7, 9)}  # images d'écran remplacées entièrement
+SCREENS = {"ps_vita": (7, 9), "portable_computer_laptop_notebook_computer": (0,)}  # images d'écran remplacées entièrement
 
 
 def ring_color(im, box):
@@ -46,11 +71,11 @@ def ring_color(im, box):
     return tuple(int(statistics.median(c[i] for c in cols)) for i in range(len(cols[0])))
 
 
-def screen(size):
+def screen(size, full=False):
     w, h = size
     im = Image.new("RGB", size, (12, 12, 14))
     px = im.load()
-    x0, x1 = int(w * 0.03), int(w * 0.59)
+    x0, x1 = (0, w) if full else (int(w * 0.03), int(w * 0.59))
     for x in range(x0, x1):
         t = (x - x0) / (x1 - x0)
         c = (int(20 + 60 * t), int(70 + 110 * t), int(190 + 50 * t))
@@ -75,7 +100,7 @@ def patch(name):
         im = Image.open(io.BytesIO(bytes(binc[off:off + bv["byteLength"]])))
         im = im.convert("RGBA" if im.mode in ("RGBA", "LA", "P") else "RGB")
         if i in screens:
-            im = screen(im.size)
+            im = screen(im.size, full=name != "ps_vita")
         d = ImageDraw.Draw(im)
         for b in fixes.get(i, []):
             box = (int(b[0] * im.width), int(b[1] * im.height), int(b[2] * im.width), int(b[3] * im.height))

@@ -125,6 +125,24 @@ function Progression.HasRegion(data, id)
 	return table.find(data.regions, id) ~= nil
 end
 
+-- Objets différents trouvés dans le monde du prestige (Config.Prestige.requiredRegion)
+function Progression.PrestigeFinds(data)
+	local n = 0
+	local pool = Config.ArtifactsByRegion[Config.Prestige.requiredRegion]
+	for _, id in pool and pool.all or {} do
+		if data.artifacts[id] then
+			n += 1
+		end
+	end
+	return n
+end
+
+-- Prestige possible à la fin du monde 2 : monde débloqué et assez d'objets de ce monde trouvés
+function Progression.CanPrestige(data)
+	return Progression.HasRegion(data, Config.Prestige.requiredRegion)
+		and Progression.PrestigeFinds(data) >= Config.Prestige.requiredFinds
+end
+
 function Progression.CollectionCount(data)
 	local n = 0
 	for _ in data.collections do
@@ -226,7 +244,8 @@ function Progression.BuildState(player, data)
 		multiplier = Progression.IncomeMultiplier(data),
 		plotIndex = plot and plot:GetAttribute("PlotIndex") or 0,
 		nextWorkerCost = Config.WorkerCost(data.workers),
-		canPrestige = Progression.HasRegion(data, Config.Prestige.requiredRegion),
+		canPrestige = Progression.CanPrestige(data),
+		prestigeFinds = Progression.PrestigeFinds(data),
 	}
 end
 
@@ -403,6 +422,9 @@ function Progression.Start()
 		if not Progression.HasRegion(data, regionId - 1) then
 			return false, "Unlock the previous region first"
 		end
+		if region.minPrestige and data.prestige < region.minPrestige then
+			return false, "Sign the Buyout (prestige) first"
+		end
 		if data.money < region.unlockCost then
 			return false, "Not enough money"
 		end
@@ -432,8 +454,9 @@ function Progression.Start()
 		if S.Dig.IsDigging(player) then
 			return false, "Finish your dig first"
 		end
-		if not Progression.HasRegion(data, Config.Prestige.requiredRegion) then
-			return false, "Unlock region 3 to sign the contract"
+		if not Progression.CanPrestige(data) then
+			return false, ("Find %d treasures in %s first"):format(
+				Config.Prestige.requiredFinds, Config.Regions[Config.Prestige.requiredRegion].name)
 		end
 		doPrestige(player, data)
 		S.Museum.Refresh(player)

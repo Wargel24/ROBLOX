@@ -37,13 +37,61 @@ MODELS = {
     "r1_noire": ("beamstation_2", 8000, (0, 0, 0), "tex"),
     "r1_portable": ("ps_vita", 8000, (0, 0, -90), "bake"),
     "r1_blanche": ("play_station_4_-_white", 8000, (0, 0, 0), "bake"),
-    "r1_tour": ("sony_playstation_5", 12000, (0, 0, 0), "colors"),
+    "r1_tour": ("sony_playstation_5", 40000, (0, 0, 0), "colors"),
+    # Lot 2 : manettes et consoles (région 1), ordinateurs, téléphones, matériel de PC (région 3)
+    "r1_vague": ("playstation_5_dualsense", 8000, (0, 0, 180), "bake"),
+    "r1_pad": ("sony_playstation_one_controller", 8000, (0, 0, 0), "tex"),
+    "r1_croix": ("xbox_360_controller", 8000, (0, 0, 0), "tex"),
+    "r1_pro": ("xbox_controller", 8000, (0, 0, 0), "tex"),
+    "r1_boite": ("xbox_360_fat_low_poly", 8000, (0, 0, 0), "colors"),
+    "r1_media": ("xbox_one", 8000, (0, 0, 0), "colors"),
+    "r1_monolithe": ("xbox_series_x_console", 24000, (0, 0, 0), "colors"),
+    "r3_ordi": ("imac_g3_-_upgraded", 8000, (0, 0, 90), "colors"),
+    "r3_brique": ("iphone_6_model", 8000, (0, 0, 0), "bake"),
+    "r3_notch": ("iphone_x", 8000, (45, 0, 0), "colors"),
+    "r3_triple": ("apple_iphone_18_pro_max_burgundy_2026", 8000, (0, 0, 180), "colors"),
+    "r3_portable": ("portable_computer_laptop_notebook_computer", 8000, (0, 0, -90), "bake"),
+    "r3_alu": ("macbook", 8000, (0, 0, 0), "tex"),
+    "r3_terminal": ("ibm_5110", 8000, (0, 0, 0), "bake"),
+    "r3_clavier": ("hyperx_gaming_keyboard_low_poly", 8000, (0, 0, 0), "tex"),
+    "r3_tour": ("pc_gamer_-_low_poly", 8000, (0, 0, 0), "bake"),
+    "r3_carte": ("rtx_3090_asus_rog_strix_white_edition_videocard", 30000, (0, 0, 0), "colors"),
+    "r3_fauteuil": ("black_gaming_chair", 8000, (0, 0, 0), "tex"),
+    # Lot 3
+    "r1_mouvement": ("wii_console", 8000, (0, 0, 0), "tex"),
+    "r1_gros": ("xbox_first_generation", 60000, (0, 0, 0), "colors"),
+    "r3_tablette": ("apple_ipad_pro_2020", 10000, (-90, 0, 0), "colors"),
+    "r5_vr": ("samsung_vr", 12000, (0, 0, 0), "colors"),
+    "r3_ecran": ("model_curved_screen", 8000, (0, 0, -90), "colors"),
 }
 # Pièces retirées (nom du matériau) : sol du décor, logo en relief
 DROP = {
     "r1_noire": ("Material",),
     "r1_blanche": ("Color_I11", "Color_008"),
+    "r1_monolithe": ("Xbox", "Metal"),
+    "r3_triple": ("COLOUR_Cherry_Apple", "COLOUR_Cherry_Backpanel"),
+    "r3_carte": ("ROGlogo1", "ROGSTRIX", "GEFARCERTX", "ROGlogo", "ROGtextur", "Curve"),
+    "r3_tablette": ("Material.002",),
+    "r1_gros": ("Gray",),
+    "r3_portable": ("Niraj_01", "Niraj_02", "Niraj_03", "Niraj_04", "Niraj_Ha", "Niraj_Pa", "Niraj_Sh", "Niraj_Sk"),
 }
+# Couleur (linéaire) des pièces sans couleur dans le GLB, mode « colors »
+DEFAULT_COLOR = {"r1_media": (0.012, 0.012, 0.014)}
+# Couleur de base de chaque matériau, lue dans le GLB (plus sûr que les nœuds créés par l'import)
+FACTORS = {}
+
+
+def read_factors(path):
+    import json
+    import struct
+    data = open(path, "rb").read()
+    n = struct.unpack("<I", data[12:16])[0]
+    j = json.loads(data[20:20 + n])
+    FACTORS.clear()
+    for m in j.get("materials", []):
+        f = m.get("pbrMetallicRoughness", {}).get("baseColorFactor")
+        if f and m.get("name"):
+            FACTORS[m["name"]] = tuple(f[:3])
 
 
 def tri_count(o):
@@ -73,10 +121,11 @@ def load(item):
     glb, max_tris, rot, mode = MODELS[item]
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=os.path.join(CLEAN, glb + ".glb"))
+    read_factors(os.path.join(CLEAN, glb + ".glb"))
     drop = DROP.get(item, ())
     for o in [o for o in bpy.data.objects if o.type == "MESH"]:
-        names = [m.name.split(".")[0] for m in o.data.materials if m]
-        if names and all(n in drop for n in names):
+        mats = [m.name for m in o.data.materials if m]
+        if mats and all(n in drop or n.split(".")[0] in drop for n in mats):
             bpy.data.objects.remove(o, do_unlink=True)
     meshes = [o for o in bpy.data.objects if o.type == "MESH"]
     # Une seule pièce, transformations appliquées
@@ -171,16 +220,23 @@ def keep_texture(obj, item):
 
 
 def split_colors(obj, item):
-    """Mode « colors » : une pièce par matériau, nommée NN_R_G_B_F pour tools/ImportItemModels.luau."""
+    """Mode « colors » : une pièce par couleur, nommée NN_R_G_B_F pour tools/ImportItemModels.luau.
+    Les matériaux de même couleur sont réunis ; MODELS[item][1] = triangles pour tout l'objet,
+    partagés entre les pièces (Roblox : 20 000 max par pièce)."""
     select_only([obj])
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.mesh.separate(type="MATERIAL")
     bpy.ops.object.mode_set(mode="OBJECT")
-    parts = [o for o in bpy.data.objects if o.type == "MESH"]
-    for o in parts:
-        decimate(o, MODELS[item][1])
-    for i, o in enumerate(parts):
+    # Pièce trop grosse pour Roblox : coupée en morceaux détachés, regroupés plus bas
+    for o in [o for o in bpy.data.objects if o.type == "MESH" and tri_count(o) > 19000]:
+        select_only([o])
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.mesh.separate(type="LOOSE")
+        bpy.ops.object.mode_set(mode="OBJECT")
+    groups = {}
+    for o in [o for o in bpy.data.objects if o.type == "MESH"]:
         mat = o.data.materials[o.data.polygons[0].material_index] if o.data.polygons else None
         col, flag = (0.8, 0.8, 0.8), "P"
         if mat:
@@ -190,20 +246,51 @@ def split_colors(obj, item):
                 if bsdf.inputs["Metallic"].default_value > 0.5:
                     flag = "M"
                 em = bsdf.inputs.get("Emission Strength")
-                if em and em.default_value > 0 and max(bsdf.inputs["Emission Color"].default_value[:3]) > 0.1:
+                ec = bsdf.inputs.get("Emission Color")
+                if em and em.default_value > 0 and ec and not ec.is_linked and max(ec.default_value[:3]) > 0.1:
                     flag = "N"
             if mat.name.split(".")[0] == "Light":
                 flag = "N"
+            base = mat.name if mat.name in FACTORS else mat.name.rsplit(".", 1)[0]
+            if base in FACTORS:
+                col = FACTORS[base]
+            elif item in DEFAULT_COLOR:
+                col = DEFAULT_COLOR[item]
         srgb = [255 * (c * 12.92 if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055) for c in col]
-        srgb = [max(22, min(255, round(c))) for c in srgb]  # pas de noir pur (illisible en jeu)
-        o.name = "%02d_%d_%d_%d_%s" % (i + 1, srgb[0], srgb[1], srgb[2], flag)
+        srgb = tuple(max(22, min(255, round(c))) for c in srgb)  # pas de noir pur (illisible en jeu)
+        key = (tuple(c // 6 for c in srgb), flag)
+        groups.setdefault(key, []).append((o, srgb, flag, col))
+    # Une couleur peut donner plusieurs pièces : chaque pièce ≤ 19 000 triangles avant simplification
+    chunks = []
+    for objs in groups.values():
+        cur, n = [], 0
+        for x in sorted(objs, key=lambda x: -tri_count(x[0])):
+            t = tri_count(x[0])
+            if cur and n + t > 19000:
+                chunks.append(cur)
+                cur, n = [], 0
+            cur.append(x)
+            n += t
+        chunks.append(cur)
+    parts = []
+    for objs in chunks:
+        o, srgb, flag, col = objs[0]
+        if len(objs) > 1:
+            select_only([x[0] for x in objs], o)
+            bpy.ops.object.join()
         o.data.materials.clear()
-        m = bpy.data.materials.new(o.name)
+        m = bpy.data.materials.new("c")
         m.diffuse_color = (*col, 1)
         m.use_nodes = True
         m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*col, 1)
         o.data.materials.append(m)
-    return parts
+        parts.append((o, srgb, flag))
+    total = sum(tri_count(o) for o, _, _ in parts) or 1
+    budget = MODELS[item][1]
+    for i, (o, srgb, flag) in enumerate(parts):
+        decimate(o, min(19000, max(400, int(budget * tri_count(o) / total))))
+        o.name = "%02d_%d_%d_%d_%s" % (i + 1, srgb[0], srgb[1], srgb[2], flag)
+    return [o for o, _, _ in parts]
 
 
 def bake(obj, item, tex_size=1024):
