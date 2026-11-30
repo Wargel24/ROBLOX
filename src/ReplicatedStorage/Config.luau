@@ -10,10 +10,10 @@ Config.GameName = "Dig It! Treasure Museum"
 -- RARETÉS ---------------------------------------------------------------
 Config.RarityOrder = { "Common", "Rare", "Epic", "Legendary" }
 Config.Rarity = {
-	Common = { name = "Common", color = Color3.fromRGB(185, 185, 190), rank = 1, baseValue = 1, sell = 5 },
-	Rare = { name = "Rare", color = Color3.fromRGB(60, 150, 255), rank = 2, baseValue = 3, sell = 20 },
-	Epic = { name = "Epic", color = Color3.fromRGB(175, 90, 255), rank = 3, baseValue = 8, sell = 80 },
-	Legendary = { name = "Legendary", color = Color3.fromRGB(255, 196, 40), rank = 4, baseValue = 20, sell = 300 },
+	Common = { name = "Common", color = Color3.fromRGB(70, 215, 60), rank = 1, baseValue = 1, sell = 5 },
+	Rare = { name = "Rare", color = Color3.fromRGB(20, 160, 255), rank = 2, baseValue = 3, sell = 20 },
+	Epic = { name = "Epic", color = Color3.fromRGB(180, 60, 255), rank = 3, baseValue = 8, sell = 80 },
+	Legendary = { name = "Legendary", color = Color3.fromRGB(255, 180, 0), rank = 4, baseValue = 20, sell = 300 },
 }
 
 -- BOX (taille = rareté) ---------------------------------------------------

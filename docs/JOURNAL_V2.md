@@ -119,3 +119,37 @@ Trouvé, **laissé pour la phase 2** (disposition de l'écran, pas de la traduct
 | Mobile | 4 | Le bandeau trop long est corrigé ; la fenêtre de chat qui cache un titre et le chevauchement en écran étroit restent pour la phase 2. |
 | Joli | — | Hors sujet de cette phase (style en phase 2). |
 | Fidèle à la vision | 5 | Tout le jeu en anglais, noms validés par l'auteur appliqués à l'identique. |
+
+### Validation
+- ✅ Validée par l'auteur le 2026-11-30.
+
+---
+
+## Phase 2 — Nouveau style d'interface (en cours, 2026-11-30)
+
+### Décisions de l'auteur
+- Argent + jetons + bonus amis : **en haut à droite** (le bas gauche est la zone du joystick sur téléphone).
+- Police : **FredokaOne partout**. Icônes : **emojis pour l'instant**, icônes dessinées plus tard.
+- **Ouvrir une box lance directement la roue**, pas d'écran intermédiaire ; contenu et taux visibles dans l'Index (onglet Boxes, phase 9). Script mis à jour (phases 6 et 9).
+- Planche v2 **refusée** : « tons trop fades » → couleurs bien plus vives, jeu beaucoup plus lumineux.
+- **Caméra et déplacements de Roblox par défaut** : la vue plongeante fixe est supprimée (`init.client`).
+
+### Fait
+- `UIKit` : briques du style v2 (`Theme`, `Role`, `text` à taille plafonnée, `roleButton`, `panel` clair à bandeau cyan et bouton fermer rouge, `tile`, `itemCard`, `counter`, pièce `token` violette, `compact`, `panelSize`, `minTouch`, `textPx`).
+- Palette passée en couleurs vives (cyan électrique, vert fluo, jaune, rose-rouge) ; raretés : Common devient **vert vif** (était gris), Rare bleu, Epic violet, Legendary or.
+- `tools/Lighting.luau` : éclairage plein soleil (lumière ambiante 70 → 150, ciel bleu sans voile, saturation +30 %, flou désactivé, sol vert vif). Appliqué à la place.
+- Mode compact (téléphone) : panneaux plus grands, cibles tactiles ≥ 44 px, textes ≥ 72 % de leur taille PC, menu de droite au-dessus du bouton Saut.
+
+### Auto-vérifications de la planche (défauts trouvés par Claude puis corrigés)
+| Défaut | Correction |
+|---|---|
+| Bouton fermer vide (« ✕ » absent de la police) | « X » |
+| Icônes jetons / recherche invisibles ou loin du nombre | pièce violette dessinée + `counter` (icône collée au nombre) |
+| Téléphone : boutons de barre 31 px de haut | barre plus haute + `minTouch` → 48 px |
+| Téléphone : textes des cartes 8–11 px | `textPx` → 16 px |
+| Téléphone : bouton Museum sous le bouton Saut | menu raccourci (bas du menu 442 px < haut du Saut 445 px) |
+| Téléphone : bouton fermer 37 px | taille minimale 44 px |
+| Éclairage v1 : blancs « brûlés » | exposition 0.25 → 0.05, éclat réduit |
+| Petit panneau : bandeau titre minuscule | bandeau de hauteur fixe (≥ 48 px) |
+
+Captures : `docs/captures/phase2/`.

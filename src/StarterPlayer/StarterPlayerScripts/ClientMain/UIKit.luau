@@ -34,6 +34,32 @@ UIKit.Vivid = {
 	outline = Color3.fromRGB(16, 18, 40),
 }
 
+-- STYLE V2 (refonte phase 2) : couleurs très vives, panneaux blancs, bandeau titre cyan électrique,
+-- boutons colorés par rôle. Règle : jamais de couleur « grisée » sauf pour ce qui est indisponible.
+UIKit.Theme = {
+	body = Color3.fromRGB(250, 250, 252), -- fond des panneaux : blanc lumineux
+	inner = Color3.fromRGB(228, 236, 250), -- cases et lignes dans un panneau (blanc bleuté)
+	innerEdge = Color3.fromRGB(150, 175, 215),
+	headerTop = Color3.fromRGB(0, 235, 255), -- bandeau titre : cyan électrique
+	headerBottom = Color3.fromRGB(0, 160, 255),
+	ink = Color3.fromRGB(35, 38, 70), -- texte foncé sur fond clair
+	inkSoft = Color3.fromRGB(90, 100, 140),
+	outline = Color3.fromRGB(20, 22, 48), -- contour des textes blancs et des boutons
+	money = Color3.fromRGB(90, 255, 60), -- vert fluo
+	token = Color3.fromRGB(185, 100, 255),
+	luck = Color3.fromRGB(255, 165, 0),
+}
+
+-- Une couleur par rôle : l'enfant comprend sans lire
+UIKit.Role = {
+	go = Color3.fromRGB(0, 215, 255), -- aller, naviguer, se téléporter
+	ok = Color3.fromRGB(50, 230, 60), -- valider, récupérer, acheter
+	special = Color3.fromRGB(255, 205, 0), -- spécial, récompense
+	danger = Color3.fromRGB(255, 60, 100), -- fermer, annuler
+	off = Color3.fromRGB(165, 170, 190), -- indisponible
+	dig = Color3.fromRGB(255, 125, 0), -- action principale : creuser
+}
+
 -- Épaisseur de contour proportionnelle à l'écran (fin sur téléphone, épais sur PC)
 function UIKit.px(n)
 	local cam = workspace.CurrentCamera
@@ -69,7 +95,7 @@ function UIKit.chunky(props)
 		LayoutOrder = props.LayoutOrder or 0, Parent = props.Parent,
 	})
 	UIKit.corner(b, props.Round or 0.28)
-	UIKit.gradient(b, color:Lerp(Color3.new(1, 1, 1), 0.25), color:Lerp(Color3.new(0, 0, 0), 0.18))
+	UIKit.gradient(b, color:Lerp(Color3.new(1, 1, 1), 0.18), color:Lerp(Color3.new(0, 0, 0), 0.1))
 	local stroke = UIKit.new("UIStroke", {
 		Color = UIKit.Vivid.outline, Thickness = UIKit.px(props.StrokePx or 3.5),
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = b,
@@ -107,23 +133,51 @@ function UIKit.badge(parent)
 	return badge
 end
 
--- Pièce d'or dessinée (pas d'emoji : rendu identique partout)
+-- Pièce dessinée (pas d'emoji : rendu identique partout). props.Kind = "gold" (défaut) ou "token" (violette)
+local COIN_STYLES = {
+	gold = { Color3.fromRGB(255, 230, 90), Color3.fromRGB(240, 150, 10), Color3.fromRGB(150, 80, 0), Color3.fromRGB(200, 120, 0), Color3.fromRGB(255, 245, 190), "★" },
+	token = { Color3.fromRGB(190, 140, 255), Color3.fromRGB(110, 60, 220), Color3.fromRGB(50, 20, 120), Color3.fromRGB(80, 40, 170), Color3.fromRGB(235, 220, 255), "T" },
+}
 function UIKit.coin(props)
+	local s = COIN_STYLES[props.Kind or "gold"]
 	local c = UIKit.new("Frame", {
-		BackgroundColor3 = Color3.new(1, 1, 1), Size = props.Size, Position = props.Position, AnchorPoint = props.AnchorPoint,
-		SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = props.ZIndex or 1, Parent = props.Parent,
+		Name = props.Name, BackgroundColor3 = Color3.new(1, 1, 1), Size = props.Size, Position = props.Position, AnchorPoint = props.AnchorPoint,
+		SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = props.ZIndex or 1, LayoutOrder = props.LayoutOrder or 0, Parent = props.Parent,
 	})
 	UIKit.corner(c, 0.5)
-	UIKit.gradient(c, Color3.fromRGB(255, 230, 90), Color3.fromRGB(240, 150, 10))
-	UIKit.new("UIStroke", { Color = Color3.fromRGB(150, 80, 0), Thickness = UIKit.px(3), Parent = c })
+	UIKit.gradient(c, s[1], s[2])
+	UIKit.new("UIStroke", { Color = s[3], Thickness = UIKit.px(3), Parent = c })
 	local inner = UIKit.new("Frame", {
 		BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromScale(0.62, 0.62), ZIndex = c.ZIndex, Parent = c,
 	})
 	UIKit.corner(inner, 0.5)
-	UIKit.new("UIStroke", { Color = Color3.fromRGB(200, 120, 0), Thickness = UIKit.px(2.5), Parent = inner })
-	UIKit.label({ Text = "★", TextColor3 = Color3.fromRGB(255, 245, 190), Size = UDim2.fromScale(0.8, 0.8), Position = UDim2.fromScale(0.1, 0.08), ZIndex = c.ZIndex, Parent = inner })
+	UIKit.new("UIStroke", { Color = s[4], Thickness = UIKit.px(2.5), Parent = inner })
+	UIKit.label({ Text = s[6], TextColor3 = s[5], Size = UDim2.fromScale(0.8, 0.8), Position = UDim2.fromScale(0.1, 0.08), ZIndex = c.ZIndex, Parent = inner })
 	return c
+end
+
+-- Compteur du HUD v2 : icône collée à gauche d'un nombre à contour, le tout aligné à droite.
+-- props.Icon = emoji, ou props.Coin = "gold" | "token" ; props.Height = hauteur de la ligne (échelle) ; props.Max = taille du texte.
+-- Renvoie la ligne et le label du nombre.
+function UIKit.counter(props)
+	local row = UIKit.new("Frame", { Name = props.Name, BackgroundTransparency = 1, Size = UDim2.fromScale(1, props.Height or 0.2), LayoutOrder = props.LayoutOrder or 0, Parent = props.Parent })
+	UIKit.new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right,
+		VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, UIKit.px(6)), SortOrder = Enum.SortOrder.LayoutOrder, Parent = row,
+	})
+	if props.Coin then
+		UIKit.coin({ Kind = props.Coin, Size = UDim2.fromScale(0.9, 0.9), LayoutOrder = 1, Parent = row })
+	elseif props.Icon then
+		UIKit.label({ Text = props.Icon, Size = UDim2.fromScale(0.95, 0.95), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = 1, Parent = row })
+	end
+	local value = UIKit.new("TextLabel", {
+		Name = "Value", BackgroundTransparency = 1, Font = Enum.Font.FredokaOne, Text = props.Text or "0",
+		TextColor3 = props.Color or Color3.new(1, 1, 1), TextSize = UIKit.textPx(props.Max or 30), AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromScale(0, 1), TextXAlignment = Enum.TextXAlignment.Right, LayoutOrder = 2, Parent = row,
+	})
+	UIKit.outlineText(value, UIKit.px(props.OutlinePx or 3), UIKit.Theme.outline)
+	return row, value
 end
 
 local SOUNDS = {
@@ -196,6 +250,166 @@ function UIKit.button(props)
 		UIKit.sound("ui", 1.1, 0.35)
 	end)
 	return b
+end
+
+-- Petit écran (téléphone tenu à l'horizontale, ~375 px de haut) : on agrandit panneaux et boutons
+-- pour que tout reste lisible et touchable au pouce (cibles ≥ 44 px).
+function UIKit.compact()
+	local cam = workspace.CurrentCamera
+	local h = cam and cam.ViewportSize.Y or 720
+	return h > 200 and h < 520
+end
+
+-- Taille de texte : comme px(), mais un téléphone garde au moins 72 % de la taille PC
+-- (sinon un titre de 22 px tombe à 11 px, illisible pour un enfant)
+function UIKit.textPx(n)
+	return math.max(UIKit.px(n), math.floor(n * 0.72 + 0.5))
+end
+
+-- Taille d'un panneau : (w, h) en proportion de l'écran sur PC, plus grand sur téléphone
+function UIKit.panelSize(w, h)
+	if UIKit.compact() then
+		return UDim2.fromScale(math.min(0.94, w * 1.35), math.min(0.86, h * 1.3))
+	end
+	return UDim2.fromScale(w, h)
+end
+
+-- Garantit une cible tactile d'au moins 44 px de haut
+function UIKit.minTouch(obj)
+	UIKit.new("UISizeConstraint", { MinSize = Vector2.new(0, 44), Parent = obj })
+	return obj
+end
+
+-- Texte v2 : taille automatique mais plafonnée (fini les titres géants à côté de lignes minuscules).
+-- props.Max = taille maxi « à 720 px de haut » (adaptée à l'écran) ; props.Outline = texte blanc à contour foncé.
+function UIKit.text(props)
+	local max = props.Max or 28
+	local outline = props.Outline
+	local p = {
+		BackgroundTransparency = 1, Font = Enum.Font.FredokaOne, TextScaled = true, Text = "",
+		TextColor3 = outline and Color3.new(1, 1, 1) or UIKit.Theme.ink,
+	}
+	for k, v in props do
+		if k ~= "Max" and k ~= "Outline" and k ~= "OutlinePx" then
+			p[k] = v
+		end
+	end
+	local l = UIKit.new("TextLabel", p)
+	UIKit.new("UITextSizeConstraint", { MaxTextSize = UIKit.textPx(max), MinTextSize = 8, Parent = l })
+	if outline then
+		UIKit.outlineText(l, UIKit.px(props.OutlinePx or 2.5), UIKit.Theme.outline)
+	end
+	return l
+end
+
+-- Bouton v2 : gros, coloré selon son rôle, texte blanc à contour. props.Role = "go" | "ok" | "special" | "danger" | "off" | "dig"
+function UIKit.roleButton(props)
+	local color = UIKit.Role[props.Role or "ok"] or props.Color
+	local b = UIKit.chunky({
+		Name = props.Name, Color = color, Size = props.Size, Position = props.Position, AnchorPoint = props.AnchorPoint,
+		SizeConstraint = props.SizeConstraint, LayoutOrder = props.LayoutOrder, Round = props.Round or 0.25,
+		StrokePx = props.StrokePx or 3, Parent = props.Parent,
+	})
+	local label = UIKit.text({
+		Text = props.Text or "", Outline = true, Max = props.Max or 30, OutlinePx = 2.5,
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.86, 0.66),
+		ZIndex = b.ZIndex + 1, Parent = b,
+	})
+	return b, label
+end
+
+-- Panneau v2 : corps clair, bandeau titre cyan, bouton fermer rouge carré.
+-- Renvoie le cadre, la zone de contenu et le bouton fermer.
+function UIKit.panel(props)
+	local T = UIKit.Theme
+	local root = UIKit.new("Frame", {
+		Name = props.Name or "Panel", BackgroundColor3 = T.body, AnchorPoint = props.AnchorPoint or Vector2.new(0.5, 0.5),
+		Position = props.Position or UDim2.fromScale(0.5, 0.53), Size = props.Size, SizeConstraint = props.SizeConstraint or Enum.SizeConstraint.RelativeXY,
+		ZIndex = props.ZIndex or 1, Parent = props.Parent,
+	})
+	UIKit.corner(root, 0.05)
+	UIKit.new("UIStroke", { Color = T.outline, Thickness = UIKit.px(4), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = root })
+	-- Bandeau titre
+	-- Bandeau de hauteur fixe (≥ 48 px) : même rendu sur un grand ou un petit panneau
+	local headerH = math.max(48, UIKit.textPx(64))
+	local header = UIKit.new("Frame", {
+		Name = "Header", BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, headerH),
+		ZIndex = root.ZIndex, Parent = root,
+	})
+	UIKit.corner(header, 0.3)
+	UIKit.gradient(header, T.headerTop, T.headerBottom)
+	-- Masque les coins arrondis du bas du bandeau (le bandeau colle au corps)
+	local flat = UIKit.new("Frame", {
+		BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Position = UDim2.fromScale(0, 0.5), Size = UDim2.fromScale(1, 0.5),
+		ZIndex = root.ZIndex, Parent = header,
+	})
+	UIKit.gradient(flat, T.headerTop:Lerp(T.headerBottom, 0.5), T.headerBottom)
+	UIKit.text({
+		Text = props.Title or "", Outline = true, Max = 40, OutlinePx = 3,
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromScale(0.7, 0.72),
+		ZIndex = root.ZIndex + 1, Parent = header,
+	})
+	-- Bouton fermer : carré rouge arrondi en haut à droite
+	local close = UIKit.chunky({
+		Name = "Close", Color = UIKit.Role.danger, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(0.985, 0, 0.5, 0),
+		Size = UDim2.fromScale(0.8, 0.8), SizeConstraint = Enum.SizeConstraint.RelativeYY, Round = 0.25, StrokePx = 3, Parent = header,
+	})
+	close.ZIndex = root.ZIndex + 1
+	UIKit.new("UISizeConstraint", { MinSize = Vector2.new(44, 44), Parent = close }) -- cible tactile minimale
+	UIKit.text({ Text = "X", Outline = true, Max = 40, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.7, 0.7), ZIndex = root.ZIndex + 2, Parent = close })
+	local pad = UIKit.px(14)
+	local content = UIKit.new("Frame", {
+		Name = "Content", BackgroundTransparency = 1, Position = UDim2.new(0.03, 0, 0, headerH + pad), Size = UDim2.new(0.94, 0, 1, -(headerH + pad * 2)),
+		ZIndex = root.ZIndex, Parent = root,
+	})
+	return root, content, close
+end
+
+-- Case claire à bord foncé, pour les lignes et cartes à l'intérieur d'un panneau
+function UIKit.tile(props)
+	local T = UIKit.Theme
+	local f = UIKit.new("Frame", {
+		Name = props.Name, BackgroundColor3 = props.Color or T.inner, Position = props.Position, Size = props.Size,
+		AnchorPoint = props.AnchorPoint, LayoutOrder = props.LayoutOrder, SizeConstraint = props.SizeConstraint or Enum.SizeConstraint.RelativeXY,
+		Parent = props.Parent,
+	})
+	UIKit.corner(f, props.Round or 0.14)
+	UIKit.new("UIStroke", { Color = props.Edge or T.innerEdge, Thickness = UIKit.px(props.EdgePx or 2.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = f })
+	return f
+end
+
+-- Carte d'objet illustrée : fond plein à la couleur de la rareté (plus clair au centre),
+-- nom en haut à gauche, grosse icône, revenu en bas à droite (comme la roue de la référence)
+function UIKit.itemCard(props)
+	local color = props.Color or UIKit.Role.ok
+	local card = UIKit.new("Frame", {
+		Name = props.Name or "Card", BackgroundColor3 = Color3.new(1, 1, 1), Position = props.Position, Size = props.Size,
+		AnchorPoint = props.AnchorPoint, LayoutOrder = props.LayoutOrder, SizeConstraint = props.SizeConstraint or Enum.SizeConstraint.RelativeXY,
+		Parent = props.Parent,
+	})
+	UIKit.corner(card, 0.12)
+	UIKit.new("UIGradient", {
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, color),
+			ColorSequenceKeypoint.new(0.5, color:Lerp(Color3.new(1, 1, 1), 0.28)),
+			ColorSequenceKeypoint.new(1, color),
+		}),
+		Rotation = 90, Parent = card,
+	})
+	UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(3.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = card })
+	UIKit.label({ Text = props.Icon or "❔", Position = UDim2.fromScale(0.14, 0.2), Size = UDim2.fromScale(0.72, 0.56), Parent = card })
+	UIKit.text({
+		Text = props.Title or "", Outline = true, Max = 24, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+		TextWrapped = true, Position = UDim2.fromScale(0.07, 0.05), Size = UDim2.fromScale(0.88, 0.3), ZIndex = card.ZIndex + 1, Parent = card,
+	})
+	if props.Subtitle then
+		UIKit.text({
+			Text = props.Subtitle, Outline = true, Max = 28, TextColor3 = props.SubtitleColor or Color3.new(1, 1, 1),
+			TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.fromScale(0.05, 0.74), Size = UDim2.fromScale(0.88, 0.22),
+			ZIndex = card.ZIndex + 1, Parent = card,
+		})
+	end
+	return card
 end
 
 function UIKit.sound(name, pitch, volume)

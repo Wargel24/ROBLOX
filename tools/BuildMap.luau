@@ -48,8 +48,8 @@ end
 -- Baseplate
 local base = W:FindFirstChild("Baseplate")
 if base then
-	base.Color = Color3.fromRGB(116, 186, 92)
-	base.Material = Enum.Material.Grass
+	base.Color = Color3.fromRGB(130, 215, 60) -- vert vif (même valeur que tools/Lighting.luau)
+	base.Material = Enum.Material.SmoothPlastic
 	for _, c in base:GetChildren() do
 		if c:IsA("Texture") then
 			c:Destroy()
@@ -285,5 +285,5 @@ end
 plots.Parent = W
 
 game:GetService("StarterPlayer").CharacterWalkSpeed = 22
-game:GetService("Lighting").ClockTime = 14
+game:GetService("Lighting").ClockTime = 14 -- le reste de l'éclairage : tools/Lighting.luau
 print("Map Dig It! Treasure Museum construite ✔")

@@ -21,6 +21,7 @@ milieu du développement (ClientMain vide, DigUI/BoxUI/Panels absents) : ne pas 
 | `src/StarterPlayer/StarterPlayerScripts/ClientMain/init.client.luau` | `StarterPlayerScripts.ClientMain` (LocalScript) |
 | `src/StarterPlayer/StarterPlayerScripts/ClientMain/*.luau` | modules enfants de ClientMain (UIKit, DigUI, BoxUI, Panels) |
 | `tools/BuildMap.luau` | à exécuter (barre de commande ou `execute_luau` en Édition) : crée Map, Plots, Remotes, dossier Services |
+| `tools/Lighting.luau` | à exécuter en Édition : éclairage « plein soleil » (lumineux, saturé) |
 
 Pour remettre le jeu dans Studio : lancer `tools/BuildMap.luau`, puis synchroniser les scripts avec **Rojo**
 (installé via winget, exe : `%LOCALAPPDATA%\Microsoft\WinGet\Packages\Rojo.Rojo_Microsoft.Winget.Source_8wekyb3d8bbwe\rojo.exe`) :
@@ -40,7 +41,7 @@ Vérifier les textes : `python tools/check_texts.py` doit répondre 0 chaîne fr
 | `ServerScriptService.Services.DigService` | Grille générée côté serveur, coups validés, limite de coups/s, ouvriers, tutoriel |
 | `ServerScriptService.Services.BoxService` | Tirage, pity, doublons → niveaux, collections, permis |
 | `ServerScriptService.Services.MuseumService` | Plots, socles, affichage des objets, étages, visiteurs PNJ, bulles d'envie, likes |
-| `StarterPlayerScripts.ClientMain` (+ UIKit, DigUI, BoxUI, Panels) | HUD, onboarding, caméra plongeante, clics socles/visiteurs, fouille 2D, roulette, menus |
+| `StarterPlayerScripts.ClientMain` (+ UIKit, DigUI, BoxUI, Panels) | HUD, onboarding, clics socles/visiteurs, fouille 2D, roulette, menus. Caméra et déplacements : ceux de Roblox par défaut. `UIKit` contient le style v2 (`Theme`, `Role`, `text`, `roleButton`, `panel`, `itemCard`, `counter`, `compact`) |
 | `Workspace.Map`, `Workspace.Plots.Plot1..6` | Hub + 6 terrains. Repère local d'un plot : -Z = vers le hub (entrée), socles P1..P10 |
 
 ## Règles du projet

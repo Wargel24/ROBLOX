@@ -247,8 +247,8 @@ Validation : vidéo de la récolte + chiffres du test d'accumulation.
 
 Étapes :
 1. Emplacements de dépôt en hologramme dans l'arrière-boutique + **chevrons animés au sol** du joueur vers l'emplacement libre.
-2. Dépôt → box posée physiquement, panneau « Ready! Open it! » ; tap → ouverture.
-3. **Aperçu du contenu** avant ouverture : les objets possibles et leurs **taux** (garde-fou « taux affichés »).
+2. Dépôt → box posée physiquement, panneau « Ready! Open it! » ; tap → **la roue se lance directement**, sans écran intermédiaire (décision de l'auteur, 2026-11-30).
+3. **Contenu et taux de chaque box consultables dans l'Index** (onglet Boxes, phase 9) — c'est là que le garde-fou « taux affichés » est tenu. Tant que cet onglet n'existe pas, garder les taux visibles quelque part (menu actuel des box).
 4. **Roulette v2** : bande horizontale de cartes (fond = couleur de rareté, icône/vignette 3D, nom, $/s), aiguille centrale, ralentissement, bouton **Skip**. Contenu tiré dans la liste de la box (selon sa rareté). Tirage décidé par le serveur **avant** l'animation.
 5. Carte de résultat : nouvel objet / doublon (niveau +1) / doublon en trop → inventaire (à revendre au stand Sell, phase 8).
 
@@ -305,7 +305,7 @@ Validation : captures des 3 stands et de leurs menus.
 **But :** les boucles qui donnent envie de revenir.
 
 À valider avant (une question par élément, l'auteur peut en refuser) :
-- **Index** (onglet) : silhouettes noires, onglets Boxes / Items / Variants, paliers « Discover 10 more items → ×1.05 money ».
+- **Index** (onglet) : silhouettes noires, onglets Boxes / Items / Variants, paliers « Discover 10 more items → ×1.05 money ». L'onglet **Boxes** montre, pour chaque box, les objets qu'elle peut donner et leurs taux (remplace tout écran d'aperçu avant ouverture).
 - **Calendrier 7 jours** : récompenses de chaque jour (jour 7 = gros objet mystère) — **sans bouton payant « tout débloquer »**.
 - **Cadeaux de temps de jeu** : « Play 15 min » → 3 récompenses — **sans bouton payant « débloquer maintenant »**.
 - **Demande de favori** : une seule fois, à la fin du tutoriel ou au premier légendaire.

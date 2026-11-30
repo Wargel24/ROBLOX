@@ -4,8 +4,6 @@
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local TweenService = game:GetService("TweenService")
 
@@ -709,40 +707,4 @@ player.CharacterAdded:Connect(function()
 	end
 end)
 
--- CAMÉRA DU MUSÉE : vue plongeante fixe, zoom limité -------------------------
-local camera = workspace.CurrentCamera
-local zoom = 46
-local camCF
-local pinchStart
-
-UserInputService.InputChanged:Connect(function(input, processed)
-	if not processed and input.UserInputType == Enum.UserInputType.MouseWheel then
-		zoom = math.clamp(zoom - input.Position.Z * 5, 32, 85)
-	end
-end)
-UserInputService.TouchPinch:Connect(function(_, scale, _, state, processed)
-	if processed then
-		return
-	end
-	if state == Enum.UserInputState.Begin then
-		pinchStart = zoom
-	elseif pinchStart then
-		zoom = math.clamp(pinchStart / math.max(scale, 0.1), 32, 85)
-	end
-end)
-
-RunService:BindToRenderStep("MuseumCamera", Enum.RenderPriority.Camera.Value + 1, function(dt)
-	local char = player.Character
-	local hrp = char and char:FindFirstChild("HumanoidRootPart")
-	if not hrp then
-		return
-	end
-	camera.CameraType = Enum.CameraType.Scriptable
-	local plot = myPlot()
-	local dir = plot and (plot.Floor.CFrame.LookVector * Vector3.new(1, 0, 1)).Unit or Vector3.new(0, 0, 1)
-	local offset = (dir * 0.75 + Vector3.new(0, 1, 0)).Unit * zoom
-	local focus = hrp.Position + Vector3.new(0, 2, 0)
-	local target = CFrame.lookAt(focus + offset, focus)
-	camCF = camCF and camCF:Lerp(target, math.clamp(dt * 8, 0, 1)) or target
-	camera.CFrame = camCF
-end)
+-- Caméra et déplacements : ceux de Roblox par défaut (décision de l'auteur, 2026-11-30)
