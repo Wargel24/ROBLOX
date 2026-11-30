@@ -22,8 +22,13 @@ milieu du développement (ClientMain vide, DigUI/BoxUI/Panels absents) : ne pas 
 | `src/StarterPlayer/StarterPlayerScripts/ClientMain/*.luau` | modules enfants de ClientMain (UIKit, DigUI, BoxUI, Panels) |
 | `tools/BuildMap.luau` | à exécuter (barre de commande ou `execute_luau` en Édition) : crée Map, Plots, Remotes, dossier Services |
 
-Pour remettre le jeu dans Studio : lancer `tools/BuildMap.luau`, puis créer chaque script depuis `src/`
-(outil MCP `multi_edit`, ou Rojo). Toute modification faite dans Studio doit être recopiée dans `src/`.
+Pour remettre le jeu dans Studio : lancer `tools/BuildMap.luau`, puis synchroniser les scripts avec **Rojo**
+(installé via winget, exe : `%LOCALAPPDATA%\Microsoft\WinGet\Packages\Rojo.Rojo_Microsoft.Winget.Source_8wekyb3d8bbwe\rojo.exe`) :
+`rojo serve default.project.json` (en tâche de fond), puis dans Studio onglet Plugins > Rojo > Connect.
+`default.project.json` ne synchronise que les scripts de `src/` (la carte et les Remotes restent gérées par BuildMap).
+Toute modification faite dans Studio doit être recopiée dans `src/`.
+Place locale : `FouillesMusee.rbxl` à la racine du projet (ignorée par git).
+Vérifier les textes : `python tools/check_texts.py` doit répondre 0 chaîne française.
 
 | Emplacement Studio | Rôle |
 |---|---|

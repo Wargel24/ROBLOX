@@ -133,15 +133,15 @@ local function updateLeaderstats(player, data)
 		ls = Instance.new("Folder")
 		ls.Name = "leaderstats"
 		local m = Instance.new("StringValue")
-		m.Name = "Argent"
+		m.Name = "Money"
 		m.Parent = ls
 		local f = Instance.new("IntValue")
-		f.Name = "Étages"
+		f.Name = "Floors"
 		f.Parent = ls
 		ls.Parent = player
 	end
-	ls.Argent.Value = Config.Format(data.money) .. " $"
-	ls["Étages"].Value = data.prestige + 1
+	ls.Money.Value = "$" .. Config.Format(data.money)
+	ls.Floors.Value = data.prestige + 1
 end
 
 -- Récompense quotidienne : une box gratuite, de plus en plus rare sur 7 jours
@@ -162,7 +162,7 @@ function Progression.CheckDaily(player, data)
 	data.daily.last = now
 	local kind = Config.DailyBoxes[((data.daily.streak - 1) % #Config.DailyBoxes) + 1]
 	table.insert(data.boxes, { k = kind, r = data.currentRegion })
-	Progression.Notify(player, ("🎁 Jour %d : une %s offerte !"):format(data.daily.streak, Config.Boxes[kind].name), "big")
+	Progression.Notify(player, ("🎁 Day %d: a free %s!"):format(data.daily.streak, Config.Boxes[kind].name), "big")
 	Progression.MarkDirty(player)
 end
 
@@ -174,7 +174,7 @@ function Progression.ApplyOffline(player, data)
 	local gain = Progression.IncomePerSecond(data) * elapsed * Config.Museum.offlineRate
 	if gain >= 1 then
 		data.money += gain
-		Progression.Notify(player, ("🏛️ Pendant ton absence, ton musée a gagné %s $ !"):format(Config.Format(gain)), "big")
+		Progression.Notify(player, ("🏛️ While you were away, your museum earned $%s!"):format(Config.Format(gain)), "big")
 	end
 end
 
@@ -217,16 +217,16 @@ function Progression.Start()
 		end
 		local node = Config.NodesById[nodeId]
 		if not node or data.nodes[nodeId] then
-			return false, "Déjà débloqué"
+			return false, "Already unlocked"
 		end
 		for _, req in node.requires do
 			if not data.nodes[req] then
-				return false, "Débloque d'abord le nœud précédent"
+				return false, "Unlock the previous skill first"
 			end
 		end
 		local cur = node.currency
 		if data[cur] < node.cost then
-			return false, cur == "permits" and "Pas assez de permis 📜" or "Pas assez de points de recherche 🔬"
+			return false, cur == "permits" and "Not enough permits 📜" or "Not enough research points 🔬"
 		end
 		data[cur] -= node.cost
 		data.nodes[nodeId] = true
@@ -243,11 +243,11 @@ function Progression.Start()
 			return false
 		end
 		if data.pedestals >= Config.Museum.maxPedestals then
-			return false, "Tous les socles sont déjà achetés"
+			return false, "You already own every pedestal"
 		end
 		local cost = Config.PedestalCost(data.pedestals)
 		if data.money < cost then
-			return false, "Pas assez d'argent"
+			return false, "Not enough money"
 		end
 		data.money -= cost
 		data.pedestals += 1
@@ -262,14 +262,14 @@ function Progression.Start()
 			return false
 		end
 		if not Progression.GetEffects(data).workers then
-			return false, "Débloque d'abord le nœud rouge Ouvriers"
+			return false, "Unlock the red Workers skill first"
 		end
 		if data.workers >= Config.Workers.max then
-			return false, "Équipe complète"
+			return false, "Your team is full"
 		end
 		local cost = Config.WorkerCost(data.workers)
 		if data.money < cost then
-			return false, "Pas assez d'argent"
+			return false, "Not enough money"
 		end
 		data.money -= cost
 		data.workers += 1
@@ -287,15 +287,15 @@ function Progression.Start()
 			return false
 		end
 		if not Progression.HasRegion(data, regionId - 1) then
-			return false, "Débloque d'abord la région précédente"
+			return false, "Unlock the previous region first"
 		end
 		if data.money < region.unlockCost then
-			return false, "Pas assez d'argent"
+			return false, "Not enough money"
 		end
 		data.money -= region.unlockCost
 		table.insert(data.regions, regionId)
 		data.currentRegion = regionId
-		Progression.Notify(player, ("%s Nouvelle région : %s !"):format(region.emoji, region.name), "big")
+		Progression.Notify(player, ("%s New region: %s!"):format(region.emoji, region.name), "big")
 		Progression.MarkDirty(player)
 		return true
 	end
@@ -316,10 +316,10 @@ function Progression.Start()
 			return false
 		end
 		if S.Dig.IsDigging(player) then
-			return false, "Termine ta fouille d'abord"
+			return false, "Finish your dig first"
 		end
 		if not Progression.HasRegion(data, Config.Prestige.requiredRegion) then
-			return false, "Débloque la région 3 pour signer le contrat"
+			return false, "Unlock region 3 to sign the contract"
 		end
 		doPrestige(player, data)
 		S.Museum.Refresh(player)

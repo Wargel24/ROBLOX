@@ -150,7 +150,7 @@ local function buildFloor(plot, k)
 	t.TextScaled = true
 	t.TextColor3 = Color3.new(1, 1, 1)
 	t.TextStrokeTransparency = 0.3
-	t.Text = ("ÉTAGE %d"):format(k + 1)
+	t.Text = ("FLOOR %d"):format(k + 1)
 	t.Parent = sg
 end
 
@@ -189,9 +189,9 @@ function Museum.Render(plot, data)
 	end
 	local sg = plot.Sign.SurfaceGui
 	if data then
-		sg.Info.Text = ("%d étage(s)  ·  ❤️ %d"):format(want + 1, plot:GetAttribute("Likes") or 0)
+		sg.Info.Text = ("%d floor%s  ·  ❤️ %d"):format(want + 1, want == 0 and "" or "s", plot:GetAttribute("Likes") or 0)
 	else
-		sg.Title.Text = "Musée libre"
+		sg.Title.Text = "Available Museum"
 		sg.Info.Text = ""
 	end
 end
@@ -214,7 +214,7 @@ function Museum.Assign(player)
 			plot:SetAttribute("OwnerUserId", player.UserId)
 			plot:SetAttribute("OwnerName", player.DisplayName)
 			plot:SetAttribute("Likes", 0)
-			plot.Sign.SurfaceGui.Title.Text = "Musée de " .. player.DisplayName
+			plot.Sign.SurfaceGui.Title.Text = player.DisplayName .. "'s Museum"
 			playerPlot[player] = plot
 			visitorsByPlot[plot] = {}
 			accum[player] = 0
@@ -283,7 +283,7 @@ local function popMoney(part, amount)
 	t.TextScaled = true
 	t.TextColor3 = Color3.fromRGB(120, 255, 120)
 	t.TextStrokeTransparency = 0
-	t.Text = "+" .. Config.Format(amount) .. " $"
+	t.Text = "+$" .. Config.Format(amount)
 	t.Parent = bb
 	bb.Parent = part
 	TweenService:Create(bb, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { StudsOffset = Vector3.new(0, 7.5, 0) }):Play()
@@ -511,7 +511,7 @@ function Museum.Start()
 		local plot = playerPlot[player]
 		local data = S.Data.Get(player)
 		if not plot or not data or typeof(visitor) ~= "Instance" or visitor.Parent ~= plot.Visitors then
-			return false, "Ce visiteur n'est pas dans ton musée"
+			return false, "This visitor isn't in your museum"
 		end
 		local wish = visitor:GetAttribute("Wish")
 		if not wish or not data.artifacts[wish] then
@@ -534,7 +534,7 @@ function Museum.Start()
 		end
 		pedIndex = math.floor(pedIndex)
 		if pedIndex < 1 or pedIndex > data.pedestals then
-			return false, "Ce socle est verrouillé"
+			return false, "This pedestal is locked"
 		end
 		local key = tostring(pedIndex)
 		if id == nil then
@@ -549,7 +549,7 @@ function Museum.Start()
 			end
 			local pos = table.find(data.inventory, id)
 			if not pos then
-				return false, "Objet introuvable"
+				return false, "Item not found"
 			end
 			table.remove(data.inventory, pos)
 			local cur = data.displayed[key]
@@ -576,12 +576,12 @@ function Museum.Start()
 					return
 				end
 				if ownerId == liker.UserId then
-					S.Progression.Notify(liker, "C'est ton musée ! Fais venir tes amis pour avoir des likes ❤️")
+					S.Progression.Notify(liker, "This is your museum! Bring friends here to get likes ❤️")
 					return
 				end
 				liked[liker] = liked[liker] or {}
 				if liked[liker][ownerId] then
-					S.Progression.Notify(liker, "Tu as déjà liké ce musée")
+					S.Progression.Notify(liker, "You already liked this museum")
 					return
 				end
 				liked[liker][ownerId] = true
@@ -593,7 +593,7 @@ function Museum.Start()
 						local bonus = math.max(25, S.Progression.IncomePerSecond(d) * 60)
 						d.money += bonus
 						S.Progression.MarkDirty(p)
-						S.Progression.Notify(p, (p == liker and "❤️ Like envoyé ! +%s $" or ("❤️ " .. liker.DisplayName .. " a liké ton musée ! +%s $")):format(Config.Format(bonus)), "big")
+						S.Progression.Notify(p, (p == liker and "❤️ Like sent! +$%s" or ("❤️ " .. liker.DisplayName .. " liked your museum! +$%s")):format(Config.Format(bonus)), "big")
 					end
 				end
 				if owner then

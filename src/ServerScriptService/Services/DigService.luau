@@ -84,7 +84,7 @@ function Dig.End(player, s)
 		if #data.boxes > 0 then
 			data.tutorial = 4
 		else
-			S.Progression.Notify(player, "Astuce : dégage une box en entier pour la garder !")
+			S.Progression.Notify(player, "Tip: dig out a whole box to keep it!")
 		end
 	end
 	S.Progression.MarkDirty(player)

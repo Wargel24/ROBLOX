@@ -158,13 +158,13 @@ function BoxUI.showCard(C, res, sequence)
 
 	local title
 	if res.isNew then
-		title = "NOUVEL OBJET !"
+		title = "NEW ITEM!"
 	elseif res.sold then
-		title = "DÉJÀ AU MAX : VENDU !"
+		title = "ALREADY MAXED: SOLD!"
 	elseif res.maxed then
-		title = "NIVEAU MAX !"
+		title = "MAX LEVEL!"
 	else
-		title = "DOUBLON : NIVEAU +1"
+		title = "DUPLICATE: LEVEL +1"
 	end
 	UIKit.label({ Text = title, TextColor3 = colors.accent, Position = UDim2.fromScale(0.05, 0.03), Size = UDim2.fromScale(0.9, 0.09), Parent = card })
 
@@ -188,36 +188,36 @@ function BoxUI.showCard(C, res, sequence)
 			UIKit.popIn(seg, 0.2)
 		end
 	end
-	UIKit.label({ Text = ("Niveau %d / %d"):format(res.level, Config.MaxLevel), TextColor3 = colors.muted, Position = UDim2.fromScale(0.05, 0.68), Size = UDim2.fromScale(0.9, 0.05), Font = Enum.Font.GothamBold, Parent = card })
+	UIKit.label({ Text = ("Level %d / %d"):format(res.level, Config.MaxLevel), TextColor3 = colors.muted, Position = UDim2.fromScale(0.05, 0.68), Size = UDim2.fromScale(0.9, 0.05), Font = Enum.Font.GothamBold, Parent = card })
 
 	local extras = {}
 	if res.research then
-		table.insert(extras, "+1 🔬 point de recherche")
+		table.insert(extras, "+1 🔬 research point")
 	end
 	if res.permit then
-		table.insert(extras, "+1 📜 permis")
+		table.insert(extras, "+1 📜 permit")
 	end
 	if res.sold then
-		table.insert(extras, "+" .. Config.Format(res.sold) .. " $")
+		table.insert(extras, "+$" .. Config.Format(res.sold))
 	end
 	if res.pity then
-		table.insert(extras, "🎯 Épique garantie (pity) !")
+		table.insert(extras, "🎯 Guaranteed Epic (pity)!")
 	end
 	UIKit.label({ Text = table.concat(extras, "   ·   "), TextColor3 = Color3.fromRGB(150, 255, 150), Position = UDim2.fromScale(0.05, 0.74), Size = UDim2.fromScale(0.9, 0.06), Parent = card })
 
 	local choice
 	if sequence and (res.remaining or 0) > 0 then
-		local nextBtn = UIKit.button({ Text = ("Suivante (%d) ▶"):format(res.remaining), BackgroundColor3 = colors.green, Position = UDim2.fromScale(0.06, 0.84), Size = UDim2.fromScale(0.56, 0.12), Parent = card })
+		local nextBtn = UIKit.button({ Text = ("Next (%d) ▶"):format(res.remaining), BackgroundColor3 = colors.green, Position = UDim2.fromScale(0.06, 0.84), Size = UDim2.fromScale(0.5, 0.12), Parent = card })
 		UIKit.pulse(nextBtn, true)
 		nextBtn.Activated:Connect(function()
 			choice = "next"
 		end)
-		local closeBtn = UIKit.button({ Text = "Fermer", BackgroundColor3 = colors.panel2, Position = UDim2.fromScale(0.66, 0.84), Size = UDim2.fromScale(0.28, 0.12), Parent = card })
+		local closeBtn = UIKit.button({ Text = "Close", BackgroundColor3 = colors.panel2, Position = UDim2.fromScale(0.64, 0.84), Size = UDim2.fromScale(0.3, 0.12), Parent = card })
 		closeBtn.Activated:Connect(function()
 			choice = "close"
 		end)
 	else
-		local okBtn = UIKit.button({ Text = "Super !", BackgroundColor3 = colors.accent, Position = UDim2.fromScale(0.25, 0.84), Size = UDim2.fromScale(0.5, 0.12), Parent = card })
+		local okBtn = UIKit.button({ Text = "Awesome!", BackgroundColor3 = colors.accent, Position = UDim2.fromScale(0.25, 0.84), Size = UDim2.fromScale(0.5, 0.12), Parent = card })
 		okBtn.Activated:Connect(function()
 			choice = "close"
 		end)

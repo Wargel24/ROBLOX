@@ -63,7 +63,7 @@ local function renderResearch(C, content)
 	local st = C.state
 	clear(content)
 	smallLabel(C, {
-		Text = ("🔬 %d point(s) de recherche   ·   📜 %d permis"):format(st.research, st.permits),
+		Text = ("🔬 %d research point%s   ·   📜 %d permit%s"):format(st.research, st.research == 1 and "" or "s", st.permits, st.permits == 1 and "" or "s"),
 		Size = UDim2.fromScale(1, 0.06), TextColor3 = colors.muted, Parent = content,
 	})
 	local cols = #Config.Branches
@@ -114,7 +114,7 @@ local function renderResearch(C, content)
 	local details = UIKit.new("Frame", { BackgroundColor3 = colors.panel, Position = UDim2.fromScale(0, 0.8), Size = UDim2.fromScale(1, 0.19), Parent = content })
 	UIKit.corner(details, 0.2)
 	if not node then
-		smallLabel(C, { Text = "Touche un nœud pour voir ce qu'il fait.", TextColor3 = colors.muted, Position = UDim2.fromScale(0.03, 0.25), Size = UDim2.fromScale(0.94, 0.5), Parent = details })
+		smallLabel(C, { Text = "Tap a skill to see what it does.", TextColor3 = colors.muted, Position = UDim2.fromScale(0.03, 0.25), Size = UDim2.fromScale(0.94, 0.5), Parent = details })
 		return
 	end
 	UIKit.label({ Text = node.emoji .. " " .. node.name, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.03, 0.08), Size = UDim2.fromScale(0.6, 0.42), Parent = details })
@@ -123,11 +123,11 @@ local function renderResearch(C, content)
 	local available = C.nodeAvailable(st, node)
 	local btnText, btnColor
 	if owned then
-		btnText, btnColor = "Débloqué ✔", colors.panel2
+		btnText, btnColor = "Unlocked ✔", colors.panel2
 	elseif not available then
-		btnText, btnColor = "🔒 Nœud précédent", colors.panel2
+		btnText, btnColor = "🔒 Previous skill", colors.panel2
 	else
-		btnText = ("Acheter  %s %d"):format(node.currency == "permits" and "📜" or "🔬", node.cost)
+		btnText = ("Buy  %s %d"):format(node.currency == "permits" and "📜" or "🔬", node.cost)
 		btnColor = (st[node.currency] or 0) >= node.cost and colors.green or colors.panel2
 	end
 	local buy = UIKit.button({ Text = btnText, BackgroundColor3 = btnColor, Position = UDim2.fromScale(0.67, 0.15), Size = UDim2.fromScale(0.31, 0.7), Parent = details })
@@ -143,7 +143,7 @@ local function renderResearch(C, content)
 			UIKit.sound("reward", 1.1, 0.6)
 			UIKit.floatText(C.gui, node.emoji .. " " .. node.name .. " !", colors.green)
 		else
-			C.toast(msg or "Impossible", "error")
+			C.toast(msg or "You can't do that", "error")
 		end
 	end)
 end
@@ -192,15 +192,15 @@ local function renderMap(C, content)
 
 		local text, color, action
 		if isCurrent then
-			text, color = "Tu creuses ici", colors.panel2
+			text, color = "Digging here", colors.panel2
 		elseif owned then
-			text, color, action = "Aller", colors.blue, "select"
+			text, color, action = "Go", colors.blue, "select"
 		elseif isNext then
-			text = "🔓 " .. Config.Format(r.unlockCost) .. " $"
+			text = "🔓 $" .. Config.Format(r.unlockCost)
 			color = st.money >= r.unlockCost and colors.green or colors.panel2
 			action = "unlock"
 		else
-			text, color = "🔒 " .. Config.Format(r.unlockCost) .. " $", colors.panel
+			text, color = "🔒 $" .. Config.Format(r.unlockCost), colors.panel
 		end
 		local b = UIKit.button({ Text = text, BackgroundColor3 = color, Position = UDim2.fromScale(0.07, 0.75), Size = UDim2.fromScale(0.86, 0.18), Parent = f })
 		if action == "unlock" and st.money >= r.unlockCost then
@@ -214,7 +214,7 @@ local function renderMap(C, content)
 				if ok then
 					UIKit.confetti(C.gui, 60, 3)
 				else
-					C.toast(msg or "Impossible", "error")
+					C.toast(msg or "You can't do that", "error")
 				end
 			end
 		end)
@@ -226,17 +226,17 @@ local function ceremony(C, level)
 	local UIKit = C.UIKit
 	local colors = UIKit.Colors
 	local overlay = UIKit.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(10, 8, 20), BackgroundTransparency = 0.05, ZIndex = 40, Parent = C.gui })
-	local title = UIKit.label({ Text = "✍️ CONTRAT SIGNÉ !", TextColor3 = colors.accent, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.35), Size = UDim2.fromScale(0.8, 0.14), Parent = overlay })
+	local title = UIKit.label({ Text = "✍️ CONTRACT SIGNED!", TextColor3 = colors.accent, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.35), Size = UDim2.fromScale(0.8, 0.14), Parent = overlay })
 	UIKit.popIn(title, 0.2)
 	UIKit.sound("reward", 0.6, 0.8)
 	UIKit.confetti(overlay, 120, 5)
 	task.wait(1.6)
-	local sub = UIKit.label({ Text = ("🏛️ Étage %d débloqué !"):format(level + 1), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromScale(0.7, 0.1), Parent = overlay })
+	local sub = UIKit.label({ Text = ("🏛️ Floor %d unlocked!"):format(level + 1), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromScale(0.7, 0.1), Parent = overlay })
 	UIKit.popIn(sub, 0.2)
 	UIKit.sound("reward", 0.9, 0.8)
 	task.wait(1.4)
 	local sub2 = UIKit.label({
-		Text = ("Revenus ×%s pour toujours  ·  +1 📜 permis"):format(tostring(1 + level * C.Config.Prestige.incomeBonus)):gsub("%.", ","),
+		Text = ("%sx money forever  ·  +1 📜 permit"):format(tostring(1 + level * C.Config.Prestige.incomeBonus)),
 		TextColor3 = colors.green, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.65), Size = UDim2.fromScale(0.7, 0.07), Parent = overlay,
 	})
 	UIKit.popIn(sub2, 0.2)
@@ -257,18 +257,18 @@ local function openContract(C)
 	Panels.close()
 	local UIKit = C.UIKit
 	local colors = UIKit.Colors
-	local dim, content = makePanel(C, "📜 Le Rachat", 1.1, 0.78)
+	local dim, content = makePanel(C, "📜 The Buyout", 1.1, 0.78)
 	current = { name = "contract", dim = dim, content = content, render = function() end }
 	local lines = {
-		{ "🧐 Le Collectionneur rachète tout ton musée.", colors.text },
-		{ "❌ Tu perds : argent, artefacts, socles, régions, ouvriers.", Color3.fromRGB(255, 150, 150) },
-		{ "✅ Tu gardes : arbre de recherche, permis, collections.", Color3.fromRGB(150, 255, 150) },
-		{ "🎁 Tu gagnes : un étage en plus, +50 % de revenus pour toujours, +1 permis.", colors.accent },
+		{ "🧐 The Collector buys your whole museum.", colors.text },
+		{ "❌ You lose: money, items, pedestals, regions, workers.", Color3.fromRGB(255, 150, 150) },
+		{ "✅ You keep: skill tree, permits, collections.", Color3.fromRGB(150, 255, 150) },
+		{ "🎁 You get: one more floor, +50% money forever, +1 permit.", colors.accent },
 	}
 	for i, l in lines do
 		smallLabel(C, { Text = l[1], TextColor3 = l[2], TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.02, (i - 1) * 0.15), Size = UDim2.fromScale(0.96, 0.12), Parent = content })
 	end
-	local sign = UIKit.button({ Text = "✍️ Signer le contrat", BackgroundColor3 = colors.green, Position = UDim2.fromScale(0.15, 0.68), Size = UDim2.fromScale(0.7, 0.24), Parent = content })
+	local sign = UIKit.button({ Text = "✍️ Sign the contract", BackgroundColor3 = colors.green, Position = UDim2.fromScale(0.15, 0.68), Size = UDim2.fromScale(0.7, 0.24), Parent = content })
 	UIKit.pulse(sign, true)
 	sign.Activated:Connect(function()
 		local ok, levelOrMsg = C.Remotes.Prestige:InvokeServer()
@@ -281,7 +281,7 @@ local function openContract(C)
 			C.hud.Visible = true
 			C.refresh()
 		else
-			C.toast(levelOrMsg or "Impossible", "error")
+			C.toast(levelOrMsg or "You can't do that", "error")
 		end
 	end)
 end
@@ -309,8 +309,8 @@ local function renderShop(C, content)
 	local stats = smallLabel(C, { Name = "Stats", Size = UDim2.fromScale(1, 0.07), TextColor3 = colors.muted, Parent = content })
 	if current then
 		current.live = function(s)
-			stats.Text = ("💰 %s $   ·   +%s $/s   ·   multiplicateur ×%s   ·   étage(s) %d"):format(
-				Config.Format(s.money), Config.Format(s.income), string.format("%.2f", s.multiplier):gsub("%.", ","), s.prestige + 1)
+			stats.Text = ("💰 $%s   ·   +$%s/s   ·   %sx multiplier   ·   %d floor%s"):format(
+				Config.Format(s.money), Config.Format(s.income), string.format("%.2f", s.multiplier), s.prestige + 1, s.prestige == 0 and "" or "s")
 		end
 		current.live(st)
 	end
@@ -319,51 +319,51 @@ local function renderShop(C, content)
 	local maxP = Config.Museum.maxPedestals
 	if st.pedestals < maxP then
 		local cost = st.nextPedestalCost
-		row(0.1, "🏛️", ("Nouveau socle (%d/%d)"):format(st.pedestals, maxP), "Plus de socles = plus de revenus", Config.Format(cost) .. " $", st.money >= cost, function()
+		row(0.1, "🏛️", ("New pedestal (%d/%d)"):format(st.pedestals, maxP), "More pedestals = more money", "$" .. Config.Format(cost), st.money >= cost, function()
 			local ok, msg = C.Remotes.BuyPedestal:InvokeServer()
 			if ok then
 				UIKit.sound("place", 1, 0.7)
 			else
-				C.toast(msg or "Impossible", "error")
+				C.toast(msg or "You can't do that", "error")
 			end
 		end, st.money >= cost)
 	else
-		row(0.1, "🏛️", ("Socles (%d/%d)"):format(maxP, maxP), "Ton étage est complet !", "✔", false, function() end)
+		row(0.1, "🏛️", ("Pedestals (%d/%d)"):format(maxP, maxP), "Your floor is full!", "✔", false, function() end)
 	end
 
 	-- Ouvriers
 	if st.effects.workers then
 		if st.workers < Config.Workers.max then
 			local cost = st.nextWorkerCost
-			row(0.33, "👷", ("Ouvrier (%d/%d)"):format(st.workers, Config.Workers.max), "Creuse avec toi pendant chaque fouille", Config.Format(cost) .. " $", st.money >= cost, function()
+			row(0.33, "👷", ("Worker (%d/%d)"):format(st.workers, Config.Workers.max), "Digs with you on every dig", "$" .. Config.Format(cost), st.money >= cost, function()
 				local ok, msg = C.Remotes.BuyWorker:InvokeServer()
 				if ok then
 					UIKit.sound("reward", 1, 0.6)
 				else
-					C.toast(msg or "Impossible", "error")
+					C.toast(msg or "You can't do that", "error")
 				end
 			end)
 		else
-			row(0.33, "👷", "Ouvriers (3/3)", "Équipe complète !", "✔", false, function() end)
+			row(0.33, "👷", "Workers (3/3)", "Your team is full!", "✔", false, function() end)
 		end
 	else
-		row(0.33, "👷", "Ouvriers", "Débloque le nœud rouge « Ouvriers » (📜)", "🔒", false, function()
+		row(0.33, "👷", "Workers", "Unlock the red \"Workers\" skill (📜)", "🔒", false, function()
 			Panels.open(C, "research")
 		end)
 	end
 
 	-- Prestige
-	row(0.56, "📜", "Le Rachat (prestige)", st.canPrestige and "Le Collectionneur t'attend : nouvel étage !" or "Débloque la région 3 pour signer",
-		st.canPrestige and "Voir le contrat" or "🔒", st.canPrestige, function()
+	row(0.56, "📜", "The Buyout (prestige)", st.canPrestige and "The Collector is waiting: new floor!" or "Unlock region 3 to sign",
+		st.canPrestige and "See the contract" or "🔒", st.canPrestige, function()
 			if st.canPrestige then
 				openContract(C)
 			else
-				C.toast("Débloque d'abord la Carrière 2000 sur la carte 🗺️")
+				C.toast("Unlock Y2K Quarry on the map first 🗺️")
 			end
 		end, st.canPrestige)
 
 	smallLabel(C, {
-		Text = "💡 Clique sur les visiteurs avec une bulle pour un bonus ×2 !",
+		Text = "💡 Tap visitors with a bubble for a 2x bonus!",
 		Position = UDim2.fromScale(0, 0.82), Size = UDim2.fromScale(1, 0.08), TextColor3 = colors.muted, Parent = content,
 	})
 end
@@ -399,7 +399,7 @@ local function renderBoxes(C, content)
 			end
 		end
 		smallLabel(C, { Text = table.concat(rates, " · "), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = colors.muted, Position = UDim2.fromScale(0.12, 0.56), Size = UDim2.fromScale(0.52, 0.36), Parent = f })
-		local b = UIKit.button({ Text = "Ouvrir", BackgroundColor3 = count > 0 and colors.green or colors.panel2, Position = UDim2.fromScale(0.7, 0.15), Size = UDim2.fromScale(0.28, 0.7), Parent = f })
+		local b = UIKit.button({ Text = "Open", BackgroundColor3 = count > 0 and colors.green or colors.panel2, Position = UDim2.fromScale(0.7, 0.15), Size = UDim2.fromScale(0.28, 0.7), Parent = f })
 		b.Activated:Connect(function()
 			if count > 0 then
 				C.openBoxes(kind)
@@ -407,10 +407,10 @@ local function renderBoxes(C, content)
 		end)
 	end
 	smallLabel(C, {
-		Text = ("🎯 Épique garantie dans %d box  ·  Les box s'obtiennent uniquement en jouant"):format(math.max(1, st.pityMax - st.pity)),
+		Text = ("🎯 Guaranteed Epic in %d boxes  ·  Boxes can only be earned by playing"):format(math.max(1, st.pityMax - st.pity)),
 		Position = UDim2.fromScale(0, 0.69), Size = UDim2.fromScale(1, 0.07), TextColor3 = colors.muted, Parent = content,
 	})
-	local all = UIKit.button({ Text = ("📦 Tout ouvrir (%d)"):format(total), BackgroundColor3 = total > 0 and colors.accent or colors.panel2, Position = UDim2.fromScale(0.25, 0.79), Size = UDim2.fromScale(0.5, 0.17), Parent = content })
+	local all = UIKit.button({ Text = ("📦 Open all (%d)"):format(total), BackgroundColor3 = total > 0 and colors.accent or colors.panel2, Position = UDim2.fromScale(0.25, 0.79), Size = UDim2.fromScale(0.5, 0.17), Parent = content })
 	if total > 0 then
 		UIKit.pulse(all, true)
 	end
@@ -432,7 +432,7 @@ local function renderIndex(C, content)
 		found += 1
 	end
 	smallLabel(C, {
-		Text = ("📖 %d / %d objets trouvés   ·   🏆 +%d %% de revenus par collection complète"):format(found, total, math.floor(Config.CollectionBonus * 100 + 0.5)),
+		Text = ("📖 %d / %d items found   ·   🏆 +%d%% money per complete collection"):format(found, total, math.floor(Config.CollectionBonus * 100 + 0.5)),
 		Size = UDim2.fromScale(1, 0.06), TextColor3 = colors.muted, Parent = content,
 	})
 	local n = #Config.Regions
@@ -456,7 +456,7 @@ local function renderIndex(C, content)
 		end
 		UIKit.label({ Text = r.name, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.09, 0.1), Size = UDim2.fromScale(0.22, 0.45), TextColor3 = unlocked and colors.text or colors.muted, Parent = row })
 		smallLabel(C, {
-			Text = (done and "🏆 Complète !" or ("%d / %d"):format(have, #Config.ArtifactsByRegion[i].all)),
+			Text = (done and "🏆 Complete!" or ("%d / %d"):format(have, #Config.ArtifactsByRegion[i].all)),
 			TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.09, 0.56), Size = UDim2.fromScale(0.22, 0.32),
 			TextColor3 = done and UIKit.Vivid.gold or colors.muted, Parent = row,
 		})
@@ -479,7 +479,7 @@ local function renderIndex(C, content)
 				smallLabel(C, {
 					Text = def.name, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.48, 0.08), Size = UDim2.fromScale(0.5, 0.48), Parent = cell,
 				})
-				smallLabel(C, { Text = ("Nv %d"):format(owned.level), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.48, 0.58), Size = UDim2.fromScale(0.5, 0.34), TextColor3 = rar.color, Parent = cell })
+				smallLabel(C, { Text = ("Lv. %d"):format(owned.level), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.48, 0.58), Size = UDim2.fromScale(0.5, 0.34), TextColor3 = rar.color, Parent = cell })
 			end
 		end
 	end
@@ -504,7 +504,7 @@ local function renderStore(C, content)
 		smallLabel(C, { Text = item.desc, TextWrapped = true, TextColor3 = colors.muted, Position = UDim2.fromScale(0.07, 0.5), Size = UDim2.fromScale(0.86, 0.22), Parent = card })
 		local live = (item.gamepassId or 0) > 0
 		local b = UIKit.chunky({ Color = live and UIKit.Vivid.green or Color3.fromRGB(110, 115, 150), Position = UDim2.fromScale(0.1, 0.77), Size = UDim2.fromScale(0.8, 0.17), Parent = card })
-		UIKit.outlineText(UIKit.label({ Text = live and "Voir" or "Bientôt", Position = UDim2.fromScale(0.1, 0.15), Size = UDim2.fromScale(0.8, 0.7), Parent = b }))
+		UIKit.outlineText(UIKit.label({ Text = live and "View" or "Soon", Position = UDim2.fromScale(0.1, 0.15), Size = UDim2.fromScale(0.8, 0.7), Parent = b }))
 		b.Activated:Connect(function()
 			if live then
 				game:GetService("MarketplaceService"):PromptGamePassPurchase(C.player, item.gamepassId)
@@ -512,7 +512,7 @@ local function renderStore(C, content)
 		end)
 	end
 	smallLabel(C, {
-		Text = "Les box s'obtiennent uniquement en jouant : rien ici ne donne de box.",
+		Text = "Boxes can only be earned by playing: nothing here gives boxes.",
 		Position = UDim2.fromScale(0, 0.89), Size = UDim2.fromScale(1, 0.08), TextColor3 = colors.muted, Parent = content,
 	})
 end
@@ -568,12 +568,12 @@ local function keyBoxes(C)
 end
 
 local RENDER = {
-	research = { title = "🔬 Recherche", render = renderResearch, key = keyResearch, w = 1.55, h = 0.86 },
-	map = { title = "🗺️ Carte de l'île", render = renderMap, key = keyMap, w = 1.7, h = 0.8 },
-	shop = { title = "🏛️ Mon musée", render = renderShop, key = keyShop, w = 1.3, h = 0.8 },
-	boxes = { title = "📦 Mes box", render = renderBoxes, key = keyBoxes, w = 1.25, h = 0.82 },
-	index = { title = "📖 Index des objets", render = renderIndex, key = keyIndex, w = 1.75, h = 0.86 },
-	store = { title = "⭐ Boutique", render = renderStore, w = 1.3, h = 0.75 },
+	research = { title = "🔬 Research", render = renderResearch, key = keyResearch, w = 1.55, h = 0.86 },
+	map = { title = "🗺️ Island Map", render = renderMap, key = keyMap, w = 1.7, h = 0.8 },
+	shop = { title = "🏛️ My Museum", render = renderShop, key = keyShop, w = 1.3, h = 0.8 },
+	boxes = { title = "📦 My Boxes", render = renderBoxes, key = keyBoxes, w = 1.25, h = 0.82 },
+	index = { title = "📖 Item Index", render = renderIndex, key = keyIndex, w = 1.75, h = 0.86 },
+	store = { title = "⭐ Store", render = renderStore, w = 1.3, h = 0.75 },
 }
 
 function Panels.open(C, name)
@@ -624,10 +624,10 @@ function Panels.pedestalInfo(C, index, id)
 	local dim, content = makePanel(C, def.emoji .. " " .. def.name, 0.95, 0.55)
 	current = { name = "pedestal", dim = dim, content = content, render = function() end }
 	local value = def.value * (1 + (level - 1) * Config.Museum.levelBonus) * st.multiplier
-	smallLabel(C, { Text = ("%s  ·  Niveau %d/%d"):format(rar.name, level, Config.MaxLevel), TextColor3 = rar.color, Size = UDim2.fromScale(1, 0.16), Parent = content })
-	smallLabel(C, { Text = ("Rapporte %s $ par visiteur"):format(Config.Format(value)), Position = UDim2.fromScale(0, 0.2), Size = UDim2.fromScale(1, 0.14), Parent = content })
-	smallLabel(C, { Text = "Les doublons trouvés dans les box le font monter de niveau.", TextColor3 = colors.muted, Position = UDim2.fromScale(0, 0.37), Size = UDim2.fromScale(1, 0.12), Parent = content })
-	local take = UIKit.button({ Text = "Reprendre", BackgroundColor3 = colors.panel2, Position = UDim2.fromScale(0.05, 0.62), Size = UDim2.fromScale(0.42, 0.3), Parent = content })
+	smallLabel(C, { Text = ("%s  ·  Level %d/%d"):format(rar.name, level, Config.MaxLevel), TextColor3 = rar.color, Size = UDim2.fromScale(1, 0.16), Parent = content })
+	smallLabel(C, { Text = ("Earns $%s per visitor"):format(Config.Format(value)), Position = UDim2.fromScale(0, 0.2), Size = UDim2.fromScale(1, 0.14), Parent = content })
+	smallLabel(C, { Text = "Duplicates from boxes level it up.", TextColor3 = colors.muted, Position = UDim2.fromScale(0, 0.37), Size = UDim2.fromScale(1, 0.12), Parent = content })
+	local take = UIKit.button({ Text = "Take back", BackgroundColor3 = colors.panel2, Position = UDim2.fromScale(0.05, 0.62), Size = UDim2.fromScale(0.42, 0.3), Parent = content })
 	take.Activated:Connect(function()
 		C.Remotes.PlaceArtifact:InvokeServer(index, nil)
 		Panels.close()

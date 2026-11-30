@@ -89,7 +89,7 @@ function Box.CheckCollection(player, data, regionId)
 	data.collections[key] = true
 	data.permits += 1
 	local region = Config.Regions[regionId]
-	S.Progression.Notify(player, ("🏆 Collection « %s » complète ! +1 permis et +10 %% de revenus pour toujours"):format(region.theme), "big")
+	S.Progression.Notify(player, ("🏆 %s collection complete! +1 permit and +10%% money forever"):format(region.theme), "big")
 end
 
 -- Donne un artefact : nouveau, doublon (niveau +1) ou vendu s'il est déjà au max
@@ -108,7 +108,7 @@ function Box.Grant(player, data, id)
 			data.firstLegendary = true
 			data.permits += 1
 			res.permit = true
-			S.Progression.Notify(player, "📜 Première Légendaire ! +1 permis", "big")
+			S.Progression.Notify(player, "📜 First Legendary! +1 permit", "big")
 		end
 		Box.CheckCollection(player, data, def.region)
 		if S.Progression.GetEffects(data).keeper then

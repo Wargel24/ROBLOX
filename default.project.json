@@ -1,0 +1,33 @@
+{
+  "name": "FouillesMusee",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "$ignoreUnknownInstances": true,
+      "Config": {
+        "$path": "src/ReplicatedStorage/Config.luau"
+      }
+    },
+    "ServerScriptService": {
+      "$ignoreUnknownInstances": true,
+      "Main": {
+        "$path": "src/ServerScriptService/Main.server.luau"
+      },
+      "StudioDebug": {
+        "$path": "src/ServerScriptService/StudioDebug.luau"
+      },
+      "Services": {
+        "$path": "src/ServerScriptService/Services"
+      }
+    },
+    "StarterPlayer": {
+      "$ignoreUnknownInstances": true,
+      "StarterPlayerScripts": {
+        "$ignoreUnknownInstances": true,
+        "ClientMain": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/ClientMain"
+        }
+      }
+    }
+  }
+}

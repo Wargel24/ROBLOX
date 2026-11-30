@@ -65,7 +65,7 @@ local incomePill = UIKit.new("Frame", { Name = "Income", BackgroundColor3 = Colo
 UIKit.corner(incomePill, 0.5)
 local incomeGrad = UIKit.gradient(incomePill, V.green:Lerp(Color3.new(1, 1, 1), 0.2), V.green:Lerp(Color3.new(0, 0, 0), 0.2))
 UIKit.new("UIStroke", { Color = V.outline, Thickness = UIKit.px(3), Parent = incomePill })
-local incomeLabel = UIKit.label({ Text = "+0 / s", Position = UDim2.fromScale(0.05, 0.1), Size = UDim2.fromScale(0.9, 0.8), Parent = incomePill })
+local incomeLabel = UIKit.label({ Text = "+$0/s", Position = UDim2.fromScale(0.05, 0.1), Size = UDim2.fromScale(0.9, 0.8), Parent = incomePill })
 UIKit.outlineText(incomeLabel)
 
 -- Petite carte de monnaie secondaire (recherche, permis)
@@ -132,11 +132,11 @@ local function sideButton(emoji, text, color, order)
 	return b, UIKit.badge(b)
 end
 
-local researchBtn, researchBadge = sideButton("🔬", "Recherche", V.purple, 1)
+local researchBtn, researchBadge = sideButton("🔬", "Research", V.purple, 1)
 local indexBtn, indexBadge = sideButton("📖", "Index", V.green, 2)
-local boxBtn, boxBadge = sideButton("📦", "Box", V.orange, 3)
-local mapBtn, mapBadge = sideButton("🗺️", "Carte", V.teal, 4)
-local shopBtn, shopBadge = sideButton("🏛️", "Musée", V.pink, 5)
+local boxBtn, boxBadge = sideButton("📦", "Boxes", V.orange, 3)
+local mapBtn, mapBadge = sideButton("🗺️", "Map", V.teal, 4)
+local shopBtn, shopBadge = sideButton("🏛️", "Museum", V.pink, 5)
 
 -- BOUTIQUE + AMIS (à gauche, au-dessus de la zone du joystick) ---------------------
 local social = UIKit.new("Frame", {
@@ -152,15 +152,15 @@ local function wideButton(emoji, text, color, order)
 	UIKit.outlineText(l, UIKit.px(3))
 	return b
 end
-local storeBtn = wideButton("⭐", "BOUTIQUE", V.gold, 1)
-local friendsBtn = wideButton("👥", "AMIS", V.blue, 2)
+local storeBtn = wideButton("⭐", "STORE", V.gold, 1)
+local friendsBtn = wideButton("👥", "FRIENDS", V.blue, 2)
 
 -- BOUTON CREUSER ----------------------------------------------------------
 local digBtn = UIKit.chunky({
 	Name = "Dig", Color = V.orange, AnchorPoint = Vector2.new(0.5, 1), Round = 0.35, StrokePx = 4,
 	Position = UDim2.fromScale(0.5, 0.965), Size = UDim2.fromScale(0.56, 0.14), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
 })
-UIKit.outlineText(UIKit.label({ Text = "⛏️ CREUSER", Position = UDim2.fromScale(0.06, 0.16), Size = UDim2.fromScale(0.88, 0.68), Parent = digBtn }), UIKit.px(3.5))
+UIKit.outlineText(UIKit.label({ Text = "⛏️ DIG", Position = UDim2.fromScale(0.06, 0.16), Size = UDim2.fromScale(0.88, 0.68), Parent = digBtn }), UIKit.px(3.5))
 
 -- SALLE D'ACCUEIL (objets à poser) ---------------------------------------------
 local inv = UIKit.new("Frame", {
@@ -169,7 +169,7 @@ local inv = UIKit.new("Frame", {
 })
 UIKit.corner(inv, 0.18)
 UIKit.label({
-	Text = "🏛️ Salle d'accueil · touche un objet puis un socle", Size = UDim2.fromScale(0.96, 0.26),
+	Text = "🏛️ Lobby · tap an item, then a pedestal", Size = UDim2.fromScale(0.96, 0.26),
 	Position = UDim2.fromScale(0.02, 0.03), TextColor3 = colors.muted, Parent = inv,
 })
 local invScroll = UIKit.new("ScrollingFrame", {
@@ -390,11 +390,11 @@ C.refreshHighlights = refreshHighlights
 
 -- RAFRAÎCHISSEMENT -------------------------------------------------------------
 local TUTORIAL_TEXT = {
-	[0] = "⛏️ Touche CREUSER pour ta première fouille !",
-	[1] = "🎮 Touche ta manette en bas, puis le socle qui brille dans ton musée.",
-	[2] = "💰 Les visiteurs paient pour la voir ! Ouvre la Recherche 🔬",
-	[3] = "⛏️ Ta pelle est plus forte : creuse et dégage une box entière !",
-	[4] = "📦 Ouvre ta box !",
+	[0] = "⛏️ Tap DIG for your first dig!",
+	[1] = "🎮 Tap your item, then the glowing pedestal!",
+	[2] = "💰 Visitors pay to see it! Open Research 🔬",
+	[3] = "⛏️ Your shovel is stronger: dig out a whole box!",
+	[4] = "📦 Open your box!",
 }
 
 local boostEnd = 0
@@ -407,9 +407,9 @@ local function updateIncome()
 	local boosted = left > 0
 	local c = boosted and V.orange or V.green
 	incomeGrad.Color = ColorSequence.new(c:Lerp(Color3.new(1, 1, 1), 0.2), c:Lerp(Color3.new(0, 0, 0), 0.2))
-	local txt = "+" .. Config.Format(lastIncome) .. " / s"
+	local txt = "+$" .. Config.Format(lastIncome) .. "/s"
 	if boosted then
-		txt ..= ("  ⚡×%d %ds"):format(Config.Museum.boostMult, math.ceil(left))
+		txt ..= ("  ⚡%dx %ds"):format(Config.Museum.boostMult, math.ceil(left))
 	end
 	incomeLabel.Text = txt
 end
@@ -445,14 +445,14 @@ local function refreshInventory(st)
 		UIKit.corner(slot, 0.2)
 		UIKit.stroke(slot, selected and Color3.new(1, 1, 1) or rar.color, selected and 4 or 2)
 		UIKit.label({ Text = def.emoji, Size = UDim2.fromScale(0.8, 0.6), Position = UDim2.fromScale(0.1, 0.05), Parent = slot })
-		UIKit.label({ Text = "Nv " .. st.artifacts[id].level, Size = UDim2.fromScale(0.9, 0.3), Position = UDim2.fromScale(0.05, 0.66), TextColor3 = rar.color, Parent = slot })
+		UIKit.label({ Text = "Lv. " .. st.artifacts[id].level, Size = UDim2.fromScale(0.9, 0.3), Position = UDim2.fromScale(0.05, 0.66), TextColor3 = rar.color, Parent = slot })
 		slot.Activated:Connect(function()
 			UIKit.sound("ui", 1.2, 0.4)
 			if C.selected == id then
 				C.selected = nil
 			else
 				C.selected = id
-				C.toast(def.name .. " : touche un socle de ton musée")
+				C.toast(def.name .. ": tap a pedestal in your museum")
 			end
 			invKey = ""
 			refreshInventory(C.state)
@@ -603,12 +603,12 @@ function C.onPedestalClicked(plotIdx, i)
 	if plotIdx ~= st.plotIndex then
 		local plot = workspace.Plots:FindFirstChild("Plot" .. plotIdx)
 		local name = plot and plot:GetAttribute("OwnerName") or ""
-		C.toast(name ~= "" and ("Musée de " .. name .. " : laisse-lui un like ❤️ à l'entrée !") or "Ce musée est libre")
+		C.toast(name ~= "" and (name .. "'s Museum: leave a like ❤️ at the entrance!") or "Nobody owns this museum yet")
 		return
 	end
 	if i > st.pedestals then
 		Panels.open(C, "shop")
-		C.toast("Achète d'autres socles ici !")
+		C.toast("Buy more pedestals here!")
 		return
 	end
 	local current = st.displayed[tostring(i)]
@@ -619,16 +619,16 @@ function C.onPedestalClicked(plotIdx, i)
 		if ok then
 			UIKit.sound("place", 1, 0.7)
 		else
-			C.toast(msg or "Impossible", "error")
+			C.toast(msg or "You can't do that", "error")
 		end
 		invKey = ""
 		refreshHighlights()
 	elseif current then
 		Panels.pedestalInfo(C, i, current)
 	elseif #st.inventory > 0 then
-		C.toast("Touche d'abord un objet de ta salle d'accueil (en bas)")
+		C.toast("First tap an item in your lobby (at the bottom)")
 	else
-		C.toast("Socle vide : creuse pour trouver des objets !")
+		C.toast("Empty pedestal: dig to find items!")
 	end
 end
 
@@ -639,7 +639,7 @@ function C.onVisitorClicked(model)
 	local ok, amount = Remotes.ServeVisitor:InvokeServer(model)
 	if ok then
 		UIKit.sound("reward", 1.3, 0.6)
-		C.toast(("😍 Visiteur ravi ! +%s $ et revenus ×2 pendant %d s"):format(Config.Format(amount), Config.Museum.boostTime), "big")
+		C.toast(("😍 Happy visitor! +$%s and 2x money for %ds"):format(Config.Format(amount), Config.Museum.boostTime), "big")
 	elseif type(amount) == "string" then
 		C.toast(amount)
 	end
@@ -672,7 +672,7 @@ friendsBtn.Activated:Connect(function()
 	if ok and can then
 		pcall(SocialService.PromptGameInvite, SocialService, player)
 	else
-		C.toast("Les invitations marcheront une fois le jeu publié 👥")
+		C.toast("Invites will work once the game is published 👥")
 	end
 end)
 

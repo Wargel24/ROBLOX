@@ -24,7 +24,7 @@ function DigUI.run(C, info)
 	})
 
 	UIKit.label({
-		Text = info.tutorial and "⛏️ Première fouille : creuse la case qui brille !" or (region.emoji .. " " .. region.name .. "  ·  " .. region.soil),
+		Text = info.tutorial and "⛏️ First dig: dig the glowing tile!" or (region.emoji .. " " .. region.name .. "  ·  " .. region.soil),
 		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.025), Size = UDim2.fromScale(0.8, 0.06), Parent = overlay,
 	})
 
@@ -64,7 +64,7 @@ function DigUI.run(C, info)
 	})
 
 	local finishBtn = UIKit.button({
-		Text = "Terminer", BackgroundColor3 = colors.panel2, AnchorPoint = Vector2.new(1, 0),
+		Text = "Finish", BackgroundColor3 = colors.panel2, AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.fromScale(0.98, 0.03), Size = UDim2.fromScale(0.26, 0.075), SizeConstraint = Enum.SizeConstraint.RelativeYY,
 		Visible = not info.tutorial, Parent = overlay,
 	})
@@ -250,7 +250,7 @@ function DigUI.run(C, info)
 	UIKit.corner(panel, 0.06)
 	UIKit.stroke(panel, colors.accent, 3)
 	UIKit.popIn(panel)
-	UIKit.label({ Text = "Fouille terminée !", Position = UDim2.fromScale(0.05, 0.05), Size = UDim2.fromScale(0.9, 0.16), TextColor3 = colors.accent, Parent = panel })
+	UIKit.label({ Text = "Dig complete!", Position = UDim2.fromScale(0.05, 0.05), Size = UDim2.fromScale(0.9, 0.16), TextColor3 = colors.accent, Parent = panel })
 
 	local counts = {}
 	for _, k in result.boxes do
@@ -276,7 +276,7 @@ function DigUI.run(C, info)
 		end
 	end
 	if total == 0 then
-		local txt = #result.artifacts > 0 and "Un objet trouvé ! Va le poser dans ton musée." or "Aucune box entière cette fois... dégage-les jusqu'au bout !"
+		local txt = #result.artifacts > 0 and "You found an item! Go place it in your museum." or "No whole box this time... dig them out completely!"
 		UIKit.label({ Text = txt, Size = UDim2.fromScale(1, 0.4), Position = UDim2.fromScale(0, 0.3), TextColor3 = colors.muted, Font = Enum.Font.GothamBold, Parent = row })
 	else
 		UIKit.sound("reward", 1, 0.6)
@@ -285,7 +285,7 @@ function DigUI.run(C, info)
 	local choice
 	if total > 0 then
 		local openBtn = UIKit.button({
-			Text = ("📦 OUVRIR (%d)"):format(total), BackgroundColor3 = colors.green,
+			Text = ("📦 OPEN (%d)"):format(total), BackgroundColor3 = colors.green,
 			Position = UDim2.fromScale(0.08, 0.7), Size = UDim2.fromScale(0.5, 0.22), Parent = panel,
 		})
 		UIKit.pulse(openBtn, true)
@@ -293,14 +293,14 @@ function DigUI.run(C, info)
 			choice = "open"
 		end)
 		local laterBtn = UIKit.button({
-			Text = "Plus tard", BackgroundColor3 = colors.panel2, Position = UDim2.fromScale(0.62, 0.7), Size = UDim2.fromScale(0.3, 0.22), Parent = panel,
+			Text = "Later", BackgroundColor3 = colors.panel2, Position = UDim2.fromScale(0.62, 0.7), Size = UDim2.fromScale(0.3, 0.22), Parent = panel,
 		})
 		laterBtn.Activated:Connect(function()
 			choice = "close"
 		end)
 	else
 		local okBtn = UIKit.button({
-			Text = "Continuer", BackgroundColor3 = colors.accent, Position = UDim2.fromScale(0.3, 0.7), Size = UDim2.fromScale(0.4, 0.22), Parent = panel,
+			Text = "Continue", BackgroundColor3 = colors.accent, Position = UDim2.fromScale(0.3, 0.7), Size = UDim2.fromScale(0.4, 0.22), Parent = panel,
 		})
 		okBtn.Activated:Connect(function()
 			choice = "close"

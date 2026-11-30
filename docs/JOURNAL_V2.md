@@ -51,6 +51,71 @@ Suivi phase par phase de [SCRIPT_V2.md](SCRIPT_V2.md) : ce qui a été fait, tes
 | Joli | — | Sans objet. |
 | Fidèle à la vision | 4 | Tout le prévu est fait, **sauf les captures « avant » de la 3D** (bloquées par le problème de capture). |
 
+### Validation
+- ✅ Validée par l'auteur le 2026-11-30. Il fera lui-même les captures 3D depuis Studio quand il le faut.
+
 ### Pour la suite
 - Synchroniser à la main (copier-coller via `multi_edit`) va devenir lourd à partir de la phase 1 (beaucoup de fichiers touchés). Proposer à l'auteur d'installer **Rojo** (synchronisation automatique `src/` → Studio).
 - La place ouverte est un fichier d'**auto-récupération** jamais enregistré : proposer de l'enregistrer sous un vrai nom (ex. `FouillesMusee.rbxl`, ignoré par git).
+
+---
+
+## Phase 1 — Le jeu passe en anglais (2026-11-30, en attente de validation)
+
+### Décisions de l'auteur
+- Nom du jeu : **Dig It! Treasure Museum** (saisi « Dig IT ! Treasure Museum » ; l'espace avant « ! » est retiré, règle anglaise).
+- Noms des 5 régions et 25 objets : liste de `docs/phase1_noms.md` validée telle quelle.
+- Rojo installé (winget `Rojo.Rojo` 7.7.1 + plugin Studio) et `default.project.json` créé : il ne synchronise que les scripts de `src/` (`$ignoreUnknownInstances` partout, la carte et les Remotes ne sont pas touchées). Serveur : `rojo serve` sur `localhost:34872`.
+- La place doit être enregistrée une première fois par l'auteur (Fichier > Enregistrer sous) : Studio refuse l'enregistrement automatique d'un fichier d'auto-récupération.
+
+### Fait
+- Traduction de **tous** les textes joueur : `Config` (nom du jeu, raretés, box, régions, artefacts, arbre, boutique), 4 services serveur, `Main`, `DigUI`, `BoxUI`, `Panels`, `init.client`, `tools/BuildMap.luau`.
+- Argent écrit à l'anglaise : `$1.23K` au lieu de `1,23k $` ; `Config.Format` → `K / M / B / T` avec point décimal ; leaderstats `Money` et `Floors`.
+- Pluriels gérés là où un nombre précède un nom (« 1 research point » / « 3 research points », « 1 floor » / « 2 floors »).
+- Les messages de console pour les développeurs (`warn`) et l'outil `StudioDebug` restent en français.
+- Nouvel outil `tools/check_texts.py` : liste les chaînes de code qui ressemblent encore à du français (accents + mots courants). Résultat : **0**. Relecture à l'œil de toutes les phrases restantes (≈150) : toutes en anglais.
+
+- Synchronisation Rojo vérifiée : les 13 scripts de Studio sont identiques à `src/` (empreinte du contenu comparée fichier par fichier). Il a fallu que l'auteur active « Injection de script » pour Rojo dans le gestionnaire de plugins.
+- Textes du décor déjà construit mis à jour dans la place (19 textes + 24 invites), mêmes textes que `BuildMap.luau`.
+- `Config.Format` : zéros inutiles retirés (`1K`, `1.5K`, `2.5B` au lieu de `1.00K`, `1.50K`, `2.50B`).
+
+### Tests (en Play)
+| Test | Résultat |
+|---|---|
+| `selftest` (partie neuve, puis partie avancée) | ✅ PASS |
+| `selftestBroken` | ✅ 7/7 défauts détectés |
+| `Config.Format` sur 15 valeurs (0 → 1T, négatifs) | ✅ `999`, `1K`, `1.23K`, `12.3K`, `123K`, `1M`, `2.5B`, `1T`, `-1.5K` |
+| Leaderstats | ✅ `Money = $1.23M`, `Floors = 1` |
+| Panneau du musée | ✅ « Wargel24's Museum · 1 floor · ❤️ 0 » |
+| Décor | ✅ plus aucun texte français (liste complète relue) |
+| Console | ✅ aucune erreur de script. Avertissement `rbxassetid://203785492` : vient du plugin Rojo (lecteur de son), pas du jeu |
+
+### Mise en situation « Leo » (clics réels dans l'interface, 15 captures dans `docs/captures/phase1/`)
+Parcours : arrivée → DIG → première fouille → carte « NEW ITEM! » → salle d'accueil → pose sur le socle → Research → achat « Stronger Shovel » → (fin du tutoriel sautée) → My Boxes → roulette → cartes → Island Map → My Museum → Item Index → Store.
+
+Trouvé et **corrigé** :
+- Bandeau « Tap your controller below, then the glowing pedestal in your museum. » trop long → texte rétréci, illisible sur téléphone. Devient « 🎮 Tap your item, then the glowing pedestal! ».
+- Boutons « Next » et « Close » de la carte de box collés (le bouton Next grossit en pulsant). Largeurs ajustées.
+- « multiplier 1.00x · floors 1 » → « 1.00x multiplier · 1 floor ».
+
+Trouvé, **laissé pour la phase 2** (disposition de l'écran, pas de la traduction) :
+- Sur PC, la fenêtre de chat Roblox s'ouvre en haut à gauche et cache le début du titre de la fouille (capture 02).
+- Sur un écran étroit, le bandeau d'aide passe sur le compteur de revenus à droite (capture 06).
+- Tailles de texte très inégales d'une carte à l'autre (Island Map : « Video Games · Sand » minuscule) et noms d'objets illisibles dans l'Index : effet de `TextScaled` sans taille maximale.
+- La ligne des taux de la « Rare Box » (4 raretés) est petite.
+
+### Relecture (grille §3)
+- Serveur maître : aucune logique de jeu modifiée, seulement des textes et le format des nombres. ✅
+- Données : rien de changé dans les données sauvegardées. Leaderstats renommés (`Money`, `Floors`), aucun code ne lisait les anciens noms. ✅
+- Textes : 0 chaîne française (`check_texts.py`) + relecture à l'œil. ✅
+- Le nom interne de l'interface reste `FouillesUI` (jamais visible par le joueur).
+
+### Auto-évaluation
+| Critère | Note | Justification |
+|---|---|---|
+| Ça marche | 5 | Tous les tests passent, aucune erreur de script ; parcours complet joué sans blocage. |
+| Incassable | 5 | Aucune logique serveur touchée ; `selftest` identique avant/après. |
+| Lisible à 10 ans | 4 | Textes courts et simples. Les problèmes restants (tailles de texte, chevauchements) viennent de la disposition actuelle, prévue en phase 2. |
+| Mobile | 4 | Le bandeau trop long est corrigé ; la fenêtre de chat qui cache un titre et le chevauchement en écran étroit restent pour la phase 2. |
+| Joli | — | Hors sujet de cette phase (style en phase 2). |
+| Fidèle à la vision | 5 | Tout le jeu en anglais, noms validés par l'auteur appliqués à l'identique. |

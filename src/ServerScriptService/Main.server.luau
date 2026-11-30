@@ -34,7 +34,7 @@ local function onPlayerAdded(player)
 	end
 	local plot = S.Museum.Assign(player)
 	if not plot then
-		player:Kick("Le serveur est complet (6 musées max).")
+		player:Kick("This server is full (6 museums max).")
 		return
 	end
 	player.CharacterAdded:Connect(function(character)
