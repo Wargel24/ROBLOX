@@ -195,3 +195,7 @@ Rapport complet : `docs/playtests/2026-11-30-phase2-leo.md`.
 | Mobile | 3 | Règles du mode compact vérifiées sur la planche simulée en 812×375, **pas sur le HUD réel** : il faut l'émulateur de téléphone de Studio (réglage manuel de l'auteur). |
 | Joli | 4 | Style vif validé sur la planche v3, appliqué partout ; murs du musée encore « brûlés » (carte refaite en phase 3). |
 | Fidèle à la vision | 4 | Tout le prévu est fait ; l'écran de box intermédiaire reste jusqu'à la phase 6, comme convenu. |
+
+### Décisions de l'auteur après la mise en situation
+- Deux boutons « Dig » : **gardés, à revoir en phase 3** (la fouille passe au centre de la place ; le gros bouton n'apparaîtra que là-bas). Ajouté aux points d'attention de la phase 3.
+- Téléphone : l'auteur teste lui-même le HUD réel avec l'émulateur de Studio et fait son retour.

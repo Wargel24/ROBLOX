@@ -181,6 +181,7 @@ Validation : captures avant/après de chaque écran, côte à côte.
 5. Points d'arrivée pour la barre de téléportation (`Map.Teleports.Dig/Shops`, `Plot.Teleport`).
 6. Décor : couleurs saturées, picots, arbres cartoon, éclairage lumineux.
 7. Supprimer les anciens carrés de fouille par terrain ; `DigService` démarre la fouille depuis le centre.
+8. **Un seul bouton « Dig » à la fois** (playtest phase 2 : Leo hésitait entre le « Dig » de la barre et le gros DIG) : le gros bouton DIG n'apparaît que dans la zone de fouille ; le « Dig » de la barre sert à y aller.
 
 Tests : faire un tour complet du tapis (temps mesuré, personne ne tombe, on peut monter/descendre partout) ; la téléportation arrive au bon endroit pour les 6 terrains ; on ne reste coincé nulle part (`character_navigation` vers 20 points) ; nombre de parts et FPS notés avant/après.
 Mise en situation : Leo arrive, prend le tapis, visite un autre musée, revient au sien par la barre de téléportation.
