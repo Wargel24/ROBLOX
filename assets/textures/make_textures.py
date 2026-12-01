@@ -59,6 +59,47 @@ def smoke(size, seed=7):
     out_img.putalpha(img)
     return out_img
 
+def floor_tiles(size, studs_per_tile=4, tiles=4, seed=3):
+    """Sol du musée façon briques (retour de l'auteur 2026-12-01 : « les tiles doivent ressortir ») :
+    grandes dalles séparées par des joints sombres, chaque dalle un peu plus claire ou foncée que sa voisine,
+    tenons bien dessinés (contour sombre, ombre portée, reflet). Une image = 16 × 16 studs."""
+    rnd = random.Random(seed)
+    W = size * S
+    img = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    T = W // tiles
+    c = T // studs_per_tile
+    g = max(3, int(c * 0.09))  # demi-largeur du joint
+    for ti in range(tiles):
+        for tj in range(tiles):
+            x0, y0 = ti * T, tj * T
+            shade = rnd.choice([(0, 0, 0, 10), (0, 0, 0, 22), (255, 255, 255, 18), (0, 0, 0, 0)])
+            d.rectangle([x0, y0, x0 + T - 1, y0 + T - 1], fill=shade)
+            # biseau : clair en haut/gauche, sombre en bas/droite
+            d.rectangle([x0 + g, y0 + g, x0 + T - g - 1, y0 + g + g], fill=(255, 255, 255, 45))
+            d.rectangle([x0 + g, y0 + g, x0 + g + g, y0 + T - g - 1], fill=(255, 255, 255, 45))
+            d.rectangle([x0 + g, y0 + T - 2 * g - 1, x0 + T - g - 1, y0 + T - g - 1], fill=(0, 0, 0, 40))
+            d.rectangle([x0 + T - 2 * g - 1, y0 + g, x0 + T - g - 1, y0 + T - g - 1], fill=(0, 0, 0, 40))
+    # joints entre les dalles
+    for k in range(tiles + 1):
+        p = k * T
+        d.rectangle([p - g, 0, p + g - 1, W], fill=(40, 20, 50, 95))
+        d.rectangle([0, p - g, W, p + g - 1], fill=(40, 20, 50, 95))
+    m = int(c * 0.24)
+    r = int(c * 0.14)
+    e = max(3, int(c * 0.08))
+    o = max(2, int(c * 0.035))
+    for i in range(tiles * studs_per_tile):
+        for j in range(tiles * studs_per_tile):
+            x0, y0 = i * c + m, j * c + m
+            x1, y1 = (i + 1) * c - m, (j + 1) * c - m
+            d.rounded_rectangle([x0 - e // 2, y0 + e, x1 - e // 2, y1 + e], r, fill=(30, 10, 40, 85))  # ombre (bas-gauche)
+            d.rounded_rectangle([x0 - o, y0 - o, x1 + o, y1 + o], r + o, fill=(40, 20, 55, 110))  # contour
+            d.rounded_rectangle([x0, y0, x1, y1], r, fill=(255, 255, 255, 60))  # dessus plus clair
+            d.rounded_rectangle([x0 + e, y0 + e, x1 - e, y1 - e], max(1, r - e), fill=(255, 255, 255, 25))
+    return img.resize((size, size), Image.LANCZOS)
+
+floor_tiles(1024).save(out + "/floor_tiles.png")
 smoke(256).save(out + "/smoke.png")
 studs(512, 8, True).save(out + "/studs_checker.png")
 studs(256, 4, False).save(out + "/studs.png")

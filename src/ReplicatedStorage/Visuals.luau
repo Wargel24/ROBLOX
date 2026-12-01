@@ -12,7 +12,8 @@ function Visuals.studs(part, faces, checker)
 	for _, face in faces do
 		local t = Instance.new("Texture")
 		t.Name = "Studs"
-		t.Texture = checker and Config.Textures.studsChecker or Config.Textures.studs
+		-- checker = true : damier ; "tiles" : dalles du sol des musées
+		t.Texture = checker == "tiles" and Config.Textures.floorTiles or checker and Config.Textures.studsChecker or Config.Textures.studs
 		t.StudsPerTileU = checker and 16 or 8
 		t.StudsPerTileV = checker and 16 or 8
 		t.Face = face

@@ -3,7 +3,7 @@
 	- donne sa vitesse au tapis roulant (Config.City.walkwaySpeed) ;
 	- dit si un joueur est dans le bac de fouille (le serveur refuse de creuser ailleurs) ;
 	- fournit les points d'arrivée « dig » et « shops » de la barre de téléportation ;
-	- pose le bouton « Upgrades » sur le stand du même nom (le client ouvre le menu des améliorations).
+	- pose la zone d'action au sol des stands (le client ouvre leur menu quand on entre dedans).
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
@@ -52,26 +52,55 @@ function City.ShopsTarget()
 	return point and point.CFrame
 end
 
--- Bouton du stand Upgrades (ProximityPrompt : marche au pouce, au clavier et à la manette)
-local function addStallPrompt()
+-- Zone d'action au sol devant le comptoir des stands qui ont un menu : disque lumineux + anneau en
+-- pointillés à la couleur du stand. Le client ouvre le menu quand on entre dedans et le ferme quand
+-- on en sort (attributs Panel et Radius du modèle ShopZone).
+local function addShopZones()
 	local stalls = find("Stalls")
-	local stall = stalls and stalls:FindFirstChild("Upgrades")
-	local counter = stall and stall:FindFirstChild("Counter")
-	if not counter or counter:FindFirstChild("UpgradesPrompt") then
+	if not stalls then
 		return
 	end
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name = "UpgradesPrompt"
-	prompt.ActionText = "Upgrades"
-	prompt.ObjectText = "Make more money"
-	prompt.HoldDuration = 0
-	prompt.MaxActivationDistance = 14
-	prompt.RequiresLineOfSight = false
-	prompt.Parent = counter
+	local r = Config.City.shopZoneRadius
+	for id, panel in Config.City.stallPanels do
+		local stall = stalls:FindFirstChild(id)
+		local counter = stall and stall:FindFirstChild("Counter")
+		if counter and not stall:FindFirstChild("ShopZone") then
+			local color = counter.Color
+			-- Le comptoir regarde vers la place (-Z) ; le bas du comptoir est le sol
+			local base = counter.CFrame * CFrame.new(0, -counter.Size.Y / 2, -(counter.Size.Z / 2 + 1.5 + r))
+			local zone = Instance.new("Model")
+			zone.Name = "ShopZone"
+			zone:SetAttribute("Panel", panel)
+			zone:SetAttribute("Radius", r)
+			local function part(name, size, cf, transparency)
+				local p = Instance.new("Part")
+				p.Name = name
+				p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+				p.Material = Enum.Material.Neon
+				p.Color = color
+				p.Transparency = transparency
+				p.Size = size
+				p.CFrame = cf
+				p.Parent = zone
+				return p
+			end
+			local disc = part("Disc", Vector3.new(0.2, r * 2, r * 2), base * CFrame.new(0, 0.07, 0) * CFrame.Angles(0, 0, math.rad(90)), 0.82)
+			disc.Shape = Enum.PartType.Cylinder
+			local n = 14
+			for i = 1, n do
+				local a = (i - 0.5) / n * math.pi * 2
+				local pos = (base * CFrame.new(math.cos(a) * r, 0.15, math.sin(a) * r)).Position
+				local tangent = base:VectorToWorldSpace(Vector3.new(-math.sin(a), 0, math.cos(a)))
+				part("Dash", Vector3.new(0.9, 0.3, 2 * math.pi * r / n * 0.55), CFrame.lookAt(pos, pos + tangent), 0)
+			end
+			zone.PrimaryPart = disc
+			zone.Parent = stall
+		end
+	end
 end
 
 function City.Start()
-	addStallPrompt()
+	addShopZones()
 	local walkway = find("Walkway")
 	if not walkway then
 		warn("[CityService] Map.Walkway absent : relancer tools/BuildMap.luau")

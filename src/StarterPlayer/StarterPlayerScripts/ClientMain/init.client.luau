@@ -248,10 +248,12 @@ local function sideButton(emoji, text, order, color)
 	return b, badge
 end
 
--- Flanc droit : seulement Research et Index (la carte s'ouvre au moment de creuser, le panneau du
--- musée depuis l'entrée de son musée)
+-- Flanc droit : Research, Index, Prestige et My Collection (la carte s'ouvre au moment de creuser, le
+-- panneau du musée depuis l'entrée de son musée)
 local researchBtn, researchBadge = sideButton("🔬", "Research", 1, UIKit.Vivid.purple)
 local indexBtn, indexBadge = sideButton("📖", "INDEX", 2, UIKit.Vivid.blue)
+local prestigeBtn, prestigeBadge = sideButton("🔄", "Prestige", 3, UIKit.Vivid.pink)
+local collectionBtn = sideButton("🏛️", "My Collection", 4, UIKit.Vivid.green)
 
 -- BOUTIQUE + DAYPASS (récompenses quotidiennes) : juste au-dessus de l'argent, côte à côte -----------
 local shopRow = UIKit.new("Frame", { Name = "ShopRow", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 0.27), LayoutOrder = 1, Parent = stats })
@@ -444,8 +446,6 @@ function C.unlockableRegion(st)
 	return nil
 end
 
-function C.totalBoxes(st)
-	local t = 0
 -- Objet trouvé mais pas encore regardé dans l'Index (C.seenLocal : regardé, le serveur n'a pas encore répondu)
 C.seenLocal = {}
 function C.isUnseen(id)
@@ -463,6 +463,8 @@ function C.markSeen(id)
 	end
 end
 
+function C.totalBoxes(st)
+	local t = 0
 	for _, c in st.boxes do
 		t += c
 	end
@@ -590,14 +592,18 @@ local function refreshHud(st)
 
 	researchBtn.Visible = t >= 4
 	indexBtn.Visible = t >= 4
+	prestigeBtn.Visible = t >= 4
+	collectionBtn.Visible = t >= 4
 	storeBtn.Visible = t >= 5
+	dailyBtn.Visible = t >= 5
+	local dailyReady = st.daily ~= nil and st.daily.ready == true
+	dailyBadge.Visible = dailyReady -- (pastille seulement : un seul signal fort à la fois)
 	topBar.Visible = t >= 1
 
 	researchBadge.Visible = C.affordableNode(st) ~= nil
 	researchBadge.Text = "!"
-	dailyBtn.Visible = t >= 5
-	local dailyReady = st.daily ~= nil and st.daily.ready == true
-	dailyBadge.Visible = dailyReady -- (pastille seulement : un seul signal fort à la fois)
+	prestigeBadge.Visible = st.canPrestige == true
+	prestigeBadge.Text = "!"
 	-- Index : nombre d'objets trouvés pas encore regardés dans l'Index
 	local unseen = 0
 	for id in st.artifacts do
@@ -695,18 +701,18 @@ Remotes.State.OnClientEvent:Connect(function(st)
 		feedMoney(st.money - C.state.money)
 	end
 	C.state = st
-	if first then
-		moneyValue.Value = st.money
-		moneyLabel.Text = "$" .. Config.Format(st.money)
-		hud.Visible = not C.busy
-		if st.tutorial == 0 then
-			-- Nouveau joueur posé devant le bac : la caméra se place derrière lui, le bac droit devant
 	-- Vu en local : on l'oublie quand le serveur l'a confirmé ou que l'objet n'est plus à nous (prestige)
 	for id in C.seenLocal do
 		if (st.seen and st.seen[id]) or not st.artifacts[id] then
 			C.seenLocal[id] = nil
 		end
 	end
+	if first then
+		moneyValue.Value = st.money
+		moneyLabel.Text = "$" .. Config.Format(st.money)
+		hud.Visible = not C.busy
+		if st.tutorial == 0 then
+			-- Nouveau joueur posé devant le bac : la caméra se place derrière lui, le bac droit devant
 			task.spawn(function()
 				local site = workspace:WaitForChild("Map"):WaitForChild("DigSite", 5)
 				local hrp
@@ -748,6 +754,46 @@ task.spawn(function()
 			C.inDig = here
 			if C.state then
 				refreshHud(C.state)
+			end
+		end
+	end
+end)
+
+-- Stands : entrer dans l'anneau au sol ouvre le menu du stand, en sortir le ferme. Fermé à la main
+-- (croix), il ne se rouvre qu'en ressortant puis en revenant. Petite marge à la sortie : pas de
+-- clignotement au bord. (La carte arrive par morceaux : un stand pas encore chargé est ignoré.)
+local shopZone = { stall = nil, panel = nil }
+task.spawn(function()
+	while true do
+		task.wait(0.1)
+		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		local map = workspace:FindFirstChild("Map")
+		local stalls = map and map:FindFirstChild("Stalls")
+		local inside
+		for _, stall in stalls and hrp and stalls:GetChildren() or {} do
+			local zone = stall:FindFirstChild("ShopZone")
+			local disc = zone and zone:FindFirstChild("Disc")
+			if disc then
+				local d = hrp.Position - disc.Position
+				local r = (zone:GetAttribute("Radius") or 0) + (shopZone.stall == stall and 1.5 or 0)
+				if Vector2.new(d.X, d.Z).Magnitude <= r and math.abs(d.Y) < 10 then
+					inside = stall
+					break
+				end
+			end
+		end
+		if inside ~= shopZone.stall then
+			if shopZone.panel and Panels.current() == shopZone.panel then
+				Panels.close()
+			end
+			shopZone.stall, shopZone.panel = inside, nil
+			if inside and C.state and not C.busy and not Build.active() then
+				local panel = inside.ShopZone:GetAttribute("Panel")
+				Panels.open(C, panel, true)
+				if Panels.current() == panel then
+					shopZone.panel = panel
+					UIKit.sound("open", 1.1, 0.4)
+				end
 			end
 		end
 	end
@@ -864,8 +910,17 @@ end)
 indexBtn.Activated:Connect(function()
 	Panels.open(C, "index")
 end)
+prestigeBtn.Activated:Connect(function()
+	Panels.open(C, "prestige")
+end)
+collectionBtn.Activated:Connect(function()
+	Panels.open(C, "collection")
+end)
 storeBtn.Activated:Connect(function()
 	Panels.open(C, "store")
+end)
+dailyBtn.Activated:Connect(function()
+	Panels.open(C, "daily")
 end)
 
 -- Barre de téléportation : le serveur vérifie et déplace le personnage
@@ -879,9 +934,6 @@ function C.teleport(where)
 	end
 	local ok, msg = remote:InvokeServer(where)
 	if ok then
-dailyBtn.Activated:Connect(function()
-	Panels.open(C, "daily")
-end)
 		UIKit.sound("open", 1.2, 0.4)
 	elseif msg then
 		C.toast(msg, "error")
@@ -918,8 +970,6 @@ plotsFolder.DescendantAdded:Connect(hookClick)
 game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt)
 	if prompt.Name == "ManagePrompt" and not C.busy then
 		Panels.open(C, "shop")
-	elseif prompt.Name == "UpgradesPrompt" and not C.busy then
-		Panels.open(C, "upgrades")
 	elseif prompt.Name == "ElevatorPrompt" and not C.busy then
 		local pad = prompt.Parent
 		Panels.floors(C, pad:GetAttribute("PlotIndex"), pad:GetAttribute("Floor"))

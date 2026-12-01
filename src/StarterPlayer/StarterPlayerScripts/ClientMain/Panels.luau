@@ -22,7 +22,14 @@ function Panels.close()
 	end
 end
 
-local function makePanel(C, title, widthRatio, heightRatio)
+-- Nom du menu ouvert (nil si aucun)
+function Panels.current()
+	return current and current.name
+end
+
+-- walk = menu d'un stand : pas de voile qui bloque l'écran (on garde le joystick et la caméra pour
+-- s'éloigner, ce qui le ferme), posé à droite (le joystick est à gauche)
+local function makePanel(C, title, widthRatio, heightRatio, walk)
 	local UIKit = C.UIKit
 	local vp = C.gui.AbsoluteSize
 	local hr, wr = heightRatio or 0.8, widthRatio or 1.45
@@ -31,13 +38,21 @@ local function makePanel(C, title, widthRatio, heightRatio)
 		hr, wr = math.min(0.94, hr * 1.15), wr * 1.15
 	end
 	local h = vp.Y * hr
-	local w = math.min(vp.Y * wr, vp.X * (compact and 0.97 or 0.95))
-	local dim = UIKit.new("TextButton", {
-		Name = "PanelDim", Text = "", AutoButtonColor = false, BackgroundColor3 = Color3.fromRGB(10, 12, 40),
-		BackgroundTransparency = 0.45, Size = UDim2.fromScale(1, 1), ZIndex = 20, Parent = C.gui,
+	local w = math.min(vp.Y * wr, vp.X * (walk and 0.58 or compact and 0.97 or 0.95))
+	local dim
+	if walk then
+		dim = UIKit.new("Frame", { Name = "PanelDim", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 20, Parent = C.gui })
+	else
+		dim = UIKit.new("TextButton", {
+			Name = "PanelDim", Text = "", AutoButtonColor = false, BackgroundColor3 = Color3.fromRGB(10, 12, 40),
+			BackgroundTransparency = 0.45, Size = UDim2.fromScale(1, 1), ZIndex = 20, Parent = C.gui,
+		})
+		dim.Activated:Connect(Panels.close)
+	end
+	local card, content, closeBtn = UIKit.panel({
+		Title = title, Size = UDim2.fromOffset(w, h), Parent = dim,
+		AnchorPoint = walk and Vector2.new(1, 0.5) or nil, Position = walk and UDim2.new(1, -UIKit.px(16), 0.49, 0) or UDim2.fromScale(0.5, 0.53),
 	})
-	dim.Activated:Connect(Panels.close)
-	local card, content, closeBtn = UIKit.panel({ Title = title, Size = UDim2.fromOffset(w, h), Position = UDim2.fromScale(0.5, 0.53), Parent = dim })
 	card.Active = true -- un clic sur le panneau ne le ferme pas
 	UIKit.popIn(card, 0.85)
 	closeBtn.Activated:Connect(Panels.close)
@@ -529,7 +544,7 @@ local function renderMap(C, content)
 		if owned then
 			text, color, action = "⛏️ Find treasure here!", isCurrent and UIKit.Role.dig or colors.blue, "dig"
 		elseif isNext and r.minPrestige and (st.prestige or 0) < r.minPrestige then
-			text, color = "🔒 After the Buyout 📜", colors.panel
+			text, color = "🔒 After your first Prestige", colors.panel
 		elseif isNext then
 			text = "🔓 $" .. Config.Format(r.unlockCost)
 			color = st.money >= r.unlockCost and colors.green or colors.panel2
@@ -565,7 +580,7 @@ local function ceremony(C, level)
 	local UIKit = C.UIKit
 	local colors = UIKit.Colors
 	local overlay = UIKit.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(16, 18, 60), BackgroundTransparency = 0.1, ZIndex = 40, Parent = C.gui })
-	local title = UIKit.text({ Text = "✍️ CONTRACT SIGNED!", Outline = true, OutlinePx = 4, Max = 80, TextColor3 = colors.accent, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.35), Size = UDim2.fromScale(0.8, 0.14), Parent = overlay })
+	local title = UIKit.text({ Text = "🔄 PRESTIGE!", Outline = true, OutlinePx = 4, Max = 80, TextColor3 = colors.accent, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.35), Size = UDim2.fromScale(0.8, 0.14), Parent = overlay })
 	UIKit.popIn(title, 0.2)
 	UIKit.sound("reward", 0.6, 0.8)
 	UIKit.confetti(overlay, 120, 5)
@@ -592,24 +607,115 @@ local function ceremony(C, level)
 	overlay:Destroy()
 end
 
-local function openContract(C)
-	Panels.close()
+-- PRESTIGE (bouton « Prestige » à droite, retour de l'auteur 2026-12-01 : style « Renaissance ») -----------
+-- Ce qu'on gagne en tuiles, les conditions en barres de progression, ce qui est remis à zéro en orange,
+-- gros bouton vert en bas (deux appuis : le premier demande confirmation). Le serveur revérifie tout.
+local function rewardTile(C, parent, i, image, emoji, text, color)
 	local UIKit = C.UIKit
-	local colors = UIKit.Light
-	local dim, content = makePanel(C, "📜 The Buyout", 1.1, 0.78)
-	current = { name = "contract", dim = dim, content = content, render = function() end }
-	local lines = {
-		{ "🧐 The Collector buys your whole museum.", colors.text },
-		{ "❌ You lose: money, items, crates, regions, workers, upgrades.", colors.bad },
-		{ "✅ You keep: skill tree, permits, collections.", colors.good },
-		{ ("🎁 You get: a new floor, x%s money forever, +1 permit."):format(C.Config.Format(C.Config.Prestige.incomeMult)), colors.accent },
-	}
-	for i, l in lines do
-		smallLabel(C, { Text = l[1], TextColor3 = l[2], TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.02, (i - 1) * 0.15), Size = UDim2.fromScale(0.96, 0.12), Parent = content })
+	local t = UIKit.new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.02 + (i - 1) * 0.327, 0.08), Size = UDim2.fromScale(0.3, 0.84), Parent = parent })
+	UIKit.corner(t, 0.12)
+	UIKit.gradient(t, color:Lerp(Color3.new(1, 1, 1), 0.15), color:Lerp(Color3.new(0, 0, 0), 0.35))
+	UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(4), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = t })
+	if image then
+		UIKit.image({ Image = image, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromScale(0.8, 0.62), Parent = t })
+	else
+		label(C, { Text = emoji, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromScale(0.7, 0.56), Parent = t })
 	end
-	local sign = UIKit.button({ Text = "✍️ Sign the contract", BackgroundColor3 = colors.green, Position = UDim2.fromScale(0.15, 0.68), Size = UDim2.fromScale(0.7, 0.24), Parent = content })
-	UIKit.pulse(sign, true)
-	sign.Activated:Connect(function()
+	label(C, { Text = text, Outline = true, OutlinePx = 3, Max = 30, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.04, 0.74), Size = UDim2.fromScale(0.92, 0.22), Parent = t })
+end
+
+-- Barre de condition : fond gris foncé, remplissage vert, texte à contour, ✅ quand c'est fait
+local function needBar(C, parent, pos, size, max)
+	local UIKit = C.UIKit
+	local box = UIKit.new("Frame", { BackgroundColor3 = Color3.fromRGB(110, 104, 112), Position = pos, Size = size, Parent = parent })
+	UIKit.corner(box, 0.18)
+	UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(3.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = box })
+	local fill = UIKit.new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Size = UDim2.fromScale(0, 1), Parent = box })
+	UIKit.corner(fill, 0.18)
+	UIKit.gradient(fill, Color3.fromRGB(90, 230, 80), Color3.fromRGB(30, 150, 40))
+	local txt = label(C, { Text = "", Outline = true, OutlinePx = 3, Max = max or 40, TextColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.94, 0.7), ZIndex = 2, Parent = box })
+	return function(ratio, text, done)
+		fill.Size = UDim2.fromScale(math.clamp(ratio, 0, 1), 1)
+		txt.Text = (done and "✅ " or "") .. text
+	end
+end
+
+local function renderPrestige(C, content)
+	local UIKit, Config = C.UIKit, C.Config
+	local st = C.state
+	local P = Config.Prestige
+	clear(content)
+
+	-- Ce qu'on gagne
+	label(C, { Text = "You get:", Outline = true, OutlinePx = 3, Max = 36, TextColor3 = Color3.new(1, 1, 1), Size = UDim2.fromScale(1, 0.08), Parent = content })
+	local tray = UIKit.new("Frame", { BackgroundColor3 = Color3.fromRGB(96, 92, 100), Position = UDim2.fromScale(0.03, 0.09), Size = UDim2.fromScale(0.94, 0.3), Parent = content })
+	UIKit.corner(tray, 0.1)
+	UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(3), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = tray })
+	rewardTile(C, tray, 1, Config.Icons.hud_museum, "🏛️", "+1 Floor", Color3.fromRGB(40, 130, 255))
+	rewardTile(C, tray, 2, Config.Icons.hud_money, "💰", "x" .. Config.Format(P.incomeMult) .. " Money", Color3.fromRGB(60, 190, 70))
+	rewardTile(C, tray, 3, Config.Icons.hud_permit, "📜", "+1 Permit", Color3.fromRGB(245, 160, 20))
+
+	-- Conditions
+	label(C, { Text = "To do:", Outline = true, OutlinePx = 3, Max = 36, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0, 0.41), Size = UDim2.fromScale(1, 0.08), Parent = content })
+	local moneyBar = needBar(C, content, UDim2.fromScale(0.2, 0.5), UDim2.fromScale(0.6, 0.11), 44)
+	local findBar = needBar(C, content, UDim2.fromScale(0.2, 0.63), UDim2.fromScale(0.6, 0.08), 26)
+	local region = Config.Regions[P.requiredRegion]
+
+	-- Ce qui est remis à zéro / gardé
+	label(C, {
+		Text = "Prestige resets your money, items, crates, worlds, workers and upgrades!", Outline = true, OutlinePx = 3, Max = 26,
+		TextColor3 = Color3.fromRGB(255, 170, 30), Position = UDim2.fromScale(0, 0.73), Size = UDim2.fromScale(1, 0.07), Parent = content,
+	})
+	smallLabel(C, {
+		Text = "You keep: skill tree, permits, collections and drills.", Max = 18, TextColor3 = UIKit.Light.good,
+		Position = UDim2.fromScale(0, 0.8), Size = UDim2.fromScale(1, 0.05), Parent = content,
+	})
+
+	-- Bas : étages à gauche, gros bouton au centre, prestige actuel à droite
+	smallLabel(C, { Text = ("🏛️ Floors: %d"):format((st.prestige or 0) + 1), Max = 22, Position = UDim2.fromScale(0, 0.89), Size = UDim2.fromScale(0.28, 0.09), Parent = content })
+	smallLabel(C, { Text = ("Current prestige: %d"):format(st.prestige or 0), Max = 22, Position = UDim2.fromScale(0.72, 0.89), Size = UDim2.fromScale(0.28, 0.09), Parent = content })
+	local btn, btnLabel = UIKit.roleButton({ Role = "off", Text = "Prestige", Max = 40, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromScale(0.4, 0.14), Parent = content })
+	local armed = false
+
+	local function update(s)
+		local need = s.prestigeNeed or 0
+		local earned = s.runEarned or 0
+		moneyBar(need > 0 and earned / need or 1, ("$%s / $%s"):format(Config.Format(math.min(earned, need)), Config.Format(need)), earned >= need)
+		local finds = s.prestigeFinds or 0
+		findBar(finds / P.requiredFinds, ("Find %d treasures in %s %s: %d/%d"):format(P.requiredFinds, region.emoji, region.name, math.min(finds, P.requiredFinds), P.requiredFinds), finds >= P.requiredFinds)
+		if not armed then
+			UIKit.recolor(btn, s.canPrestige and UIKit.Role.ok or UIKit.Role.off)
+			UIKit.pulse(btn, s.canPrestige == true)
+		end
+	end
+	if current then
+		current.live = update
+	end
+	update(st)
+
+	btn.Activated:Connect(function()
+		local s = C.state
+		if not s.canPrestige then
+			UIKit.sound("tick", 0.8, 0.4)
+			C.toast(((s.prestigeFinds or 0) < P.requiredFinds) and ("Find %d treasures in %s first! 🗺️"):format(P.requiredFinds, region.name)
+				or ("Earn $%s in this run first!"):format(Config.Format(s.prestigeNeed or 0)))
+			return
+		end
+		if not armed then
+			-- Premier appui : on demande confirmation (on perd ses objets)
+			armed = true
+			btnLabel.Text = "Sure? Tap again!"
+			UIKit.recolor(btn, UIKit.Role.special)
+			task.delay(4, function()
+				if btn.Parent and armed then
+					armed = false
+					btnLabel.Text = "Prestige"
+					update(C.state)
+				end
+			end)
+			return
+		end
+		armed = false
 		local ok, levelOrMsg = C.Remotes.Prestige:InvokeServer()
 		Panels.close()
 		if ok then
@@ -623,6 +729,115 @@ local function openContract(C)
 			C.toast(levelOrMsg or "You can't do that", "error")
 		end
 	end)
+end
+
+local function keyPrestige(C)
+	local st = C.state
+	return tostring(st.prestige) .. "," .. tostring(st.canPrestige)
+end
+
+-- MA COLLECTION (bouton « My Collection » à droite) : les objets exposés dans le musée, du plus rentable
+-- au moins rentable, avec leur revenu ; STORE les range dans la barre d'objets (remote StoreItem, vérifié
+-- côté serveur). Revenu affiché = valeur × niveau × multiplicateur × visiteurs par seconde (comme le serveur).
+local function itemIncome(C, st, id)
+	local def = C.Config.ArtifactsById[id]
+	if not def then
+		return 0
+	end
+	local owned = st.artifacts[id]
+	local level = owned and owned.level or 1
+	return def.value * C.Config.Museum.levelMult ^ (level - 1) * (st.multiplier or 1) * (st.visitorsPerMin or 0) / 60
+end
+
+local function renderCollection(C, content)
+	local UIKit, Config = C.UIKit, C.Config
+	local st = C.state
+	clear(content)
+	local list = {}
+	local total = 0
+	for uid, p in st.placed do
+		if Config.ArtifactsById[p.id] then
+			local inc = itemIncome(C, st, p.id)
+			total += inc
+			table.insert(list, { uid = uid, id = p.id, f = p.f or 0, income = inc })
+		end
+	end
+	table.sort(list, function(a, b)
+		if a.income ~= b.income then
+			return a.income > b.income
+		end
+		return a.uid < b.uid
+	end)
+
+	label(C, {
+		Text = ("On display: %d   ·   $%s/s"):format(#list, Config.Format(total)), Outline = true, OutlinePx = 3, Max = 30,
+		TextColor3 = Color3.new(1, 1, 1), Size = UDim2.fromScale(1, 0.08), Parent = content,
+	})
+	if #list == 0 then
+		label(C, {
+			Text = "Nothing on display yet!\nOpen crates and place your treasures in your museum.", TextWrapped = true, Max = 26,
+			Position = UDim2.fromScale(0.05, 0.3), Size = UDim2.fromScale(0.9, 0.3), Parent = content,
+		})
+		return
+	end
+	local scroll = UIKit.new("ScrollingFrame", {
+		BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromScale(0, 0.1), Size = UDim2.fromScale(1, 0.82),
+		CanvasSize = UDim2.fromScale(1, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y,
+		ScrollBarThickness = UIKit.px(10), ScrollBarImageColor3 = UIKit.Theme.goldDark, Parent = content,
+	})
+	UIKit.new("UIPadding", { PaddingTop = UDim.new(0, UIKit.px(6)), PaddingBottom = UDim.new(0, UIKit.px(6)), PaddingLeft = UDim.new(0, UIKit.px(6)), PaddingRight = UDim.new(0, UIKit.px(16)), Parent = scroll })
+	UIKit.new("UIListLayout", { Padding = UDim.new(0, UIKit.px(8)), SortOrder = Enum.SortOrder.LayoutOrder, Parent = scroll })
+	for i, e in list do
+		local def = Config.ArtifactsById[e.id]
+		local rar = Config.Rarity[def.rarity]
+		local owned = st.artifacts[e.id]
+		local row = UIKit.tile({ LayoutOrder = i, Size = UDim2.fromScale(1, 0), Round = 0.12, Parent = scroll })
+		UIKit.new("UIAspectRatioConstraint", { AspectRatio = 3.6, AspectType = Enum.AspectType.ScaleWithParentSize, DominantAxis = Enum.DominantAxis.Width, Parent = row })
+		-- Vignette à la couleur de la rareté
+		local thumb = UIKit.new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.02, 0.08), Size = UDim2.fromScale(0.84, 0.84), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = row })
+		UIKit.corner(thumb, 0.14)
+		UIKit.gradient(thumb, rar.color:Lerp(Color3.new(1, 1, 1), 0.3), rar.color:Lerp(Color3.new(0, 0, 0), 0.15))
+		UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(3), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = thumb })
+		UIKit.image({ Image = UIKit.icon(e.id) or "", Position = UDim2.fromScale(0.08, 0.08), Size = UDim2.fromScale(0.84, 0.84), Parent = thumb })
+		-- Nom (couleur de la rareté), revenu, rareté / niveau / étage
+		label(C, {
+			Text = def.name, Outline = true, OutlinePx = 2.5, Max = 28, TextColor3 = rar.color:Lerp(Color3.new(1, 1, 1), 0.2),
+			TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.28, 0.08), Size = UDim2.fromScale(0.42, 0.34), Parent = row,
+		})
+		label(C, {
+			Text = "$" .. Config.Format(e.income) .. "/s", Outline = true, OutlinePx = 2.5, Max = 26, TextColor3 = UIKit.Theme.money,
+			TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.28, 0.42), Size = UDim2.fromScale(0.42, 0.28), Parent = row,
+		})
+		smallLabel(C, {
+			Text = ("%s  ·  Lv %d  ·  Floor %d"):format(rar.name, owned and owned.level or 1, e.f + 1), Max = 16, TextColor3 = UIKit.Light.muted,
+			TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.28, 0.7), Size = UDim2.fromScale(0.42, 0.22), Parent = row,
+		})
+		local store = UIKit.roleButton({ Role = "go", Text = "STORE", Max = 26, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.98, 0.5), Size = UDim2.fromScale(0.26, 0.62), Parent = row })
+		store.Activated:Connect(function()
+			local ok = C.Remotes.StoreItem:InvokeServer(e.uid)
+			if ok then
+				UIKit.sound("place", 0.9, 0.5)
+				C.toast(def.name .. " is back in your bar!")
+			else
+				C.toast("You can't do that", "error")
+			end
+		end)
+	end
+	smallLabel(C, {
+		Text = "💡 Stored items go back to your bar: place them again anytime!", Max = 18, TextColor3 = UIKit.Light.muted,
+		Position = UDim2.fromScale(0, 0.93), Size = UDim2.fromScale(1, 0.07), Parent = content,
+	})
+end
+
+local function keyCollection(C)
+	local st = C.state
+	local parts = { string.format("%.4g", st.multiplier or 1), string.format("%.4g", st.visitorsPerMin or 0) }
+	for uid, p in st.placed do
+		local owned = st.artifacts[p.id]
+		table.insert(parts, uid .. ":" .. tostring(owned and owned.level))
+	end
+	table.sort(parts)
+	return table.concat(parts, ",")
 end
 
 -- MUSÉE (boutique) ----------------------------------------------------------------
@@ -692,13 +907,9 @@ local function renderShop(C, content)
 	else
 		need = ("Earn $%s in this run"):format(Config.FormatName(st.prestigeNeed or 0))
 	end
-	row(0.56, "📜", "The Buyout (prestige)", st.canPrestige and "The Collector is waiting: new floor!" or need,
-		st.canPrestige and "See the contract" or "🔒", st.canPrestige, function()
-			if st.canPrestige then
-				openContract(C)
-			else
-				C.toast(need .. " 🗺️")
-			end
+	row(0.56, "🔄", "Prestige", st.canPrestige and "Ready: build a new floor!" or need,
+		st.canPrestige and "Prestige" or "See", st.canPrestige, function()
+			Panels.open(C, "prestige")
 		end, st.canPrestige)
 
 	smallLabel(C, {
@@ -749,7 +960,7 @@ local function renderUpgrades(C, content)
 		end)
 	end
 	smallLabel(C, {
-		Text = "💡 Prices go up fast. Upgrades reset when you sign The Buyout.",
+		Text = "💡 Prices go up fast. Upgrades reset when you Prestige.",
 		Position = UDim2.fromScale(0, 0.76), Size = UDim2.fromScale(1, 0.08), TextColor3 = colors.muted, Parent = content,
 	})
 	if current and current.live then
@@ -789,6 +1000,27 @@ local function renderIndex(C, content)
 	-- Reliure au milieu
 	UIKit.new("Frame", { BackgroundColor3 = Color3.fromRGB(105, 55, 32), BorderSizePixel = 0, Position = UDim2.fromScale(0.357, 0), Size = UDim2.fromScale(0.016, 1), Parent = book })
 
+	-- Pastille « ! » ronde, blanche sur fond rouge (objet trouvé pas encore regardé, et son monde)
+	local function bang(parent, size)
+		local b = UIKit.badge(parent)
+		b.Text = "!"
+		b.TextColor3 = Color3.new(1, 1, 1)
+		b.Size = UDim2.fromScale(size, size)
+		b.Position = UDim2.fromScale(0.94, 0.08)
+		b.Visible = true
+		b.ZIndex = 8
+		return b
+	end
+	local tabBangs = {}
+	local function regionUnseen(i)
+		for _, id in Config.ArtifactsByRegion[i].all do
+			if C.isUnseen(id) then
+				return true
+			end
+		end
+		return false
+	end
+
 	-- PAGE DE GAUCHE : les mondes
 	local found, total = 0, #Config.Artifacts
 	for _ in st.artifacts do
@@ -824,6 +1056,9 @@ local function renderIndex(C, content)
 			TextXAlignment = Enum.TextXAlignment.Left, Outline = chosen, TextColor3 = chosen and Color3.new(1, 1, 1) or colors.muted,
 			Position = UDim2.fromScale(0.26, 0.58), Size = UDim2.fromScale(0.72, 0.34), Parent = tab,
 		})
+		if regionUnseen(i) then
+			tabBangs[i] = bang(tab, 0.5)
+		end
 		tab.Activated:Connect(function()
 			if indexRegion ~= i then
 				indexRegion = i
@@ -871,6 +1106,28 @@ local function renderIndex(C, content)
 			UIKit.image({ Image = UIKit.icon(id), Position = UDim2.fromScale(0.12, 0.1), Size = UDim2.fromScale(0.76, 0.6), Parent = card })
 			label(C, { Text = def.name, Outline = true, Max = 18, TextWrapped = true, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.04, 0.68), Size = UDim2.fromScale(0.92, 0.17), Parent = card })
 			smallLabel(C, { Text = rar.name .. "  ·  Lv. " .. owned.level, Outline = true, Max = 14, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.04, 0.85), Size = UDim2.fromScale(0.92, 0.12), Parent = card })
+			-- Nouveau : « ! » jusqu'à ce qu'on passe la souris dessus (ou qu'on le touche)
+			if C.isUnseen(id) then
+				local b = bang(card, 0.22)
+				b.SizeConstraint = Enum.SizeConstraint.RelativeXX
+				local function seen()
+					if not b.Parent then
+						return
+					end
+					b:Destroy()
+					C.markSeen(id)
+					if tabBangs[indexRegion] and not regionUnseen(indexRegion) then
+						tabBangs[indexRegion]:Destroy()
+						tabBangs[indexRegion] = nil
+					end
+				end
+				card.MouseEnter:Connect(seen)
+				card.InputBegan:Connect(function(input)
+					if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+						seen()
+					end
+				end)
+			end
 		else
 			label(C, { Text = "?", Outline = true, Max = 60, TextColor3 = rar.color, Position = UDim2.fromScale(0.2, 0.14), Size = UDim2.fromScale(0.6, 0.52), Parent = card })
 			label(C, { Text = "???", Max = 18, TextColor3 = colors.muted, Position = UDim2.fromScale(0.04, 0.68), Size = UDim2.fromScale(0.92, 0.17), Parent = card })
@@ -910,207 +1167,6 @@ local function renderStore(C, content)
 	})
 end
 
-local function keyIndex(C)
-	local st = C.state
-	local parts = {}
-	for id, a in st.artifacts do
-		table.insert(parts, id .. ":" .. a.level)
-	end
-	table.sort(parts)
-	for k in st.collections do
-		table.insert(parts, "c" .. k)
-	end
-	table.insert(parts, #st.regions)
-	return table.concat(parts, ",")
-end
-
--- Clés : on ne redessine un panneau que si ce qu'il affiche a vraiment changé
--- (sinon les boutons seraient recréés à chaque pièce gagnée)
-local function keyResearch(C)
-	local st = C.state
-	local parts = { st.research, st.permits }
-	for _, n in C.Config.Nodes do
-		table.insert(parts, tostring(C.nodeLevel(st, n.id)))
-	end
-	return table.concat(parts, ",")
-end
-
-local function keyMap(C)
-	local st = C.state
-	local parts = { st.currentRegion, #st.regions }
-	for _, r in C.Config.Regions do
-		table.insert(parts, st.money >= r.unlockCost and "1" or "0")
-	end
-	for id in st.artifacts do
-		table.insert(parts, id)
-	end
-	return table.concat(parts, ",")
-end
-
-local function keyShop(C)
-	local st = C.state
-	local placed = 0
-	for _ in st.placed do
-		placed += 1
-	end
-	return table.concat({
-		placed, #st.inventory, st.workers, tostring(st.effects.workers), tostring(st.canPrestige), tostring(st.money >= st.nextWorkerCost),
-		tostring((st.runEarned or 0) >= (st.prestigeNeed or 0)), st.prestigeFinds or 0,
-	}, ",")
-end
-
-local RENDER = {
-	research = { open = openResearch, render = renderResearch, key = keyResearch },
-	map = { title = "🗺️ Where do you dig?", render = renderMap, key = keyMap, w = 1.7, h = 0.8 },
-	shop = { title = "🏛️ My Museum", render = renderShop, key = keyShop, w = 1.3, h = 0.8 },
-	upgrades = { title = "⬆️ Upgrades", render = renderUpgrades, key = keyUpgrades, w = 1.2, h = 0.7 },
-	index = { title = "📖 INDEX", render = renderIndex, key = keyIndex, w = 1.6, h = 0.88 },
-	store = { title = "⭐ Store", render = renderStore, w = 1.3, h = 0.75 },
-}
-
-function Panels.open(C, name)
-	if not C.state or C.busy then
-		return
-	end
-	Panels.close()
-	local def = RENDER[name]
-	if not def then
-		return
-	end
-	local dim, content
-	if def.open then
-		dim, content = def.open(C)
-	else
-		dim, content = makePanel(C, def.title, def.w, def.h)
-	end
-	current = { name = name, dim = dim, content = content, render = def.render, keyFn = def.key }
-	current.key = def.key and def.key(C)
-	-- Pastille « ! » ronde, blanche sur fond rouge (objet trouvé pas encore regardé, et son monde)
-	local function bang(parent, size)
-		local b = UIKit.badge(parent)
-		b.Text = "!"
-		b.TextColor3 = Color3.new(1, 1, 1)
-		b.Size = UDim2.fromScale(size, size)
-		b.Position = UDim2.fromScale(0.94, 0.08)
-		b.Visible = true
-		b.ZIndex = 8
-		return b
-	end
-	local tabBangs = {}
-	local function regionUnseen(i)
-		for _, id in Config.ArtifactsByRegion[i].all do
-			if C.isUnseen(id) then
-				return true
-			end
-		end
-		return false
-	end
-
-	def.render(C, content)
-end
-
-function Panels.refresh(C)
-	if not (current and current.content and current.content.Parent and C.state) then
-		return
-	end
-	if current.live then
-		current.live(C.state)
-	end
-	if current.keyFn then
-		local key = current.keyFn(C)
-		if key ~= current.key then
-			current.key = key
-			current.live = nil
-			current.render(C, current.content)
-		end
-	end
-end
-
--- Ascenseur : un bouton par étage ; les étages pas encore construits sont montrés verrouillés
-function Panels.floors(C, plotIndex, here)
-	local UIKit = C.UIKit
-	local colors = UIKit.Light
-	local st = C.state
-	if not st then
-		return
-	end
-	local plot = workspace.Plots:FindFirstChild("Plot" .. tostring(plotIndex))
-	local built = plot and (plot:GetAttribute("FloorsBuilt") or 0) or 0
-	Panels.close()
-	-- Plus grand qu'avant : chaque étage montre TOUS ses objets côte à côte (retour de l'auteur 2026-12-01)
-	local dim, content = makePanel(C, "⬆️ Elevator", 1.5, 0.86)
-	current = { name = "floors", dim = dim, content = content, render = function() end }
-	local total = built + 2 -- les étages construits + le prochain, verrouillé
-	local h = math.min(0.24, 0.98 / total)
-		if regionUnseen(i) then
-			tabBangs[i] = bang(tab, 0.5)
-		end
-	for k = total - 1, 0, -1 do
-		local y = (total - 1 - k) * h
-		local f = UIKit.tile({ Position = UDim2.fromScale(0, y), Size = UDim2.fromScale(1, h - 0.02), Round = 0.2, Parent = content })
-		local locked = k > built
-		local ids = {}
-		if plotIndex == st.plotIndex then
-			for _, p in st.placed do
-				if p.f == k then
-					table.insert(ids, p.id)
-				end
-			end
-		end
-		label(C, { Text = ("Floor %d"):format(k + 1), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = locked and colors.muted or colors.text, Position = UDim2.fromScale(0.02, 0.06), Size = UDim2.fromScale(0.15, 0.5), Parent = f })
-		smallLabel(C, {
-			Text = locked and "" or (plotIndex == st.plotIndex and ("%d item%s"):format(#ids, #ids == 1 and "" or "s") or ""),
-			TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = colors.muted, Position = UDim2.fromScale(0.02, 0.56), Size = UDim2.fromScale(0.15, 0.34), Parent = f,
-		})
-		local text, color = "Go", colors.blue
-		if k == here then
-			text, color = "You're here", colors.panel2
-		elseif locked then
-			text, color = "🔒", colors.panel2
-		end
-		local b = UIKit.button({ Text = text, BackgroundColor3 = color, Position = UDim2.fromScale(0.8, 0.16), Size = UDim2.fromScale(0.18, 0.68), Parent = f })
-		b.Activated:Connect(function()
-			if locked then
-				C.toast("Find treasures in " .. C.Config.Regions[C.Config.Prestige.requiredRegion].name .. ", then sign The Buyout at your museum entrance to build a new floor!")
-				return
-			end
-			if k == here then
-				return
-			end
-			local ok, msg = C.Remotes.Elevator:InvokeServer(plotIndex, k)
-			Panels.close()
-			if ok then
-				UIKit.sound("open", 0.9, 0.6)
-			elseif msg then
-				C.toast(msg, "error")
-			end
-		end)
-	end
-end
-
-return Panels
-			-- Nouveau : « ! » jusqu'à ce qu'on passe la souris dessus (ou qu'on le touche)
-			if C.isUnseen(id) then
-				local b = bang(card, 0.22)
-				b.SizeConstraint = Enum.SizeConstraint.RelativeXX
-				local function seen()
-					if not b.Parent then
-						return
-					end
-					b:Destroy()
-					C.markSeen(id)
-					if tabBangs[indexRegion] and not regionUnseen(indexRegion) then
-						tabBangs[indexRegion]:Destroy()
-						tabBangs[indexRegion] = nil
-					end
-				end
-				card.MouseEnter:Connect(seen)
-				card.InputBegan:Connect(function(input)
-					if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-						seen()
-					end
-				end)
-			end
 -- RÉCOMPENSES QUOTIDIENNES (bouton DAYPASS) : 6 tuiles (jours 1 à 6, deux rangées) + le gros lot du jour 7
 -- à droite, caché (« ??? ») tant qu'on n'y est pas ; en bas « Claim today! » ou le temps avant la prochaine.
 -- Pas de « tout débloquer » payant (garde-fous public jeune).
@@ -1238,16 +1294,147 @@ local function keyDaily(C)
 	return tostring(d.day) .. "," .. tostring(d.ready)
 end
 
+local function keyIndex(C)
+	local st = C.state
+	local parts = {}
+	for id, a in st.artifacts do
+		table.insert(parts, id .. ":" .. a.level)
+	end
+	table.sort(parts)
+	for k in st.collections do
+		table.insert(parts, "c" .. k)
+	end
+	table.insert(parts, #st.regions)
+	return table.concat(parts, ",")
+end
+
+-- Clés : on ne redessine un panneau que si ce qu'il affiche a vraiment changé
+-- (sinon les boutons seraient recréés à chaque pièce gagnée)
+local function keyResearch(C)
+	local st = C.state
+	local parts = { st.research, st.permits }
+	for _, n in C.Config.Nodes do
+		table.insert(parts, tostring(C.nodeLevel(st, n.id)))
+	end
+	return table.concat(parts, ",")
+end
+
+local function keyMap(C)
+	local st = C.state
+	local parts = { st.currentRegion, #st.regions }
+	for _, r in C.Config.Regions do
+		table.insert(parts, st.money >= r.unlockCost and "1" or "0")
+	end
+	for id in st.artifacts do
+		table.insert(parts, id)
+	end
+	return table.concat(parts, ",")
+end
+
+local function keyShop(C)
+	local st = C.state
+	local placed = 0
+	for _ in st.placed do
+		placed += 1
+	end
+	return table.concat({
+		placed, #st.inventory, st.workers, tostring(st.effects.workers), tostring(st.canPrestige), tostring(st.money >= st.nextWorkerCost),
+		tostring((st.runEarned or 0) >= (st.prestigeNeed or 0)), st.prestigeFinds or 0,
+	}, ",")
+end
+
+local RENDER = {
+	research = { open = openResearch, render = renderResearch, key = keyResearch },
+	map = { title = "🗺️ Where do you dig?", render = renderMap, key = keyMap, w = 1.7, h = 0.8 },
+	shop = { title = "🏛️ My Museum", render = renderShop, key = keyShop, w = 1.3, h = 0.8 },
+	upgrades = { title = "⬆️ Upgrades", render = renderUpgrades, key = keyUpgrades, w = 1.2, h = 0.7 },
+	index = { title = "📖 INDEX", render = renderIndex, key = keyIndex, w = 1.6, h = 0.88 },
+	store = { title = "⭐ Store", render = renderStore, w = 1.3, h = 0.75 },
 	daily = { title = "🎁 Daily Rewards", render = renderDaily, key = keyDaily, w = 1.5, h = 0.86 },
+	prestige = { title = "🔄 Prestige", render = renderPrestige, key = keyPrestige, w = 1.35, h = 0.86 },
+	collection = { title = "🏛️ My Collection", render = renderCollection, key = keyCollection, w = 0.95, h = 0.9 },
+}
+
+-- walk = ouvert par la zone au sol d'un stand (voir makePanel)
+function Panels.open(C, name, walk)
+	if not C.state or C.busy then
+		return
+	end
+	Panels.close()
+	local def = RENDER[name]
+	if not def then
+		return
+	end
+	local dim, content
+	if def.open then
+		dim, content = def.open(C)
+	else
+		dim, content = makePanel(C, def.title, def.w, def.h, walk == true)
+	end
+	current = { name = name, dim = dim, content = content, render = def.render, keyFn = def.key }
+	current.key = def.key and def.key(C)
+	def.render(C, content)
+end
+
+function Panels.refresh(C)
+	if not (current and current.content and current.content.Parent and C.state) then
+		return
+	end
+	if current.live then
+		current.live(C.state)
+	end
+	if current.keyFn then
+		local key = current.keyFn(C)
+		if key ~= current.key then
+			current.key = key
+			current.live = nil
+			current.render(C, current.content)
+		end
+	end
+end
+
+-- Ascenseur : un bouton par étage ; les étages pas encore construits sont montrés verrouillés
+function Panels.floors(C, plotIndex, here)
+	local UIKit = C.UIKit
+	local colors = UIKit.Light
+	local st = C.state
+	if not st then
+		return
+	end
+	local plot = workspace.Plots:FindFirstChild("Plot" .. tostring(plotIndex))
+	local built = plot and (plot:GetAttribute("FloorsBuilt") or 0) or 0
+	Panels.close()
+	-- Plus grand qu'avant : chaque étage montre TOUS ses objets côte à côte (retour de l'auteur 2026-12-01)
+	local dim, content = makePanel(C, "⬆️ Elevator", 1.5, 0.86)
+	current = { name = "floors", dim = dim, content = content, render = function() end }
+	local total = built + 2 -- les étages construits + le prochain, verrouillé
+	local h = math.min(0.24, 0.98 / total)
+	for k = total - 1, 0, -1 do
+		local y = (total - 1 - k) * h
+		local f = UIKit.tile({ Position = UDim2.fromScale(0, y), Size = UDim2.fromScale(1, h - 0.02), Round = 0.2, Parent = content })
+		local locked = k > built
+		local ids = {}
+		if plotIndex == st.plotIndex then
+			for _, p in st.placed do
+				if p.f == k then
+					table.insert(ids, p.id)
+				end
+			end
 			-- Les plus rares d'abord
 			table.sort(ids, function(a, b)
 				local ra, rb = C.Config.Rarity[C.Config.ArtifactsById[a].rarity].rank, C.Config.Rarity[C.Config.ArtifactsById[b].rarity].rank
 				return ra > rb or (ra == rb and a < b)
 			end)
+		end
+		label(C, { Text = ("Floor %d"):format(k + 1), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = locked and colors.muted or colors.text, Position = UDim2.fromScale(0.02, 0.06), Size = UDim2.fromScale(0.15, 0.5), Parent = f })
+		smallLabel(C, {
+			Text = locked and "" or (plotIndex == st.plotIndex and ("%d item%s"):format(#ids, #ids == 1 and "" or "s") or ""),
+			TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = colors.muted, Position = UDim2.fromScale(0.02, 0.56), Size = UDim2.fromScale(0.15, 0.34), Parent = f,
+		})
 		-- Bande des objets de l'étage (défile de gauche à droite s'il y en a beaucoup)
 		if locked then
 			smallLabel(C, {
-				Text = "🔒 Sign The Buyout to build it", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = colors.muted,
+				Text = "🔒 Prestige to build it", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = colors.muted,
 				Position = UDim2.fromScale(0.18, 0.2), Size = UDim2.fromScale(0.6, 0.6), Parent = f,
 			})
 		elseif plotIndex == st.plotIndex then
@@ -1281,3 +1468,30 @@ end
 				end
 			end
 		end
+		local text, color = "Go", colors.blue
+		if k == here then
+			text, color = "You're here", colors.panel2
+		elseif locked then
+			text, color = "🔒", colors.panel2
+		end
+		local b = UIKit.button({ Text = text, BackgroundColor3 = color, Position = UDim2.fromScale(0.8, 0.16), Size = UDim2.fromScale(0.18, 0.68), Parent = f })
+		b.Activated:Connect(function()
+			if locked then
+				C.toast("Find treasures in " .. C.Config.Regions[C.Config.Prestige.requiredRegion].name .. ", then tap Prestige to build a new floor!")
+				return
+			end
+			if k == here then
+				return
+			end
+			local ok, msg = C.Remotes.Elevator:InvokeServer(plotIndex, k)
+			Panels.close()
+			if ok then
+				UIKit.sound("open", 0.9, 0.6)
+			elseif msg then
+				C.toast(msg, "error")
+			end
+		end)
+	end
+end
+
+return Panels

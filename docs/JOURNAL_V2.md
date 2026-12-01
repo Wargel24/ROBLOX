@@ -665,3 +665,24 @@ Non vérifié : téléphone (position du 🏃 près du bouton Saut), une vraie f
 
 Tests (Play) : `selftest` ✅ PASS ; `saveTest` ✅ 15/15 ; DAYPASS (réclamer jour 1 → +$500, ✅, compte à rebours, 2e réclamation refusée) ✅ ; Index (« ! » objets + monde, disparaissent au survol) ✅ ; fouille 15 s, caisse verte avec 🏖️, « +2 CRATES » ✅ ; foreuses $5K → $500M de gauche à droite ✅ ; ascenseur 6 objets côte à côte ✅ ; console : aucune erreur de script.
 Non vérifié : téléphone (toucher une carte de l'Index), jours 2 à 7 réclamés en vrai (il faut attendre 20 h).
+
+## 2026-12-01 — Boutons Prestige et My Collection, sol à dalles (demande de l'auteur)
+
+| Demande | Fait |
+|---|---|
+| Carré « Prestige » à droite + UI style « Renaissance » | Bouton rose 🔄 Prestige (pastille « ! » quand c'est possible). Panneau : « You get » (3 tuiles : +1 Floor, x600 Money, +1 Permit), « To do » (2 barres : argent gagné dans la partie, 5 trésors du monde 2), ce qui est remis à zéro en orange, ce qu'on garde en vert, gros bouton vert (2 appuis : « Sure? Tap again! », 4 s), étages et prestige actuel. Remplace l'ancien contrat « The Buyout » : tous les textes disent maintenant « Prestige » ; la ligne Prestige du panneau du musée ouvre ce panneau |
+| Carré « My Collection » | Bouton vert 🏛️ : liste des objets exposés, du plus rentable au moins rentable (vignette à la couleur de la rareté, nom, $/s, rareté · niveau · étage), bouton STORE (remote `StoreItem` existant : l'objet revient dans la barre), total en haut. Pas de bouton « vendre » (le jeu n'en a pas) |
+| Sol trop blanc | Texture `Config.Textures.floorTiles` (`make_textures.py` → `floor_tiles.png`, 16 × 16 studs : dalles 4 × 4 tenons, joints sombres, tenons à contour et ombre) sur le sol des musées, l'arrière-boutique et les étages (`Visuals.studs(..., "tiles")`) ; sol des musées lilas grisé (200, 188, 206). Appliqué dans la place (v35) |
+
+Tests (Play) : boutons visibles (tutoriel ≥ 4) ✅ ; panneau Prestige non prêt → message ; prêt → bouton vert + « ! », confirmation, cérémonie « PRESTIGE! · Floor 2 unlocked! » ✅ ; My Collection : 7 objets, total = revenu du HUD, STORE → 6 objets et revenu mis à jour ✅ ; `selftest` PASS avant et après le prestige ; `check_texts` 0 chaîne française ; console : aucune erreur de script.
+Non vérifié : téléphone (lisibilité de « My Collection » dans la tuile, liste au pouce).
+
+## 2026-12-01 — Stands : zone d'action au sol (demande de l'auteur)
+
+| Demande | Fait |
+|---|---|
+| Menu d'un stand qui s'ouvre en approchant, se ferme en s'éloignant | `CityService` pose devant le comptoir un `ShopZone` (disque néon translucide + 14 tirets, à la couleur du stand, rayon `Config.City.shopZoneRadius` = 7). Le client (boucle 0,1 s) ouvre le menu en entrant dans l'anneau et le ferme en sortant (marge de 1,5 stud à la sortie, pas de clignotement). Fermé à la croix, il ne se rouvre qu'après être ressorti. Menu « en marchant » : pas de voile sombre qui bloque l'écran, posé à droite (le joystick reste libre à gauche). Remplace le ProximityPrompt « Upgrades » |
+| Stands concernés | `Config.City.stallPanels` : seulement Upgrades (Crate Shop et Sell n'ont pas encore de menu) |
+
+Tests (Play) : anneau vert visible devant UPGRADES ✅ ; entrer → menu Upgrades à droite, sans voile ✅ ; sortir → fermé ✅ ; re-rentrer → rouvert ✅ ; `selftest` PASS ; `check_texts` 0 chaîne française ; console : aucune erreur de script.
+Non vérifié : téléphone (joystick pendant que le menu est ouvert), fermeture à la croix puis rester dans l'anneau (logique simple, pas cliqué en test).

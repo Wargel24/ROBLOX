@@ -526,7 +526,7 @@ function Progression.Start()
 			return false, "Unlock the previous region first"
 		end
 		if region.minPrestige and data.prestige < region.minPrestige then
-			return false, "Sign the Buyout (prestige) first"
+			return false, "Prestige first to unlock this"
 		end
 		if data.money < region.unlockCost then
 			return false, "Not enough money"

@@ -85,6 +85,9 @@ Config.Move = { walkSpeed = 16, sprintSpeed = 30 }
 Config.City = {
 	walkwaySpeed = 20, -- studs/s : un tour du tapis ≈ 33 s
 	digZoneMargin = 6, -- studs de tolérance autour du bac (décalage réseau)
+	-- Stands : anneau au sol devant le comptoir ; y entrer ouvre le menu, en sortir le ferme
+	shopZoneRadius = 7,
+	stallPanels = { Upgrades = "upgrades" }, -- id du stand → menu du client (les autres stands n'ont pas encore de menu)
 }
 
 -- MUSÉE --------------------------------------------------------------------
@@ -141,6 +144,8 @@ Config.Deposit = {
 -- TEXTURES (images envoyées sur Roblox ; sources et générateur dans assets/textures)
 Config.Textures = {
 	studsChecker = "rbxassetid://109038063493704", -- damier de tenons (une image = 16 × 16 studs)
+	-- Sol des musées : grandes dalles 4 × 4 tenons à joints sombres, tenons contrastés (une image = 16 × 16 studs)
+	floorTiles = "rbxassetid://82029956388365",
 	studs = "rbxassetid://91849705962209", -- tenons seuls (une image = 8 × 8 studs)
 	chevron = "rbxassetid://75145172583608", -- flèche du tapis roulant (le bas de l'image = sens de la marche)
 	smoke = "rbxassetid://116763937076232", -- bouffée de fumée blanche floue (brouillard de l'arbre de recherche)

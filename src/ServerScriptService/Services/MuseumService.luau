@@ -153,7 +153,7 @@ local function buildFloor(plot, k)
 	folder.Name = "Floor" .. k
 	local slab = newPart({ Name = "Slab", Size = Vector3.new(w, 1, d), CFrame = base * CFrame.new(0, -0.5, 0), Color = floor.Color, CastShadow = false }, folder)
 	slab:SetAttribute("Slab", k) -- le client le rend traversable (et transparent pour la caméra) quand on est dessous
-	Visuals.studs(slab, { Enum.NormalId.Top }, true)
+	Visuals.studs(slab, { Enum.NormalId.Top }, "tiles")
 	newPart({ Name = "Edge", Size = Vector3.new(w + 1.2, 1.2, d + 1.2), CFrame = base * CFrame.new(0, -0.6, 0), Color = STEEL_DARK, Material = Enum.Material.DiamondPlate, CanCollide = false, CanQuery = false }, folder)
 	for _, x in { -w / 2, w / 2 } do
 		for _, z in { -d / 2, 0, d / 2 } do
@@ -882,7 +882,7 @@ function Museum.Start()
 		local ownerData = owner and S.Data.Get(owner)
 		local maxFloor = ownerData and ownerData.prestige or 0
 		if floor < 0 or floor > maxFloor then
-			return false, "This floor is locked: sign The Buyout to build it!"
+			return false, "This floor is locked: Prestige to build it!"
 		end
 		local near = false
 		for _, d in plot:GetDescendants() do

@@ -76,8 +76,9 @@ local ACCENTS = {
 	Color3.fromRGB(225, 80, 95), Color3.fromRGB(235, 140, 40), Color3.fromRGB(225, 185, 40),
 	Color3.fromRGB(70, 175, 80), Color3.fromRGB(40, 150, 220), Color3.fromRGB(150, 90, 220),
 }
--- Sols des musées : blancs (retour de l'auteur, 2026-11-30), les objets ressortent dessus
-local MUSEUM_WHITE = Color3.fromRGB(238, 238, 234)
+-- Sols des musées : lilas grisé à dalles bien marquées (retour de l'auteur 2026-12-01 : « trop blanc,
+-- il faut que les tiles ressortent ») ; texture `floorTiles`
+local MUSEUM_WHITE = Color3.fromRGB(200, 188, 206)
 local FLOOR_COLORS = { MUSEUM_WHITE, MUSEUM_WHITE, MUSEUM_WHITE, MUSEUM_WHITE, MUSEUM_WHITE, MUSEUM_WHITE }
 -- Légère variation de teinte d'une dalle à l'autre : le sol n'est plus un aplat uniforme
 local tintRng = Random.new(7)
@@ -139,7 +140,7 @@ local function studs(part, faces, checker)
 	for _, face in faces do
 		local t = Instance.new("Texture")
 		t.Name = "Studs"
-		t.Texture = checker and TEX.studsChecker or TEX.studs
+		t.Texture = checker == "tiles" and TEX.floorTiles or checker and TEX.studsChecker or TEX.studs
 		t.StudsPerTileU = checker and 16 or 8
 		t.StudsPerTileV = checker and 16 or 8
 		t.Face = face
@@ -674,7 +675,7 @@ for idx = 1, 6 do
 
 	-- Salle du musée : sol à tenons, piliers et toit de couleur. Plus de vitres ni de murs : on passe
 	-- partout (décision de l'auteur, 2026-11-30). Rien de la structure ne bloque le joueur ni la caméra.
-	local floor = studs(P({ Name = "Floor", Size = Vector3.new(CITY.hallW, 1, CITY.hallD), CFrame = L(0, GROUND - 0.5, hallZ), Color = FLOOR_COLORS[idx], Parent = plot }), TOP, true)
+	local floor = studs(P({ Name = "Floor", Size = Vector3.new(CITY.hallW, 1, CITY.hallD), CFrame = L(0, GROUND - 0.5, hallZ), Color = FLOOR_COLORS[idx], Parent = plot }), TOP, "tiles")
 	plot.PrimaryPart = floor
 	P({ Name = "FloorEdge", Size = Vector3.new(CITY.hallW + 1.2, 1, CITY.hallD + 1.2), CFrame = L(0, GROUND - 0.55, hallZ), Color = COL.steelDark, Material = Enum.Material.DiamondPlate, CanCollide = false, Parent = plot })
 
@@ -767,7 +768,7 @@ for idx = 1, 6 do
 	back.Name = "Backroom"
 	back.Parent = plot
 	local backZ = (hallBack + backEnd) / 2
-	studs(P({ Name = "BackFloor", Size = Vector3.new(CITY.hallW, 1, CITY.backD), CFrame = L(0, GROUND - 0.5, backZ), Color = COL.backFloor, Parent = back }), TOP, true)
+	studs(P({ Name = "BackFloor", Size = Vector3.new(CITY.hallW, 1, CITY.backD), CFrame = L(0, GROUND - 0.5, backZ), Color = COL.backFloor, Parent = back }), TOP, "tiles")
 	local depZ = hallBack + 1 + CITY.depositD / 2
 	local deposit = studs(P({ Name = "BoxDeposit", Size = Vector3.new(CITY.hallW - 2, 0.2, CITY.depositD), CFrame = L(0, GROUND + 0.1, depZ), Color = Color3.fromRGB(0, 215, 255), Parent = back }), TOP, false)
 	billboard(marker("DropLabel", L(0, GROUND + 4, depZ - 10), back), "📦 CRATE DROP", 14, 3.2, 0, Color3.fromRGB(0, 240, 255), 160)
