@@ -150,17 +150,28 @@ UIKit.new("UIListLayout", {
 	Padding = UDim.new(0.025, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = topBar,
 })
 local teleportButtons = {}
-for order, d in { { "dig", "dig", "Find Treasure", 0.56, "⛏️" }, { "museum", "go", "My Museum", 0.48, "🏛️" } } do
+-- d[5] : icône (clé de Config.Icons, sinon emoji). « GO DIG » + coffre = même image que le bandeau du tutoriel
+for order, d in { { "dig", "dig", "GO DIG", 0.5, "hud_box" }, { "museum", "go", "My Museum", 0.48, "🏛️" } } do
 	local b, lbl = UIKit.roleButton({ Name = d[1], Role = d[2], Text = d[3], Size = UDim2.fromScale(d[4], 1), LayoutOrder = order, Parent = topBar })
 	-- Icône à gauche, dans le bouton et centrée en hauteur ; texte décalé à droite
-	UIKit.label({ Text = d[5], AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.04, 0.5), Size = UDim2.fromScale(0.9, 0.9), SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = b.ZIndex + 2, Parent = b })
+	local iconProps = { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.04, 0.5), Size = UDim2.fromScale(0.9, 0.9), SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = b.ZIndex + 2, Parent = b }
+	if UIKit.icon(d[5]) then
+		iconProps.Image = UIKit.icon(d[5])
+		iconProps.Size = UDim2.fromScale(1.05, 1.05)
+		UIKit.image(iconProps)
+	else
+		iconProps.Text = d[5]
+		UIKit.label(iconProps)
+	end
 	lbl.Position = UDim2.fromScale(0.6, 0.5)
 	lbl.Size = UDim2.fromScale(0.7, 0.66)
 	UIKit.minTouch(b)
 	teleportButtons[d[1]] = b
 end
 
--- BANDEAU D'AIDE (sous la barre : gros texte cyan à contour sur bande sombre) ----
+-- BANDEAU D'AIDE : MONTRER PLUTÔT QU'ÉCRIRE (principe de l'auteur, 2026-12-01). Une ligne de
+-- pictogrammes (icônes 3D du jeu, flèche, zone de couleur) avec deux mots au plus, et des points
+-- d'avancement dessous au lieu de « STEP 3/7 ». Le joueur devine l'action en regardant.
 local banner = UIKit.new("Frame", {
 	Name = "Banner", BackgroundColor3 = Color3.fromRGB(10, 70, 80), BackgroundTransparency = 0.08, BorderSizePixel = 0,
 	AnchorPoint = Vector2.new(0.5, 0), Visible = false, Parent = hud,
@@ -168,36 +179,100 @@ local banner = UIKit.new("Frame", {
 UIKit.corner(banner, 0.3)
 UIKit.gradient(banner, Color3.fromRGB(0, 150, 145), Color3.fromRGB(10, 70, 80))
 UIKit.new("UIStroke", { Color = UIKit.Theme.gold, Thickness = UIKit.px(4), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = banner })
-UIKit.label({ Text = "📜", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 4, 0.5, 0), Size = UDim2.fromScale(1.1, 1.1), SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = 3, Parent = banner })
-local bannerStep = UIKit.text({
-	Text = "", Outline = true, Max = 18, TextColor3 = UIKit.Theme.gold, TextXAlignment = Enum.TextXAlignment.Left,
-	Position = UDim2.fromScale(0.16, 0.04), Size = UDim2.fromScale(0.8, 0.34), Parent = banner,
+local bannerRow = UIKit.new("Frame", {
+	Name = "Picto", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.05),
+	Size = UDim2.fromScale(1, 0.72), Parent = banner,
 })
-local bannerText = UIKit.text({
-	Text = "", Outline = true, OutlinePx = 3.5, Max = 34, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left,
-	Position = UDim2.fromScale(0.16, 0.36), Size = UDim2.fromScale(0.82, 0.58), Parent = banner,
+local bannerRowLayout = UIKit.new("UIListLayout", {
+	FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
+	VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = bannerRow,
+})
+local bannerDots = UIKit.new("Frame", {
+	Name = "Dots", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 0.93),
+	Size = UDim2.fromScale(1, 0.13), Parent = banner,
+})
+UIKit.new("UIListLayout", {
+	FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
+	VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = bannerDots,
 })
 -- Le bandeau « respire » (gonfle / dégonfle doucement) pour attirer l'œil
 local bannerScale = UIKit.new("UIScale", { Parent = banner })
 TweenService:Create(bannerScale, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.06 }):Play()
 local bannerMaxW, bannerH = 400, 0 -- largeur maxi et hauteur (calculées par layoutTop)
+local bannerWords = {} -- mots du bandeau : leur taille suit la hauteur du bandeau
 
--- Largeur du bandeau ajustée à son texte (icône à gauche + texte + marge), plafonnée à bannerMaxW
+-- Largeur du bandeau ajustée aux pictogrammes (+ marges), plafonnée à bannerMaxW
 local function fitBanner()
 	local h = bannerH
 	if h < 2 then
 		return
 	end
-	local left = h * 1.1 + 10
-	bannerStep.Position = UDim2.new(0, left, 0.04, 0)
-	bannerStep.Size = UDim2.new(1, -left - 6, 0.34, 0)
-	bannerText.Position = UDim2.new(0, left, 0.36, 0)
-	bannerText.Size = UDim2.new(1, -left - 6, 0.58, 0)
-	-- On mesure le texte réellement affiché (TextBounds, calculé tout de suite) à la largeur maxi,
-	-- puis on resserre le bandeau dessus : la taille du texte ne change pas puisqu'il tient toujours.
-	banner.Size = UDim2.fromOffset(bannerMaxW, h)
-	local textW = math.max(bannerText.TextBounds.X, bannerStep.TextBounds.X) + UIKit.px(3.5) * 2 + 4
-	banner.Size = UDim2.fromOffset(math.clamp(left + textW + h * 0.3, h * 3, bannerMaxW), h)
+	for _, w in bannerWords do
+		w.TextSize = math.floor(h * 0.72 * 0.62)
+	end
+	local contentW = bannerRowLayout.AbsoluteContentSize.X
+	banner.Size = UDim2.fromOffset(math.clamp(contentW + h * 0.7, h * 2.2, bannerMaxW), h)
+end
+bannerRowLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(fitBanner)
+
+-- Pictogrammes : { img = clé de Config.Icons } (icône 3D), { e = "➡️" } (emoji), { t = "GO DIG" }
+-- (un ou deux mots), { zone = couleur } (carré de couleur : la zone au sol où aller)
+local bannerKey
+local function setBanner(picto, step, steps)
+	local parts = {}
+	for _, p in picto or {} do
+		table.insert(parts, p.img or p.e or p.t or (p.zone and "zone") or "?")
+	end
+	local key = picto and (table.concat(parts, "|") .. "#" .. step) or nil
+	banner.Visible = picto ~= nil
+	if key == bannerKey then
+		return
+	end
+	bannerKey = key
+	for _, c in bannerRow:GetChildren() do
+		if c:IsA("GuiObject") then
+			c:Destroy()
+		end
+	end
+	for _, c in bannerDots:GetChildren() do
+		if c:IsA("GuiObject") then
+			c:Destroy()
+		end
+	end
+	table.clear(bannerWords)
+	if not picto then
+		return
+	end
+	for i, p in picto do
+		if p.img then
+			UIKit.image({ Name = "Icon", Image = UIKit.icon(p.img) or "", Size = UDim2.fromScale(1.15, 1.15), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = i, Parent = bannerRow })
+		elseif p.e then
+			UIKit.label({ Name = "Emoji", Text = p.e, Size = UDim2.fromScale(0.85, 0.85), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = i, Parent = bannerRow })
+		elseif p.zone then
+			local z = UIKit.new("Frame", { Name = "Zone", BackgroundColor3 = p.zone, Size = UDim2.fromScale(0.95, 0.6), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = i, Parent = bannerRow })
+			UIKit.corner(z, 0.25)
+			UIKit.new("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = UIKit.px(3), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = z })
+		elseif p.t then
+			local w = UIKit.new("TextLabel", {
+				Name = "Word", BackgroundTransparency = 1, Font = Enum.Font.FredokaOne, Text = p.t, TextColor3 = p.color or Color3.new(1, 1, 1),
+				AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), LayoutOrder = i, Parent = bannerRow,
+			})
+			UIKit.outlineText(w, UIKit.px(3.5), UIKit.Theme.outline)
+			table.insert(bannerWords, w)
+		end
+	end
+	-- Points d'avancement : faits = or, en cours = blanc et plus gros, à venir = sombres
+	for i = 1, steps do
+		local cur = i == step
+		local d = UIKit.new("Frame", {
+			Name = "Dot", BorderSizePixel = 0, Size = UDim2.fromScale(cur and 1.25 or 0.85, cur and 1.25 or 0.85), SizeConstraint = Enum.SizeConstraint.RelativeYY,
+			BackgroundColor3 = cur and Color3.new(1, 1, 1) or (i < step and UIKit.Theme.gold or Color3.fromRGB(120, 200, 200)),
+			BackgroundTransparency = (i > step) and 0.45 or 0, LayoutOrder = i, Parent = bannerDots,
+		})
+		UIKit.corner(d, 0.5)
+		UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(2), Transparency = (i > step) and 0.5 or 0, Parent = d })
+	end
+	fitBanner()
 end
 
 -- Bord droit de la fenêtre de chat Roblox sur grand écran (0 si absente). Sur PC elle occupe le haut
@@ -293,7 +368,7 @@ UIKit.new("UIListLayout", {
 local storeBtn = iconButton("🛒", "Store", shopRow, UIKit.Vivid.gold, { LayoutOrder = 1, Size = UDim2.fromScale(0.21, 1) })
 local dailyBtn = iconButton("🎁", "DAYPASS", shopRow, UIKit.Vivid.gold, { LayoutOrder = 2, Size = UDim2.fromScale(0.21, 1) })
 local dailyBadge = UIKit.badge(dailyBtn)
-dailyBadge.Text = "!"
+dailyBadge.Text = "1" -- une récompense à prendre
 dailyBadge.TextColor3 = Color3.new(1, 1, 1)
 dailyBadge.Size = UDim2.fromScale(0.36, 0.36)
 dailyBadge.Position = UDim2.fromScale(0.92, 0.04)
@@ -304,7 +379,9 @@ local digBtn = UIKit.chunky({
 	Position = UDim2.new(0.5, 0, 1, -8), Size = UDim2.fromScale(0.78, 0.14), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
 })
 UIKit.label({ Text = "⛏️", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.04, 0.5), Size = UDim2.fromScale(0.85, 0.85), SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = 3, Parent = digBtn })
-UIKit.text({ Text = "FIND TREASURE", Outline = true, OutlinePx = 3.5, Max = 44, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.58, 0.5), Size = UDim2.fromScale(0.7, 0.62), Parent = digBtn })
+-- ⛏️ DIG + coffre : on montre ce qu'on va trouver plutôt que de l'écrire
+UIKit.text({ Text = "DIG!", Outline = true, OutlinePx = 4, Max = 60, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.5, 0.72), Parent = digBtn })
+UIKit.image({ Image = UIKit.icon("hud_box") or "", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.97, 0.5), Size = UDim2.fromScale(1.05, 1.05), SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = 3, Parent = digBtn })
 -- Petit bouton carte collé à droite du DIG : changer de monde ou en débloquer un (DIG relance le dernier monde)
 local mapBtn = UIKit.chunky({
 	Name = "DigMap", Color = R.go, AnchorPoint = Vector2.new(0, 0.5), Round = 0.3, StrokePx = 3,
@@ -527,6 +604,10 @@ local function nextAction(st)
 	if C.totalBoxes(st) > 0 and st.deposits < (st.depositMax or Config.Deposit.max) then
 		return "box"
 	end
+	local drill1 = st.drills and st.drills["1"]
+	if not drill1 and st.money >= (Config.DrillCost(1, 0) or math.huge) then
+		return "drill" -- (le DAYPASS du 1er jour donne juste de quoi la payer)
+	end
 	if C.affordableNode(st) then
 		return "research"
 	end
@@ -534,11 +615,14 @@ local function nextAction(st)
 end
 
 -- Flèche lumineuse au sol (onboarding)
+-- icon : ce qui attend là-bas, au-dessus de la flèche (même pictogramme que le bandeau) :
+-- { img = clé de Config.Icons } ou { e = emoji }
 local guide = {}
-local function setGuide(target)
+local function setGuide(target, icon)
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
-	if guide.target == target and guide.hrp == hrp and (target == nil or (guide.beam and guide.beam.Parent)) then
+	local iconKey = icon and (icon.img or icon.e) or nil
+	if guide.target == target and guide.hrp == hrp and guide.icon == iconKey and (target == nil or (guide.beam and guide.beam.Parent)) then
 		return
 	end
 	for _, o in { guide.beam, guide.a0, guide.a1, guide.arrow } do
@@ -546,38 +630,51 @@ local function setGuide(target)
 			o:Destroy()
 		end
 	end
-	guide = { target = target, hrp = hrp }
+	guide = { target = target, hrp = hrp, icon = iconKey }
 	if not target or not hrp then
 		return
 	end
+	-- Tracé à mi-corps (retour de l'auteur 2026-12-01 : au ras du sol, il se confondait avec lui), bleu clair
 	local a0 = Instance.new("Attachment")
-	a0.Position = Vector3.new(0, -2.3, 0)
+	a0.Position = Vector3.new(0, 0, 0)
 	a0.Parent = hrp
 	local a1 = Instance.new("Attachment")
 	a1.Parent = target
-	-- Au ras du DESSUS de la cible (sinon le tracé passe sous le sable ou le sol)
+	-- Au-dessus du DESSUS de la cible, à hauteur de taille
 	local up = target.CFrame:VectorToObjectSpace(Vector3.yAxis)
 	local half = (math.abs(up.X) * target.Size.X + math.abs(up.Y) * target.Size.Y + math.abs(up.Z) * target.Size.Z) / 2
-	a1.WorldPosition = target.Position + Vector3.new(0, half + 0.4, 0)
+	a1.WorldPosition = target.Position + Vector3.new(0, half + 2.6, 0)
 	local beam = Instance.new("Beam")
 	beam.Attachment0 = a0
 	beam.Attachment1 = a1
-	beam.Color = ColorSequence.new(Color3.fromRGB(255, 225, 70))
-	beam.Width0 = 1.2
-	beam.Width1 = 1.2
+	beam.Color = ColorSequence.new(Color3.fromRGB(70, 195, 255))
+	beam.Width0 = 1
+	beam.Width1 = 1
 	beam.FaceCamera = true
-	beam.LightEmission = 1
-	beam.Transparency = NumberSequence.new(0.2)
+	beam.LightEmission = 0.25 -- (à 1, il tirait sur le blanc au-dessus du sable)
+	beam.Transparency = NumberSequence.new(0.15)
 	beam.Parent = hrp
+	-- Au-dessus de la cible : l'icône de ce qui attend là-bas, puis la flèche qui pointe dessus
 	local arrow = Instance.new("BillboardGui")
-	arrow.Size = UDim2.new(4, 0, 4, 0)
-	arrow.StudsOffset = Vector3.new(0, 6, 0)
+	arrow.Size = UDim2.new(icon and 5.5 or 4, 0, icon and 9.5 or 4, 0)
+	arrow.StudsOffset = Vector3.new(0, icon and 8 or 6, 0)
 	arrow.AlwaysOnTop = true
 	arrow.LightInfluence = 0
 	arrow.Parent = target
-	UIKit.label({ Text = "⬇️", Size = UDim2.fromScale(1, 1), Parent = arrow })
-	TweenService:Create(arrow, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { StudsOffset = Vector3.new(0, 8, 0) }):Play()
-	guide = { target = target, hrp = hrp, beam = beam, a0 = a0, a1 = a1, arrow = arrow }
+	if icon then
+		local box = UIKit.new("Frame", { Name = "Icon", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 0.58), Parent = arrow })
+		if icon.img then
+			UIKit.image({ Image = UIKit.icon(icon.img) or "", Size = UDim2.fromScale(1, 1), Parent = box })
+		else
+			UIKit.label({ Text = icon.e, Size = UDim2.fromScale(1, 1), Parent = box })
+		end
+		UIKit.label({ Text = "⬇️", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromScale(0.75, 0.42), Parent = arrow })
+	else
+		UIKit.label({ Text = "⬇️", Size = UDim2.fromScale(1, 1), Parent = arrow })
+	end
+	local base = arrow.StudsOffset
+	TweenService:Create(arrow, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { StudsOffset = base + Vector3.new(0, 2, 0) }):Play()
+	guide = { target = target, hrp = hrp, icon = iconKey, beam = beam, a0 = a0, a1 = a1, arrow = arrow }
 end
 
 
@@ -585,16 +682,133 @@ end
 -- Tutoriel = la boucle du jeu : creuser une box → la poser derrière le musée → l'ouvrir → poser
 -- l'objet trouvé → acheter une compétence → retourner au centre, stand Upgrades → re-creuser.
 -- (Config.TutorialDone = terminé.)
-local TUTORIAL_TEXT = {
-	[0] = "Walk to the sand and tap FIND TREASURE!",
-	[1] = "Put your crate on the blue zone!",
-	[2] = "Tap your crate to open it!",
-	[3] = "Put your item in your museum!",
-	[4] = "Buy a skill in Research!",
-	[5] = "Follow the line to UPGRADES and buy one!",
-	[6] = "Dig again: find more crates!",
-}
+-- Chaque étape = un texte court + l'icône de ce qu'on manipule (mêmes icônes que dans le monde et
+-- sur les boutons : coffre = trésor, caisse de la barre, 🔬 Research, ⬆️ Upgrades).
+local CHEST = "hud_box"
+-- La caisse que le joueur a vraiment en main (même image que sa barre d'objets)
+local function crateIcon(st)
+	for key, n in st.boxes do -- clés "type:monde"
+		local kind = string.match(tostring(key), "^(%w+)")
+		if n > 0 and kind and UIKit.icon("box_" .. kind) then
+			return "box_" .. kind
+		end
+	end
+	return "box_Basic"
+end
+-- Textes des étapes choisis par l'auteur (2026-12-01), chacun suivi de son icône :
+-- Go Find Treasure → Open the Crate (la poser puis l'ouvrir) → Place the Treasure → Do Research →
+-- Buy an Upgrade → Go Find Treasure
+local function tutorialPicto(st)
+	local t = st.tutorial
+	if t == 0 or t == 6 then
+		return { { t = "Go Find Treasure" }, { img = CHEST } }
+	elseif t == 1 or t == 2 then
+		return { { t = "Open the Crate" }, { img = t == 1 and crateIcon(st) or "box_Basic" } }
+	elseif t == 3 then
+		local id = st.inventory[1]
+		return { { t = "Place the Treasure" }, (id and UIKit.icon(id)) and { img = id } or { img = "hud_museum" } }
+	elseif t == 4 then
+		return { { t = "Do Research" }, { e = "🔬" } }
+	elseif t == 5 then
+		return { { t = "Buy an Upgrade" }, { e = "⬆️" } }
+	end
+	return nil
+end
 local TUTORIAL_STEPS = Config.TutorialDone
+
+-- NOUVEAU BOUTON (retour de l'auteur 2026-12-01) : il apparaît en grand au milieu de l'écran puis file à sa
+-- place, l'un après l'autre s'il y en a plusieurs (fin du tutoriel : DAYPASS, puis Store, puis la carte).
+-- Les boutons déjà là au chargement de la partie ne sont pas rejoués.
+local revealed = {} -- [bouton] = déjà montré
+local revealQueue = {}
+local revealRunning = false
+local hudReady = false
+
+local function playReveal(btn, hold)
+	local sc = UIKit.getScale(btn)
+	task.wait() -- (la grille place le bouton)
+	-- le vrai bouton attend à 1 % de sa taille ; UIScale garde le point d'ancrage fixe
+	local tiny = math.max(sc.Scale, 0.001)
+	local size = btn.AbsoluteSize / tiny
+	local anchor = btn.AbsolutePosition + btn.AnchorPoint * btn.AbsoluteSize
+	local target = anchor + (Vector2.new(0.5, 0.5) - btn.AnchorPoint) * size
+	local ghost = btn:Clone()
+	ghost:SetAttribute("Revealing", nil)
+	local gs = UIKit.getScale(ghost)
+	gs.Scale = 0.2
+	ghost.AnchorPoint = Vector2.new(0.5, 0.5)
+	ghost.Size = UDim2.fromOffset(size.X, size.Y)
+	ghost.Position = UDim2.fromScale(0.5, 0.45)
+	ghost.ZIndex = 60
+	ghost.Parent = gui
+	-- le texte grandit avec le bouton (sa taille maximale suit l'échelle)
+	local caps = {}
+	for _, c in ghost:GetDescendants() do
+		if c:IsA("UITextSizeConstraint") then
+			caps[c] = c.MaxTextSize
+			c.MaxTextSize = math.floor(c.MaxTextSize * 2.3)
+		end
+	end
+	UIKit.sound("reward", 1.15, 0.6)
+	TweenService:Create(gs, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 2.3 }):Play()
+	task.wait(0.45 + hold)
+	local fly = TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	TweenService:Create(ghost, fly, { Position = UDim2.fromOffset(target.X, target.Y) }):Play()
+	TweenService:Create(gs, fly, { Scale = 1 }):Play()
+	for c, max in caps do
+		TweenService:Create(c, fly, { MaxTextSize = max }):Play()
+	end
+	task.wait(0.55)
+	ghost:Destroy()
+	btn:SetAttribute("Revealing", nil)
+	UIKit.jump(btn)
+	task.delay(0.4, C.refresh) -- (s'il a une pastille, il se met à battre)
+end
+
+local function runReveals()
+	if revealRunning then
+		return
+	end
+	revealRunning = true
+	task.spawn(function()
+		local waited, shown = false, 0
+		while #revealQueue > 0 do
+			if hud.Visible and not C.busy then
+				if not waited then
+					task.wait(0.8) -- laisse passer le message de fin de fouille
+					waited = true
+				end
+				local btn = table.remove(revealQueue, 1)
+				if btn.Visible then
+					playReveal(btn, shown == 0 and 0.7 or 0.3) -- le premier reste un peu plus, la suite en cascade
+					shown += 1
+				else
+					btn:SetAttribute("Revealing", nil)
+					UIKit.getScale(btn).Scale = 1
+				end
+			else
+				waited = false
+				task.wait(0.25)
+			end
+		end
+		revealRunning = false
+	end)
+end
+
+-- Montre / cache un bouton du HUD ; sa toute première apparition passe par l'animation
+local function showButton(btn, on)
+	btn.Visible = on
+	if on and not revealed[btn] then
+		revealed[btn] = true
+		if hudReady then
+			UIKit.pulse(btn, false)
+			btn:SetAttribute("Revealing", true) -- (UIKit.pulse ne le fait pas battre pendant ce temps)
+			UIKit.getScale(btn).Scale = 0.01
+			table.insert(revealQueue, btn)
+			runReveals()
+		end
+	end
+end
 
 local boostEnd = 0
 local lastIncome = 0
@@ -626,14 +840,14 @@ local function refreshHud(st)
 	lastIncome = st.income
 	updateIncome()
 
-	researchBtn.Visible = t >= 4
-	indexBtn.Visible = t >= 4
-	prestigeBtn.Visible = t >= 4
-	collectionBtn.Visible = t >= 4
-	storeBtn.Visible = t >= TUTORIAL_STEPS
-	dailyBtn.Visible = t >= TUTORIAL_STEPS
+	showButton(researchBtn, t >= 4)
+	showButton(indexBtn, t >= 4)
+	showButton(collectionBtn, t >= 4)
+	showButton(prestigeBtn, t >= 4)
+	showButton(dailyBtn, t >= TUTORIAL_STEPS)
+	showButton(storeBtn, t >= TUTORIAL_STEPS)
 	local dailyReady = st.daily ~= nil and st.daily.ready == true
-	dailyBadge.Visible = dailyReady -- (pastille seulement : un seul signal fort à la fois)
+	dailyBadge.Visible = dailyReady
 	topBar.Visible = t >= 1
 
 	researchBadge.Visible = C.affordableNode(st) ~= nil
@@ -650,19 +864,7 @@ local function refreshHud(st)
 	indexBadge.Visible = unseen > 0
 	indexBadge.Text = tostring(unseen)
 
-	local txt = TUTORIAL_TEXT[t]
-	if t == 2 and st.depositsReady == 0 then
-		txt = "Wait for your crate to open!"
-	elseif t == 5 then
-		local cost = Config.UpgradeCost("ticket", (st.upgrades or {}).ticket or 0)
-		if st.money < cost then
-			txt = ("Earn $%s, then follow the line to UPGRADES!"):format(Config.Format(cost))
-		end
-	end
-	banner.Visible = txt ~= nil
-	bannerText.Text = txt or ""
-	bannerStep.Text = txt and ("STEP %d/%d"):format(t + 1, TUTORIAL_STEPS) or ""
-	fitBanner()
+	setBanner(tutorialPicto(st), t + 1, TUTORIAL_STEPS)
 
 	-- Un seul « Dig » à la fois : le gros bouton n'apparaît que dans le bac de fouille ; ailleurs, le
 	-- « Dig » de la barre y emmène. Au tout début, on apparaît devant le bac avec le tracé jaune.
@@ -670,13 +872,18 @@ local function refreshHud(st)
 	-- Caché aussi quand on tient un objet ou une box : les boutons Place / Cancel prennent sa place.
 	local canDig = C.inDig == true and (t == 0 or t >= 6) and not Build.active()
 	digBtn.Visible = canDig
-	mapBtn.Visible = t >= TUTORIAL_STEPS
+	showButton(mapBtn, t >= TUTORIAL_STEPS)
+	hudReady = true
 	UIKit.recolor(teleportButtons.dig, C.inDig and R.off or R.dig)
 
 	local act = nextAction(st)
 	C.nextAction = act
 	UIKit.pulse(digBtn, act == "dig" and canDig)
-	UIKit.pulse(researchBtn, act == "research")
+	-- Un bouton qui a quelque chose à prendre ou à faire (pastille) bat (retour de l'auteur 2026-12-01)
+	UIKit.pulse(researchBtn, act == "research" or researchBadge.Visible)
+	UIKit.pulse(dailyBtn, dailyReady)
+	UIKit.pulse(indexBtn, indexBadge.Visible)
+	UIKit.pulse(prestigeBtn, prestigeBadge.Visible)
 
 	-- Tracé au sol vers l'endroit où aller ensuite (tutoriel, puis après chaque fouille) : box à
 	-- poser → dépôt derrière le musée ; box prête → la box ; objet en main → la salle du musée ;
@@ -689,25 +896,34 @@ local function refreshHud(st)
 	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	local farFromCenter = hrp ~= nil and (digSite == nil or (digSite.Position - hrp.Position).Magnitude > 90)
 	UIKit.pulse(teleportButtons.dig, (act == "dig" and not canDig) or (act == "shop" and farFromCenter))
-	if t == 0 or t == 6 then
-		setGuide(not C.inDig and digSite or nil)
+	if C.busy then
+		setGuide(nil) -- (roue d'une caisse : l'objet n'est pas encore montré, la consigne de le poser attend)
+	elseif t == 0 or t == 6 then
+		setGuide(not C.inDig and digSite or nil) -- (le panneau du bac montre déjà « ⛏️ DIG » + coffre)
 	elseif t == 5 then
 		local stall = map and map:FindFirstChild("Stalls") and map.Stalls:FindFirstChild("Upgrades")
 		local zone = stall and stall:FindFirstChild("ShopZone")
-		setGuide(zone and zone.PrimaryPart or (stall and stall:FindFirstChild("Counter")) or digSite)
+		setGuide(zone and zone.PrimaryPart or (stall and stall:FindFirstChild("Counter")) or digSite, { e = "⬆️" })
 	elseif plot and (act == "box" or (t == 1)) then
-		setGuide(back and back:FindFirstChild("BoxDeposit"))
+		setGuide(back and back:FindFirstChild("BoxDeposit"), { img = crateIcon(st) })
 	elseif plot and (act == "deposit" or t == 2) then
-		local target
+		local target, ready
 		local deps = back and back:FindFirstChild("Deposits")
 		for _, m in deps and deps:GetChildren() or {} do
 			if m:IsA("Model") and m.PrimaryPart and (target == nil or m:GetAttribute("Ready")) then
 				target = m.PrimaryPart
+				ready = m:GetAttribute("Ready") == true
 			end
 		end
-		setGuide(target or (back and back:FindFirstChild("BoxDeposit")))
+		setGuide(target or (back and back:FindFirstChild("BoxDeposit")), ready and { e = "👆" } or nil)
 	elseif plot and (act == "inventory" or t == 3) then
-		setGuide(plot:FindFirstChild("Floor"))
+		local id = st.inventory[1]
+		setGuide(plot:FindFirstChild("Floor"), (id and UIKit.icon(id)) and { img = id } or { img = "hud_museum" })
+	elseif plot and act == "drill" then
+		local slots = back and back:FindFirstChild("DrillSlots")
+		local d1 = slots and slots:FindFirstChild("D1")
+		local rig = d1 and d1:FindFirstChild("Rig")
+		setGuide(rig and rig:FindFirstChild("Sign") or d1, { e = "⚙️" })
 	else
 		setGuide(nil)
 	end
@@ -801,6 +1017,13 @@ task.spawn(function()
 		local far = hrp ~= nil and (floorPart == nil or (floorPart.Position - hrp.Position).Magnitude > 110)
 		UIKit.pulse(teleportButtons.museum, C.needMuseum == true and far == true)
 		local here = inDigZone()
+		-- Panneau « ⛏️ DIG » du bac : inutile (et énorme, vu de près) quand on est déjà dedans
+		local map = workspace:FindFirstChild("Map")
+		local site = map and map:FindFirstChild("DigSite")
+		local sign = site and site:FindFirstChild("DigSign")
+		if sign then
+			sign.Enabled = not here
+		end
 		if here ~= C.inDig then
 			C.inDig = here
 			if C.state then
@@ -1030,10 +1253,47 @@ local function hookClick(cd)
 		end
 	end)
 end
+-- Bulle d'envie cliquable (retour de l'auteur 2026-12-01) : une BillboardGui du monde ne reçoit pas les clics ;
+-- on en met une copie dans PlayerGui (Adornee = le visiteur) avec un bouton invisible par-dessus.
+local function hookWish(bb)
+	if bb.Name ~= "WishGui" or not bb:IsA("BillboardGui") then
+		return
+	end
+	local body = bb.Parent
+	local visitor = body and body.Parent
+	if not visitor then
+		return
+	end
+	local copy = bb:Clone()
+	copy.Name = "WishClick"
+	copy.Adornee = body
+	copy.Active = true
+	copy.ResetOnSpawn = false
+	local btn = Instance.new("TextButton")
+	btn.BackgroundTransparency = 1
+	btn.Text = ""
+	btn.Size = UDim2.fromScale(1, 1)
+	btn.ZIndex = 5
+	btn.Parent = copy
+	btn.Activated:Connect(function()
+		C.onVisitorClicked(visitor)
+	end)
+	bb.Enabled = false
+	copy.Parent = player:WaitForChild("PlayerGui")
+	bb.AncestryChanged:Connect(function()
+		if not bb:IsDescendantOf(workspace) then
+			copy:Destroy()
+		end
+	end)
+end
 for _, d in plotsFolder:GetDescendants() do
 	hookClick(d)
+	hookWish(d)
 end
-plotsFolder.DescendantAdded:Connect(hookClick)
+plotsFolder.DescendantAdded:Connect(function(d)
+	hookClick(d)
+	hookWish(d)
+end)
 
 -- Ascenseur : la plateforme ouvre le menu des étages
 game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt)
