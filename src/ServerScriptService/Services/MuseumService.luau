@@ -500,6 +500,13 @@ function Museum.TeleportTarget(player, where)
 			return part.CFrame
 		end
 		return CFrame.lookAt(part.Position, Vector3.new(lp.X, part.Position.Y, lp.Z))
+	elseif where == "practice" then
+		-- Rappel « Go Practice! » (joueur inactif) : dans le cercle du canapé de SON terrain (il s'y assoit)
+		local plot = playerPlot[player]
+		local gaming = plot and plot:FindFirstChild("Wing") and plot.Wing:FindFirstChild("Gaming")
+		local ring = gaming and gaming:FindFirstChild("SeatRing")
+		local part = ring and ring.PrimaryPart
+		return part and part.CFrame
 	elseif where == "gift" then
 		-- Notification « Gift Ready! » : dans l'anneau du cadeau géant de la place (le menu s'ouvre en arrivant)
 		local map = workspace:FindFirstChild("Map")
@@ -663,13 +670,9 @@ local function payAt(player, uid, times)
 	end
 	-- `times` : plusieurs visiteurs « invisibles » paient d'un coup (rythme plus rapide que les images)
 	local amount = S.Progression.ArtifactValue(data, p.id) * Museum.GetBoost(player) * (times or 1)
-	if data.tutorial < Config.TutorialCollect then
-		-- Début du tutoriel : directement dans la poche (le joueur peut payer l'amélioration de l'étape 5 ;
-		-- ramasser l'argent empilé s'apprend à l'étape « Collect Money »)
-		S.Progression.Earn(data, amount)
-	else
-		p.bank = (p.bank or 0) + amount
-	end
+	-- Toujours empilé sur le trésor, même au début du tutoriel (décision de l'auteur 2026-12-01) : le joueur vient le
+	-- ramasser (étape « Collect Money »)
+	p.bank = (p.bank or 0) + amount
 	S.Progression.MarkDirty(player) -- (total à ramasser dans l'état : tracé du tutoriel)
 	return amount
 end

@@ -529,9 +529,16 @@ return function(S)
 				p.bank = (p.bank or 0) + (tonumber(value) or 100)
 			end
 		elseif cmd == "offline" then
-			-- n dollars gagnés « hors ligne » : la fenêtre « Welcome back! » s'ouvre (0 = la vide)
-			local n = tonumber(value) or 1000
-			data.offlineGain = n > 0 and n or nil
+			-- n secondes « hors ligne » : argent posé sur les trésors + fenêtre « Welcome back! » (0 = la ferme)
+			local n = tonumber(value) or 3600
+			if n > 0 then
+				S.Progression.AddOffline(data, n)
+			else
+				S.Progression.CloseOffline(data, false)
+			end
+		elseif cmd == "offlineX2" then
+			-- comme un achat du x2 (produit Robux) : chaque trésor reçoit encore sa part hors ligne
+			S.Progression.CloseOffline(data, true)
 		elseif cmd == "teleport" then
 			local cf = S.Museum.TeleportTarget(player, value)
 			local char = player.Character

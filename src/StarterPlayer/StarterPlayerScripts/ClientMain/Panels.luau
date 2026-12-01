@@ -417,6 +417,12 @@ local function renderResearch(C, frame)
 			if s.tutorial ~= 4 then
 				return nil
 			end
+			-- D'abord, 3 s sur les points de recherche (retour de l'auteur 2026-12-01 : montrer où ils sont)
+			tree.walletUntil = tree.walletUntil or os.clock() + 3
+			local w = root:FindFirstChild("Wallet")
+			if w and os.clock() < tree.walletUntil then
+				return w, true
+			end
 			if cardBuy and cardCan and cardBuy.Parent then
 				return cardBuy, true
 			end
@@ -425,11 +431,16 @@ local function renderResearch(C, frame)
 		end
 	end
 
-	-- Points de recherche (et permis s'il y en a), en haut à gauche ; rien d'autre
+	-- Points de recherche (et permis s'il y en a), en haut à gauche ; rien d'autre. Bien visibles (retour de l'auteur
+	-- 2026-12-01) : plus gros, dans un cadre sombre à bord cyan qui s'ajuste à son contenu
 	local wallet = UIKit.new("Frame", {
-		Name = "Wallet", BackgroundTransparency = 1, Position = UDim2.fromOffset(UIKit.px(16), UIKit.px(12)),
-		Size = UDim2.new(0.4, 0, 0, math.max(40, UIKit.textPx(52))), ZIndex = 8, Parent = root,
+		Name = "Wallet", BackgroundColor3 = Color3.fromRGB(20, 40, 55), BackgroundTransparency = 0.05,
+		Position = UDim2.fromOffset(UIKit.px(16), UIKit.px(12)), AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.new(0, 0, 0, math.max(56, UIKit.textPx(76))), ZIndex = 8, Parent = root,
 	})
+	UIKit.corner(wallet, 0.3)
+	UIKit.new("UIStroke", { Color = Color3.fromRGB(80, 230, 255), Thickness = UIKit.px(3), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = wallet })
+	UIKit.new("UIPadding", { PaddingLeft = UDim.new(0, UIKit.px(14)), PaddingRight = UDim.new(0, UIKit.px(18)), Parent = wallet })
 	UIKit.new("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
 		Padding = UDim.new(0, UIKit.px(10)), SortOrder = Enum.SortOrder.LayoutOrder, Parent = wallet,
@@ -441,7 +452,7 @@ local function renderResearch(C, frame)
 			UIKit.label({ Text = emoji, Size = UDim2.fromScale(0.8, 0.8), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = order, ZIndex = 8, Parent = wallet })
 		end
 		local v = UIKit.new("TextLabel", {
-			BackgroundTransparency = 1, Font = Enum.Font.FredokaOne, Text = tostring(value), TextColor3 = color, TextSize = UIKit.textPx(34),
+			BackgroundTransparency = 1, Font = Enum.Font.FredokaOne, Text = tostring(value), TextColor3 = color, TextSize = UIKit.textPx(52),
 			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), LayoutOrder = order + 1, ZIndex = 8, Parent = wallet,
 		})
 		UIKit.outlineText(v, UIKit.px(3), UIKit.Theme.outline)

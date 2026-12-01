@@ -1099,7 +1099,7 @@ for idx = 1, 6 do
 		-- Le calcul de haut en bas : ce que les trésors rapportent sans amélioration, visiteurs/min et bonus
 		-- (les améliorations), puis le total
 		local ROWS = {
-			{ "Treasures", "💎", "$0/s", Color3.fromRGB(120, 220, 255) },
+			{ "Treasures", "🏛️", "$0/s", Color3.fromRGB(120, 220, 255) }, -- (logo musée : les trésors exposés, retour de l'auteur)
 			{ "Visitors", "🚶", "0/min", Color3.fromRGB(255, 160, 220) },
 			{ "Bonus", "💵", "+0%", Color3.fromRGB(120, 255, 120) },
 			{ "Income", "=", "$0/s", Color3.fromRGB(255, 225, 70) },

@@ -1259,3 +1259,44 @@ Stand Upgrades : tant qu'on n'a pas de prestige, la case More Visitors est couve
 Tests (Play) : recherche achetée à l'étape 4 → bandeau « Go Practice » ✅ ; une amélioration achetée ne fait plus avancer ✅ ;
 assis sur le canapé → étape suivante ✅ ; voile gris à l'écran ✅ ; selftest PASS ✅ ; `check_texts` 0 ✅.
 Non vérifié : migration d'une vraie sauvegarde v5 (DataStore coupé en Studio), téléphone.
+
+### 2026-12-01 — L'argent s'empile toujours sur les trésors, hors ligne compris
+
+Décisions de l'auteur : même avant l'étape Collect Money, les trésors empilent leur argent (plus de paiement direct dans la
+poche) ; au retour, l'argent gagné hors ligne est posé sur chaque trésor (sa part), le joueur va le chercher à pied ; s'il
+paie le x2, chaque trésor reçoit encore sa part.
+
+| Fait | Détail |
+|---|---|
+| Visiteurs | `MuseumService.payAt` : toujours `p.bank` (la branche « dans la poche avant l'étape 7 » est retirée) |
+| Hors ligne | `Progression.AddOffline(data, secondes)` : `p.bank += part`, `p.offline` = sa part, `data.offlineGain` = total (fenêtre, après le tutoriel ; pendant le tutoriel : message « Go grab it! » comme avant) |
+| Fenêtre | « Your museum made $X / Go grab it on your treasures! » ; COLLECT (ou X) ferme la fenêtre (`ClaimOffline`) et téléporte au musée ; x2 → `CloseOffline(data, true)` : chaque trésor reçoit encore `p.offline` (la part d'un trésor rangé entre-temps va dans la poche) |
+| Outils | `StudioDebug` : `offline` = n secondes hors ligne (0 = ferme la fenêtre), `offlineX2` = comme un achat du x2 |
+
+Tests (Play) : étape 4 du tutoriel, trésor posé, loin du musée : $5,25 sur le trésor, $0 en poche ✅ ; 1 h hors ligne : +$1 800
+sur le trésor, fenêtre « $1.8K » ✅ ; x2 : +$1 800 de plus sur le trésor, rien en poche, fenêtre fermée ✅ ; COLLECT : fenêtre
+fermée, téléport au musée, argent toujours sur le trésor ✅ ; selftest PASS ✅ ; `check_texts` 0 ✅.
+Non vérifié : vraie reconnexion (DataStore coupé en Studio), vrai achat Robux.
+
+### 2026-12-01 — Retours de l'auteur : caisse en main, plus de bandeaux, rappel d'inactivité, HUD
+
+| Retour | Fait |
+|---|---|
+| Tutoriel : la caisse trouvée doit arriver dans la main | étape « Open the Crate » : la caisse est prise en main dès que l'animation est finie (`Build.selectKind("b")`, une fois), le tracé mène au dépôt |
+| Les 2 améliorations après le prestige 1 | `Config.Upgrades.ticket.minPrestige = 1` aussi : les deux cases grisées « 🔒 Available after Prestige 1 ». Simulation : rythme inchangé (joueur moyen P1 12 min, P3 7 h 40, P4 11 h 40) ; simulateur mis à jour (plus d'étape amélioration, argent toujours empilé) |
+| Supprimer les bandeaux (« 📦 +1 CRATE »…) | `C.toast` n'affiche plus rien (tous les messages courts, erreurs comprises) |
+| Pastille du niveau : faire ressortir Lv 1 / Lv 2 | « Lv 1 » jaune dans une pastille foncée bordée de jaune ; « Lv 2 » en jaune dans « 1/3 before Lv 2 » (RichText) |
+| Joueur qui ne fait rien 7 à 10 s | `Guide` : carte de notification (même style, GO!) : la chose à faire la moins récemment proposée (recherche, foreuse, caisse prête, amélioration, prestige, cadeau, COLLECT MONEY! si de l'argent attend sur les trésors), sinon GO DIG! / GO PRACTICE! à tour de rôle ; nouvelle destination de téléport `practice` (cercle du canapé). Activité = toucher / touche / déplacement / fouille / menu ouvert |
+| Panneau de la file : 💎 incompréhensible | 🏛️ (`BuildMap` ; panneaux déjà posés dans la place : à corriger en Édition) |
+| HUD : chance à droite de la recherche, tout plus grand | « 🧪 N   🍀 +X% » (chance de l'arbre + du canapé) ; colonne du bas à gauche agrandie (recherche et permis 0,15 au lieu de 0,13, textes 36 au lieu de 28) |
+| Recherche : montrer les points au tutoriel, plus voyants | menu Research : compteur 🧪 plus gros (52), cadre sombre à bord cyan ; étape « Do Research » : le projecteur le montre 3 s, puis la recherche à acheter |
+| Totem : retirer la pastille flottante | plus d'icône 🔄 (ni sa barre « PRESTIGE ») au-dessus du totem ; le totem reste cliquable |
+
+Panneaux de la file déjà posés dans la place : 💎 → 🏛️ corrigé en Édition (6 terrains, place à sauvegarder).
+Corrigé en test : la carte du rappel d'inactivité se fermait aussitôt (elle n'est pas dans la liste des notifications) ;
+elle reste maintenant ses 9 s (`pop.idleCard`).
+Tests (Play, Studio) : selftest PASS ✅ ; HUD « 🧪 7  🍀 +0% » ✅ ; stand Upgrades : 2 cases grisées « Available after Prestige 1 » ✅ ;
+pas d'icône au-dessus du totem ✅ ; Do Research : projecteur sur le compteur 🧪 (cadre cyan) puis sur la recherche ✅ ;
+Open the Crate : caisse en main (case 1, Place / Cancel), tracé de 10 flèches ✅ ; inactif : GO PRACTICE! / GO DIG! en
+alternance toutes les 7 à 10 s, COLLECT MONEY! quand de l'argent attend ✅ ; pastille « Lv 1 » / « Lv 2 » à l'écran ✅ ;
+pas d'erreur de script. Non vérifié : téléphone, bouton GO de GO PRACTICE! (téléport dans le cercle du canapé).

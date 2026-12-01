@@ -575,6 +575,19 @@ function Build.select(slot)
 	end
 end
 
+-- Prend en main la 1re case de la barre qui tient ce genre d'objet ("b" = caisse, "i" = trésor). Vrai si c'est fait.
+function Build.selectKind(kind)
+	for i = 1, Config.Hotbar.slots do
+		if parse(refAt(i)) == kind then
+			if selected ~= i then
+				Build.select(i)
+			end
+			return selected == i
+		end
+	end
+	return false
+end
+
 function Build.rotate()
 	if not selected or parse(refAt(selected)) ~= "i" then
 		return -- une box ne se tourne pas

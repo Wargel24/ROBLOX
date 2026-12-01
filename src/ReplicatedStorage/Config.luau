@@ -102,8 +102,8 @@ Config.Dig = {
 
 -- TUTORIEL (la boucle du jeu) : 0 creuser → 1 poser la caisse → 2 l'ouvrir → 3 poser l'objet →
 -- 4 acheter une compétence (Research) → 5 aller jouer sur le canapé de la zone gaming (Go Practice, ajouté par
--- l'auteur le 2026-12-01) → 6 ramasser l'argent empilé sur ses trésors (Collect Money ; avant cette étape, les
--- visiteurs paient directement dans la poche) → 7 prendre le cadeau DAYPASS de la place (Claim the Gift : le jour 1
+-- l'auteur le 2026-12-01) → 6 ramasser l'argent empilé sur ses trésors (Collect Money ; l'argent s'empile dès le
+-- 1er trésor posé, décision de l'auteur 2026-12-01) → 7 prendre le cadeau DAYPASS de la place (Claim the Gift : le jour 1
 -- donne de quoi payer la foreuse) → 8 acheter la 1re foreuse (Buy a Drill) → 9 re-creuser → 10 terminé.
 -- (« Buy an Upgrade », ancienne étape 5, retirée par l'auteur le 2026-12-01 : sauvegardes tutorialV 6)
 Config.TutorialPractice = 5
@@ -187,9 +187,10 @@ Config.Collect = {
 	giantPrice = 80,
 }
 
--- RETOUR APRÈS UNE DÉCONNEXION (demande de l'auteur 2026-12-01) : l'argent gagné hors ligne (Museum.offlineCapHours à
--- offlineRate) attend dans une fenêtre « Welcome back! » : COLLECT le donne, x2 le double contre un produit Robux
--- (developer product `doubleProductId`, 0 = bouton caché ; `doublePrice` = prix affiché, à régler aussi sur le Creator Hub).
+-- RETOUR APRÈS UNE DÉCONNEXION (décisions de l'auteur 2026-12-01) : l'argent gagné hors ligne (Museum.offlineCapHours à
+-- offlineRate) est posé sur chaque trésor ; une fenêtre « Welcome back! » annonce le total : COLLECT emmène au musée
+-- pour le ramasser à pied, x2 double la part de chaque trésor contre un produit Robux (developer product
+-- `doubleProductId`, 0 = bouton caché ; `doublePrice` = prix affiché, à régler aussi sur le Creator Hub).
 Config.Offline = { minSeconds = 60, doubleProductId = 0, doublePrice = 15 }
 
 -- OBJETS POSÉS « échelle musée » : les proportions réelles sont gardées (un fauteuil reste plus grand qu'un téléphone),
@@ -372,8 +373,8 @@ Config.UpgradeOrder = { "ticket", "flow" }
 Config.Upgrades = {
 	-- +10 % par niveau (retour de l'auteur 2026-12-01, après la simulation v4 : à +5 % la fin de partie était 3 fois
 	-- trop lente) ; « ticket » = id gardé (sauvegardes). `minPrestige` : l'amélioration n'apparaît qu'après ce nombre
-	-- de prestiges (More Visitors : après le 1er, décision de l'auteur 2026-12-01)
-	ticket = { name = "Money per Visitor", emoji = "💵", desc = "+10% money per visitor", value = 1.10, base = 12, growth = 5.5 },
+	-- de prestiges (les deux : après le 1er, décision de l'auteur 2026-12-01)
+	ticket = { name = "Money per Visitor", emoji = "💵", desc = "+10% money per visitor", value = 1.10, base = 12, growth = 5.5, minPrestige = 1 },
 	flow = { name = "More Visitors", emoji = "🚶", desc = "+10% visitors", visitors = 1.10, base = 50, growth = 7, minPrestige = 1 },
 }
 Config.UpgradeMaxLevel = 200 -- garde-fou (le prix est astronomique bien avant)

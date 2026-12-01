@@ -485,30 +485,57 @@ function Progression.ClaimDaily(player, data)
 	return true, day
 end
 
--- Hors ligne (demande de l'auteur 2026-12-01) : l'argent gagné attend dans la fenêtre « Welcome back! » du client
--- (data.offlineGain) ; COLLECT le donne (ClaimOffline), x2 le double contre un produit Robux (ProcessReceipt)
+-- Hors ligne (décisions de l'auteur 2026-12-01) : l'argent gagné s'empile sur chaque trésor (sa part : p.offline,
+-- en plus de p.bank) ; le joueur va le ramasser à pied. La fenêtre « Welcome back! » annonce le total
+-- (data.offlineGain) ; le x2 (produit Robux, ProcessReceipt) ajoute encore une fois la part de chaque trésor.
+function Progression.AddOffline(data, seconds)
+	local interval = Progression.VisitorInterval(data)
+	local total = 0
+	for _, p in data.placed do
+		local add = Progression.ArtifactValue(data, p.id) / interval * seconds * Config.Museum.offlineRate
+		p.bank = (p.bank or 0) + add
+		p.offline = (p.offline or 0) + add
+		total += add
+	end
+	if total >= 1 and data.tutorial >= Config.TutorialDone then
+		data.offlineGain = (data.offlineGain or 0) + math.floor(total)
+	end
+	return total
+end
+
 function Progression.ApplyOffline(player, data)
 	local elapsed = math.min(os.time() - (data.lastOnline or os.time()), Config.Museum.offlineCapHours * 3600)
-	if elapsed < Config.Offline.minSeconds or data.tutorial < Config.TutorialDone then
+	if elapsed < Config.Offline.minSeconds then
 		return
 	end
-	local gain = Progression.IncomePerSecond(data) * elapsed * Config.Museum.offlineRate
-	if gain >= 1 then
-		data.offlineGain = (data.offlineGain or 0) + math.floor(gain)
+	local total = Progression.AddOffline(data, elapsed)
+	if total >= 1 and data.tutorial < Config.TutorialDone then
+		Progression.Notify(player, ("🏛️ While you were away, your treasures made $%s! Go grab it!"):format(Config.Format(total)), "big")
 	end
 end
 
--- COLLECT dans la fenêtre « Welcome back! » ; `times` = 2 pour le produit Robux
-local function claimOffline(data, times)
+-- Ferme la fenêtre « Welcome back! » ; `double` = achat du x2 : chaque trésor reçoit encore sa part hors ligne
+-- (celle d'un trésor rangé entre-temps va dans la poche). Renvoie le montant ajouté.
+local function closeOffline(data, double)
 	local amount = data.offlineGain or 0
 	if amount <= 0 then
 		return 0
 	end
+	local added = 0
+	for _, p in data.placed do
+		if double and (p.offline or 0) > 0 then
+			p.bank = (p.bank or 0) + p.offline
+			added += p.offline
+		end
+		p.offline = nil
+	end
+	if double and added < amount then
+		Progression.Earn(data, amount - added)
+	end
 	data.offlineGain = nil
-	Progression.Earn(data, amount * times)
-	return amount * times
+	return double and amount or 0
 end
-Progression.ClaimOffline = claimOffline
+Progression.CloseOffline = closeOffline
 
 -- Prestige v2 (décision de l'auteur 2026-12-01) : tout repart de zéro, arbre de compétences, recherche et
 -- foreuses compris. Bonus définitifs (Config.Prestige) : argent par visiteur × incomeMult, visiteurs
@@ -778,7 +805,8 @@ function Progression.Start()
 		Progression.MarkDirty(player)
 	end)
 
-	-- Fenêtre « Welcome back! » : COLLECT (remote créée par tools/BuildMap.luau ; recréée ici si la place est plus ancienne)
+	-- Fenêtre « Welcome back! » : COLLECT = la fermer (l'argent est déjà sur les trésors) (remote créée par
+	-- tools/BuildMap.luau ; recréée ici si la place est plus ancienne)
 	if not Remotes:FindFirstChild("ClaimOffline") then
 		local r = Instance.new("RemoteFunction")
 		r.Name = "ClaimOffline"
@@ -789,10 +817,11 @@ function Progression.Start()
 		if not data then
 			return false
 		end
-		local amount = claimOffline(data, 1)
+		local amount = data.offlineGain or 0
 		if amount <= 0 then
 			return false
 		end
+		closeOffline(data, false)
 		Progression.MarkDirty(player)
 		return true, amount
 	end
@@ -811,8 +840,8 @@ function Progression.Start()
 			return Enum.ProductPurchaseDecision.PurchaseGranted
 		end
 		if info.ProductId == Config.Offline.doubleProductId and Config.Offline.doubleProductId > 0 then
-			local amount = claimOffline(data, 2)
-			Progression.Notify(player, amount > 0 and ("💰 x2! +$%s"):format(Config.Format(amount)) or "💰 Thanks!", "big")
+			local amount = closeOffline(data, true)
+			Progression.Notify(player, amount > 0 and ("💰 x2! +$%s on your treasures!"):format(Config.Format(amount)) or "💰 Thanks!", "big")
 		else
 			return Enum.ProductPurchaseDecision.NotYetProcessed
 		end

@@ -314,13 +314,21 @@ function BoxUI.showCard(C, res, sequence)
 			TweenService:Create(card, TweenInfo.new(0.06, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 1, true), { Position = UDim2.fromOffset(center.X, center.Y - UIKit.px(10)) }):Play()
 			TweenService:Create(sc, TweenInfo.new(0.7, Enum.EasingStyle.Elastic, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 		end)
+		-- Les niveaux ressortent (retour de l'auteur 2026-12-01) : « Lv 1 » jaune dans une pastille foncée, « Lv 2 » jaune
+		local gold = Color3.fromRGB(255, 225, 60)
+		local chip = UIKit.new("Frame", {
+			BackgroundColor3 = Color3.fromRGB(30, 20, 12), BackgroundTransparency = 0.1,
+			Position = UDim2.fromScale(0.035, 0.12), Size = UDim2.fromScale(0.3, 0.76), ZIndex = 3, Parent = levelBox,
+		})
+		UIKit.corner(chip, 0.35)
+		UIKit.new("UIStroke", { Color = gold, Thickness = UIKit.px(2.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = chip })
 		UIKit.text({
-			Text = "Lv " .. tostring(res.level or 1), Outline = true, OutlinePx = 3.5, Max = 44,
-			Position = UDim2.fromScale(0.05, 0.1), Size = UDim2.fromScale(0.3, 0.8), ZIndex = 3, Parent = levelBox,
+			Text = "Lv " .. tostring(res.level or 1), Outline = true, OutlinePx = 3, Max = 44, TextColor3 = gold,
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.86, 0.8), ZIndex = 4, Parent = chip,
 		})
 		UIKit.text({
-			Text = need and ("%d/%d before Lv %d"):format(res.copies or 0, need, res.level + 1) or "MAX LEVEL",
-			Outline = true, OutlinePx = 3, Max = 30, TextXAlignment = Enum.TextXAlignment.Left,
+			Text = need and ('%d/%d before <font color="#FFE13C">Lv %d</font>'):format(res.copies or 0, need, res.level + 1) or '<font color="#FFE13C">MAX LEVEL</font>',
+			RichText = true, Outline = true, OutlinePx = 3, Max = 30, TextXAlignment = Enum.TextXAlignment.Left,
 			Position = UDim2.fromScale(0.38, 0.2), Size = UDim2.fromScale(0.58, 0.6), ZIndex = 3, Parent = levelBox,
 		})
 	end

@@ -51,7 +51,7 @@ local T, R = UIKit.Theme, UIKit.Role
 local stats = UIKit.new("Frame", {
 	Name = "Stats", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1),
 	Position = UIKit.compact() and UDim2.fromScale(0.015, 0.79) or UDim2.new(0.012, 0, 1, -10),
-	Size = UDim2.fromScale(0.55, 0.4), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
+	Size = UDim2.fromScale(0.62, 0.46), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud, -- (agrandi, retour de l'auteur 2026-12-01)
 })
 UIKit.new("UIListLayout", {
 	FillDirection = Enum.FillDirection.Vertical, HorizontalAlignment = Enum.HorizontalAlignment.Left, VerticalAlignment = Enum.VerticalAlignment.Bottom,
@@ -63,8 +63,16 @@ local ICON_SLOT = 0.2 * 1.15
 local moneyPill, moneyLabel = UIKit.counter({ Name = "Money", Image = Config.Icons.hud_safe, Text = "$0", Color = T.money, Height = 0.2, Max = 50, OutlinePx = 4, Align = LEFT, Slot = ICON_SLOT, LayoutOrder = 2, Parent = stats })
 -- (Plus de ligne « +$/s · 🚶/min » ici : le panneau derrière la file d'attente du musée la montre,
 -- demande de l'auteur 2026-12-01)
-local researchPill, researchLabel = UIKit.counter({ Name = "Research", Icon = "🧪", Text = "0", Color = Color3.fromRGB(80, 230, 255), Height = 0.13, Max = 28, Align = LEFT, Slot = ICON_SLOT, LayoutOrder = 4, Parent = stats })
-local permitPill, permitLabel = UIKit.counter({ Name = "Permits", Icon = "📜", Text = "0", Color = Color3.fromRGB(255, 200, 90), Height = 0.13, Max = 28, Align = LEFT, Slot = ICON_SLOT, LayoutOrder = 5, Parent = stats })
+local researchPill, researchLabel = UIKit.counter({ Name = "Research", Icon = "🧪", Text = "0", Color = Color3.fromRGB(80, 230, 255), Height = 0.15, Max = 36, Align = LEFT, Slot = ICON_SLOT, LayoutOrder = 4, Parent = stats })
+local permitPill, permitLabel = UIKit.counter({ Name = "Permits", Icon = "📜", Text = "0", Color = Color3.fromRGB(255, 200, 90), Height = 0.15, Max = 36, Align = LEFT, Slot = ICON_SLOT, LayoutOrder = 5, Parent = stats })
+-- Chance (retour de l'auteur 2026-12-01) : à droite des points de recherche, « 🍀 +12% » (arbre + canapé)
+UIKit.new("Frame", { Name = "Gap", BackgroundTransparency = 1, Size = UDim2.fromScale(0.35, 1), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = 3, Parent = researchPill })
+UIKit.label({ Name = "LuckIcon", Text = "🍀", Size = UDim2.fromScale(0.95, 0.95), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = 4, Parent = researchPill })
+local luckLabel = UIKit.new("TextLabel", {
+	Name = "Luck", BackgroundTransparency = 1, Font = Enum.Font.FredokaOne, Text = "+0%", TextColor3 = Color3.fromRGB(120, 255, 110),
+	TextSize = UIKit.textPx(36), AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), LayoutOrder = 5, Parent = researchPill,
+})
+UIKit.outlineText(luckLabel, UIKit.px(3), UIKit.Theme.outline)
 
 local moneyValue = Instance.new("NumberValue")
 moneyValue.Changed:Connect(function(v)
@@ -396,52 +404,10 @@ local function inDigZone()
 end
 
 -- TOASTS ----------------------------------------------------------------------
-local toastHolder = UIKit.new("Frame", {
-	BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.24),
-	Size = UDim2.fromScale(0.62, 0.3), ZIndex = 90, Parent = gui,
-})
-UIKit.new("UIListLayout", {
-	FillDirection = Enum.FillDirection.Vertical, HorizontalAlignment = Enum.HorizontalAlignment.Center,
-	Padding = UDim.new(0.02, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = toastHolder,
-})
-local toastCount = 0
-function C.toast(text, kind)
-	if type(text) ~= "string" then
-		return
-	end
-	toastCount += 1
-	local color = kind == "error" and UIKit.Role.danger or (kind == "big" and UIKit.Role.special or UIKit.Role.go)
-	local t = UIKit.text({
-		Text = text, Outline = true, Max = 26, Size = UDim2.fromScale(1, 0.19), BackgroundTransparency = 0.2,
-		BackgroundColor3 = Color3.fromRGB(10, 60, 70), LayoutOrder = toastCount, Parent = toastHolder,
-	})
-	UIKit.corner(t, 0.3)
-	UIKit.stroke(t, color, UIKit.px(3.5))
-	UIKit.new("UIPadding", { PaddingTop = UDim.new(0.14, 0), PaddingBottom = UDim.new(0.14, 0), PaddingLeft = UDim.new(0.03, 0), PaddingRight = UDim.new(0.03, 0), Parent = t })
-	UIKit.popIn(t, 0.7)
-	if kind == "big" then
-		UIKit.sound("reward", 1.5, 0.4)
-	end
-	local list = {}
-	for _, c in toastHolder:GetChildren() do
-		if c:IsA("TextLabel") then
-			table.insert(list, c)
-		end
-	end
-	if #list > 4 then
-		table.sort(list, function(a, b)
-			return a.LayoutOrder < b.LayoutOrder
-		end)
-		list[1]:Destroy()
-	end
-	task.delay(kind == "big" and 4 or 2.6, function()
-		if t.Parent then
-			TweenService:Create(t, TweenInfo.new(0.3), { TextTransparency = 1, BackgroundTransparency = 1 }):Play()
-			task.wait(0.3)
-			t:Destroy()
-		end
-	end)
-end
+-- MESSAGES COURTS : plus de bandeaux de texte à l'écran (« +1 CRATE », « Not enough money »…), décision de l'auteur
+-- 2026-12-01 : le jeu montre au lieu d'écrire (boutons qui tremblent, cartes, notifications). C.toast reste appelé
+-- partout mais n'affiche plus rien.
+function C.toast(_text, _kind) end
 Remotes.Notify.OnClientEvent:Connect(C.toast)
 
 -- GROS MESSAGE (fin de fouille…) : apparaît en grand au centre sans bloquer le jeu, puis va se ranger
@@ -890,21 +856,8 @@ refreshWorldIcons = function(st)
 	-- 🔄 Prestige (au-dessus du totem du musée, à gauche de l'entrée)
 	local totem = plot and plot:FindFirstChild("Totem")
 	local spot = totem and totem:FindFirstChild("PrestigeSpot")
+	-- (plus d'icône 🔄 flottante au-dessus du totem, retour de l'auteur 2026-12-01 : le totem suffit)
 	if spot then
-		local w = worldIcons.prestige
-		if not (w and w.bb.Parent == spot) then
-			local bb, disc = floatingIcon("PrestigeIcon", "🔄", UIKit.Vivid.orange, "PRESTIGE")
-			-- barre : argent gagné dans la partie / prix du prestige
-			local bar = UIKit.new("Frame", { Name = "Bar", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.89), Size = UDim2.fromScale(0.9, 0.08), BackgroundColor3 = Color3.fromRGB(30, 30, 45), Parent = bb })
-			UIKit.corner(bar, 0.5)
-			UIKit.new("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 2, Parent = bar })
-			local fill = UIKit.new("Frame", { Name = "Fill", Size = UDim2.fromScale(0, 1), BackgroundColor3 = UIKit.Vivid.orange, Parent = bar })
-			UIKit.corner(fill, 0.5)
-			bb.StudsOffset = Vector3.new(0, 0, 0)
-			bb.Parent = spot
-			TweenService:Create(bb, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { StudsOffset = Vector3.new(0, 1.2, 0) }):Play()
-			worldIcons.prestige = { bb = bb, disc = disc, fill = fill }
-		end
 		local click = spot:FindFirstChild("Click")
 		if click and not worldIcons.clicks[click] then
 			worldIcons.clicks[click] = click.MouseClick:Connect(function()
@@ -914,11 +867,6 @@ refreshWorldIcons = function(st)
 				end
 			end)
 		end
-		local p = worldIcons.prestige
-		local can = st.canPrestige == true
-		p.disc.Badge.Visible = can
-		p.fill.Size = UDim2.fromScale(math.clamp((st.runEarned or 0) / math.max(1, st.prestigeNeed or 1), 0, 1), 1)
-		UIKit.pulse(p.disc, can)
 	end
 	-- 🔬 Labo
 	local labIcon = lab and lab:FindFirstChild("LabIcon")
@@ -953,6 +901,8 @@ local function refreshHud(st)
 	local t = st.tutorial
 	rollMoney(st.money)
 	researchLabel.Text = tostring(st.research)
+	local luck = st.effects and tonumber(st.effects.luck) or 0
+	luckLabel.Text = ("+%d%%"):format(math.floor(luck * 100 + 0.5))
 	permitLabel.Text = tostring(st.permits)
 	moneyPill.Visible = t >= 3
 	researchPill.Visible = t >= 3
@@ -1156,10 +1106,16 @@ local function updateDailyBubble()
 	dailyBubble.Enabled = ready and anchor ~= nil
 end
 
+local autoCrate = false -- caisse du tutoriel déjà mise en main
 task.spawn(function()
 	while true do
 		task.wait(0.25)
 		updateDailyBubble()
+		-- Tutoriel « Open the Crate » (retour de l'auteur 2026-12-01) : la caisse trouvée arrive directement dans la
+		-- main, le tracé mène au dépôt derrière le musée (une seule fois : s'il la range, on ne la lui remet pas)
+		if C.state and C.state.tutorial == 1 and not autoCrate and not C.busy and hud.Visible then
+			autoCrate = Build.selectKind("b")
+		end
 		if C.state then
 			refreshWorldIcons(C.state) -- (la carte arrive par morceaux : les icônes apparaissent dès que leur support est là)
 		end
@@ -1398,9 +1354,10 @@ giantBtn.Activated:Connect(function()
 	end
 end)
 
--- RETOUR APRÈS UNE DÉCONNEXION (demande de l'auteur 2026-12-01) : fenêtre « Welcome back! ». L'argent gagné hors
--- ligne attend côté serveur (state.offline) : COLLECT le donne, x2 le double contre un produit Robux
--- (Config.Offline.doubleProductId ; bouton caché tant qu'il vaut 0). Fermer = COLLECT (l'argent n'est jamais perdu).
+-- RETOUR APRÈS UNE DÉCONNEXION (décisions de l'auteur 2026-12-01) : fenêtre « Welcome back! ». L'argent gagné hors
+-- ligne est déjà empilé sur les trésors (state.offline = le total) : COLLECT ferme la fenêtre et emmène au musée pour
+-- le ramasser à pied ; x2 (produit Robux Config.Offline.doubleProductId, bouton caché tant qu'il vaut 0) double la
+-- part de chaque trésor. Fermer (X) = COLLECT.
 local offlineUI
 local function closeOffline()
 	if offlineUI then
@@ -1413,12 +1370,12 @@ local function collectOffline()
 		return
 	end
 	offlineUI.sending = true
-	local ok, amount = Remotes:WaitForChild("ClaimOffline"):InvokeServer()
+	local ok = Remotes:WaitForChild("ClaimOffline"):InvokeServer()
+	closeOffline()
 	if ok then
 		UIKit.sound("reward", 1, 0.8)
-		C.toast(("💰 +$%s"):format(Config.Format(amount)))
+		Remotes.Teleport:InvokeServer("museum") -- (l'argent attend sur les trésors : on y va)
 	end
-	closeOffline()
 end
 local function showOffline(amount)
 	if offlineUI then
@@ -1430,7 +1387,9 @@ local function showOffline(amount)
 	UIKit.text({ Text = "💰", Position = UDim2.fromScale(0, 0), Size = UDim2.fromScale(1, 0.26), Max = 64, Parent = content })
 	UIKit.text({ Text = "Your museum made", Position = UDim2.fromScale(0, 0.26), Size = UDim2.fromScale(1, 0.12), Max = 26, Parent = content })
 	local amountLabel = UIKit.text({ Text = "$" .. Config.Format(amount), Outline = true, TextColor3 = UIKit.Theme.money,
-		Position = UDim2.fromScale(0, 0.38), Size = UDim2.fromScale(1, 0.22), Max = 56, Parent = content })
+		Position = UDim2.fromScale(0, 0.37), Size = UDim2.fromScale(1, 0.2), Max = 56, Parent = content })
+	UIKit.text({ Text = "Go grab it on your treasures!", Position = UDim2.fromScale(0, 0.57), Size = UDim2.fromScale(1, 0.1),
+		Max = 22, TextColor3 = UIKit.Theme.inkSoft, Parent = content })
 	local double = Config.Offline.doubleProductId > 0
 	local collectBtn = UIKit.roleButton({ Role = "ok", Text = "COLLECT", AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.fromScale(double and 0.26 or 0.5, 0.98), Size = UDim2.fromScale(double and 0.46 or 0.6, 0.28), Parent = content })

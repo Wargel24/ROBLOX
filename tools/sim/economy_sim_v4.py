@@ -272,10 +272,7 @@ class Player:
         if inc > 0:
             boosted = max(0.0, min(self.clock + dt, self.boost_until) - self.clock)
             gain = inc * (dt + boosted * (MUSEUM["boostMult"] - 1))
-            if self.tutorial < 7:
-                self.earn(gain)  # avant « Collect Money » : directement dans la poche
-            else:
-                self.bank += gain
+            self.bank += gain  # toujours empilé sur les trésors (même pendant le tutoriel)
             # envies exaucées (après le tutoriel, dans le musée)
             if in_museum and self.tutorial >= 11 and self.placed:
                 n = self.poisson(dt / MUSEUM["wishInterval"] * self.p["wish"])
@@ -678,6 +675,8 @@ class Player:
         e = self.eff()
         while True:
             ups = [k for k in UPGRADES if self.prestige >= UPGRADE_MIN_PRESTIGE.get(k, 0)]
+            if not ups:
+                break
             k = min(ups, key=lambda k: UPGRADES[k]["base"] * UPGRADES[k]["growth"] ** self.up[k])
             c = math.floor(UPGRADES[k]["base"] * UPGRADES[k]["growth"] ** self.up[k])
             if self.money < c:
@@ -698,8 +697,8 @@ class Player:
                 free -= 1
 
     def cheapest_upgrade(self):
-        return min(math.floor(u["base"] * u["growth"] ** self.up[k]) for k, u in UPGRADES.items()
-                   if self.prestige >= UPGRADE_MIN_PRESTIGE.get(k, 0))
+        return min((math.floor(u["base"] * u["growth"] ** self.up[k]) for k, u in UPGRADES.items()
+                    if self.prestige >= UPGRADE_MIN_PRESTIGE.get(k, 0)), default=math.inf)
 
     def suffix(self):
         return f" (après P{self.prestige})" if self.prestige else ""
@@ -730,13 +729,8 @@ class Player:
         self.tutorial = 4
         self.advance(P["lab_trip"] + P["learn"] * 0.15)
         self.buy_research()
-        self.tutorial = 5
-        self.advance(P["shop_trip"] + P["learn"] * 0.15)
-        while self.money < 12:
-            self.advance(1)
-        self.shop_center()
-        self.tutorial = 6
-        self.advance(P["shop_trip"])
+        self.tutorial = 5  # Go Practice (plus d'étape « Buy an Upgrade »)
+        self.advance(P["lab_trip"] + P["learn"] * 0.15)
         self.advance(5, on_couch=True)
         self.tutorial = 7
         self.advance(P["learn"] * 0.15)

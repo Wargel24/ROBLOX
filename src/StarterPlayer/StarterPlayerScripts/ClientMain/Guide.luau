@@ -17,6 +17,7 @@ local PathfindingService = game:GetService("PathfindingService")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local GuiService = game:GetService("GuiService")
+local UserInputService = game:GetService("UserInputService")
 
 local Guide = {}
 local C, UIKit, Config
@@ -537,6 +538,44 @@ local function notices(st)
 	return list
 end
 
+-- JOUEUR INACTIF (retour de l'auteur 2026-12-01) : s'il ne fait rien pendant 7 à 10 s, une carte lui propose quelque
+-- chose à faire : ce qui est payable ou prêt (recherche, foreuse, caisse…), ramasser l'argent empilé sur ses trésors ;
+-- sinon, aller creuser ou aller s'entraîner sur le canapé (à tour de rôle).
+local idle = { last = os.clock(), delay = 8.5, fallback = 0 }
+local function markActive()
+	idle.last = os.clock()
+	idle.delay = 7 + math.random() * 3
+end
+
+local function idleNotices(st)
+	local list = notices(st)
+	local bank = tonumber(st.bank) or 0
+	if bank >= 1 then
+		local plot = C.myPlot and C.myPlot()
+		local floor = plot and plot:FindFirstChild("Floor")
+		table.insert(list, {
+			key = "collect", title = "COLLECT MONEY!", sub = "MONEY IS WAITING ON YOUR TREASURES",
+			name = "$" .. Config.Format(bank), icon = { e = "💰" }, color = UIKit.Vivid.gold or UIKit.Vivid.orange,
+			tp = "museum", near = floor and floor.Position,
+		})
+	end
+	return list
+end
+
+local function idleFallback()
+	idle.fallback += 1
+	if idle.fallback % 2 == 1 then
+		return {
+			key = "idle:dig", title = "GO DIG!", sub = "MORE TREASURE IS WAITING", name = "Dig Site",
+			icon = { img = "hud_dig" }, color = UIKit.Vivid.orange, tp = "dig",
+		}
+	end
+	return {
+		key = "idle:practice", title = "GO PRACTICE!", sub = "PLAY ON YOUR COUCH FOR MORE LUCK", name = "Gaming Setup",
+		icon = { e = "🎮" }, color = UIKit.Vivid.purple, tp = "practice",
+	}
+end
+
 local function isNear(n)
 	local hrp = hrpOf()
 	return hrp ~= nil and n.near ~= nil and (n.near - hrp.Position).Magnitude < 40
@@ -668,8 +707,9 @@ local function updatePopups()
 		pop.was[key] = true
 	end
 	pop.readyCount = st.depositsReady or 0
-	-- La carte affichée n'a plus lieu d'être (caisse ouverte, foreuse achetée…) : on la retire
-	if pop.key and not byKey[pop.key] then
+	-- La carte affichée n'a plus lieu d'être (caisse ouverte, foreuse achetée…) : on la retire (pas la carte du
+	-- rappel d'inactivité, qui n'est pas dans la liste : elle reste son temps)
+	if pop.key and not byKey[pop.key] and not (pop.idleCard and pop.card == pop.idleCard) then
 		closePopup()
 	end
 	-- Une seule chose à la fois à l'écran (retour de l'auteur 2026-12-01) : pas pendant une fouille, une
@@ -680,6 +720,11 @@ local function updatePopups()
 		or C.gui:FindFirstChild("BigMessage") ~= nil or C.gui:FindFirstChild("FoundCrate") ~= nil
 		or C.gui:FindFirstChild("WelcomeBack") ~= nil -- fenêtre de l'argent gagné hors ligne
 	local welcome = C.gui:FindFirstChild("WelcomeBack") ~= nil
+	-- Il bouge, creuse, ouvre un menu ou une carte est à l'écran : il n'est pas inactif
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if blocked or pop.card or (hum and hum.MoveDirection.Magnitude > 0.1) then
+		markActive()
+	end
 	if blocked then
 		if pop.card and (C.busy or not C.hud.Visible or welcome) then
 			if not table.find(pop.queue, pop.key) then
@@ -700,15 +745,28 @@ local function updatePopups()
 				pop.last[key] = now -- déjà sur place : on compte comme vu
 			else
 				showPopup(n)
-				break
+				return
 			end
 		end
+	end
+	-- Inactif depuis 7 à 10 s : la chose à faire la moins récemment proposée, sinon creuser / s'entraîner
+	if now - idle.last >= idle.delay then
+		local best
+		for _, n in idleNotices(st) do
+			if not isNear(n) and (not best or (pop.last[n.key] or 0) < (pop.last[best.key] or 0)) then
+				best = n
+			end
+		end
+		showPopup(best or idleFallback())
+		pop.idleCard = pop.card
+		markActive()
 	end
 end
 
 -- BOUCLES ---------------------------------------------------------------------------------------------
 function Guide.init(ctx)
 	C = ctx
+	UserInputService.InputBegan:Connect(markActive)
 	UIKit, Config = C.UIKit, C.Config
 	path.folder = Instance.new("Folder")
 	path.folder.Name = "GuidePath"
