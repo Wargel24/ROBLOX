@@ -804,7 +804,7 @@ function Museum.Start()
 			for player, plot in playerPlot do
 				local data = S.Data.Get(player)
 				local list = visitorsByPlot[plot]
-				if data and list and #list > 0 and data.tutorial >= 5 then
+				if data and list and #list > 0 and data.tutorial >= Config.TutorialDone then
 					local ids = {}
 					for _, p in data.placed do
 						table.insert(ids, p.id)

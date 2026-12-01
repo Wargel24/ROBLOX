@@ -165,6 +165,8 @@ function BoxUI.showCard(C, res, sequence)
 	local title
 	if res.isNew then
 		title = "NEW ITEM!"
+	elseif res.back then
+		title = "IT'S BACK!"
 	elseif res.sold then
 		title = "ALREADY MAXED: SOLD!"
 	elseif res.maxed then

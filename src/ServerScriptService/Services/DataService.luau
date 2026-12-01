@@ -37,7 +37,7 @@ local function defaultData()
 		research = 0,
 		permits = 0,
 		prestige = 0,
-		artifacts = {}, -- [id] = { level, sold }
+		artifacts = {}, -- [id] = { level, sold, out (vendu au stand Sell : ni posé ni en inventaire) }
 		inventory = {}, -- ids des objets possédés pas encore posés
 		placed = {}, -- ["<uid>"] = { id, f (étage), x, z, r (quart de tour 0..3) } : objets posés au sol
 		hotbar = {}, -- ["1".."5"] = "i:<id>" (objet) ou "b:<type>" (box)
@@ -53,12 +53,14 @@ local function defaultData()
 		upgrades = { ticket = 0, flow = 0 }, -- niveaux du stand Upgrades (remis à zéro au prestige)
 		runEarned = 0, -- argent gagné depuis le dernier prestige (seuil du prestige)
 		tutorial = 0,
+		tutorialV = 2, -- v2 : 7 étapes (avant : 5 = terminé)
 		collections = {}, -- ["1"] = true
 		firstLegendary = false,
 		daily = { last = 0, streak = 0 }, -- last = heure de la dernière récompense réclamée (fenêtre DAYPASS)
 		seen = {}, -- [id] = true : objets déjà regardés dans l'Index (sinon pastille « ! »)
 		lastOnline = os.time(),
-		stats = { digs = 0, opened = 0, visitors = 0, earned = 0 }, -- visitors/earned : classements
+		-- visitors/earned : classements ; crates = caisses sorties du sable ; rareGift = caisse Rare garantie reçue
+		stats = { digs = 0, opened = 0, visitors = 0, earned = 0, crates = 0, rareGift = false },
 		likes = 0, -- likes reçus par le musée (classement)
 	}
 end
@@ -242,6 +244,9 @@ function Data.Load(player)
 		loaded = table.clone(loaded)
 		loaded._lock = nil
 		local hadSeen = type(loaded.seen) == "table"
+		if loaded.tutorialV == nil and type(loaded.tutorial) == "number" and loaded.tutorial >= 5 then
+			loaded.tutorial = Config.TutorialDone -- ancien tutoriel en 5 étapes déjà fini
+		end
 		data = reconcile(migrate(loaded), defaultData())
 		if not hadSeen then
 			-- Ancienne partie : tout ce qui est déjà trouvé compte comme vu (pas de pluie de « ! »)

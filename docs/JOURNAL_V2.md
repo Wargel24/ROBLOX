@@ -697,3 +697,26 @@ Non vérifié : téléphone (joystick pendant que le menu est ouvert), fermeture
 
 Tests (Play) : minuteurs visibles et qui décomptent ✅ ; vue de face devant la foreuse 2 : pupitre 677-978 px, invite 992-1150 px, pupitre voisin dès 1280 px (l'outil de capture n'affiche pas les invites : position calculée) ✅ ; `selftest` PASS ; `check_texts` 0.
 Note : le remote `SellItems` (travail en cours d'une autre session) manquait dans la place et empêchait le serveur de démarrer : créé dans `ReplicatedStorage.Remotes` (déjà listé dans BuildMap). Place non sauvegardée.
+
+## 2026-12-01 — Tutoriel rallongé (stand Upgrades puis re-creuser) et 6e caisse Rare
+
+| Demande | Fait |
+|---|---|
+| Après le dépôt, la Research et l'Index : retour au centre, tracé vers le shop, 1re amélioration | Étape 5 (« Follow the line to UPGRADES and buy one! ») : tracé jaune vers l'anneau du stand Upgrades, « Find Treasure » clignote si on est loin du centre, le bouton de la 1re amélioration clignote dans le menu ; si l'argent manque : « Earn $50, then… ». `BuyUpgrade` fait passer 5 → 6 |
+| Dernière étape : re-miner | Étape 6 (« Dig again: find more crates! ») : tracé vers le bac, gros DIG ; la fin de la fouille fait passer 6 → 7 = terminé (`Config.TutorialDone`). DAYPASS, Store, panneau du musée, bulles d'envie : après l'étape 7 |
+| La 6e caisse au moins Rare | `Config.Dig.guaranteedRareCrate = 6`, `stats.crates` (caisses sorties du sable), `stats.rareGift` : la fouille qui peut atteindre la 6e caisse contient une Rare (ou mieux) ; si le joueur la rate, la suivante aussi |
+| Anciennes parties | `tutorialV = 2` ; une partie sans ce champ avec tutorial ≥ 5 passe à 7 (déjà finie) |
+
+Outil : `StudioDebug:Invoke("tutorial", n)` saute à une étape.
+Tests : `check_texts` 0. **Pas encore testé en Play** (Studio occupé par une autre session au moment du changement).
+
+## 2026-12-01 — Vendeurs dans les stands + stand Sell (demande de l'auteur)
+
+| Demande | Fait |
+|---|---|
+| Des personnages dans les shops | `CityService` : un vendeur par stand (avatar Roblox par défaut style blocs, × `Config.City.keeperScale` = 1,4 pour que le buste dépasse du comptoir), haut à la couleur du stand, casquette assortie, peau `Config.City.keeperSkins`, animation de repos. Il salue (côté client) quand on entre dans l'anneau. Stands moins profonds (mur du fond 4 studs + murs de côté) pour qu'il tienne derrière le comptoir : `BuildMap` + place (v40) |
+| Stand Sell : « MY INVENTORY », vendre les objets | Anneau au sol cyan devant SELL (`Config.City.stallPanels.Sell = "sell"`). Menu : bandeau 🎒 MY INVENTORY + valeur totale + SELL ALL (deux appuis : « Sure? Tap again! »), liste des objets pas encore posés (vignette, nom couleur rareté, prix, rareté · niveau, bouton SELL), message vide « No items in your inventory ». Remote `SellItems(ids)` : le serveur vérifie chaque id (dans l'inventaire, pas de doublon), refuse avant l'étape 4 du tutoriel et pendant une fouille. Prix = `Config.Sell.seconds` (60) s de revenu exposé, envoyé dans l'état (`sellPrices`) : affiché = payé. Objet vendu : `artifacts[id].out = true` (reste trouvé dans l'Index et les collections) ; s'il ressort d'une caisse il revient dans la barre (« IT'S BACK! », +1 niveau). Selftest : un objet vendu n'est ni posé ni en inventaire |
+| Menu trop large | Menus des stands à ~55 % de leur largeur d'avant (70 % sur téléphone), plus bas (Sell 0,72, Upgrades 0,6) : ne cachent plus le bouton sprint |
+
+Tests (Play) : 3 vendeurs présents, buste visible, salut à l'entrée ✅ ; menu Sell avec 8 objets, triés par prix ✅ ; remote : argument invalide / liste vide / id inconnu refusés, même id deux fois → vendu une fois (+$528) ✅ ; objet vendu `out`, re-tiré → revient en inventaire, niveau 2 ✅ ; menu Upgrades étroit lisible ✅ ; `selftest` PASS ; `check_texts` 0 ; console : aucune erreur de script.
+Non vérifié : clic réel sur SELL / SELL ALL (testé par le remote), téléphone.

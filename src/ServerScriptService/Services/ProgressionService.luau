@@ -197,6 +197,33 @@ function Progression.VisitorInterval(data)
 	return Config.Museum.visitorInterval / ((1 + e.visitorMult) * flow)
 end
 
+-- Prix de vente d'un objet de l'inventaire au stand Sell (Config.Sell)
+function Progression.SellPrice(data, id)
+	return math.max(1, math.floor(Progression.ArtifactValue(data, id) / Progression.VisitorInterval(data) * Config.Sell.seconds))
+end
+
+-- Vend des objets de l'inventaire (ids en double ou absents ignorés). Renvoie le nombre vendu et le total.
+function Progression.SellItems(player, data, ids)
+	local count, total = 0, 0
+	for _, id in ids do
+		local pos = type(id) == "string" and table.find(data.inventory, id)
+		local owned = pos and data.artifacts[id]
+		if owned then
+			local price = Progression.SellPrice(data, id)
+			table.remove(data.inventory, pos)
+			owned.out = true -- vendu : reste trouvé (Index, collections), revient s'il ressort d'une caisse
+			Progression.Earn(data, price)
+			count += 1
+			total += price
+		end
+	end
+	if count > 0 then
+		Progression.HotbarClean(data)
+		Progression.MarkDirty(player)
+	end
+	return count, total
+end
+
 function Progression.IncomePerSecond(data)
 	local total = 0
 	for _, p in data.placed do
@@ -234,6 +261,10 @@ function Progression.BuildState(player, data)
 	local e = Progression.GetEffects(data)
 	local plot = S.Museum.GetPlot(player)
 	Progression.HotbarClean(data)
+	local sellPrices = {} -- prix de vente des objets de l'inventaire (stand Sell : affiché = payé)
+	for _, id in data.inventory do
+		sellPrices[id] = Progression.SellPrice(data, id)
+	end
 	local depositCount, depositReady = 0, 0
 	local now = os.time()
 	for _, d in data.deposits do
@@ -275,7 +306,7 @@ function Progression.BuildState(player, data)
 					money[tostring(i)] = Progression.DailyMoney(data, r)
 				end
 			end
-			return { day = day, ready = ready and data.tutorial >= 5, left = left, money = money }
+			return { day = day, ready = ready and data.tutorial >= Config.TutorialDone, left = left, money = money }
 		end)(),
 		-- Visiteurs par minute (il n'en vient que s'il y a des objets exposés)
 		visitorsPerMin = next(data.placed) ~= nil and 60 / Progression.VisitorInterval(data) or 0,
@@ -283,6 +314,7 @@ function Progression.BuildState(player, data)
 		plotIndex = plot and plot:GetAttribute("PlotIndex") or 0,
 		nextWorkerCost = Config.WorkerCost(data.workers, Progression.BestRegion(data)),
 		upgrades = data.upgrades,
+		sellPrices = sellPrices,
 		runEarned = data.runEarned or 0,
 		prestigeNeed = Progression.PrestigeNeed(data),
 		canPrestige = Progression.CanPrestige(data),
@@ -329,7 +361,7 @@ function Progression.DailyMoney(data, reward)
 end
 
 function Progression.ClaimDaily(player, data)
-	if data.tutorial < 5 then
+	if data.tutorial < Config.TutorialDone then
 		return false, "Finish the tutorial first!"
 	end
 	local day, ready, _, nextStreak = Progression.DailyStatus(data)
@@ -434,7 +466,7 @@ function Progression.Start()
 		data[cur] -= cost
 		data.nodes[nodeId] = 1
 		if data.tutorial == 4 then
-			data.tutorial = 5 -- tutoriel terminé (le bouton DAYPASS apparaît, prêt à réclamer)
+			data.tutorial = 5 -- étape suivante : retourner au centre, au stand Upgrades
 		end
 		Progression.MarkDirty(player)
 		return true
@@ -505,6 +537,9 @@ function Progression.Start()
 		end
 		data.money -= cost
 		data.upgrades[id] = level + 1
+		if data.tutorial == 5 then
+			data.tutorial = 6 -- dernière étape : re-creuser
+		end
 		S.Museum.Refresh(player) -- les étiquettes « +$X/s » des objets changent
 		Progression.MarkDirty(player)
 		return true, level + 1
@@ -555,6 +590,25 @@ function Progression.Start()
 			return false
 		end
 		return Progression.ClaimDaily(player, data)
+	end
+
+	-- Stand Sell : ids = liste d'objets de l'inventaire (au plus la taille de l'inventaire)
+	Remotes.SellItems.OnServerInvoke = function(player, ids)
+		local data = S.Data.Get(player)
+		if not data or type(ids) ~= "table" or #ids == 0 or #ids > #data.inventory then
+			return false
+		end
+		if data.tutorial < Config.Sell.minTutorial then
+			return false, "Place your first treasure in your museum first!"
+		end
+		if S.Dig.IsDigging(player) then
+			return false, "Finish your dig first"
+		end
+		local count, total = Progression.SellItems(player, data, ids)
+		if count == 0 then
+			return false, "Nothing to sell"
+		end
+		return true, count, total
 	end
 
 	-- Index : l'objet a été regardé (survol / toucher) : sa pastille « ! » disparaît

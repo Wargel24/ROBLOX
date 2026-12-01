@@ -122,14 +122,26 @@ function Box.Grant(player, data, id)
 		if S.Progression.GetEffects(data).keeper then
 			S.Museum.AutoPlace(player, data, id)
 		end
-	elseif owned.level < Config.MaxLevel then
-		owned.level += 1
-		res.level = owned.level
-		data.research += Config.Research.perLevelUp
-		res.research = Config.Research.perLevelUp
-		if owned.level >= Config.MaxLevel then
-			res.maxed = true
+	elseif owned.out or owned.level < Config.MaxLevel then
+		-- Objet vendu au stand Sell : il revient dans la barre (et monte d'un niveau s'il peut)
+		if owned.out then
+			owned.out = nil
+			res.back = true
+			table.insert(data.inventory, id)
+			S.Progression.HotbarAdd(data, "i:" .. id)
+			if S.Progression.GetEffects(data).keeper then
+				S.Museum.AutoPlace(player, data, id)
+			end
 		end
+		if owned.level < Config.MaxLevel then
+			owned.level += 1
+			data.research += Config.Research.perLevelUp
+			res.research = Config.Research.perLevelUp
+			if owned.level >= Config.MaxLevel then
+				res.maxed = true
+			end
+		end
+		res.level = owned.level
 	else
 		-- Doublon d'un objet au max : vendu `sellSeconds` secondes de ce que l'objet rapporte
 		local perSecond = S.Progression.ArtifactValue(data, id) / S.Progression.VisitorInterval(data)

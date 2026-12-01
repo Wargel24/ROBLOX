@@ -6,6 +6,7 @@
 		money / research / permits [n]   ajoute de la monnaie
 		earn [n]                         gagne n comme en jeu (compte pour le seuil du prestige)
 		skipTutorial                     termine le tutoriel
+		tutorial n                       saute à l'étape n du tutoriel (0 à Config.TutorialDone)
 		box "Basic"|"Rare"|"Epic"|"Legendary"
 		state                            données du joueur en JSON
 		reset                            données neuves (comme un nouveau joueur)
@@ -146,6 +147,10 @@ local function checkPlayer(S, player, override)
 	for _, id in data.inventory do
 		check(data.artifacts[id] ~= nil, "objet en inventaire non possédé : " .. tostring(id))
 		check(not seen[id], "objet à la fois posé et en inventaire : " .. tostring(id))
+		check(not (data.artifacts[id] and data.artifacts[id].out), "objet vendu encore en inventaire : " .. tostring(id))
+	end
+	for id, owned in data.artifacts do
+		check(not (owned.out and seen[id]), "objet vendu encore posé : " .. tostring(id))
 	end
 
 	count()
@@ -189,7 +194,7 @@ local function checkPlayer(S, player, override)
 	end
 
 	count()
-	check(isNumber(data.tutorial) and data.tutorial >= 0 and data.tutorial <= 5, "étape de tutoriel invalide : " .. tostring(data.tutorial))
+	check(isNumber(data.tutorial) and data.tutorial >= 0 and data.tutorial <= Config.TutorialDone, "étape de tutoriel invalide : " .. tostring(data.tutorial))
 
 	count()
 	local plot = S.Museum.GetPlot(player)
@@ -363,7 +368,9 @@ return function(S)
 		elseif cmd == "permits" then
 			data.permits += value or 1
 		elseif cmd == "skipTutorial" then
-			data.tutorial = 5
+			data.tutorial = Config.TutorialDone
+		elseif cmd == "tutorial" then
+			data.tutorial = math.clamp(math.floor(tonumber(value) or 0), 0, Config.TutorialDone) -- saute à une étape
 		elseif cmd == "box" then
 			if not BOX_KINDS[value or "Basic"] then
 				return "type de box inconnu : " .. tostring(value)

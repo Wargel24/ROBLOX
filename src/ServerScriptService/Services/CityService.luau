@@ -99,8 +99,90 @@ local function addShopZones()
 	end
 end
 
+-- Un vendeur derrière le comptoir de chaque stand : avatar Roblox par défaut (style blocs), haut à la
+-- couleur du stand, casquette assortie, animation de repos. Le client le fait saluer quand on entre
+-- dans l'anneau. Teintes de peau : Config.City.keeperSkins (dans l'ordre des stands).
+local IDLE_ANIM = "rbxassetid://507766388" -- repos R15 (animation fournie par Roblox)
+local function makeKeeper(stall, skin)
+	local counter = stall:FindFirstChild("Counter")
+	if not counter or stall:FindFirstChild("Keeper") then
+		return
+	end
+	local color = counter.Color
+	local desc = Instance.new("HumanoidDescription")
+	desc.HeadColor, desc.LeftArmColor, desc.RightArmColor = skin, skin, skin
+	desc.TorsoColor = color
+	desc.LeftLegColor, desc.RightLegColor = Color3.fromRGB(45, 55, 85), Color3.fromRGB(45, 55, 85)
+	local ok, npc = pcall(function()
+		return game:GetService("Players"):CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
+	end)
+	if not ok or not npc then
+		warn("[CityService] vendeur non créé : " .. tostring(npc))
+		return
+	end
+	npc.Name = "Keeper"
+	local hum = npc:FindFirstChildOfClass("Humanoid")
+	local root = npc:FindFirstChild("HumanoidRootPart")
+	local head = npc:FindFirstChild("Head")
+	if not hum or not root then
+		npc:Destroy()
+		return
+	end
+	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	hum.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+	root.Anchored = true
+	-- Casquette à la couleur du stand (calotte + visière)
+	if head then
+		local function cap(name, size, offset, shape)
+			local p = Instance.new("Part")
+			p.Name = name
+			p.Shape = shape or Enum.PartType.Block
+			p.Size = size
+			p.Color = color
+			p.Material = Enum.Material.SmoothPlastic
+			p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, true
+			p.CFrame = head.CFrame * offset
+			local w = Instance.new("WeldConstraint")
+			w.Part0, w.Part1 = head, p
+			w.Parent = p
+			p.Parent = npc
+		end
+		local top = head.Size.Y / 2
+		cap("Cap", Vector3.new(0.45, head.Size.X * 1.05, head.Size.Z * 1.05), CFrame.new(0, top - 0.05, 0) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder)
+		cap("Visor", Vector3.new(head.Size.X * 0.9, 0.12, 0.6), CFrame.new(0, top - 0.2, -head.Size.Z / 2 - 0.2))
+	end
+	-- Plus grand qu'un joueur : le buste dépasse du comptoir. Debout entre le mur du fond et le comptoir,
+	-- face à la place (le comptoir regarde vers -Z)
+	npc:ScaleTo(Config.City.keeperScale)
+	local height = hum.HipHeight + root.Size.Y / 2
+	npc:PivotTo(counter.CFrame * CFrame.new(0, -counter.Size.Y / 2 + height, counter.Size.Z / 2 + 2))
+	npc.Parent = stall
+	local animator = hum:FindFirstChildOfClass("Animator") or Instance.new("Animator", hum)
+	local anim = Instance.new("Animation")
+	anim.AnimationId = IDLE_ANIM
+	pcall(function()
+		local track = animator:LoadAnimation(anim)
+		track.Looped = true
+		track:Play()
+	end)
+end
+
+local function addKeepers()
+	local stalls = find("Stalls")
+	if not stalls then
+		return
+	end
+	for i, stall in stalls:GetChildren() do
+		if stall:IsA("Model") then
+			local skins = Config.City.keeperSkins
+			task.spawn(makeKeeper, stall, skins[(i - 1) % #skins + 1])
+		end
+	end
+end
+
 function City.Start()
 	addShopZones()
+	addKeepers()
 	local walkway = find("Walkway")
 	if not walkway then
 		warn("[CityService] Map.Walkway absent : relancer tools/BuildMap.luau")

@@ -117,6 +117,7 @@ remotes.Name = "Remotes"
 for _, n in {
 	"StartDig", "BuyNode", "BuyWorker", "UnlockRegion", "SelectRegion", "Prestige", "ServeVisitor", "Teleport",
 	"PlaceItem", "StoreItem", "SetHotbar", "DropBox", "OpenDeposit", "Elevator", "BuyUpgrade", "ClaimDaily",
+	"SellItems",
 } do
 	local r = Instance.new("RemoteFunction")
 	r.Name = n
@@ -505,7 +506,11 @@ for _, s in STALLS do
 	local m = Instance.new("Model")
 	m.Name = s.id
 	m:SetAttribute("Stall", s.id)
-	local booth = brick({ Name = "Booth", Size = Vector3.new(20, 10, 8), CFrame = L(0, GROUND + 5, 3), Color = COL.wall, Parent = m })
+	-- Mur du fond moins profond : le vendeur (CityService) se tient entre le mur et le comptoir
+	local booth = brick({ Name = "Booth", Size = Vector3.new(20, 10, 4), CFrame = L(0, GROUND + 5, 5), Color = COL.wall, Parent = m })
+	for _, x in { -9.5, 9.5 } do
+		brick({ Name = "Side", Size = Vector3.new(1, 10, 4), CFrame = L(x, GROUND + 5, 1), Color = COL.wall, Parent = m })
+	end
 	brick({ Name = "Counter", Size = Vector3.new(20, 4, 3), CFrame = L(0, GROUND + 2, -2.5), Color = s.color, Parent = m })
 	for _, x in { -9.5, 9.5 } do
 		P({ Name = "Post", Size = Vector3.new(1, 10, 1), CFrame = L(x, GROUND + 5, -5.5), Color = COL.wall, Parent = m })

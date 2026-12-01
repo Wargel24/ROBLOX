@@ -38,6 +38,10 @@ local function makePanel(C, title, widthRatio, heightRatio, walk)
 		hr, wr = math.min(0.94, hr * 1.15), wr * 1.15
 	end
 	local h = vp.Y * hr
+	if walk then
+		-- Menu de stand étroit (retour de l'auteur 2026-12-01 : « à peine plus de la moitié »)
+		wr *= compact and 0.7 or 0.55
+	end
 	local w = math.min(vp.Y * wr, vp.X * (walk and 0.58 or compact and 0.97 or 0.95))
 	local dim
 	if walk then
@@ -840,6 +844,140 @@ local function keyCollection(C)
 	return table.concat(parts, ",")
 end
 
+-- STAND SELL : « MY INVENTORY » = les objets pas encore posés, chacun vendable ; « SELL ALL » en deux
+-- appuis. Les prix viennent du serveur (st.sellPrices) : affiché = payé.
+local function sellItems(C, ids)
+	local ok, count, total = C.Remotes.SellItems:InvokeServer(ids)
+	if ok then
+		C.UIKit.sound("reward", 1.2, 0.6)
+		C.toast(("💰 Sold %d item%s: +$%s"):format(count, count == 1 and "" or "s", C.Config.Format(total)), "big")
+	else
+		C.toast(count or "You can't sell that", "error")
+	end
+end
+
+local function renderSell(C, content)
+	local UIKit, Config = C.UIKit, C.Config
+	local st = C.state
+	clear(content)
+	local prices = st.sellPrices or {}
+	local list, total = {}, 0
+	for _, id in st.inventory do
+		if Config.ArtifactsById[id] then
+			local price = prices[id] or 0
+			total += price
+			table.insert(list, { id = id, price = price })
+		end
+	end
+	table.sort(list, function(a, b)
+		if a.price ~= b.price then
+			return a.price > b.price
+		end
+		return a.id < b.id
+	end)
+
+	-- Bandeau : MY INVENTORY, valeur totale, SELL ALL
+	local top = UIKit.tile({ Size = UDim2.fromScale(1, 0.2), Round = 0.18, Parent = content })
+	label(C, {
+		Text = "🎒 MY INVENTORY", Outline = true, OutlinePx = 3, Max = 30, TextColor3 = Color3.new(1, 1, 1),
+		TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.04, 0.08), Size = UDim2.fromScale(0.56, 0.44), Parent = top,
+	})
+	label(C, {
+		Text = "Worth $" .. Config.Format(total), Outline = true, OutlinePx = 2.5, Max = 26, TextColor3 = UIKit.Theme.money,
+		TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.04, 0.54), Size = UDim2.fromScale(0.56, 0.36), Parent = top,
+	})
+	local all, allLabel = UIKit.roleButton({
+		Role = #list > 0 and "ok" or "off", Text = "SELL ALL", Max = 30, AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.fromScale(0.97, 0.5), Size = UDim2.fromScale(0.34, 0.72), Parent = top,
+	})
+	local armed = 0
+	all.Activated:Connect(function()
+		if #list == 0 then
+			return
+		end
+		if os.clock() - armed > 4 then
+			armed = os.clock()
+			allLabel.Text = "Sure? Tap again!"
+			UIKit.recolor(all, UIKit.Role.danger)
+			UIKit.sound("ui", 1, 0.4)
+			task.delay(4, function()
+				if allLabel.Parent and os.clock() - armed >= 4 then
+					allLabel.Text = "SELL ALL"
+					UIKit.recolor(all, UIKit.Role.ok)
+				end
+			end)
+			return
+		end
+		armed = 0
+		local ids = {}
+		for _, e in list do
+			table.insert(ids, e.id)
+		end
+		sellItems(C, ids)
+	end)
+
+	if #list == 0 then
+		label(C, {
+			Text = "No items in your inventory", Max = 30, Position = UDim2.fromScale(0.05, 0.38), Size = UDim2.fromScale(0.9, 0.14), Parent = content,
+		})
+		smallLabel(C, {
+			Text = "Open crates: treasures you don't place show up here.", TextWrapped = true, TextColor3 = UIKit.Light.muted,
+			Position = UDim2.fromScale(0.05, 0.54), Size = UDim2.fromScale(0.9, 0.1), Parent = content,
+		})
+		return
+	end
+	local scroll = UIKit.new("ScrollingFrame", {
+		BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromScale(0, 0.22), Size = UDim2.fromScale(1, 0.7),
+		CanvasSize = UDim2.fromScale(1, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y,
+		ScrollBarThickness = UIKit.px(10), ScrollBarImageColor3 = UIKit.Theme.goldDark, Parent = content,
+	})
+	UIKit.new("UIPadding", { PaddingTop = UDim.new(0, UIKit.px(6)), PaddingBottom = UDim.new(0, UIKit.px(6)), PaddingLeft = UDim.new(0, UIKit.px(6)), PaddingRight = UDim.new(0, UIKit.px(16)), Parent = scroll })
+	UIKit.new("UIListLayout", { Padding = UDim.new(0, UIKit.px(8)), SortOrder = Enum.SortOrder.LayoutOrder, Parent = scroll })
+	for i, e in list do
+		local def = Config.ArtifactsById[e.id]
+		local rar = Config.Rarity[def.rarity]
+		local owned = st.artifacts[e.id]
+		-- Lignes basses (5:1) : plusieurs objets visibles sans défiler
+		local row = UIKit.tile({ LayoutOrder = i, Size = UDim2.fromScale(1, 0), Round = 0.14, Parent = scroll })
+		UIKit.new("UIAspectRatioConstraint", { AspectRatio = 5.2, AspectType = Enum.AspectType.ScaleWithParentSize, DominantAxis = Enum.DominantAxis.Width, Parent = row })
+		local thumb = UIKit.new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.015, 0.1), Size = UDim2.fromScale(0.8, 0.8), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = row })
+		UIKit.corner(thumb, 0.14)
+		UIKit.gradient(thumb, rar.color:Lerp(Color3.new(1, 1, 1), 0.3), rar.color:Lerp(Color3.new(0, 0, 0), 0.15))
+		UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(3), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = thumb })
+		UIKit.image({ Image = UIKit.icon(e.id) or "", Position = UDim2.fromScale(0.08, 0.08), Size = UDim2.fromScale(0.84, 0.84), Parent = thumb })
+		label(C, {
+			Text = def.name, Outline = true, OutlinePx = 2.5, Max = 24, TextColor3 = rar.color:Lerp(Color3.new(1, 1, 1), 0.2),
+			TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.19, 0.1), Size = UDim2.fromScale(0.52, 0.4), Parent = row,
+		})
+		label(C, {
+			Text = "$" .. Config.Format(e.price), Outline = true, OutlinePx = 2.5, Max = 22, TextColor3 = UIKit.Theme.money,
+			TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.19, 0.52), Size = UDim2.fromScale(0.2, 0.38), Parent = row,
+		})
+		smallLabel(C, {
+			Text = ("%s  ·  Lv %d"):format(rar.name, owned and owned.level or 1), Max = 15, TextColor3 = UIKit.Light.muted,
+			TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.4, 0.56), Size = UDim2.fromScale(0.32, 0.3), Parent = row,
+		})
+		local sell = UIKit.roleButton({ Role = "ok", Text = "SELL", Max = 24, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.98, 0.5), Size = UDim2.fromScale(0.24, 0.7), Parent = row })
+		sell.Activated:Connect(function()
+			sellItems(C, { e.id })
+		end)
+	end
+	smallLabel(C, {
+		Text = "💡 Sold items stay in your Index. Find them again in crates!", Max = 18, TextColor3 = UIKit.Light.muted,
+		Position = UDim2.fromScale(0, 0.93), Size = UDim2.fromScale(1, 0.07), Parent = content,
+	})
+end
+
+local function keySell(C)
+	local st = C.state
+	local parts = {}
+	for _, id in st.inventory do
+		table.insert(parts, id .. ":" .. tostring((st.sellPrices or {})[id]))
+	end
+	table.sort(parts)
+	return table.concat(parts, ",")
+end
+
 -- MUSÉE (boutique) ----------------------------------------------------------------
 local function renderShop(C, content)
 	local UIKit, Config = C.UIKit, C.Config
@@ -932,6 +1070,8 @@ local function renderUpgrades(C, content)
 			for id, b in buttons do
 				local cost = Config.UpgradeCost(id, (s.upgrades or {})[id] or 0)
 				UIKit.recolor(b, s.money >= cost and colors.green or colors.panel2)
+				-- Tutoriel (étape 5) : la première amélioration payable clignote
+				UIKit.pulse(b, s.tutorial == 5 and id == Config.UpgradeOrder[1] and s.money >= cost)
 			end
 		end
 	end
@@ -1347,7 +1487,8 @@ local RENDER = {
 	research = { open = openResearch, render = renderResearch, key = keyResearch },
 	map = { title = "🗺️ Where do you dig?", render = renderMap, key = keyMap, w = 1.7, h = 0.8 },
 	shop = { title = "🏛️ My Museum", render = renderShop, key = keyShop, w = 1.3, h = 0.8 },
-	upgrades = { title = "⬆️ Upgrades", render = renderUpgrades, key = keyUpgrades, w = 1.2, h = 0.7 },
+	upgrades = { title = "⬆️ Upgrades", render = renderUpgrades, key = keyUpgrades, w = 1.2, h = 0.6 },
+	sell = { title = "💰 Sell", render = renderSell, key = keySell, w = 1.2, h = 0.72 },
 	index = { title = "📖 INDEX", render = renderIndex, key = keyIndex, w = 1.6, h = 0.88 },
 	store = { title = "⭐ Store", render = renderStore, w = 1.3, h = 0.75 },
 	daily = { title = "🎁 Daily Rewards", render = renderDaily, key = keyDaily, w = 1.5, h = 0.86 },

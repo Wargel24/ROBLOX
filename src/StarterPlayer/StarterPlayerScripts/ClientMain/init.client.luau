@@ -485,6 +485,10 @@ local function nextAction(st)
 		return "inventory"
 	elseif t == 4 then
 		return "research"
+	elseif t == 5 then
+		return "shop"
+	elseif t == 6 then
+		return "dig"
 	end
 	if #st.inventory > 0 then
 		return "inventory"
@@ -551,15 +555,18 @@ end
 
 -- RAFRAÎCHISSEMENT -------------------------------------------------------------
 -- Tutoriel = la boucle du jeu : creuser une box → la poser derrière le musée → l'ouvrir → poser
--- l'objet trouvé → acheter une compétence. (Étape 5 = terminé.)
+-- l'objet trouvé → acheter une compétence → retourner au centre, stand Upgrades → re-creuser.
+-- (Config.TutorialDone = terminé.)
 local TUTORIAL_TEXT = {
 	[0] = "Walk to the sand and tap FIND TREASURE!",
 	[1] = "Put your crate on the blue zone!",
 	[2] = "Tap your crate to open it!",
 	[3] = "Put your item in your museum!",
 	[4] = "Buy a skill in Research!",
+	[5] = "Follow the line to UPGRADES and buy one!",
+	[6] = "Dig again: find more crates!",
 }
-local TUTORIAL_STEPS = 5
+local TUTORIAL_STEPS = Config.TutorialDone
 
 local boostEnd = 0
 local lastIncome = 0
@@ -595,8 +602,8 @@ local function refreshHud(st)
 	indexBtn.Visible = t >= 4
 	prestigeBtn.Visible = t >= 4
 	collectionBtn.Visible = t >= 4
-	storeBtn.Visible = t >= 5
-	dailyBtn.Visible = t >= 5
+	storeBtn.Visible = t >= TUTORIAL_STEPS
+	dailyBtn.Visible = t >= TUTORIAL_STEPS
 	local dailyReady = st.daily ~= nil and st.daily.ready == true
 	dailyBadge.Visible = dailyReady -- (pastille seulement : un seul signal fort à la fois)
 	topBar.Visible = t >= 1
@@ -618,6 +625,11 @@ local function refreshHud(st)
 	local txt = TUTORIAL_TEXT[t]
 	if t == 2 and st.depositsReady == 0 then
 		txt = "Wait for your crate to open!"
+	elseif t == 5 then
+		local cost = Config.UpgradeCost("ticket", (st.upgrades or {}).ticket or 0)
+		if st.money < cost then
+			txt = ("Earn $%s, then follow the line to UPGRADES!"):format(Config.Format(cost))
+		end
 	end
 	banner.Visible = txt ~= nil
 	bannerText.Text = txt or ""
@@ -625,9 +637,9 @@ local function refreshHud(st)
 
 	-- Un seul « Dig » à la fois : le gros bouton n'apparaît que dans le bac de fouille ; ailleurs, le
 	-- « Dig » de la barre y emmène. Au tout début, on apparaît devant le bac avec le tracé jaune.
-	-- Pendant les étapes 1 à 4 du tutoriel, il reste caché : la consigne emmène ailleurs (un seul signal).
+	-- Pendant les étapes 1 à 5 du tutoriel, il reste caché : la consigne emmène ailleurs (un seul signal).
 	-- Caché aussi quand on tient un objet ou une box : les boutons Place / Cancel prennent sa place.
-	local canDig = C.inDig == true and (t == 0 or t >= TUTORIAL_STEPS) and not Build.active()
+	local canDig = C.inDig == true and (t == 0 or t >= 6) and not Build.active()
 	digBtn.Visible = canDig
 	mapBtn.Visible = t >= TUTORIAL_STEPS
 	UIKit.recolor(teleportButtons.dig, C.inDig and R.off or R.dig)
@@ -635,16 +647,25 @@ local function refreshHud(st)
 	local act = nextAction(st)
 	C.nextAction = act
 	UIKit.pulse(digBtn, act == "dig" and canDig)
-	UIKit.pulse(teleportButtons.dig, act == "dig" and not canDig)
 	UIKit.pulse(researchBtn, act == "research")
 
 	-- Tracé au sol vers l'endroit où aller ensuite (tutoriel, puis après chaque fouille) : box à
-	-- poser → dépôt derrière le musée ; box prête → la box ; objet en main → la salle du musée
+	-- poser → dépôt derrière le musée ; box prête → la box ; objet en main → la salle du musée ;
+	-- tutoriel 5 → le stand Upgrades (au centre, à côté du bac) ; 6 → le bac
 	local plot = myPlot()
 	local back = plot and plot:FindFirstChild("Backroom")
-	local digSite = workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("DigSite")
-	if t == 0 then
+	local map = workspace:FindFirstChild("Map")
+	local digSite = map and map:FindFirstChild("DigSite")
+	-- Loin du centre pour aller au stand : « Find Treasure » (qui ramène au bac, à côté) clignote
+	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local farFromCenter = hrp ~= nil and (digSite == nil or (digSite.Position - hrp.Position).Magnitude > 90)
+	UIKit.pulse(teleportButtons.dig, (act == "dig" and not canDig) or (act == "shop" and farFromCenter))
+	if t == 0 or t == 6 then
 		setGuide(not C.inDig and digSite or nil)
+	elseif t == 5 then
+		local stall = map and map:FindFirstChild("Stalls") and map.Stalls:FindFirstChild("Upgrades")
+		local zone = stall and stall:FindFirstChild("ShopZone")
+		setGuide(zone and zone.PrimaryPart or (stall and stall:FindFirstChild("Counter")) or digSite)
 	elseif plot and (act == "box" or (t == 1)) then
 		setGuide(back and back:FindFirstChild("BoxDeposit"))
 	elseif plot and (act == "deposit" or t == 2) then
@@ -663,7 +684,7 @@ local function refreshHud(st)
 	end
 	-- Panneau du musée (ouvriers, nouvel étage) : à l'entrée de SON musée, plus de bouton à l'écran
 	local like = plot and plot:FindFirstChild("LikePart")
-	if like and not like:FindFirstChild("ManagePrompt") and t >= 5 then
+	if like and not like:FindFirstChild("ManagePrompt") and t >= TUTORIAL_STEPS then
 		local pr = Instance.new("ProximityPrompt")
 		pr.Name = "ManagePrompt"
 		pr.ActionText = "Manage museum"
@@ -764,6 +785,21 @@ end)
 -- (croix), il ne se rouvre qu'en ressortant puis en revenant. Petite marge à la sortie : pas de
 -- clignotement au bord. (La carte arrive par morceaux : un stand pas encore chargé est ignoré.)
 local shopZone = { stall = nil, panel = nil }
+-- Le vendeur salue (animation fournie par Roblox, jouée chez nous seulement)
+local WAVE_ANIM = Instance.new("Animation")
+WAVE_ANIM.AnimationId = "rbxassetid://507770239"
+local waveTracks = setmetatable({}, { __mode = "k" }) -- une piste par vendeur, chargée une fois
+local function keeperWave(stall)
+	local keeper = stall:FindFirstChild("Keeper")
+	local hum = keeper and keeper:FindFirstChildOfClass("Humanoid")
+	local animator = hum and hum:FindFirstChildOfClass("Animator")
+	if animator then
+		pcall(function()
+			waveTracks[animator] = waveTracks[animator] or animator:LoadAnimation(WAVE_ANIM)
+			waveTracks[animator]:Play(0.15)
+		end)
+	end
+end
 task.spawn(function()
 	while true do
 		task.wait(0.1)
@@ -788,6 +824,9 @@ task.spawn(function()
 				Panels.close()
 			end
 			shopZone.stall, shopZone.panel = inside, nil
+			if inside then
+				keeperWave(inside)
+			end
 			if inside and C.state and not C.busy and not Build.active() then
 				local panel = inside.ShopZone:GetAttribute("Panel")
 				Panels.open(C, panel, true)

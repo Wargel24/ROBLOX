@@ -70,6 +70,10 @@ function Dig.End(player, s)
 	local result = { boxes = {}, artifacts = {} }
 	for _, b in s.boxes do
 		if b.found then
+			data.stats.crates += 1
+			if b.gift then
+				data.stats.rareGift = true -- la caisse Rare garantie est sortie
+			end
 			table.insert(data.boxes, { k = b.kind, r = s.region })
 			S.Progression.HotbarAdd(data, "b:" .. Config.BoxKey(b.kind, s.region))
 			table.insert(result.boxes, b.kind)
@@ -80,10 +84,14 @@ function Dig.End(player, s)
 	end
 	data.stats.digs += 1
 	-- Tutoriel (même boucle que le jeu) : 0 creuser une box → 1 la poser derrière le musée → 2 l'ouvrir
-	-- → 3 poser l'objet trouvé → 4 acheter une compétence → 5 terminé
+	-- → 3 poser l'objet trouvé → 4 acheter une compétence → 5 une amélioration au stand Upgrades
+	-- → 6 re-creuser → 7 terminé (Config.TutorialDone)
 	if s.tutorial and data.tutorial == 0 and #result.boxes > 0 then
 		data.tutorial = 1
-	elseif not s.tutorial and #result.boxes == 0 and #result.artifacts == 0 and data.stats.digs <= 4 then
+	elseif data.tutorial == 6 then
+		data.tutorial = Config.TutorialDone -- 6 re-creuser : dernière étape du tutoriel
+	end
+	if not s.tutorial and #result.boxes == 0 and #result.artifacts == 0 and data.stats.digs <= 4 then
 		S.Progression.Notify(player, "Tip: dig out a WHOLE crate to keep it!")
 	end
 	S.Progression.MarkDirty(player)
@@ -204,14 +212,41 @@ function Dig.Begin(player)
 		end
 		local count = rng:NextInteger(region.boxCount[1], region.boxCount[2]) + e.extraBoxes
 		local weights = S.Box.ApplyLuck(region.boxWeights, e.luck)
+		local kinds = {}
+		for _ = 1, count do
+			table.insert(kinds, S.Box.WeightedPick(weights) or "Basic")
+		end
 		-- Les premières fouilles contiennent forcément une box basique facile (1 case), comptée dans le
 		-- nombre de box (peu de box par fouille : on creuse plus souvent, retour de l'auteur 2026-12-01)
-		if data.stats.digs <= 2 then
-			placeBox(s, "Basic")
-			count -= 1
+		if data.stats.digs <= 2 and #kinds > 0 then
+			kinds[1] = "Basic"
 		end
-		for _ = 1, count do
-			placeBox(s, S.Box.WeightedPick(weights) or "Basic")
+		-- Caisse Rare garantie : la fouille qui peut donner la 6e caisse en contient une (Config.Dig)
+		local gift
+		if #kinds > 0 and not data.stats.rareGift and data.stats.crates + count >= Config.Dig.guaranteedRareCrate then
+			gift = #kinds
+			for i, k in kinds do
+				if k ~= "Basic" then
+					gift = i
+					break
+				end
+			end
+			if kinds[gift] == "Basic" then
+				kinds[gift] = "Rare"
+			end
+		end
+		-- Les plus grosses d'abord (sinon elles risquent de ne plus trouver de place)
+		local order = {}
+		for i in kinds do
+			table.insert(order, i)
+		end
+		table.sort(order, function(a, b)
+			return table.find(Config.BoxOrder, kinds[a]) > table.find(Config.BoxOrder, kinds[b])
+		end)
+		for _, i in order do
+			if placeBox(s, kinds[i]) and i == gift then
+				s.boxes[#s.boxes].gift = true
+			end
 		end
 		if rng:NextNumber() < Config.Dig.looseArtifactChance then
 			local free = {}

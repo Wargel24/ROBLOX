@@ -76,7 +76,15 @@ Config.Dig = {
 	baseDamage = 1.25,
 	maxHitsPerSecond = 14, -- anti-autoclicker
 	looseArtifactChance = 0, -- artefact enterré seul, sans caisse : désactivé (on ne trouve un objet qu'en ouvrant une caisse)
+	-- La 6e caisse sortie du sable est au moins Rare (demande de l'auteur 2026-12-01) : la fouille qui
+	-- peut l'atteindre contient une caisse Rare ; si le joueur la rate, la suivante en contient une aussi.
+	guaranteedRareCrate = 6,
 }
+
+-- TUTORIEL (la boucle du jeu) : 0 creuser → 1 poser la caisse → 2 l'ouvrir → 3 poser l'objet →
+-- 4 acheter une compétence (Research) → 5 retourner au centre, stand Upgrades, acheter une amélioration →
+-- 6 re-creuser → 7 terminé
+Config.TutorialDone = 7
 
 -- DÉPLACEMENT : sprint (Maj sur PC, bouton 🏃 sur téléphone), retour de l'auteur 2026-12-01
 Config.Move = { walkSpeed = 16, sprintSpeed = 30 }
@@ -87,7 +95,17 @@ Config.City = {
 	digZoneMargin = 6, -- studs de tolérance autour du bac (décalage réseau)
 	-- Stands : anneau au sol devant le comptoir ; y entrer ouvre le menu, en sortir le ferme
 	shopZoneRadius = 7,
-	stallPanels = { Upgrades = "upgrades" }, -- id du stand → menu du client (les autres stands n'ont pas encore de menu)
+	-- Teintes de peau des vendeurs des stands (CityService)
+	keeperSkins = { Color3.fromRGB(245, 205, 48), Color3.fromRGB(160, 110, 75), Color3.fromRGB(255, 210, 175) },
+	keeperScale = 1.4, -- le buste dépasse du comptoir (4 studs)
+	stallPanels = { Upgrades = "upgrades", Sell = "sell" }, -- id du stand → menu du client (Crate Shop n'a pas encore de menu)
+}
+
+-- STAND SELL : vendre un objet de l'inventaire (pas posé). Il reste « trouvé » dans l'Index ; s'il ressort
+-- d'une caisse, il revient dans la barre. Prix = `seconds` secondes de ce qu'il rapporterait exposé.
+Config.Sell = {
+	seconds = 60, -- exposé, l'objet rapporte autant en 1 min : vendre sert à faire de la place, pas à s'enrichir
+	minTutorial = 4, -- pas de vente avant d'avoir posé son premier objet (étape 3 du tutoriel)
 }
 
 -- MUSÉE --------------------------------------------------------------------
