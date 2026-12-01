@@ -354,8 +354,8 @@ local function renderDeposits(plot, data)
 			local rar = Config.Rarity[def.rarity]
 			local bb = Instance.new("BillboardGui")
 			bb.Name = "Timer"
-			bb.Size = UDim2.new(6, 0, 3.6, 0)
-			bb.StudsOffset = Vector3.new(0, m:GetAttribute("Height") / 2 + 2.4, 0)
+			bb.Size = UDim2.new(6, 0, 3.8, 0)
+			bb.StudsOffset = Vector3.new(0, m:GetAttribute("Height") / 2 + 2.5, 0)
 			bb.LightInfluence = 0
 			bb.MaxDistance = 120
 			bb.Parent = body
@@ -372,9 +372,11 @@ local function renderDeposits(plot, data)
 				t.Parent = bb
 				return t
 			end
+			-- « Common Crate » (le nom dit déjà la rareté), puis le monde en toutes lettres, en plus du chiffre sur
+			-- la caisse : chaque caisse appartient à un monde et donne ses trésors (retours de l'auteur 2026-12-01)
 			line("CrateName", 0, 0.3, def.name, rar.color)
-			line("Rarity", 0.3, 0.2, string.upper(rar.name), rar.color:Lerp(Color3.new(1, 1, 1), 0.45))
-			local t = line("Text", 0.5, 0.5, "", Color3.new(1, 1, 1))
+			line("World", 0.3, 0.22, "🌍 WORLD " .. tostring(d.r or 1), Color3.fromRGB(255, 225, 90))
+			local t = line("Text", 0.52, 0.48, "", Color3.new(1, 1, 1))
 			t.Text, t.TextColor3 = depositText(d)
 			m.Parent = folder
 		end
@@ -472,6 +474,28 @@ function Museum.TeleportTarget(player, where)
 		return S.City.DigTarget()
 	elseif where == "shops" then
 		return S.City.ShopsTarget()
+	elseif where == "upgrades" or where == "lab" then
+		-- Rappels « Upgrade! » (anneau du stand Upgrades de la place) et « Research! » (anneau du labo de SON
+		-- musée) : on arrive dans l'anneau, le menu s'ouvre tout seul
+		local holder
+		if where == "upgrades" then
+			local map = workspace:FindFirstChild("Map")
+			holder = map and map:FindFirstChild("Stalls") and map.Stalls:FindFirstChild("Upgrades")
+		else
+			local plot = playerPlot[player]
+			holder = plot and plot:FindFirstChild("Wing") and plot.Wing:FindFirstChild("Lab")
+		end
+		local zone = holder and holder:FindFirstChild("ShopZone")
+		local part = zone and (zone:IsA("BasePart") and zone or zone:IsA("Model") and zone.PrimaryPart or zone:FindFirstChildWhichIsA("BasePart"))
+		if not part then
+			return nil
+		end
+		local bench = holder:FindFirstChild("Bench") or holder:FindFirstChild("Counter")
+		local lp = bench and bench:IsA("BasePart") and bench.Position or holder:IsA("PVInstance") and holder:GetPivot().Position or part.Position
+		if (lp - part.Position).Magnitude < 1 then
+			return part.CFrame
+		end
+		return CFrame.lookAt(part.Position, Vector3.new(lp.X, part.Position.Y, lp.Z))
 	elseif where == "prestige" or where == "gift" then
 		-- Notifications « Prestige Ready! » (devant l'icône 🔄 de SON musée) et « Gift Ready! » (dans l'anneau
 		-- du cadeau géant de la place : le menu s'ouvre en arrivant)

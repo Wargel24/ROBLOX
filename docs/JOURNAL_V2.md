@@ -1081,3 +1081,27 @@ foreuse ✅ ; téléport drill:1, drill:3, prestige, gift ✅ ; selftest PASS �
 Non vérifié : cubes bleus et « X » du bouton fermer à l'écran (corrigés après les captures), cartes CRATE READY! et GIFT
 READY!, invite E sur un cube, places des étages 1 et 2, migration d'une vraie ancienne partie ; toujours pas testés en jeu :
 caisses solides, étape Collect Money.
+
+### Suite : découverte d'un trésor, foreuses, rappels, monde des caisses
+
+Demandes de l'auteur : à la 1re découverte, pas d'encadré du niveau (il n'apparaît, en rebondissant, qu'à partir du
+2e exemplaire) ; un encadré « +1 Research » à droite de la carte pour montrer que ce sont les nouveaux trésors qui
+donnent la recherche ; une animation de déverrouillage (la carte « TO DIG » de l'Index qui s'ouvre) ; foreuses : caisses
+des mondes débloqués au hasard ; ramasser la pile d'une foreuse en appuyant (passer dessus n'était pas clair) ; rappels
+de temps en temps (amélioration payable, recherche à faire) ; « World 1 » écrit au-dessus des caisses déposées, et une
+seule ligne « Common Crate » au lieu de « Basic Crate » + « COMMON ».
+
+| Fait | Détail |
+|---|---|
+| Carte, 1re découverte | `BoxUI.showCard` : carte blanche « ⛏️ TO DIG » + 🔒 (comme l'Index), elle tremble 4 fois, le cadenas s'ouvre (🔓) et s'envole, le tampon tombe, la carte se retourne sur le trésor (flash, rayons, NEW!) ; un toucher saute l'animation ; reste 2 s au lieu de 1,5 |
+| +1 Research | encadré violet carré (icône `hud_research` + « +1 Research ») à droite de la carte, dessous si l'écran est trop étroit ; plus de « +1 🔬 » flottant dans ce cas |
+| Niveau | encadré « Lv 1 · 2/3 before Lv 2 » seulement pour un double : monte en rebondissant puis saute |
+| Foreuses | chaque caisse : monde tiré au hasard dans `data.regions` ; plus de ramassage en passant : invite « Collect » [E] sur la pile (`Rig.PileSpot.PickupPrompt` → `Drill.Collect`, propriétaire seulement), active quand la pile n'est pas vide ; `Config.Drills.pickupRadius` retiré |
+| Rappels | nouvelles notifications UPGRADE! (amélioration du stand la moins chère payable : « Money per Visitor Lv N », prix) et RESEARCH! (recherche payable, après l'étape 4) ; GO → dans l'anneau du stand Upgrades / du labo (le menu s'ouvre) : destinations `upgrades` et `lab` ; rappel toutes les 3 min tant que c'est vrai |
+| Caisses déposées | au-dessus : « Common Crate » (nom à la couleur de la rareté), « 🌍 WORLD N », minuteur ; `Config.Boxes.Basic.name` = « Common Crate » (clé `Basic` gardée) |
+
+Testé (Play, Studio) : pile de 6 caisses Basic des mondes 1 et 2 mélangés ✅ ; pas de ramassage en passant, invite Collect → 6
+caisses dans le sac, pile vide, invite éteinte ✅ ; carte verrouillée puis carte finale sans niveau, avec +1 Research ✅ ;
+étiquettes « Common Crate / WORLD 2 » ✅ ; carte UPGRADE! ✅ ; GO Research → anneau du labo, menu Research ouvert ✅ ;
+téléport `upgrades` ✅ ; selftest PASS ✅ ; `check_texts` 0 ✅ ; pas d'erreur de script.
+Non vérifié à l'écran : rebond de l'encadré du niveau (double), carte RESEARCH! elle-même, invite Collect vue d'un autre joueur.

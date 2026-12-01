@@ -3,7 +3,8 @@
 	Une foreuse se débloque avec de l'argent, commence Common (verte) et s'améliore rareté par rareté
 	jusqu'à Legendary. Elle sort régulièrement une caisse de sa rareté et l'empile devant elle (au plus
 	Config.Drills.stock) : elle tourne même quand le joueur est AFK ou hors ligne (rattrapage à l'arrivée).
-	Le joueur ramasse la pile en passant devant (vers son sac, au plus Config.Drills.maxBag).
+	Chaque caisse vient d'un monde débloqué tiré au hasard. Le joueur ramasse la pile en appuyant sur
+	l'invite « Collect » posée dessus (vers son sac, au plus Config.Drills.maxBag).
 	Rendu : un portique, la foreuse (modèle ReplicatedStorage.ItemModels.drill) pointée dans un trou et
 	tournée par un moteur (HingeConstraint, rien à animer côté client), de la terre qui gicle, et un panneau
 	devant (rareté, production, prix) avec un ProximityPrompt sur le côté pour débloquer / améliorer, et un
@@ -20,6 +21,8 @@ local Drill = {}
 local S
 local lastBuy = {}
 local lastFullNote = {}
+local lastCollect = {}
+local rng = Random.new()
 
 local LOCKED_COLOR = Color3.fromRGB(150, 150, 155)
 local FRAME_COLOR = Color3.fromRGB(70, 74, 84)
@@ -246,6 +249,24 @@ local function buildRig(slot)
 		Drill.Buy(player, slot:GetAttribute("DrillIndex"), slot)
 	end)
 
+	-- Invite « Collect » sur la pile de caisses : on appuie pour les prendre (retour de l'auteur 2026-12-01 :
+	-- passer dessus n'était pas assez clair). Activée seulement quand la pile n'est pas vide.
+	local pileSpot = part({ Name = "PileSpot", Size = Vector3.new(0.2, 0.2, 0.2), Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false,
+		CFrame = slot.CFrame * CFrame.new(PILE_X, slot.Size.Y / 2 + PILE_CRATE * 1.5, PILE_Z), Parent = rig })
+	local pickup = Instance.new("ProximityPrompt")
+	pickup.Name = "PickupPrompt"
+	pickup.ActionText = "Collect"
+	pickup.ObjectText = "📦 Crates"
+	pickup.HoldDuration = 0
+	pickup.MaxActivationDistance = 10
+	pickup.RequiresLineOfSight = false
+	pickup.KeyboardKeyCode = Enum.KeyCode.E
+	pickup.Enabled = false
+	pickup.Parent = pileSpot
+	pickup.Triggered:Connect(function(player)
+		Drill.Collect(player, slot)
+	end)
+
 	slot.Transparency = 1
 	rig.Parent = slot
 	spinner:SetNetworkOwner(nil) -- le serveur fait tourner la foreuse (pas de saccades d'un client à l'autre)
@@ -327,6 +348,9 @@ local function renderSlot(slot, data)
 	sg.Rarity.Text = rarity and string.upper(rarity.name) or "🔒 LOCKED"
 	sg.Rarity.TextColor3 = color
 	if not data then
+		if rig:FindFirstChild("PileSpot") then
+			rig.PileSpot.PickupPrompt.Enabled = false
+		end
 		timer.Enabled = false
 		sg.Info.Text = ""
 		sg.Button.Visible = false
@@ -337,6 +361,11 @@ local function renderSlot(slot, data)
 	local stored = d and d.crates or {}
 	local full = #stored >= Config.Drills.stock
 	renderPile(slot, rig, stored)
+	local pickup = rig:FindFirstChild("PileSpot") and rig.PileSpot:FindFirstChild("PickupPrompt")
+	if pickup then
+		pickup.Enabled = #stored > 0
+		pickup.ObjectText = ("📦 %d"):format(#stored)
+	end
 	timer.Enabled = crate ~= nil and crate ~= false -- (verrouillée : rarity = false, pas de minuteur)
 	if crate then
 		-- pile pleine : « FULL » + caisse ➡️ (le joueur vient la ramasser)
@@ -428,7 +457,9 @@ function Drill.Tick(player, data)
 		local kind = Config.Drills.crate[Config.RarityOrder[d.rank]]
 		local interval = Config.Drills.interval[d.rank]
 		while kind and now >= d.at and #d.crates < Config.Drills.stock do
-			table.insert(d.crates, { k = kind, r = data.currentRegion })
+			-- Monde tiré au hasard parmi ceux débloqués (décision de l'auteur 2026-12-01)
+			local regions = data.regions or { 1 }
+			table.insert(d.crates, { k = kind, r = regions[rng:NextInteger(1, #regions)] or 1 })
 			d.at += interval
 			found += 1
 		end
@@ -442,37 +473,40 @@ function Drill.Tick(player, data)
 	return found
 end
 
--- Le joueur passe devant une foreuse : sa pile va dans son sac (au plus maxBag caisses)
-function Drill.Pickup(player, data, plot)
-	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	if not root then
+-- Le joueur appuie sur l'invite de la pile d'une foreuse : la pile va dans son sac (au plus maxBag caisses)
+function Drill.Collect(player, slot)
+	local data = S.Data.Get(player)
+	local plot = data and S.Museum.GetPlot(player)
+	if not plot or typeof(slot) ~= "Instance" or not slot:IsDescendantOf(plot) then
+		S.Progression.Notify(player, "This isn't your museum!")
+		return 0
+	end
+	local now = os.clock()
+	if lastCollect[player] and now - lastCollect[player] < 0.3 then
+		return 0
+	end
+	lastCollect[player] = now
+	local i = slot:GetAttribute("DrillIndex")
+	local d = i and data.drills[tostring(i)]
+	if not d or not d.crates or #d.crates == 0 then
 		return 0
 	end
 	local got = 0
-	for _, slot in slotsOf(plot) do
-		local i = slot:GetAttribute("DrillIndex")
-		local d = i and data.drills[tostring(i)]
-		if d and d.crates and #d.crates > 0 then
-			local spot = (slot.CFrame * CFrame.new(PILE_X, 0, PILE_Z)).Position
-			local off = root.Position - spot
-			if Vector3.new(off.X, 0, off.Z).Magnitude <= Config.Drills.pickupRadius and math.abs(off.Y) < 12 then
-				while #d.crates > 0 and #data.boxes < Config.Drills.maxBag do
-					local b = table.remove(d.crates, 1)
-					table.insert(data.boxes, b)
-					S.Progression.HotbarAdd(data, "b:" .. Config.BoxKey(b.k, b.r))
-					got += 1
-				end
-				if #d.crates > 0 and (not lastFullNote[player] or os.clock() - lastFullNote[player] > 8) then
-					lastFullNote[player] = os.clock()
-					S.Progression.Notify(player, ("🎒 %d/%d FULL"):format(#data.boxes, Config.Drills.maxBag))
-				end
-			end
-		end
+	while #d.crates > 0 and #data.boxes < Config.Drills.maxBag do
+		local b = table.remove(d.crates, 1)
+		table.insert(data.boxes, b)
+		S.Progression.HotbarAdd(data, "b:" .. Config.BoxKey(b.k, b.r))
+		got += 1
+	end
+	if #d.crates > 0 and (not lastFullNote[player] or now - lastFullNote[player] > 8) then
+		lastFullNote[player] = now
+		S.Progression.Notify(player, ("🎒 %d/%d FULL"):format(#data.boxes, Config.Drills.maxBag))
 	end
 	if got > 0 then
 		S.Progression.Notify(player, got == 1 and "📦 +1 CRATE" or ("📦 +%d CRATES"):format(got))
 		S.Progression.MarkDirty(player)
 	end
+	Drill.Render(plot, data)
 	return got
 end
 
@@ -485,7 +519,6 @@ function Drill.Start()
 				local plot = data and S.Museum.GetPlot(player)
 				if plot and data.drills then
 					Drill.Tick(player, data)
-					Drill.Pickup(player, data, plot)
 					Drill.Render(plot, data)
 				end
 			end
@@ -499,6 +532,7 @@ function Drill.Start()
 	Players.PlayerRemoving:Connect(function(player)
 		lastBuy[player] = nil
 		lastFullNote[player] = nil
+		lastCollect[player] = nil
 	end)
 end
 

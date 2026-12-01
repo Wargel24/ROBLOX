@@ -37,7 +37,7 @@ function Config.ParseBoxKey(key)
 	return k, tonumber(r)
 end
 Config.Boxes = {
-	Basic = { name = "Basic Crate", rarity = "Common", w = 1, h = 1, minLayers = 1, openTime = 10,
+	Basic = { name = "Common Crate", rarity = "Common", w = 1, h = 1, minLayers = 1, openTime = 10,
 		weights = { Common = 82, Rare = 15, Epic = 3, Legendary = 0 } },
 	Rare = { name = "Rare Crate", rarity = "Rare", w = 2, h = 1, minLayers = 1, openTime = 30,
 		weights = { Common = 66, Rare = 27, Epic = 6, Legendary = 1 } }, -- rare ou mieux 1 fois sur 3
@@ -302,10 +302,10 @@ Config.Textures = {
 
 -- FOREUSES de l'arrière-boutique (4 emplacements Backroom.DrillSlots.D1..D4, demande de l'auteur 2026-12-01).
 -- Une foreuse débloquée commence Common (verte) ; chaque amélioration la fait passer à la rareté suivante
--- (jusqu'à Legendary). Elle sort une caisse de sa rareté (Common → Basic Crate…) du monde choisi toutes les
+-- (jusqu'à Legendary). Elle sort une caisse de sa rareté (Common → Common Crate…) d'un monde débloqué tiré au hasard toutes les
 -- `interval[rang]` secondes, posée en pile devant elle (au plus `stock` caisses : elle continue de tourner
--- quand le joueur est AFK ou hors ligne). Le joueur ramasse la pile en passant à moins de `pickupRadius`
--- studs (vers son sac, au plus `maxBag` caisses). Prix : `unlock[i]` pour la débloquer, × `upgradeMult[rang]` pour l'améliorer.
+-- quand le joueur est AFK ou hors ligne). Le joueur ramasse la pile avec l'invite « Collect » posée dessus
+-- (vers son sac, au plus `maxBag` caisses). Prix : `unlock[i]` pour la débloquer, × `upgradeMult[rang]` pour l'améliorer.
 -- Les foreuses sont remises à zéro au prestige.
 Config.Drills = {
 	count = 4,
@@ -315,7 +315,6 @@ Config.Drills = {
 	crate = { Common = "Basic", Rare = "Rare", Epic = "Epic", Legendary = "Legendary" },
 	maxBag = 25,
 	stock = 6, -- caisses empilées devant une foreuse au plus (2 × 2 au sol, 2 par-dessus, à gauche du pupitre)
-	pickupRadius = 8,
 }
 
 -- Prix pour débloquer (rank 0) ou améliorer (rank 1..3) la foreuse n° i ; nil = déjà Legendary

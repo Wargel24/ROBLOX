@@ -480,6 +480,39 @@ local function notices(st)
 			break
 		end
 	end
+	-- Rappel : une amélioration du stand Upgrades est payable (la moins chère : « Money per Visitor » ou
+	-- « More Visitors ») ; rappel toutes les REMIND secondes tant que c'est vrai (retour de l'auteur 2026-12-01)
+	local cheapest, cheapestCost
+	for _, id in Config.UpgradeOrder do
+		local level = st.upgrades and st.upgrades[id] or 0
+		local cost = Config.UpgradeCost(id, level)
+		if level < Config.UpgradeMaxLevel and st.money >= cost and (not cheapestCost or cost < cheapestCost) then
+			cheapest, cheapestCost = id, cost
+		end
+	end
+	if cheapest then
+		local u = Config.Upgrades[cheapest]
+		local level = st.upgrades and st.upgrades[cheapest] or 0
+		local map = workspace:FindFirstChild("Map")
+		local stall = map and map:FindFirstChild("Stalls") and map.Stalls:FindFirstChild("Upgrades")
+		local counter = stall and stall:FindFirstChild("Counter")
+		table.insert(list, {
+			key = "upgrade", title = "UPGRADE!", sub = "YOU CAN NOW BUY",
+			name = ("%s Lv %d"):format(u.name, level + 1), cost = "$" .. Config.Format(cheapestCost),
+			icon = { e = u.emoji or "⬆️" }, color = UIKit.Vivid.green, tp = "upgrades", near = counter and counter.Position,
+		})
+	end
+	-- Rappel : une recherche est payable au labo
+	local node = (st.tutorial or 0) >= 4 and C.affordableNode and C.affordableNode(st)
+	if node then
+		local lab = plot and plot:FindFirstChild("Wing") and plot.Wing:FindFirstChild("Lab")
+		local bench = lab and lab:FindFirstChild("Bench")
+		table.insert(list, {
+			key = "research", title = "RESEARCH!", sub = "YOU CAN NOW RESEARCH",
+			name = node.name or "Research", icon = { img = "hud_research" }, color = UIKit.Vivid.purple,
+			tp = "lab", near = bench and bench.Position,
+		})
+	end
 	-- Prestige possible
 	if st.canPrestige then
 		local gaming = plot and plot:FindFirstChild("Wing") and plot.Wing:FindFirstChild("Gaming")

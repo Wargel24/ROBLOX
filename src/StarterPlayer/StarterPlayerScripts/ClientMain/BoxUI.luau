@@ -184,28 +184,65 @@ end
 -- au bout de 1,5 seconde (raccourci, retour de l'auteur 2026-12-01), ou au toucher, la carte s'envole
 -- vers sa case de la barre d'objets.
 -- Renvoie "next" ou "close".
+-- Carte verrouillée comme dans l'Index (fond blanc, contour de la rareté, image, tampon « ⛏️ TO DIG ») + cadenas :
+-- elle tremble, le cadenas s'ouvre, le tampon tombe, puis elle se retourne sur la vraie carte (1re découverte).
+local function lockedCard(C, overlay, def, rar, center, S)
+	local UIKit = C.UIKit
+	local locked = UIKit.new("Frame", {
+		Name = "LockedCard", BackgroundColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(center.X, center.Y), Size = UDim2.fromOffset(S, S * 0.96), ZIndex = 3, Parent = overlay,
+	})
+	UIKit.corner(locked, 0.1)
+	UIKit.new("UIStroke", { Color = rar.color, Thickness = UIKit.px(6), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = locked })
+	UIKit.image({ Image = UIKit.icon(def.id), Position = UDim2.fromScale(0.12, 0.08), Size = UDim2.fromScale(0.76, 0.62), ZIndex = 3, Parent = locked })
+	UIKit.text({
+		Text = def.name, Max = 40, TextWrapped = true, TextColor3 = rar.color:Lerp(Color3.new(0, 0, 0), 0.25),
+		Position = UDim2.fromScale(0.05, 0.7), Size = UDim2.fromScale(0.9, 0.15), ZIndex = 3, Parent = locked,
+	})
+	UIKit.text({ Text = string.upper(rar.name), Max = 28, TextColor3 = rar.color, Position = UDim2.fromScale(0.05, 0.85), Size = UDim2.fromScale(0.9, 0.11), ZIndex = 3, Parent = locked })
+	local stamp = UIKit.text({
+		Text = "⛏️ TO DIG", Outline = true, OutlinePx = 3.5, Max = 44, BackgroundTransparency = 0, BackgroundColor3 = UIKit.Role.special,
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.56), Size = UDim2.fromScale(0.78, 0.15), Rotation = -10, ZIndex = 5, Parent = locked,
+	})
+	UIKit.corner(stamp, 0.4)
+	UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(3.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = stamp })
+	local lock = UIKit.text({
+		Text = "🔒", Max = 120, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.3), Size = UDim2.fromScale(0.36, 0.3), ZIndex = 6, Parent = locked,
+	})
+	return locked, stamp, lock
+end
+
 function BoxUI.showCard(C, res, sequence)
 	local UIKit, Config = C.UIKit, C.Config
 	local def = Config.ArtifactsById[res.id]
 	local rar = Config.Rarity[def.rarity]
 	local vp = C.gui.AbsoluteSize
 	local overlay = overlayFrame(C, 32)
-	BoxUI.flash(C, overlay, rar.color)
+	local isNew = res.isNew == true
+	if not isNew then
+		BoxUI.flash(C, overlay, rar.color)
+	end
 	local outline = UIKit.Theme.outline
 
 	local S = math.min(vp.Y * 0.5, vp.X * 0.8) -- côté de la carte
 	local center = Vector2.new(vp.X / 2, vp.Y * 0.42)
 	local beams = rays(C, overlay, center, S * 1.15, rar.color)
-	UIKit.popIn(beams, 0.3)
+	if isNew then
+		beams.Visible = false -- (les rayons arrivent quand la carte se déverrouille)
+	else
+		UIKit.popIn(beams, 0.3)
+	end
 
 	local card = UIKit.new("Frame", {
 		Name = "ItemCard", BackgroundColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(center.X, center.Y), Size = UDim2.fromOffset(S, S * 0.96), ZIndex = 2, Parent = overlay,
+		Position = UDim2.fromOffset(center.X, center.Y), Size = UDim2.fromOffset(S, S * 0.96), ZIndex = 2, Visible = not isNew, Parent = overlay,
 	})
 	UIKit.corner(card, 0.1)
 	rarityFill(C, card, rar.color)
 	UIKit.new("UIStroke", { Color = outline, Thickness = UIKit.px(6), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = card })
-	UIKit.popIn(card, 0.4)
+	if not isNew then
+		UIKit.popIn(card, 0.4)
+	end
 
 	local img = UIKit.image({ Image = UIKit.icon(def.id), Position = UDim2.fromScale(0.07, 0.15), Size = UDim2.fromScale(0.86, 0.68), ZIndex = 2, Parent = card })
 	TweenService:Create(img, TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Rotation = 5 }):Play()
@@ -226,8 +263,9 @@ function BoxUI.showCard(C, res, sequence)
 
 	-- Pastille « NEW! », « LEVEL UP! »… penchée sur le coin de la carte (rien pour un simple double)
 	local tag = res.isNew and "NEW!" or res.back and "BACK!" or res.sold and "SOLD!" or res.maxed and "MAX!" or res.levelUp and "LEVEL UP!" or nil
+	local sticker
 	if tag then
-		local sticker = UIKit.text({
+		sticker = UIKit.text({
 			Text = tag, Outline = true, OutlinePx = 3, Max = 30, BackgroundTransparency = 0, BackgroundColor3 = UIKit.Role.special,
 			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.92, 0.04), Size = UDim2.fromScale(#tag > 5 and 0.46 or 0.3, 0.13),
 			Rotation = 12, ZIndex = 4, Parent = card,
@@ -235,32 +273,151 @@ function BoxUI.showCard(C, res, sequence)
 		UIKit.corner(sticker, 0.4)
 		UIKit.new("UIStroke", { Color = outline, Thickness = UIKit.px(3.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = sticker })
 		UIKit.new("UIPadding", { PaddingTop = UDim.new(0.12, 0), PaddingBottom = UDim.new(0.12, 0), PaddingLeft = UDim.new(0.06, 0), PaddingRight = UDim.new(0.06, 0), Parent = sticker })
-		UIKit.popIn(sticker, 0.2)
+		if not isNew then
+			UIKit.popIn(sticker, 0.2)
+		end
 	end
 
-	-- Encadré du niveau, de la même couleur, sous la carte : « Lv 1 » + « 0/3 before Lv 2 »
-	local need = Config.LevelCopies[res.level]
-	local levelBox = UIKit.new("Frame", {
-		BackgroundColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.fromOffset(center.X, center.Y + S * 0.48 + UIKit.px(14)), Size = UDim2.fromOffset(S * 0.82, S * 0.2), ZIndex = 2, Parent = overlay,
-	})
-	UIKit.corner(levelBox, 0.3)
-	rarityFill(C, levelBox, rar.color)
-	UIKit.new("UIStroke", { Color = outline, Thickness = UIKit.px(4.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = levelBox })
-	UIKit.popIn(levelBox, 0.5)
-	UIKit.text({
-		Text = "Lv " .. tostring(res.level or 1), Outline = true, OutlinePx = 3.5, Max = 44,
-		Position = UDim2.fromScale(0.05, 0.1), Size = UDim2.fromScale(0.3, 0.8), ZIndex = 3, Parent = levelBox,
-	})
-	UIKit.text({
-		Text = need and ("%d/%d before Lv %d"):format(res.copies or 0, need, res.level + 1) or "MAX LEVEL",
-		Outline = true, OutlinePx = 3, Max = 30, TextXAlignment = Enum.TextXAlignment.Left,
-		Position = UDim2.fromScale(0.38, 0.2), Size = UDim2.fromScale(0.58, 0.6), ZIndex = 3, Parent = levelBox,
-	})
+	-- Encadré du niveau, de la même couleur, sous la carte : « Lv 1 » + « 0/3 before Lv 2 ». Seulement à partir
+	-- du 2e exemplaire (retour de l'auteur 2026-12-01) : il arrive en rebondissant pour montrer qu'on peut monter de niveau.
+	local levelBox
+	if not isNew then
+		local need = Config.LevelCopies[res.level]
+		local boxY = center.Y + S * 0.48 + UIKit.px(14)
+		levelBox = UIKit.new("Frame", {
+			BackgroundColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.fromOffset(center.X, boxY + S * 0.22), Size = UDim2.fromOffset(S * 0.82, S * 0.2), ZIndex = 2, Parent = overlay,
+		})
+		UIKit.corner(levelBox, 0.3)
+		rarityFill(C, levelBox, rar.color)
+		UIKit.new("UIStroke", { Color = outline, Thickness = UIKit.px(4.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = levelBox })
+		UIKit.popIn(levelBox, 0.3)
+		TweenService:Create(levelBox, TweenInfo.new(0.6, Enum.EasingStyle.Bounce, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(center.X, boxY) }):Play()
+		task.delay(0.65, function()
+			if levelBox.Parent then
+				UIKit.jump(levelBox)
+			end
+		end)
+		UIKit.text({
+			Text = "Lv " .. tostring(res.level or 1), Outline = true, OutlinePx = 3.5, Max = 44,
+			Position = UDim2.fromScale(0.05, 0.1), Size = UDim2.fromScale(0.3, 0.8), ZIndex = 3, Parent = levelBox,
+		})
+		UIKit.text({
+			Text = need and ("%d/%d before Lv %d"):format(res.copies or 0, need, res.level + 1) or "MAX LEVEL",
+			Outline = true, OutlinePx = 3, Max = 30, TextXAlignment = Enum.TextXAlignment.Left,
+			Position = UDim2.fromScale(0.38, 0.2), Size = UDim2.fromScale(0.58, 0.6), ZIndex = 3, Parent = levelBox,
+		})
+	end
 
-	-- Bonus en texte qui monte (point de recherche, permis, pity)
+	-- 1re découverte : encadré violet « 🔬 +1 Research » à droite de la carte (dessous si l'écran est trop étroit),
+	-- pour montrer que ce sont les nouveaux trésors qui donnent la recherche (retour de l'auteur 2026-12-01)
+	local researchBox
+	if isNew and res.research then
+		local side = S * 0.42
+		local gap = UIKit.px(16)
+		local roomRight = center.X + S / 2 + gap + side <= vp.X - UIKit.px(8)
+		local purple = Color3.fromRGB(140, 80, 230)
+		researchBox = UIKit.new("Frame", {
+			Name = "ResearchBox", BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 2, Visible = false, Parent = overlay,
+			AnchorPoint = roomRight and Vector2.new(0, 0.5) or Vector2.new(0.5, 0),
+			Position = roomRight and UDim2.fromOffset(center.X + S / 2 + gap, center.Y) or UDim2.fromOffset(center.X, center.Y + S * 0.48 + UIKit.px(14)),
+			Size = roomRight and UDim2.fromOffset(side, side) or UDim2.fromOffset(S * 0.82, S * 0.2),
+		})
+		UIKit.corner(researchBox, roomRight and 0.14 or 0.3)
+		rarityFill(C, researchBox, purple)
+		UIKit.new("UIStroke", { Color = outline, Thickness = UIKit.px(4.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = researchBox })
+		local iconImg = Config.Icons and Config.Icons.hud_research
+		local iconPos, iconSize = UDim2.fromScale(0.2, 0.06), UDim2.fromScale(0.6, 0.56)
+		local textPos, textSize = UDim2.fromScale(0.05, 0.64), UDim2.fromScale(0.9, 0.3)
+		if not roomRight then
+			iconPos, iconSize = UDim2.fromScale(0.05, 0.1), UDim2.fromScale(0.25, 0.8)
+			textPos, textSize = UDim2.fromScale(0.3, 0.15), UDim2.fromScale(0.65, 0.7)
+		end
+		if iconImg and iconImg ~= "" then
+			UIKit.image({ Image = iconImg, Position = iconPos, Size = iconSize, ZIndex = 3, Parent = researchBox })
+		else
+			UIKit.text({ Text = "🔬", Max = 80, Position = iconPos, Size = iconSize, ZIndex = 3, Parent = researchBox })
+		end
+		UIKit.text({
+			Text = ("+%d Research"):format(res.research), Outline = true, OutlinePx = 3, Max = 32,
+			Position = textPos, Size = textSize, ZIndex = 3, Parent = researchBox,
+		})
+	end
+
+	-- 1re découverte : la carte « TO DIG » de l'Index tremble, le cadenas s'ouvre, le tampon tombe, la carte se
+	-- retourne sur le trésor (retour de l'auteur 2026-12-01). Un toucher saute l'animation.
+	if isNew then
+		local locked, stamp, lock = lockedCard(C, overlay, def, rar, center, S)
+		UIKit.popIn(locked, 0.5)
+		UIKit.sound("open", 0.8, 0.5)
+		local skipped = false
+		local skipConn = overlay.Activated:Connect(function()
+			skipped = true
+		end)
+		local function pause(t)
+			local t1 = os.clock()
+			while not skipped and os.clock() - t1 < t do
+				task.wait()
+			end
+			return not skipped
+		end
+		if pause(0.45) then
+			for i = 1, 4 do -- tremble de plus en plus fort
+				local a = (i % 2 == 0 and -1 or 1) * (3 + i * 1.5)
+				TweenService:Create(locked, TweenInfo.new(0.07, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 0, true), { Rotation = a }):Play()
+				UIKit.jump(lock)
+				UIKit.sound("tick", 0.9 + i * 0.15, 0.45)
+				if not pause(0.16) then
+					break
+				end
+			end
+		end
+		locked.Rotation = 0
+		if not skipped then
+			-- Le cadenas s'ouvre et s'envole, le tampon tombe
+			lock.Text = "🔓"
+			UIKit.sound("place", 1.1, 0.6)
+			UIKit.burst(overlay, lock, Color3.fromRGB(255, 220, 60), 10)
+			local out = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			TweenService:Create(lock, out, { Position = UDim2.fromScale(0.5, -0.15), Rotation = 25, TextTransparency = 1 }):Play()
+			TweenService:Create(stamp, out, { Position = UDim2.fromScale(0.62, 1.15), Rotation = 50 }):Play()
+			TweenService:Create(UIKit.getScale(stamp), out, { Scale = 0.3 }):Play()
+			pause(0.35)
+		end
+		-- Retournement : la carte blanche se referme, la vraie carte s'ouvre
+		local full = UDim2.fromOffset(S, S * 0.96)
+		if not skipped then
+			local close = TweenService:Create(locked, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Size = UDim2.fromOffset(0, S * 0.96) })
+			close:Play()
+			close.Completed:Wait()
+		end
+		locked:Destroy()
+		skipConn:Disconnect()
+		card.Visible = true
+		card.Size = UDim2.fromOffset(0, S * 0.96)
+		TweenService:Create(card, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = full }):Play()
+		BoxUI.flash(C, overlay, rar.color)
+		beams.Visible = true
+		UIKit.popIn(beams, 0.3)
+		UIKit.burst(overlay, card, rar.color, 14)
+		UIKit.sound("reward", 0.9 + rar.rank * 0.15, 0.5)
+		if sticker then
+			UIKit.popIn(sticker, 0.2)
+		end
+		if researchBox then
+			task.delay(0.25, function()
+				if researchBox.Parent then
+					researchBox.Visible = true
+					UIKit.popIn(researchBox, 0.3)
+					UIKit.sound("ui", 1.2, 0.4)
+				end
+			end)
+		end
+	end
+
+	-- Bonus en texte qui monte (point de recherche d'une montée de niveau, permis, pity)
 	local extras = {}
-	if res.research then
+	if res.research and not researchBox then
 		table.insert(extras, ("+%d 🔬"):format(res.research))
 	end
 	if res.permit then
@@ -285,7 +442,7 @@ function BoxUI.showCard(C, res, sequence)
 			leaving = true
 		end
 	end)
-	while not leaving and os.clock() - t0 < 1.5 do
+	while not leaving and os.clock() - t0 < (isNew and 2 or 1.5) do
 		task.wait()
 	end
 
@@ -295,7 +452,12 @@ function BoxUI.showCard(C, res, sequence)
 	local fade = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 	TweenService:Create(overlay, fade, { BackgroundTransparency = 1 }):Play()
 	beams:Destroy()
-	levelBox:Destroy()
+	if levelBox then
+		levelBox:Destroy()
+	end
+	if researchBox then
+		researchBox:Destroy()
+	end
 	if target and target.AbsoluteSize.X > 0 then
 		local dest = target.AbsolutePosition + target.AbsoluteSize / 2 - overlay.AbsolutePosition
 		local side = math.min(target.AbsoluteSize.X, target.AbsoluteSize.Y)
