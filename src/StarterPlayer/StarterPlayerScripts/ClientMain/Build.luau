@@ -567,7 +567,7 @@ function Build.select(slot)
 	rot = 0
 	lastTap = nil
 	autoZone = nil
-	UIKit.sound("ui", 1.25, 0.4)
+	UIKit.sound("ui")
 	makeGhost(ref)
 	Build.refresh()
 	if C.onBuildChanged then
@@ -593,7 +593,7 @@ function Build.rotate()
 		return -- une box ne se tourne pas
 	end
 	rot = (rot + 1) % 4
-	UIKit.sound("tick", 1.3, 0.35)
+	UIKit.sound("tick", 1, 0.45)
 end
 
 function Build.confirm()
@@ -619,7 +619,7 @@ function Build.confirm()
 	end
 	local ok, msg = C.Remotes.PlaceItem:InvokeServer(value, target.f, target.x, target.z, rot)
 	if ok then
-		UIKit.sound("place", 1, 0.8)
+		UIKit.sound("place", 1, 0.75)
 		if kind == "i" then
 			Build.deselect() -- l'objet est posé : la case se vide
 		end
@@ -642,7 +642,7 @@ function dropAt(x, z)
 	local ok, msg = C.Remotes.DropBox:InvokeServer(value, x, z)
 	dropping = false
 	if ok then
-		UIKit.sound("place", 1, 0.8)
+		UIKit.sound("place", 1, 0.75)
 		markersKey = "" -- l'emplacement est pris : les cubes se redessinent
 	elseif msg then
 		C.toast(msg, "error")
@@ -663,7 +663,7 @@ function placeAt(f, x, z)
 	local ok, msg = C.Remotes.PlaceItem:InvokeServer(value, f, x, z, rot)
 	placing = false
 	if ok then
-		UIKit.sound("place", 1, 0.8)
+		UIKit.sound("place", 1, 0.75)
 		tMarkersKey = ""
 		Build.deselect()
 	elseif msg then

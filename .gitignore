@@ -15,3 +15,6 @@ assets/blender/out/fbx/
 assets/models/clean/
 assets/blender/out/check/
 __pycache__/
+
+# Sons générés (assets/audio/make_sounds.py)
+assets/audio/out/

@@ -313,7 +313,7 @@ local function renderResearch(C, frame)
 			end
 			local ok, msg = C.Remotes.BuyNode:InvokeServer(node.id)
 			if ok then
-				UIKit.sound("reward", 1.1, 0.6)
+				UIKit.sound("levelup", 1, 0.65)
 				UIKit.floatText(C.gui, ("%s %s!"):format(node.emoji, node.name), UIKit.Light.green)
 			else
 				C.toast(msg or "You can't do that", "error")
@@ -635,12 +635,11 @@ local function ceremony(C, level)
 	local overlay = UIKit.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(16, 18, 60), BackgroundTransparency = 0.1, ZIndex = 40, Parent = C.gui })
 	local title = UIKit.text({ Text = "🔄 PRESTIGE!", Outline = true, OutlinePx = 4, Max = 80, TextColor3 = colors.accent, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.35), Size = UDim2.fromScale(0.8, 0.14), Parent = overlay })
 	UIKit.popIn(title, 0.2)
-	UIKit.sound("reward", 0.6, 0.8)
+	UIKit.sound("fanfare", 1, 0.8)
 	UIKit.confetti(overlay, 120, 5)
 	task.wait(1.6)
 	local sub = UIKit.text({ Text = ("🏛️ Floor %d unlocked!"):format(level + 1), Outline = true, Max = 50, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromScale(0.7, 0.1), Parent = overlay })
 	UIKit.popIn(sub, 0.2)
-	UIKit.sound("reward", 0.9, 0.8)
 	task.wait(1.4)
 	local sub2 = UIKit.text({ Outline = true, Max = 40,
 		Text = ("x%s money  ·  +%d%% visitors  ·  +%d 🔬  ·  +%d 📜"):format(C.Config.Format(C.Config.Prestige.incomeMult ^ level),
@@ -648,7 +647,7 @@ local function ceremony(C, level)
 		TextColor3 = colors.green, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.65), Size = UDim2.fromScale(0.7, 0.07), Parent = overlay,
 	})
 	UIKit.popIn(sub2, 0.2)
-	UIKit.sound("reward", 1.2, 0.8)
+	UIKit.sound("success", 1.1, 0.5)
 	UIKit.confetti(overlay, 80, 4)
 	task.wait(3)
 	TweenService:Create(overlay, TweenInfo.new(0.6), { BackgroundTransparency = 1 }):Play()
@@ -743,7 +742,7 @@ local function renderPrestige(C, content)
 	btn.Activated:Connect(function()
 		local s = C.state
 		if not s.canPrestige then
-			UIKit.sound("tick", 0.8, 0.4)
+			UIKit.sound("error", 1, 0.5)
 			C.toast(("Earn $%s in this run first!"):format(Config.Format(s.prestigeNeed or 0)))
 			return
 		end
@@ -863,7 +862,7 @@ local function renderCollection(C, content)
 		store.Activated:Connect(function()
 			local ok = C.Remotes.StoreItem:InvokeServer(e.uid)
 			if ok then
-				UIKit.sound("place", 0.9, 0.5)
+				UIKit.sound("place", 0.9, 0.6)
 				C.toast(def.name .. " is back in your bar!")
 			else
 				C.toast("You can't do that", "error")
@@ -892,7 +891,7 @@ end
 local function sellItems(C, ids)
 	local ok, count, total = C.Remotes.SellItems:InvokeServer(ids)
 	if ok then
-		C.UIKit.sound("reward", 1.2, 0.6)
+		C.UIKit.sound("success", 1, 0.65)
 		C.toast(("💰 Sold %d item%s: +$%s"):format(count, count == 1 and "" or "s", C.Config.Format(total)), "big")
 	else
 		C.toast(count or "You can't sell that", "error")
@@ -1149,7 +1148,7 @@ local function renderCrates(C, content)
 			b.Activated:Connect(function()
 				local ok, msg = C.Remotes.BuyCrate:InvokeServer(e.key)
 				if ok then
-					UIKit.sound("reward", 1.1, 0.6)
+					UIKit.sound("buy", 1, 0.65)
 					C.toast(("📦 %s bought! Drop it behind your museum."):format(box.name), "big")
 				else
 					C.toast(msg or "You can't buy that", "error")
@@ -1219,7 +1218,7 @@ local function renderMuseum(C, content)
 			row(0.33, "👷", ("Worker (%d/%d)"):format(st.workers, Config.Workers.max), "Digs with you on every dig", "$" .. Config.Format(cost), st.money >= cost, function()
 				local ok, msg = C.Remotes.BuyWorker:InvokeServer()
 				if ok then
-					UIKit.sound("reward", 1, 0.6)
+					UIKit.sound("buy", 1, 0.65)
 				else
 					C.toast(msg or "You can't do that", "error")
 				end
@@ -1292,7 +1291,7 @@ local function renderUpgrades(C, content)
 			end
 			local ok, msg = C.Remotes.BuyUpgrade:InvokeServer(id)
 			if ok then
-				UIKit.sound("reward", 1 + math.min(level, 20) * 0.02, 0.6)
+				UIKit.sound("levelup", 1 + math.min(level, 20) * 0.01, 0.65)
 				UIKit.popIn(b, 0.15)
 			elseif msg then
 				C.toast(msg, "error")
@@ -1416,7 +1415,7 @@ local function renderIndex(C, content)
 		tab.Activated:Connect(function()
 			if indexRegion ~= i then
 				indexRegion = i
-				UIKit.sound("tick", 1.2, 0.4)
+				UIKit.sound("tick", 1.1, 0.4)
 				renderIndex(C, content)
 			end
 		end)
@@ -1647,7 +1646,7 @@ local function renderDaily(C, content)
 		claim.Activated:Connect(function()
 			local ok, msg = C.Remotes.ClaimDaily:InvokeServer()
 			if ok then
-				UIKit.sound("reward", 1.2, 0.7)
+				UIKit.sound("success", 1, 0.7)
 			elseif msg then
 				C.toast(msg, "error")
 			end
@@ -1871,7 +1870,7 @@ function Panels.floors(C, plotIndex, here)
 			local ok, msg = C.Remotes.Elevator:InvokeServer(plotIndex, k)
 			Panels.close()
 			if ok then
-				UIKit.sound("open", 0.9, 0.6)
+				UIKit.sound("whoosh", 1, 0.6)
 			elseif msg then
 				C.toast(msg, "error")
 			end

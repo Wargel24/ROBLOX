@@ -165,7 +165,7 @@ local function toyBody(b, color, round, strokePx)
 	b.MouseButton1Up:Connect(release)
 	b.MouseLeave:Connect(release)
 	b.Activated:Connect(function()
-		UIKit.sound("ui", 1.1, 0.35)
+		UIKit.sound("ui", 1, 0.45)
 	end)
 	return stroke, face
 end
@@ -276,14 +276,30 @@ function UIKit.counter(props)
 	return row, value
 end
 
-local SOUNDS = {
-	dig = "rbxasset://sounds/clickfast.wav",
-	reward = "rbxasset://sounds/electronicpingshort.wav",
-	ui = "rbxasset://sounds/button.wav",
-	open = "rbxasset://sounds/swoosh.wav",
-	place = "rbxasset://sounds/snap.wav",
-	tick = "rbxasset://sounds/clickfast.wav",
-}
+-- SONS : un seul fichier audio (« sprite ») fait par assets/audio/make_sounds.py, chaque son y est
+-- une plage { début, durée } (SfxIndex, généré par le même script). Après un nouvel envoi du sprite
+-- sur Roblox, changer SFX_SPRITE.
+UIKit.SFX_SPRITE = "rbxassetid://130504239996401"
+local SFX = require(script.Parent:WaitForChild("SfxIndex"))
+local SFX_VARIANTS = { dig = { "dig1", "dig2", "dig3" } } -- tirés au hasard (pas d'effet mitraillette)
+local SFX_MIN_GAP = { coin = 0.07, tick = 0.035, dig = 0.045, ui = 0.05 } -- un même son ne s'empile pas
+local SFX_JITTER = { coin = 0.06, tick = 0.04, dig = 0.08, ui = 0.03, place = 0.03 } -- petite variation de hauteur
+local sfxLast = {}
+local sfxGroup = Instance.new("SoundGroup")
+sfxGroup.Name = "SFX"
+sfxGroup.Volume = 0.8
+sfxGroup.Parent = SoundService
+local sfxTemplate = Instance.new("Sound")
+sfxTemplate.Name = "SfxSprite"
+sfxTemplate.SoundId = UIKit.SFX_SPRITE
+sfxTemplate.PlaybackRegionsEnabled = true
+sfxTemplate.SoundGroup = sfxGroup
+sfxTemplate.Parent = sfxGroup
+task.spawn(function()
+	pcall(function()
+		game:GetService("ContentProvider"):PreloadAsync({ sfxTemplate })
+	end)
+end)
 
 function UIKit.new(class, props, children)
 	local o = Instance.new(class)
@@ -531,18 +547,31 @@ function UIKit.itemCard(props)
 	return card
 end
 
+-- Joue un son du sprite. name : clé de SfxIndex (ou "dig" = une des variantes) ; pitch 1 = hauteur
+-- d'origine (les sons sont déjà accordés : ne s'en servir que pour un effet voulu, ex. roulette qui monte).
 function UIKit.sound(name, pitch, volume)
-	local id = SOUNDS[name]
-	if not id then
+	local now = os.clock()
+	if SFX_MIN_GAP[name] and now - (sfxLast[name] or 0) < SFX_MIN_GAP[name] then
 		return
 	end
-	local s = Instance.new("Sound")
-	s.SoundId = id
-	s.Volume = volume or 0.5
-	s.PlaybackSpeed = pitch or 1
-	s.Parent = SoundService
+	sfxLast[name] = now
+	local key = name
+	local variants = SFX_VARIANTS[name]
+	if variants then
+		key = variants[math.random(#variants)]
+	end
+	local seg = SFX[key]
+	if not seg then
+		return
+	end
+	local speed = (pitch or 1) * (1 + (math.random() * 2 - 1) * (SFX_JITTER[name] or 0))
+	local s = sfxTemplate:Clone()
+	s.PlaybackRegion = NumberRange.new(seg[1], seg[1] + seg[2])
+	s.Volume = volume or 0.6
+	s.PlaybackSpeed = speed
+	s.Parent = sfxGroup
 	s:Play()
-	Debris:AddItem(s, 3)
+	Debris:AddItem(s, seg[2] / speed + 0.5)
 end
 
 function UIKit.getScale(obj)

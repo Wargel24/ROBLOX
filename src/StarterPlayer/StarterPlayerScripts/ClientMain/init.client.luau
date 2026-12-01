@@ -135,7 +135,7 @@ local function feedMoney(amount)
 	-- Le total fait un petit bond, un tintement discret
 	moneyScale.Scale = big and 1.22 or 1.1
 	TweenService:Create(moneyScale, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
-	UIKit.sound("tick", big and 1.6 or 2.2, big and 0.4 or 0.12)
+	UIKit.sound(big and "coin" or "tick", 1, big and 0.45 or 0.15)
 end
 
 local moneyTween
@@ -441,7 +441,7 @@ function C.flyCrates(kinds, region)
 		UIKit.popIn(holder, 0.2)
 		TweenService:Create(img, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Rotation = 6 }):Play()
 		UIKit.burst(gui, holder, rar and rar.color or UIKit.Theme.gold, 14)
-		UIKit.sound("reward", 0.9 + n * 0.08, 0.5)
+		UIKit.sound("found", 1, 0.7)
 		task.wait(0.75)
 		local target = Build.slotFor("b:" .. Config.BoxKey(kind, region or 1))
 		if target and target.AbsoluteSize.X > 0 then
@@ -454,7 +454,7 @@ function C.flyCrates(kinds, region)
 			fly.Completed:Wait()
 			UIKit.jump(target)
 			UIKit.burst(gui, target, rar and rar.color or UIKit.Theme.gold, 8)
-			UIKit.sound("place", 1.2, 0.5)
+			UIKit.sound("place", 1.15, 0.5)
 		end
 		holder:Destroy()
 	end
@@ -481,7 +481,7 @@ function C.bigMessage(title, sub, color)
 		UIKit.text({ Text = sub, Outline = true, OutlinePx = 3.5, Max = 40, Position = UDim2.fromScale(0, 0.66), Size = UDim2.fromScale(1, 0.34), Parent = g })
 	end
 	UIKit.popIn(g, 0.35)
-	UIKit.sound("reward", 1, 0.5)
+	UIKit.sound("success", 1, 0.6)
 	task.delay(1.5, function()
 		if bigMsg ~= g then
 			return
@@ -754,7 +754,7 @@ local function playReveal(btn, hold)
 			c.MaxTextSize = math.floor(c.MaxTextSize * 2.3)
 		end
 	end
-	UIKit.sound("reward", 1.15, 0.6)
+	UIKit.sound("unlock", 1, 0.65)
 	TweenService:Create(gs, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 2.3 }):Play()
 	task.wait(0.45 + hold)
 	local fly = TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
@@ -1210,7 +1210,7 @@ task.spawn(function()
 				Panels.open(C, panel, true)
 				if Panels.current() == panel then
 					shopZone.panel = panel
-					UIKit.sound("open", 1.1, 0.4)
+					UIKit.sound("open", 1, 0.45)
 				end
 			end
 		end
@@ -1310,7 +1310,7 @@ function C.onVisitorClicked(model)
 	end
 	local ok, amount = Remotes.ServeVisitor:InvokeServer(model)
 	if ok then
-		UIKit.sound("reward", 1.3, 0.6)
+		UIKit.sound("coin", 1, 0.6)
 		C.toast(("😍 Happy visitor! +$%s and 2x money for %ds"):format(Config.Format(amount), Config.Museum.boostTime), "big")
 	elseif type(amount) == "string" then
 		C.toast(amount)
@@ -1336,7 +1336,7 @@ magnetBtn.Activated:Connect(function()
 	end
 	local ok, msg = Remotes.BuyMagnet:InvokeServer()
 	if ok then
-		UIKit.sound("reward", 1.2, 0.5)
+		UIKit.sound("buy", 1, 0.65)
 		UIKit.jump(magnetBtn)
 	elseif msg then
 		UIKit.shake(magnetBtn)
@@ -1373,7 +1373,7 @@ local function collectOffline()
 	local ok = Remotes:WaitForChild("ClaimOffline"):InvokeServer()
 	closeOffline()
 	if ok then
-		UIKit.sound("reward", 1, 0.8)
+		UIKit.sound("success", 1, 0.7)
 		Remotes.Teleport:InvokeServer("museum") -- (l'argent attend sur les trésors : on y va)
 	end
 end
@@ -1406,7 +1406,7 @@ local function showOffline(amount)
 		end)
 	end
 	UIKit.popIn(root, 0.3)
-	UIKit.sound("reward", 0.8, 0.6)
+	UIKit.sound("notify", 1, 0.6)
 	offlineUI = { root = root, amount = amountLabel }
 end
 -- Ouverte dès que le serveur annonce de l'argent hors ligne (pas pendant une fouille ou une ouverture) ;
@@ -1465,7 +1465,7 @@ Remotes:WaitForChild("Collected").OnClientEvent:Connect(function(list)
 			flyCoins(e.p, e.a)
 		end
 	end
-	UIKit.sound("reward", 1.8 + math.random() * 0.2, 0.3)
+	UIKit.sound("coin", 1, 0.45)
 end)
 
 -- AIMANT : le corps du joueur devient l'aimant ; un anneau au sol (seulement pour soi) montre sa portée
@@ -1570,7 +1570,7 @@ function C.teleport(where)
 	end
 	local ok, msg = remote:InvokeServer(where)
 	if ok then
-		UIKit.sound("open", 1.2, 0.4)
+		UIKit.sound("whoosh", 1, 0.55)
 	elseif msg then
 		C.toast(msg, "error")
 	end

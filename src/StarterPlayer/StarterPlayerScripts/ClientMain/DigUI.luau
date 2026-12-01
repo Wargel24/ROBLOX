@@ -246,7 +246,7 @@ function DigUI.run(C, info)
 		TweenService:Create(f, pulse, { BackgroundTransparency = 0.5 }):Play()
 		TweenService:Create(st, pulse, { Transparency = 0.6 }):Play()
 		UIKit.popIn(f, 0.3)
-		UIKit.sound("tick", 1.9, 0.35)
+		UIKit.sound("tick", 1.3, 0.35)
 		for _, bi in sn.cells do
 			senses[bi] = f
 		end
@@ -295,7 +295,7 @@ function DigUI.run(C, info)
 			return -- vide de la forme
 		end
 		Remotes.DigHit:FireServer(info.id, g)
-		UIKit.sound("dig", 0.85 + math.random() * 0.35, 0.45)
+		UIKit.sound("dig", 1, 0.55)
 		spot.Position = UDim2.fromOffset(lx, ly)
 		UIKit.burst(grid, spot, open[g] and region.hole or layerColor(cr[g]), 5)
 		if cursor then
@@ -356,12 +356,12 @@ function DigUI.run(C, info)
 			flyChunk(bx0, by0, bx1, by1, layerColor(u.l))
 			if u.k then
 				UIKit.floatText(overlay, "⚡ Lucky Strike!", Color3.fromRGB(255, 230, 80))
-				UIKit.sound("reward", 1.5, 0.4)
+				UIKit.sound("lucky", 1, 0.6)
 			end
 		end
 		for _, b in u.see or {} do
 			showUnder(b.kind, b.cells)
-			UIKit.sound("tick", 1.4, 0.4)
+			UIKit.sound("tick", 1.15, 0.4)
 		end
 		for _, sn in u.sense or {} do
 			senseGlow(sn)
@@ -373,7 +373,7 @@ function DigUI.run(C, info)
 			UIKit.corner(f, 0.12)
 			UIKit.label({ Text = def.emoji, Size = UDim2.fromScale(0.8, 0.8), Position = UDim2.fromScale(0.1, 0.1), ZIndex = 2, Parent = f })
 			UIKit.jump(f)
-			UIKit.sound("reward", 1.2, 0.7)
+			UIKit.sound("found", 1, 0.75)
 			UIKit.floatText(overlay, def.name .. " !", Config.Rarity[def.rarity].color)
 		end
 		for _, ex in u.extracted or {} do
@@ -406,7 +406,7 @@ function DigUI.run(C, info)
 			UIKit.popIn(img, 0.5)
 			UIKit.jump(base)
 			UIKit.burst(grid, holder, rar.color, 12)
-			UIKit.sound("reward", 0.8 + rar.rank * 0.15, 0.5 + rar.rank * 0.1)
+			UIKit.sound("reveal" .. rar.rank, 1, 0.8)
 			UIKit.floatText(overlay, box.name .. " !", rar.color)
 		end
 	end)
@@ -429,7 +429,7 @@ function DigUI.run(C, info)
 			local s = math.ceil(left)
 			if s ~= lastTick and s > 0 then
 				lastTick = s
-				UIKit.sound("tick", 0.7, 0.5)
+				UIKit.sound("tick", 0.85, 0.5)
 			end
 		elseif left <= 10 then
 			timerFill.BackgroundColor3 = colors.accent

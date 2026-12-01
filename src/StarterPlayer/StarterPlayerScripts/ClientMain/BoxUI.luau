@@ -105,7 +105,7 @@ function BoxUI.roulette(C, res)
 	local step = slot + gap
 	local targetX = -((winIndex - 1) * step + slot / 2) + winW / 2 + (math.random() - 0.5) * slot * 0.6
 	local duration = 1.9 + Config.Rarity[res.rarity].rank * 0.1
-	UIKit.sound("open", 1, 0.6)
+	UIKit.sound("open")
 	local tween = TweenService:Create(strip, TweenInfo.new(duration, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(targetX, 0) })
 	tween:Play()
 	local lastIdx = -1
@@ -116,7 +116,7 @@ function BoxUI.roulette(C, res)
 		if idx ~= lastIdx then
 			lastIdx = idx
 			local progress = math.clamp((os.clock() - t0) / duration, 0, 1)
-			UIKit.sound("tick", 1 + progress * 0.8, 0.35)
+			UIKit.sound("tick", 1 + progress * 0.35, 0.4)
 		end
 	end)
 	local function skip()
@@ -137,7 +137,7 @@ function BoxUI.roulette(C, res)
 	if winSlot then
 		UIKit.jump(winSlot)
 	end
-	UIKit.sound("reward", 0.7 + rar.rank * 0.2, 0.4 + rar.rank * 0.15)
+	UIKit.sound("reveal" .. rar.rank, 1, 0.8)
 	task.wait(0.35)
 	overlay:Destroy()
 end
@@ -308,7 +308,7 @@ function BoxUI.showCard(C, res, sequence)
 			if not levelBox.Parent then
 				return
 			end
-			UIKit.sound("place", 0.8, 0.7)
+			UIKit.sound("place", 0.9, 0.7)
 			UIKit.burst(overlay, levelBox, rar.color, 12)
 			-- la carte encaisse le choc
 			TweenService:Create(card, TweenInfo.new(0.06, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 1, true), { Position = UDim2.fromOffset(center.X, center.Y - UIKit.px(10)) }):Play()
@@ -373,7 +373,7 @@ function BoxUI.showCard(C, res, sequence)
 	if isNew then
 		local locked, stamp, lock = lockedCard(C, overlay, def, rar, center, S)
 		UIKit.popIn(locked, 0.5)
-		UIKit.sound("open", 0.8, 0.5)
+		UIKit.sound("open", 0.9, 0.6)
 		local skipped = false -- (plus de saut au toucher : seul le bouton Skip de la roue saute, retour de l'auteur 2026-12-01)
 		local function pause(t)
 			local t1 = os.clock()
@@ -387,7 +387,7 @@ function BoxUI.showCard(C, res, sequence)
 				local a = (i % 2 == 0 and -1 or 1) * (3 + i * 1.5)
 				TweenService:Create(locked, TweenInfo.new(0.07, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 0, true), { Rotation = a }):Play()
 				UIKit.jump(lock)
-				UIKit.sound("tick", 0.9 + i * 0.15, 0.45)
+				UIKit.sound("tick", 0.95 + i * 0.07, 0.5)
 				if not pause(0.16) then
 					break
 				end
@@ -397,7 +397,7 @@ function BoxUI.showCard(C, res, sequence)
 		if not skipped then
 			-- Le cadenas s'ouvre et s'envole, le tampon tombe
 			lock.Text = "🔓"
-			UIKit.sound("place", 1.1, 0.6)
+			UIKit.sound("unlock", 1, 0.7)
 			UIKit.burst(overlay, lock, Color3.fromRGB(255, 220, 60), 10)
 			local out = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 			TweenService:Create(lock, out, { Position = UDim2.fromScale(0.5, -0.15), Rotation = 25, TextTransparency = 1 }):Play()
@@ -420,7 +420,7 @@ function BoxUI.showCard(C, res, sequence)
 		beams.Visible = true
 		UIKit.popIn(beams, 0.3)
 		UIKit.burst(overlay, card, rar.color, 14)
-		UIKit.sound("reward", 0.9 + rar.rank * 0.15, 0.5)
+		UIKit.sound("reveal" .. rar.rank, 1, 0.8)
 		if sticker then
 			UIKit.popIn(sticker, 0.2)
 		end
@@ -429,7 +429,7 @@ function BoxUI.showCard(C, res, sequence)
 				if researchBox.Parent then
 					researchBox.Visible = true
 					UIKit.popIn(researchBox, 0.3)
-					UIKit.sound("ui", 1.2, 0.4)
+					UIKit.sound("ui")
 				end
 			end)
 		end
@@ -484,7 +484,7 @@ function BoxUI.showCard(C, res, sequence)
 		fly.Completed:Wait()
 		UIKit.jump(target)
 		UIKit.burst(C.gui, target, rar.color, 8)
-		UIKit.sound("ui", 1.4, 0.45)
+		UIKit.sound("ui")
 	else
 		local sc = UIKit.getScale(card)
 		TweenService:Create(sc, fade, { Scale = 0 }):Play()

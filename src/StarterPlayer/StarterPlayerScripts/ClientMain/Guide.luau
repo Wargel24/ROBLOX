@@ -663,7 +663,7 @@ local function showPopup(n)
 	UIKit.corner(fill, 0.5)
 	TweenService:Create(fill, TweenInfo.new(POPUP_TIME, Enum.EasingStyle.Linear), { Size = UDim2.fromScale(0, 1) }):Play()
 	UIKit.popIn(card, 0.2)
-	UIKit.sound("reward", 1.3, 0.45)
+	UIKit.sound("notify", 1, 0.5)
 	pop.card, pop.key = card, n.key
 	pop.last[n.key] = os.clock()
 	close.Activated:Connect(closePopup)

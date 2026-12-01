@@ -1,0 +1,26 @@
+-- Généré par assets/audio/make_sounds.py : ne pas modifier à la main.
+-- { début (s), durée (s) } de chaque son dans le sprite audio (UIKit.SFX_SPRITE).
+return {
+	ui = { 0.1, 0.34 },
+	open = { 0.84, 0.7 },
+	tick = { 1.94, 0.07 },
+	dig1 = { 2.41, 0.31 },
+	dig2 = { 3.12, 0.31 },
+	dig3 = { 3.83, 0.31 },
+	coin = { 4.54, 0.85 },
+	place = { 5.79, 0.85 },
+	success = { 7.04, 1.05 },
+	buy = { 8.49, 1.15 },
+	levelup = { 10.04, 1.25 },
+	notify = { 11.69, 1.25 },
+	unlock = { 13.34, 1.15 },
+	whoosh = { 14.89, 0.95 },
+	lucky = { 16.2399, 1.3266 },
+	found = { 17.9665, 1.25 },
+	reveal1 = { 19.6165, 1.05 },
+	reveal2 = { 21.0665, 1.35 },
+	reveal3 = { 22.8165, 2.0001 },
+	reveal4 = { 25.2166, 2.8292 },
+	fanfare = { 28.4458, 3.65 },
+	error = { 32.4957, 0.75 },
+}
