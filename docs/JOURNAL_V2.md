@@ -650,3 +650,18 @@ Non vérifié : téléphone (position du 🏃 près du bouton Saut), une vraie f
 | Règles | 4 foreuses (`Config.Drills`) : débloquer $5K / $200K / $10M / $500M, commence Common (verte), améliorer × 40 / × 2 000 / × 100 000 jusqu'à Legendary. Une caisse de sa rareté (Basic → Legendary) du monde choisi toutes les 90 / 120 / 150 / 180 s, dans les box du joueur (arrêt à 25 box). Gardées au prestige. Hors ligne : une seule caisse par foreuse au retour |
 | Rendu | `DrillService` : portique, foreuse teintée à la couleur de sa rareté qui tourne (moteur HingeConstraint, plus vite selon la rareté), terre qui gicle, voyant ; pupitre incliné devant : `DRILL n`, rareté, « Epic Crate in 1:25 », bouton UNLOCK / UPGRADE (vert si assez d'argent) ; ProximityPrompt (E / bouton tactile) |
 | Tests | achat sans argent refusé, déblocage + améliorations, foreuse 9 refusée, `readyDrills` → 2 Basic + 1 Epic, selftest PASS, selftestBroken 17/16 |
+
+## 2026-12-01 — Retours de l'auteur (2) : DAYPASS, Index « ! », fouille, foreuses, ascenseur
+
+| Demande | Fait |
+|---|---|
+| DAYPASS | Bouton doré 🎁 « DAYPASS » à droite de Store (pastille « ! » quand c'est prêt). Fenêtre « Daily Rewards » façon capture : jours 1-6 en deux rangées, jour 7 en grand à droite (fond arc-en-ciel, « Mystery Prize! » + silhouette noire tant qu'on n'y est pas), tuiles en dégradé avec rayons, « Claim! » sur le jour à prendre, ✅ sur les jours pris, bouton « Claim today! » ou « Next reward in 19h 59m ». Récompenses dans `Config.Daily` : argent (10 min puis 1 h de revenus, minimum 500 / 5K), Rare Crate, +3 recherche, Epic Crate, +1 permis, Legendary Crate. On réclame soi-même (remote `ClaimDaily`) : plus de box offerte d'office à la connexion. Pas de « tout débloquer » payant |
+| Index | Titre « INDEX » (panneau et bouton). Pastille « ! » ronde blanche sur rouge sur chaque objet trouvé pas encore survolé (ou touché sur téléphone), et sur l'onglet de son monde ; le bouton INDEX compte ces objets. Mémorisé dans la sauvegarde (`data.seen`, remote `MarkSeen`) ; anciennes parties : tout ce qui est déjà trouvé compte comme vu ; remis à zéro au prestige |
+| Trésor trouvé seul en fouillant | `Config.Dig.looseArtifactChance = 0` : on ne trouve un objet qu'en ouvrant une caisse |
+| Caisse dans la grille de fouille | Plus d'emoji 📦 : icône 3D de la caisse à la couleur de sa rareté (`Config.Icons.box_<type>`), avec l'emoji du monde en coin ; une grande caisse posée sur toutes ses cases quand elle est dégagée |
+| Fouille plus courte | `Config.Dig.baseTime` 20 → 15 s |
+| Foreuses | D1 (la moins chère, $5K) à gauche vu depuis le musée, D4 ($500M) à droite (`BuildMap` + emplacements inversés dans la place) |
+| Ascenseur | Fenêtre plus grande ; chaque étage montre tous ses objets côte à côte (icônes sur fond de rareté, les plus rares d'abord, bande qui défile s'il y en a beaucoup) |
+
+Tests (Play) : `selftest` ✅ PASS ; `saveTest` ✅ 15/15 ; DAYPASS (réclamer jour 1 → +$500, ✅, compte à rebours, 2e réclamation refusée) ✅ ; Index (« ! » objets + monde, disparaissent au survol) ✅ ; fouille 15 s, caisse verte avec 🏖️, « +2 CRATES » ✅ ; foreuses $5K → $500M de gauche à droite ✅ ; ascenseur 6 objets côte à côte ✅ ; console : aucune erreur de script.
+Non vérifié : téléphone (toucher une carte de l'Index), jours 2 à 7 réclamés en vrai (il faut attendre 20 h).

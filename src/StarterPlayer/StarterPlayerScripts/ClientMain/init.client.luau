@@ -251,10 +251,21 @@ end
 -- Flanc droit : seulement Research et Index (la carte s'ouvre au moment de creuser, le panneau du
 -- musée depuis l'entrée de son musée)
 local researchBtn, researchBadge = sideButton("🔬", "Research", 1, UIKit.Vivid.purple)
-local indexBtn, indexBadge = sideButton("📖", "Index", 2, UIKit.Vivid.blue)
+local indexBtn, indexBadge = sideButton("📖", "INDEX", 2, UIKit.Vivid.blue)
 
--- BOUTIQUE : juste au-dessus de l'argent (plus de bouton Friends) -----------------------
-local storeBtn = iconButton("🛒", "Store", stats, UIKit.Vivid.gold, { LayoutOrder = 1, Size = UDim2.fromScale(0.21, 0.27) })
+-- BOUTIQUE + DAYPASS (récompenses quotidiennes) : juste au-dessus de l'argent, côte à côte -----------
+local shopRow = UIKit.new("Frame", { Name = "ShopRow", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 0.27), LayoutOrder = 1, Parent = stats })
+UIKit.new("UIListLayout", {
+	FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
+	Padding = UDim.new(0.02, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = shopRow,
+})
+local storeBtn = iconButton("🛒", "Store", shopRow, UIKit.Vivid.gold, { LayoutOrder = 1, Size = UDim2.fromScale(0.21, 1) })
+local dailyBtn = iconButton("🎁", "DAYPASS", shopRow, UIKit.Vivid.gold, { LayoutOrder = 2, Size = UDim2.fromScale(0.21, 1) })
+local dailyBadge = UIKit.badge(dailyBtn)
+dailyBadge.Text = "!"
+dailyBadge.TextColor3 = Color3.new(1, 1, 1)
+dailyBadge.Size = UDim2.fromScale(0.36, 0.36)
+dailyBadge.Position = UDim2.fromScale(0.92, 0.04)
 
 -- BOUTON CREUSER ----------------------------------------------------------
 local digBtn = UIKit.chunky({
@@ -435,6 +446,23 @@ end
 
 function C.totalBoxes(st)
 	local t = 0
+-- Objet trouvé mais pas encore regardé dans l'Index (C.seenLocal : regardé, le serveur n'a pas encore répondu)
+C.seenLocal = {}
+function C.isUnseen(id)
+	local st = C.state
+	return st ~= nil and st.artifacts[id] ~= nil and not (st.seen and st.seen[id]) and not C.seenLocal[id]
+end
+function C.markSeen(id)
+	if C.seenLocal[id] then
+		return
+	end
+	C.seenLocal[id] = true
+	Remotes.MarkSeen:FireServer(id)
+	if C.state then
+		C.refresh()
+	end
+end
+
 	for _, c in st.boxes do
 		t += c
 	end
@@ -567,16 +595,18 @@ local function refreshHud(st)
 
 	researchBadge.Visible = C.affordableNode(st) ~= nil
 	researchBadge.Text = "!"
-	-- Index : « ! » quand un nouvel objet a été trouvé depuis la dernière visite
-	local found = 0
-	for _ in st.artifacts do
-		found += 1
+	dailyBtn.Visible = t >= 5
+	local dailyReady = st.daily ~= nil and st.daily.ready == true
+	dailyBadge.Visible = dailyReady -- (pastille seulement : un seul signal fort à la fois)
+	-- Index : nombre d'objets trouvés pas encore regardés dans l'Index
+	local unseen = 0
+	for id in st.artifacts do
+		if C.isUnseen(id) then
+			unseen += 1
+		end
 	end
-	if C.indexSeen == nil or found < C.indexSeen then
-		C.indexSeen = found
-	end
-	indexBadge.Visible = found > C.indexSeen
-	indexBadge.Text = tostring(found - C.indexSeen)
+	indexBadge.Visible = unseen > 0
+	indexBadge.Text = tostring(unseen)
 
 	local txt = TUTORIAL_TEXT[t]
 	if t == 2 and st.depositsReady == 0 then
@@ -671,6 +701,12 @@ Remotes.State.OnClientEvent:Connect(function(st)
 		hud.Visible = not C.busy
 		if st.tutorial == 0 then
 			-- Nouveau joueur posé devant le bac : la caméra se place derrière lui, le bac droit devant
+	-- Vu en local : on l'oublie quand le serveur l'a confirmé ou que l'objet n'est plus à nous (prestige)
+	for id in C.seenLocal do
+		if (st.seen and st.seen[id]) or not st.artifacts[id] then
+			C.seenLocal[id] = nil
+		end
+	end
 			task.spawn(function()
 				local site = workspace:WaitForChild("Map"):WaitForChild("DigSite", 5)
 				local hrp
@@ -827,8 +863,6 @@ researchBtn.Activated:Connect(function()
 end)
 indexBtn.Activated:Connect(function()
 	Panels.open(C, "index")
-	C.indexSeen = nil -- recalculé au prochain rafraîchissement
-	C.refresh()
 end)
 storeBtn.Activated:Connect(function()
 	Panels.open(C, "store")
@@ -845,6 +879,9 @@ function C.teleport(where)
 	end
 	local ok, msg = remote:InvokeServer(where)
 	if ok then
+dailyBtn.Activated:Connect(function()
+	Panels.open(C, "daily")
+end)
 		UIKit.sound("open", 1.2, 0.4)
 	elseif msg then
 		C.toast(msg, "error")

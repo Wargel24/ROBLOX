@@ -43,10 +43,10 @@ Vérifier les textes : `python tools/check_texts.py` doit répondre 0 chaîne fr
 | Emplacement Studio | Rôle |
 |---|---|
 | `ReplicatedStorage.Config` | Tout l'équilibrage : raretés, box, régions, artefacts, nœuds de l'arbre, prix, `Config.Format` |
-| `ReplicatedStorage.Remotes` | RemoteFunctions : StartDig, BuyNode, BuyWorker, UnlockRegion, SelectRegion, Prestige, ServeVisitor, Teleport, PlaceItem, StoreItem, SetHotbar, DropBox, OpenDeposit, Elevator. RemoteEvents : DigHit, EndDig, DigUpdate, DigEnded, State, Notify |
+| `ReplicatedStorage.Remotes` | RemoteFunctions : StartDig, BuyNode, BuyWorker, UnlockRegion, SelectRegion, Prestige, ServeVisitor, Teleport, PlaceItem, StoreItem, SetHotbar, DropBox, OpenDeposit, Elevator, BuyUpgrade, ClaimDaily. RemoteEvents : DigHit, EndDig, DigUpdate, DigEnded, State, Notify, MarkSeen |
 | `ServerScriptService.Main` | Point d'entrée serveur : charge les services (`Init(S)` puis `Start()`), arrivée/départ des joueurs, outil `StudioDebug` |
 | `ServerScriptService.Services.DataService` | DataStore `FouillesMusee_v2`, clé `p_<UserId>`, autosave 60 s. Sûreté : `UpdateAsync` + verrou de session `_lock` (serveur + heure, jamais dans la partie en mémoire) ; une partie non lue n'est jamais sauvegardée (`Load` renvoie nil → `Main` expulse « rejoin ») ; seule l'erreur « Studio sans accès aux API » coupe le DataStore |
-| `ServerScriptService.Services.ProgressionService` | Effets des nœuds (à niveaux), revenus, état envoyé au client (max 5/s), arbre, barre d'objets (`SetHotbar`), régions, prestige, récompense du jour, hors ligne |
+| `ServerScriptService.Services.ProgressionService` | Effets des nœuds (à niveaux), revenus, état envoyé au client (max 5/s), arbre, barre d'objets (`SetHotbar`), régions, prestige, récompenses quotidiennes à réclamer (`ClaimDaily`, `Config.Daily`, fenêtre DAYPASS), objets vus dans l'Index (`MarkSeen`, `data.seen`), hors ligne |
 | `ServerScriptService.Services.DigService` | Grille générée côté serveur, coups « à couches » validés, limite de coups/s, ouvriers, tutoriel |
 | `ServerScriptService.Services.BoxService` | Box déposées à l'arrière (`DropBox`, minuteur, `OpenDeposit`), tirage, pity, doublons → niveaux, collections, permis |
 | `ServerScriptService.Services.MuseumService` | Plots, objets posés librement au sol (`PlaceItem`/`StoreItem`), étages + ascenseur (`Elevator`), rendu des box déposées, toit plat en tôle + plafonniers (posé sur le dernier étage), petits visiteurs (tombent de la trappe du plafond et y remontent), bulles d'envie, likes, remote Teleport |

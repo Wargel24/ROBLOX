@@ -53,7 +53,6 @@ local function onPlayerAdded(player)
 	end
 	S.Progression.ApplyOffline(player, data)
 	data.lastOnline = os.time()
-	S.Progression.CheckDaily(player, data)
 	S.Museum.Refresh(player)
 	S.Progression.MarkDirty(player)
 end

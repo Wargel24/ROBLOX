@@ -253,6 +253,7 @@ function Progression.BuildState(player, data)
 		regions = data.regions,
 		nodes = data.nodes,
 		artifacts = data.artifacts,
+		seen = data.seen,
 		inventory = data.inventory,
 		placed = data.placed,
 		hotbar = data.hotbar,
@@ -266,6 +267,16 @@ function Progression.BuildState(player, data)
 		effects = e,
 		income = Progression.IncomePerSecond(data) * S.Museum.GetBoost(player),
 		boostLeft = S.Museum.GetBoostLeft(player),
+		daily = (function()
+			local day, ready, left = Progression.DailyStatus(data)
+			local money = {}
+			for i, r in Config.Daily.rewards do
+				if r.kind == "money" then
+					money[tostring(i)] = Progression.DailyMoney(data, r)
+				end
+			end
+			return { day = day, ready = ready and data.tutorial >= 5, left = left, money = money }
+		end)(),
 		-- Visiteurs par minute (il n'en vient que s'il y a des objets exposés)
 		visitorsPerMin = next(data.placed) ~= nil and 60 / Progression.VisitorInterval(data) or 0,
 		multiplier = Progression.IncomeMultiplier(data),
@@ -296,27 +307,57 @@ local function updateLeaderstats(player, data)
 	ls.Floors.Value = data.prestige + 1
 end
 
--- Récompense quotidienne : une box gratuite, de plus en plus rare sur 7 jours
-function Progression.CheckDaily(player, data)
-	if data.tutorial < 5 then
-		return
-	end
+-- RÉCOMPENSES QUOTIDIENNES (fenêtre DAYPASS) : on réclame soi-même (bouton « Claim today! »), une fois
+-- toutes les Config.Daily.cooldownHours ; au-delà de streakHours sans réclamer, on repart du jour 1.
+-- Renvoie le jour (1..7) à réclamer ou le dernier réclamé, si c'est prêt, et les secondes restantes.
+function Progression.DailyStatus(data)
+	local D = Config.Daily
 	local now = os.time()
-	local since = now - data.daily.last
-	if since < 20 * 3600 then
-		return
+	local since = now - (data.daily.last or 0)
+	local n = #D.rewards
+	local streak = data.daily.streak or 0
+	if since >= D.cooldownHours * 3600 then
+		local nextStreak = (since <= D.streakHours * 3600) and streak + 1 or 1
+		return ((nextStreak - 1) % n) + 1, true, 0, nextStreak
 	end
-	if since <= 48 * 3600 then
-		data.daily.streak += 1
-	else
-		data.daily.streak = 1
+	return ((math.max(streak, 1) - 1) % n) + 1, false, D.cooldownHours * 3600 - since, streak
+end
+
+-- Argent d'une récompense « money » : `minutes` de revenus du musée (sans le boost), au moins `min`
+function Progression.DailyMoney(data, reward)
+	return math.max(reward.min or 0, math.floor(Progression.IncomePerSecond(data) * 60 * (reward.minutes or 0)))
+end
+
+function Progression.ClaimDaily(player, data)
+	if data.tutorial < 5 then
+		return false, "Finish the tutorial first!"
 	end
-	data.daily.last = now
-	local kind = Config.DailyBoxes[((data.daily.streak - 1) % #Config.DailyBoxes) + 1]
-	table.insert(data.boxes, { k = kind, r = data.currentRegion })
-	Progression.HotbarAdd(data, "b:" .. Config.BoxKey(kind, data.currentRegion))
-	Progression.Notify(player, ("🎁 Day %d: a free %s!"):format(data.daily.streak, Config.Boxes[kind].name), "big")
+	local day, ready, _, nextStreak = Progression.DailyStatus(data)
+	if not ready then
+		return false, "Come back tomorrow for your next reward!"
+	end
+	local r = Config.Daily.rewards[day]
+	data.daily.streak = nextStreak
+	data.daily.last = os.time()
+	local text
+	if r.kind == "money" then
+		local amount = Progression.DailyMoney(data, r)
+		Progression.Earn(data, amount)
+		text = "+$" .. Config.Format(amount)
+	elseif r.kind == "crate" then
+		table.insert(data.boxes, { k = r.crate, r = data.currentRegion })
+		Progression.HotbarAdd(data, "b:" .. Config.BoxKey(r.crate, data.currentRegion))
+		text = "a free " .. Config.Boxes[r.crate].name
+	elseif r.kind == "research" then
+		data.research += r.amount
+		text = ("+%d research 🧪"):format(r.amount)
+	elseif r.kind == "permits" then
+		data.permits += r.amount
+		text = ("+%d permit 📜"):format(r.amount)
+	end
+	Progression.Notify(player, ("🎁 Day %d: %s!"):format(day, text), "big")
 	Progression.MarkDirty(player)
+	return true, day
 end
 
 function Progression.ApplyOffline(player, data)
@@ -336,6 +377,7 @@ local function doPrestige(player, data)
 	data.permits += 1
 	data.money = 0
 	data.artifacts = {}
+	data.seen = {}
 	data.inventory = {}
 	data.placed = {}
 	data.hotbar = {}
@@ -392,8 +434,7 @@ function Progression.Start()
 		data[cur] -= cost
 		data.nodes[nodeId] = 1
 		if data.tutorial == 4 then
-			data.tutorial = 5 -- tutoriel terminé
-			Progression.CheckDaily(player, data)
+			data.tutorial = 5 -- tutoriel terminé (le bouton DAYPASS apparaît, prêt à réclamer)
 		end
 		Progression.MarkDirty(player)
 		return true
@@ -507,6 +548,24 @@ function Progression.Start()
 		Progression.MarkDirty(player)
 		return true
 	end
+
+	Remotes.ClaimDaily.OnServerInvoke = function(player)
+		local data = S.Data.Get(player)
+		if not data then
+			return false
+		end
+		return Progression.ClaimDaily(player, data)
+	end
+
+	-- Index : l'objet a été regardé (survol / toucher) : sa pastille « ! » disparaît
+	Remotes.MarkSeen.OnServerEvent:Connect(function(player, id)
+		local data = S.Data.Get(player)
+		if not data or type(id) ~= "string" or not data.artifacts[id] or data.seen[id] then
+			return
+		end
+		data.seen[id] = true
+		Progression.MarkDirty(player)
+	end)
 
 	Remotes.Prestige.OnServerInvoke = function(player)
 		local data = S.Data.Get(player)

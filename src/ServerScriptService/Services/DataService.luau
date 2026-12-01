@@ -55,7 +55,8 @@ local function defaultData()
 		tutorial = 0,
 		collections = {}, -- ["1"] = true
 		firstLegendary = false,
-		daily = { last = 0, streak = 0 },
+		daily = { last = 0, streak = 0 }, -- last = heure de la dernière récompense réclamée (fenêtre DAYPASS)
+		seen = {}, -- [id] = true : objets déjà regardés dans l'Index (sinon pastille « ! »)
 		lastOnline = os.time(),
 		stats = { digs = 0, opened = 0, visitors = 0, earned = 0 }, -- visitors/earned : classements
 		likes = 0, -- likes reçus par le musée (classement)
@@ -240,7 +241,14 @@ function Data.Load(player)
 	if type(loaded) == "table" then
 		loaded = table.clone(loaded)
 		loaded._lock = nil
+		local hadSeen = type(loaded.seen) == "table"
 		data = reconcile(migrate(loaded), defaultData())
+		if not hadSeen then
+			-- Ancienne partie : tout ce qui est déjà trouvé compte comme vu (pas de pluie de « ! »)
+			for id in data.artifacts do
+				data.seen[id] = true
+			end
+		end
 	else
 		data = defaultData()
 	end

@@ -60,11 +60,11 @@ function DigUI.run(C, info)
 	local timerText = UIKit.text({ Text = "", Outline = true, Max = 26, Size = UDim2.fromScale(1, 1), Parent = timerBack })
 
 	local foundLabel = UIKit.text({
-		Text = "📦 0", Outline = true, Max = 30, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.14), Size = UDim2.fromScale(0.3, 0.045),
+		Text = "🧰 0", Outline = true, Max = 30, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.14), Size = UDim2.fromScale(0.3, 0.045),
 		TextColor3 = UIKit.Role.special, Visible = not info.tutorial, Parent = overlay,
 	})
 	if info.workers and info.workers > 0 then
-		foundLabel.Text = ("📦 0   ·   👷 ×%d"):format(info.workers)
+		foundLabel.Text = ("🧰 0   ·   👷 ×%d"):format(info.workers)
 	end
 
 	-- Grille
@@ -151,6 +151,18 @@ function DigUI.run(C, info)
 		UIKit.pulse(c.btn, true)
 	end
 
+	-- Caisse découverte : l'icône 3D de la caisse à la couleur de sa rareté (Config.Icons.box_<type>), avec
+	-- l'emoji du monde où l'on creuse en coin (retour de l'auteur 2026-12-01 : plus d'emoji 📦)
+	local function crateImage(kind, parent, transparency)
+		local img = UIKit.new("ImageLabel", {
+			Name = "Crate", BackgroundTransparency = 1, Image = Config.Icons["box_" .. kind] or "", ScaleType = Enum.ScaleType.Fit,
+			ImageTransparency = transparency or 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(0.92, 0.92), ZIndex = 4, Parent = parent,
+		})
+		UIKit.label({ Text = region.emoji, TextTransparency = transparency or 0, AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1, 1), Size = UDim2.fromScale(0.36, 0.36), ZIndex = 5, Parent = img })
+		return img
+	end
+
 	local updConn = Remotes.DigUpdate.OnClientEvent:Connect(function(id, u)
 		if id ~= info.id then
 			return
@@ -176,8 +188,9 @@ function DigUI.run(C, info)
 			if u.box then
 				local rc = Config.Rarity[Config.Boxes[u.box].rarity].color
 				cell.btn.BackgroundColor3 = rc:Lerp(Color3.new(0, 0, 0), 0.45)
-				cell.icon.Text = "📦"
-				cell.icon.TextTransparency = 0.35
+				if not cell.btn:FindFirstChild("Crate") then
+					crateImage(u.box, cell.btn, 0.45)
+				end
 				UIKit.sound("tick", 1.4, 0.4)
 			elseif u.artifact then
 				local def = Config.ArtifactsById[u.artifact]
@@ -200,18 +213,36 @@ function DigUI.run(C, info)
 		end
 		if u.extracted then
 			foundCount += 1
-			foundLabel.Text = "📦 " .. foundCount .. ((info.workers and info.workers > 0) and ("   ·   👷 ×" .. info.workers) or "")
+			foundLabel.Text = "🧰 " .. foundCount .. ((info.workers and info.workers > 0) and ("   ·   👷 ×" .. info.workers) or "")
 			local box = Config.Boxes[u.extracted.kind]
 			local rar = Config.Rarity[box.rarity]
-			for k, ci in u.extracted.cells do
+			-- Une seule grande caisse posée sur toutes ses cases
+			local lo, hi
+			for _, ci in u.extracted.cells do
 				local c = cells[ci]
 				if c then
 					c.btn.BackgroundColor3 = rar.color
-					c.icon.TextTransparency = 0
-					c.icon.Text = k == 1 and "📦" or ""
+					c.icon.Text = ""
+					local old = c.btn:FindFirstChild("Crate")
+					if old then
+						old:Destroy()
+					end
+					local p0, p1 = c.btn.AbsolutePosition, c.btn.AbsolutePosition + c.btn.AbsoluteSize
+					lo = lo and Vector2.new(math.min(lo.X, p0.X), math.min(lo.Y, p0.Y)) or p0
+					hi = hi and Vector2.new(math.max(hi.X, p1.X), math.max(hi.Y, p1.Y)) or p1
 					UIKit.jump(c.btn)
 					UIKit.burst(overlay, c.btn, rar.color, 8)
 				end
+			end
+			if lo then
+				local holder = UIKit.new("Frame", {
+					Name = "CrateFound", BackgroundTransparency = 1, Position = UDim2.fromOffset(lo.X - overlay.AbsolutePosition.X, lo.Y - overlay.AbsolutePosition.Y),
+					Size = UDim2.fromOffset(hi.X - lo.X, hi.Y - lo.Y), ZIndex = 6, Parent = overlay,
+				})
+				local img = crateImage(u.extracted.kind, holder, 0)
+				img.SizeConstraint = (hi.X - lo.X) > (hi.Y - lo.Y) and Enum.SizeConstraint.RelativeYY or Enum.SizeConstraint.RelativeXX
+				img.Size = UDim2.fromScale(1, 1)
+				UIKit.popIn(img, 0.5)
 			end
 			UIKit.sound("reward", 0.8 + rar.rank * 0.15, 0.5 + rar.rank * 0.1)
 			UIKit.floatText(overlay, box.name .. " !", rar.color)

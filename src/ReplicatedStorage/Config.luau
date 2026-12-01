@@ -47,19 +47,35 @@ Config.Boxes = {
 
 Config.MaxLevel = 5
 Config.Pity = 30 -- Épique garantie toutes les 30 box sans Épique
-Config.DailyBoxes = { "Basic", "Basic", "Rare", "Rare", "Epic", "Epic", "Legendary" }
+-- RÉCOMPENSES QUOTIDIENNES (bouton DAYPASS, fenêtre des 7 jours) : on réclame une fois par jour (après
+-- `cooldownHours`) ; manquer plus de `streakHours` depuis la dernière réclamation remet au jour 1.
+-- kind : "money" (`minutes` de revenus du musée, au moins `min`), "crate" (type de caisse, monde actuel),
+-- "research" / "permits" (`amount`). Jour 7 = gros lot, caché (« ??? ») tant qu'on n'y est pas.
+Config.Daily = {
+	cooldownHours = 20,
+	streakHours = 48,
+	rewards = {
+		{ kind = "money", minutes = 10, min = 500, title = "Money" },
+		{ kind = "crate", crate = "Rare", title = "Rare Crate" },
+		{ kind = "research", amount = 3, title = "+3 Research" },
+		{ kind = "money", minutes = 60, min = 5000, title = "Money" },
+		{ kind = "crate", crate = "Epic", title = "Epic Crate" },
+		{ kind = "permits", amount = 1, title = "+1 Permit" },
+		{ kind = "crate", crate = "Legendary", title = "Legendary Crate!" },
+	},
+}
 Config.CollectionBonus = 0.10 -- +10 % de revenus par collection complète
 
 -- FOUILLE -------------------------------------------------------------------
 Config.Dig = {
 	gridSize = 6,
 	tutorialSize = 3,
-	baseTime = 20,
+	baseTime = 15, -- secondes d'une fouille au début (retour de l'auteur 2026-12-01 : plus court)
 	-- Coups « à couches » : avec 2 couches de 2 PV et 1,25 de dégâts, le 1er coup enlève la moitié de
 	-- la 1re couche, le 2e la finit et entame la 2e, il en faut encore 2 pour vider la case (4 coups).
 	baseDamage = 1.25,
 	maxHitsPerSecond = 14, -- anti-autoclicker
-	looseArtifactChance = 0.5, -- artefact enterré seul, sans box
+	looseArtifactChance = 0, -- artefact enterré seul, sans caisse : désactivé (on ne trouve un objet qu'en ouvrant une caisse)
 }
 
 -- DÉPLACEMENT : sprint (Maj sur PC, bouton 🏃 sur téléphone), retour de l'auteur 2026-12-01

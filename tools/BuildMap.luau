@@ -115,13 +115,13 @@ local remotes = Instance.new("Folder")
 remotes.Name = "Remotes"
 for _, n in {
 	"StartDig", "BuyNode", "BuyWorker", "UnlockRegion", "SelectRegion", "Prestige", "ServeVisitor", "Teleport",
-	"PlaceItem", "StoreItem", "SetHotbar", "DropBox", "OpenDeposit", "Elevator", "BuyUpgrade",
+	"PlaceItem", "StoreItem", "SetHotbar", "DropBox", "OpenDeposit", "Elevator", "BuyUpgrade", "ClaimDaily",
 } do
 	local r = Instance.new("RemoteFunction")
 	r.Name = n
 	r.Parent = remotes
 end
-for _, n in { "DigHit", "EndDig", "DigUpdate", "DigEnded", "State", "Notify" } do
+for _, n in { "DigHit", "EndDig", "DigUpdate", "DigEnded", "State", "Notify", "MarkSeen" } do
 	local r = Instance.new("RemoteEvent")
 	r.Name = n
 	r.Parent = remotes
@@ -778,7 +778,8 @@ for idx = 1, 6 do
 	local drills = Instance.new("Folder")
 	drills.Name = "DrillSlots"
 	drills.Parent = back
-	for i, x in { -24, -8, 8, 24 } do
+	-- D1 (la moins chère) à GAUCHE vu depuis le musée (on regarde vers +Z : la gauche est +X)
+	for i, x in { 24, 8, -8, -24 } do
 		local slot = P({ Name = "D" .. i, Size = Vector3.new(12, 0.2, 12), CFrame = L(x, GROUND + 0.1, backEnd - 14), Color = Color3.fromRGB(255, 125, 0), Transparency = 0.2, Parent = drills })
 		slot:SetAttribute("DrillIndex", i)
 	end

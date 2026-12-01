@@ -964,7 +964,7 @@ local RENDER = {
 	map = { title = "🗺️ Where do you dig?", render = renderMap, key = keyMap, w = 1.7, h = 0.8 },
 	shop = { title = "🏛️ My Museum", render = renderShop, key = keyShop, w = 1.3, h = 0.8 },
 	upgrades = { title = "⬆️ Upgrades", render = renderUpgrades, key = keyUpgrades, w = 1.2, h = 0.7 },
-	index = { title = "📖 Item Index", render = renderIndex, key = keyIndex, w = 1.6, h = 0.88 },
+	index = { title = "📖 INDEX", render = renderIndex, key = keyIndex, w = 1.6, h = 0.88 },
 	store = { title = "⭐ Store", render = renderStore, w = 1.3, h = 0.75 },
 }
 
@@ -985,6 +985,27 @@ function Panels.open(C, name)
 	end
 	current = { name = name, dim = dim, content = content, render = def.render, keyFn = def.key }
 	current.key = def.key and def.key(C)
+	-- Pastille « ! » ronde, blanche sur fond rouge (objet trouvé pas encore regardé, et son monde)
+	local function bang(parent, size)
+		local b = UIKit.badge(parent)
+		b.Text = "!"
+		b.TextColor3 = Color3.new(1, 1, 1)
+		b.Size = UDim2.fromScale(size, size)
+		b.Position = UDim2.fromScale(0.94, 0.08)
+		b.Visible = true
+		b.ZIndex = 8
+		return b
+	end
+	local tabBangs = {}
+	local function regionUnseen(i)
+		for _, id in Config.ArtifactsByRegion[i].all do
+			if C.isUnseen(id) then
+				return true
+			end
+		end
+		return false
+	end
+
 	def.render(C, content)
 end
 
@@ -1016,26 +1037,30 @@ function Panels.floors(C, plotIndex, here)
 	local plot = workspace.Plots:FindFirstChild("Plot" .. tostring(plotIndex))
 	local built = plot and (plot:GetAttribute("FloorsBuilt") or 0) or 0
 	Panels.close()
-	local dim, content = makePanel(C, "⬆️ Elevator", 0.9, 0.72)
+	-- Plus grand qu'avant : chaque étage montre TOUS ses objets côte à côte (retour de l'auteur 2026-12-01)
+	local dim, content = makePanel(C, "⬆️ Elevator", 1.5, 0.86)
 	current = { name = "floors", dim = dim, content = content, render = function() end }
 	local total = built + 2 -- les étages construits + le prochain, verrouillé
-	local h = math.min(0.2, 0.94 / total)
+	local h = math.min(0.24, 0.98 / total)
+		if regionUnseen(i) then
+			tabBangs[i] = bang(tab, 0.5)
+		end
 	for k = total - 1, 0, -1 do
 		local y = (total - 1 - k) * h
 		local f = UIKit.tile({ Position = UDim2.fromScale(0, y), Size = UDim2.fromScale(1, h - 0.02), Round = 0.2, Parent = content })
 		local locked = k > built
-		local count = 0
+		local ids = {}
 		if plotIndex == st.plotIndex then
 			for _, p in st.placed do
 				if p.f == k then
-					count += 1
+					table.insert(ids, p.id)
 				end
 			end
 		end
-		label(C, { Text = ("Floor %d"):format(k + 1), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = locked and colors.muted or colors.text, Position = UDim2.fromScale(0.04, 0.1), Size = UDim2.fromScale(0.4, 0.8), Parent = f })
+		label(C, { Text = ("Floor %d"):format(k + 1), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = locked and colors.muted or colors.text, Position = UDim2.fromScale(0.02, 0.06), Size = UDim2.fromScale(0.15, 0.5), Parent = f })
 		smallLabel(C, {
-			Text = locked and "🔒 Sign The Buyout to build it" or (plotIndex == st.plotIndex and ("%d item(s)"):format(count) or ""),
-			TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = colors.muted, Position = UDim2.fromScale(0.36, 0.2), Size = UDim2.fromScale(0.34, 0.6), Parent = f,
+			Text = locked and "" or (plotIndex == st.plotIndex and ("%d item%s"):format(#ids, #ids == 1 and "" or "s") or ""),
+			TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = colors.muted, Position = UDim2.fromScale(0.02, 0.56), Size = UDim2.fromScale(0.15, 0.34), Parent = f,
 		})
 		local text, color = "Go", colors.blue
 		if k == here then
@@ -1043,7 +1068,7 @@ function Panels.floors(C, plotIndex, here)
 		elseif locked then
 			text, color = "🔒", colors.panel2
 		end
-		local b = UIKit.button({ Text = text, BackgroundColor3 = color, Position = UDim2.fromScale(0.72, 0.12), Size = UDim2.fromScale(0.26, 0.76), Parent = f })
+		local b = UIKit.button({ Text = text, BackgroundColor3 = color, Position = UDim2.fromScale(0.8, 0.16), Size = UDim2.fromScale(0.18, 0.68), Parent = f })
 		b.Activated:Connect(function()
 			if locked then
 				C.toast("Find treasures in " .. C.Config.Regions[C.Config.Prestige.requiredRegion].name .. ", then sign The Buyout at your museum entrance to build a new floor!")
@@ -1064,3 +1089,195 @@ function Panels.floors(C, plotIndex, here)
 end
 
 return Panels
+			-- Nouveau : « ! » jusqu'à ce qu'on passe la souris dessus (ou qu'on le touche)
+			if C.isUnseen(id) then
+				local b = bang(card, 0.22)
+				b.SizeConstraint = Enum.SizeConstraint.RelativeXX
+				local function seen()
+					if not b.Parent then
+						return
+					end
+					b:Destroy()
+					C.markSeen(id)
+					if tabBangs[indexRegion] and not regionUnseen(indexRegion) then
+						tabBangs[indexRegion]:Destroy()
+						tabBangs[indexRegion] = nil
+					end
+				end
+				card.MouseEnter:Connect(seen)
+				card.InputBegan:Connect(function(input)
+					if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+						seen()
+					end
+				end)
+			end
+-- RÉCOMPENSES QUOTIDIENNES (bouton DAYPASS) : 6 tuiles (jours 1 à 6, deux rangées) + le gros lot du jour 7
+-- à droite, caché (« ??? ») tant qu'on n'y est pas ; en bas « Claim today! » ou le temps avant la prochaine.
+-- Pas de « tout débloquer » payant (garde-fous public jeune).
+local function dailyStyle(C, r)
+	local Config = C.Config
+	if r.kind == "money" then
+		return Color3.fromRGB(70, 230, 110), Color3.fromRGB(20, 160, 70), Config.Icons.hud_money
+	elseif r.kind == "crate" then
+		local c = Config.Rarity[Config.Boxes[r.crate].rarity].color
+		return c:Lerp(Color3.new(1, 1, 1), 0.25), c:Lerp(Color3.new(0, 0, 0), 0.25), Config.Icons["box_" .. r.crate]
+	elseif r.kind == "research" then
+		return Color3.fromRGB(80, 230, 255), Color3.fromRGB(20, 140, 200), Config.Icons.hud_flask
+	end
+	return Color3.fromRGB(255, 215, 90), Color3.fromRGB(230, 140, 20), Config.Icons.hud_permit
+end
+
+local function renderDaily(C, content)
+	local UIKit, Config = C.UIKit, C.Config
+	local st = C.state
+	clear(content)
+	local d = st.daily or { day = 1, ready = false, left = 0, money = {} }
+	local rewards = Config.Daily.rewards
+	local function tile(i, pos, size)
+		local r = rewards[i]
+		local top, bottom, icon = dailyStyle(C, r)
+		local claimed = i < d.day or (i == d.day and not d.ready)
+		local today = i == d.day and d.ready
+		local secret = i == #rewards and i ~= d.day
+		local f = UIKit.new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), Position = pos, Size = size, Parent = content })
+		UIKit.corner(f, 0.12)
+		local g = UIKit.gradient(f, top, bottom)
+		if i == #rewards then
+			-- Gros lot : fond arc-en-ciel
+			g.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 70, 90)), ColorSequenceKeypoint.new(0.35, Color3.fromRGB(255, 190, 40)),
+				ColorSequenceKeypoint.new(0.7, Color3.fromRGB(80, 220, 120)), ColorSequenceKeypoint.new(1, Color3.fromRGB(120, 90, 255)),
+			})
+			g.Rotation = 45
+		end
+		UIKit.new("UIStroke", { Color = today and Color3.new(1, 1, 1) or UIKit.Theme.outline, Thickness = UIKit.px(today and 5 or 4), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = f })
+		-- Rayons de lumière derrière l'icône
+		local rays = UIKit.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ClipsDescendants = true, Parent = f })
+		for k = 0, 5 do
+			local ray = UIKit.new("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.12, 2),
+				Rotation = k * 30, BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.82, BorderSizePixel = 0, Parent = rays,
+			})
+			UIKit.new("UIAspectRatioConstraint", { AspectRatio = 0.06, Parent = ray })
+		end
+		local title = r.title
+		if r.kind == "money" then
+			title = "+$" .. Config.Format((d.money or {})[tostring(i)] or r.min or 0)
+		end
+		local big = i == #rewards
+		label(C, {
+			Text = secret and "Mystery Prize!" or title, Outline = true, OutlinePx = 3, Max = big and 40 or 26, TextColor3 = Color3.new(1, 1, 1),
+			Position = UDim2.fromScale(0.05, 0.03), Size = UDim2.fromScale(0.9, big and 0.1 or 0.2), ZIndex = 3, Parent = f,
+		})
+		local img = UIKit.image({
+			Image = icon or "", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, big and 0.48 or 0.52),
+			Size = UDim2.fromScale(0.8, big and 0.55 or 0.52), ZIndex = 3, Parent = f,
+		})
+		if secret then
+			img.ImageColor3 = Color3.new(0, 0, 0)
+			img.ImageTransparency = 0.25
+			label(C, { Text = "???", Outline = true, OutlinePx = 4, Max = 60, TextColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.48), Size = UDim2.fromScale(0.7, 0.2), ZIndex = 4, Parent = f })
+		end
+		label(C, {
+			Text = today and "Claim!" or ("Day %d"):format(i), Outline = true, OutlinePx = 3.5, Max = big and 56 or 34, TextColor3 = Color3.new(1, 1, 1),
+			Position = UDim2.fromScale(0.05, big and 0.8 or 0.74), Size = UDim2.fromScale(0.9, big and 0.16 or 0.24), ZIndex = 3, Parent = f,
+		})
+		if claimed then
+			UIKit.new("Frame", { BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.5, Size = UDim2.fromScale(1, 1), ZIndex = 5, Parent = f }).Name = "Done"
+			UIKit.corner(f:FindFirstChild("Done"), 0.12)
+			label(C, { Text = "✅", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.5, 0.4), ZIndex = 6, Parent = f })
+		elseif today then
+			UIKit.pulse(f, true)
+		end
+	end
+	-- Jours 1 à 6 sur deux rangées, jour 7 en grand à droite
+	local W, H, GAP = 0.235, 0.39, 0.015
+	for i = 1, 6 do
+		local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
+		tile(i, UDim2.fromScale(col * (W + GAP), row * (H + 0.02)), UDim2.fromScale(W, H))
+	end
+	tile(7, UDim2.fromScale(3 * (W + GAP), 0), UDim2.fromScale(1 - 3 * (W + GAP), 2 * H + 0.02))
+
+	-- Bouton du bas
+	local claim, claimLabel = UIKit.roleButton({
+		Role = d.ready and "ok" or "off", Text = d.ready and "Claim today!" or "", AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromScale(0.45, 0.14), Parent = content,
+	})
+	if d.ready then
+		UIKit.pulse(claim, true)
+		claim.Activated:Connect(function()
+			local ok, msg = C.Remotes.ClaimDaily:InvokeServer()
+			if ok then
+				UIKit.sound("reward", 1.2, 0.7)
+			elseif msg then
+				C.toast(msg, "error")
+			end
+		end)
+	else
+		-- Compte à rebours jusqu'à la prochaine récompense
+		local endAt = os.clock() + (d.left or 0)
+		local txt = claimLabel
+		task.spawn(function()
+			while claim.Parent do
+				local left = math.max(0, math.floor(endAt - os.clock()))
+				local s = ("Next reward in %dh %02dm"):format(left // 3600, (left % 3600) // 60)
+				if left < 3600 then
+					s = ("Next reward in %dm %02ds"):format(left // 60, left % 60)
+				end
+				if txt then
+					txt.Text = s
+				end
+				task.wait(1)
+			end
+		end)
+	end
+end
+
+local function keyDaily(C)
+	local d = C.state.daily or {}
+	return tostring(d.day) .. "," .. tostring(d.ready)
+end
+
+	daily = { title = "🎁 Daily Rewards", render = renderDaily, key = keyDaily, w = 1.5, h = 0.86 },
+			-- Les plus rares d'abord
+			table.sort(ids, function(a, b)
+				local ra, rb = C.Config.Rarity[C.Config.ArtifactsById[a].rarity].rank, C.Config.Rarity[C.Config.ArtifactsById[b].rarity].rank
+				return ra > rb or (ra == rb and a < b)
+			end)
+		-- Bande des objets de l'étage (défile de gauche à droite s'il y en a beaucoup)
+		if locked then
+			smallLabel(C, {
+				Text = "🔒 Sign The Buyout to build it", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = colors.muted,
+				Position = UDim2.fromScale(0.18, 0.2), Size = UDim2.fromScale(0.6, 0.6), Parent = f,
+			})
+		elseif plotIndex == st.plotIndex then
+			local strip = UIKit.new("ScrollingFrame", {
+				Name = "Items", BackgroundColor3 = Color3.fromRGB(255, 248, 230), BackgroundTransparency = 0.3, BorderSizePixel = 0,
+				Position = UDim2.fromScale(0.18, 0.08), Size = UDim2.fromScale(0.6, 0.84), CanvasSize = UDim2.fromScale(0, 0),
+				AutomaticCanvasSize = Enum.AutomaticSize.X, ScrollingDirection = Enum.ScrollingDirection.X, ScrollBarThickness = UIKit.px(6), Parent = f,
+			})
+			UIKit.corner(strip, 0.2)
+			UIKit.new("UIListLayout", {
+				FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
+				Padding = UDim.new(0, UIKit.px(6)), SortOrder = Enum.SortOrder.LayoutOrder, Parent = strip,
+			})
+			UIKit.new("UIPadding", { PaddingLeft = UDim.new(0, UIKit.px(6)), PaddingRight = UDim.new(0, UIKit.px(6)), Parent = strip })
+			if #ids == 0 then
+				smallLabel(C, { Text = "Empty floor", TextColor3 = colors.muted, Size = UDim2.fromScale(0.5, 0.6), Parent = strip })
+			end
+			for j, id in ids do
+				local def = C.Config.ArtifactsById[id]
+				local rar = C.Config.Rarity[def.rarity]
+				local cell = UIKit.new("Frame", {
+					BackgroundColor3 = rar.color, Size = UDim2.fromScale(0.82, 0.82), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = j, Parent = strip,
+				})
+				UIKit.corner(cell, 0.18)
+				UIKit.stroke(cell, UIKit.Theme.outline, UIKit.px(2))
+				local icon = UIKit.icon(id)
+				if icon then
+					UIKit.image({ Image = icon, Position = UDim2.fromScale(0.06, 0.06), Size = UDim2.fromScale(0.88, 0.88), Parent = cell })
+				else
+					label(C, { Text = def.emoji, Position = UDim2.fromScale(0.1, 0.1), Size = UDim2.fromScale(0.8, 0.8), Parent = cell })
+				end
+			end
+		end
