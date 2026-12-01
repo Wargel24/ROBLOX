@@ -228,7 +228,8 @@ local side = UIKit.new("Frame", {
 	Size = UDim2.fromScale(0.42, 0.34), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
 })
 UIKit.new("UIGridLayout", {
-	CellSize = UDim2.fromScale(0.31, 0.47), CellPadding = UDim2.fromScale(0.035, 0.06), StartCorner = Enum.StartCorner.TopRight,
+	-- 2 par ligne : Research + Index en haut, My Collection + Prestige dessous
+	CellSize = UDim2.fromScale(0.31, 0.47), CellPadding = UDim2.fromScale(0.035, 0.06), StartCorner = Enum.StartCorner.TopRight, FillDirectionMaxCells = 2,
 	HorizontalAlignment = Enum.HorizontalAlignment.Right, SortOrder = Enum.SortOrder.LayoutOrder, Parent = side,
 })
 
@@ -252,8 +253,8 @@ end
 -- panneau du musée depuis l'entrée de son musée)
 local researchBtn, researchBadge = sideButton("🔬", "Research", 1, UIKit.Vivid.purple)
 local indexBtn, indexBadge = sideButton("📖", "INDEX", 2, UIKit.Vivid.blue)
-local prestigeBtn, prestigeBadge = sideButton("🔄", "Prestige", 3, UIKit.Vivid.pink)
-local collectionBtn = sideButton("🏛️", "My Collection", 4, UIKit.Vivid.green)
+local collectionBtn = sideButton("🏛️", "My Collection", 3, UIKit.Vivid.green)
+local prestigeBtn, prestigeBadge = sideButton("🔄", "Prestige", 4, UIKit.Vivid.orange)
 
 -- BOUTIQUE + DAYPASS (récompenses quotidiennes) : juste au-dessus de l'argent, côte à côte -----------
 local shopRow = UIKit.new("Frame", { Name = "ShopRow", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 0.27), LayoutOrder = 1, Parent = stats })

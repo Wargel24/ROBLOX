@@ -4,7 +4,8 @@
 	jusqu'à Legendary. Elle sort régulièrement une caisse de sa rareté, rangée dans les box du joueur.
 	Rendu : un portique, la foreuse (modèle ReplicatedStorage.ItemModels.drill) pointée dans un trou et
 	tournée par un moteur (HingeConstraint, rien à animer côté client), de la terre qui gicle, et un panneau
-	devant (rareté, production, prix) avec un ProximityPrompt pour débloquer / améliorer.
+	devant (rareté, production, prix) avec un ProximityPrompt sur le côté pour débloquer / améliorer, et un
+	minuteur 3D (BillboardGui) devant la foreuse : temps avant la prochaine caisse.
 	Données : data.drills["1".."4"] = { rank, at } (Config.Drills), gardées au prestige.
 ]]
 local Players = game:GetService("Players")
@@ -189,15 +190,48 @@ local function buildRig(slot)
 	price.TextColor3 = Color3.new(1, 1, 1)
 	price.TextStrokeTransparency = 0.3
 	price.Parent = btn
+	-- Minuteur 3D : devant la foreuse, au-dessus du pupitre, à mi-hauteur (temps avant la prochaine caisse)
+	local timerSpot = part({ Name = "TimerSpot", Size = Vector3.new(0.2, 0.2, 0.2), Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false,
+		CFrame = top * CFrame.new(0, 8, -4.5), Parent = rig })
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "Timer"
+	bb.Size = UDim2.fromScale(7, 2.6)
+	bb.LightInfluence = 0
+	bb.MaxDistance = 90
+	bb.Enabled = false
+	bb.Parent = timerSpot
+	local function bbLabel(name, y, h)
+		local t = Instance.new("TextLabel")
+		t.Name = name
+		t.BackgroundTransparency = 1
+		t.Position = UDim2.fromScale(0, y)
+		t.Size = UDim2.fromScale(1, h)
+		t.Font = Enum.Font.FredokaOne
+		t.TextScaled = true
+		t.TextColor3 = Color3.new(1, 1, 1)
+		t.Text = ""
+		local s = Instance.new("UIStroke")
+		s.Thickness = 3
+		s.Color = Color3.fromRGB(30, 20, 12)
+		s.Parent = t
+		t.Parent = bb
+		return t
+	end
+	bbLabel("Time", 0, 0.68)
+	bbLabel("Crate", 0.68, 0.32)
+
+	-- Invite (E / bouton tactile) sur le côté du pupitre, pour ne pas cacher le panneau
+	local promptSpot = part({ Name = "PromptSpot", Size = Vector3.new(0.2, 0.2, 0.2), Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false,
+		CFrame = signCf * CFrame.new(-6.5, 2.5, 0), Parent = rig }) -- à côté du pupitre (8 de large) ; devant la foreuse, 6,5 studs contre 9,5 pour celle de la voisine
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "BuyPrompt"
-	prompt.ObjectText = "Drill"
+	prompt.ObjectText = "Drill " .. tostring(slot:GetAttribute("DrillIndex"))
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = 14
 	prompt.RequiresLineOfSight = false
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.Enabled = false
-	prompt.Parent = sign
+	prompt.Parent = promptSpot
 	prompt:SetAttribute("DrillIndex", slot:GetAttribute("DrillIndex"))
 	prompt.Triggered:Connect(function(player)
 		Drill.Buy(player, slot:GetAttribute("DrillIndex"), slot)
@@ -245,17 +279,26 @@ local function renderSlot(slot, data)
 		rig.Lamp.Color = color
 	end
 	local sg = rig.Sign.SurfaceGui
-	local prompt = rig.Sign.BuyPrompt
+	local prompt = rig.PromptSpot.BuyPrompt
+	local timer = rig.TimerSpot.Timer
 	sg.Title.Text = "⚙️ DRILL " .. i
 	sg.Rarity.Text = rarity and string.upper(rarity.name) or "🔒 LOCKED"
 	sg.Rarity.TextColor3 = color
 	if not data then
+		timer.Enabled = false
 		sg.Info.Text = ""
 		sg.Button.Visible = false
 		prompt.Enabled = false
 		return
 	end
 	local crate = rarity and Config.Boxes[Config.Drills.crate[rarity.name]]
+	timer.Enabled = crate ~= nil
+	if crate then
+		local full = #data.boxes >= Config.Drills.maxBag
+		timer.Time.Text = full and "FULL" or fmtTime(d.at - os.time())
+		timer.Time.TextColor3 = full and Color3.fromRGB(255, 90, 80) or color:Lerp(Color3.new(1, 1, 1), 0.35)
+		timer.Crate.Text = full and "Open your crates!" or crate.name
+	end
 	if not crate then
 		local first = Config.Boxes[Config.Drills.crate.Common]
 		sg.Info.Text = ("Finds a %s every %s"):format(first.name, fmtTime(Config.Drills.interval[1]))
@@ -271,8 +314,8 @@ local function renderSlot(slot, data)
 		sg.Button.BackgroundColor3 = can and Color3.fromRGB(60, 200, 60) or Color3.fromRGB(200, 60, 60)
 		sg.Button.Price.Text = (rank == 0 and "UNLOCK $%s" or "UPGRADE $%s"):format(Config.Format(cost))
 		prompt.Enabled = true
-		prompt.ActionText = rank == 0 and ("Unlock ($%s)"):format(Config.Format(cost))
-			or ("Upgrade to %s ($%s)"):format(Config.RarityOrder[rank + 1], Config.Format(cost))
+		-- Texte court : l'invite tient entre deux pupitres (le prix est écrit sur le panneau)
+		prompt.ActionText = rank == 0 and "Unlock" or "Upgrade"
 	else
 		sg.Button.BackgroundColor3 = Color3.fromRGB(255, 180, 0)
 		sg.Button.Price.Text = "MAX ✔"

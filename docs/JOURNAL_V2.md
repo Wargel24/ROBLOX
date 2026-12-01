@@ -686,3 +686,14 @@ Non vérifié : téléphone (lisibilité de « My Collection » dans la tuile, l
 
 Tests (Play) : anneau vert visible devant UPGRADES ✅ ; entrer → menu Upgrades à droite, sans voile ✅ ; sortir → fermé ✅ ; re-rentrer → rouvert ✅ ; `selftest` PASS ; `check_texts` 0 chaîne française ; console : aucune erreur de script.
 Non vérifié : téléphone (joystick pendant que le menu est ouvert), fermeture à la croix puis rester dans l'anneau (logique simple, pas cliqué en test).
+
+## 2026-12-01 — Retours de l'auteur : Prestige à côté de My Collection, minuteur des foreuses, invite déplacée
+
+| Demande | Fait |
+|---|---|
+| Prestige à côté de My Collection, autre couleur | Menus de droite sur 2 colonnes (`FillDirectionMaxCells = 2`) : Research + Index en haut, My Collection + Prestige dessous ; Prestige en orange (plus de rose) |
+| Minuteur 3D des foreuses | `TimerSpot` + BillboardGui `Timer` devant la foreuse, au-dessus du pupitre, à mi-hauteur : grand « 1:27 » à la couleur (éclaircie) de la rareté + nom de la caisse ; « FULL / Open your crates! » en rouge si le sac est plein ; caché si la foreuse est verrouillée |
+| L'invite (E) cachait le panneau | Invite sur une pièce invisible `PromptSpot` à 6,5 studs sur le côté du pupitre (plus près de sa foreuse que de la voisine), texte court « Drill n · Unlock / Upgrade » (le prix est sur le panneau) |
+
+Tests (Play) : minuteurs visibles et qui décomptent ✅ ; vue de face devant la foreuse 2 : pupitre 677-978 px, invite 992-1150 px, pupitre voisin dès 1280 px (l'outil de capture n'affiche pas les invites : position calculée) ✅ ; `selftest` PASS ; `check_texts` 0.
+Note : le remote `SellItems` (travail en cours d'une autre session) manquait dans la place et empêchait le serveur de démarrer : créé dans `ReplicatedStorage.Remotes` (déjà listé dans BuildMap). Place non sauvegardée.
