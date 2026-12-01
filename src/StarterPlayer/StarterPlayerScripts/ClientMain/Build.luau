@@ -927,15 +927,24 @@ function Build.init(ctx)
 	UIKit, Config = C.UIKit, C.Config
 	local compact = UIKit.compact()
 	local n = Config.Hotbar.slots
-	-- Collée au bas de l'écran, au centre (le joystick est à gauche, le saut à droite). Téléphone : 20 % plus
-	-- grande (cases dures à toucher sur iPhone, retour de l'auteur 2026-12-02)
-	local k = UIKit.touchScale() * (compact and 1.2 or 1)
+	-- Collée au bas de l'écran, au centre (le joystick est à gauche, le saut à droite).
 	bar = UIKit.new("Frame", {
 		Name = "Hotbar", BackgroundColor3 = Color3.fromRGB(10, 60, 70), BackgroundTransparency = 0.25,
-		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -2),
-		Size = UDim2.fromScale((n * 0.118 + 0.03) * k, (compact and 0.15 or 0.12) * k), SizeConstraint = Enum.SizeConstraint.RelativeYY,
+		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -2), SizeConstraint = Enum.SizeConstraint.RelativeYY,
 		Visible = false, Parent = C.hud,
 	})
+	-- Taille recalculée quand l'écran change : au démarrage la caméra donne une taille provisoire (PC), et la barre
+	-- restait petite sur iPhone (~38 pt de haut). Téléphone : 19 % de la hauteur (≈ +50 %, retour de l'auteur
+	-- 2026-12-02 : cases dures à toucher) ; PC / tablette : comme avant.
+	local function sizeBar()
+		local h = UIKit.compact() and 0.19 or 0.12 * UIKit.touchScale()
+		bar.Size = UDim2.fromScale(h * (n * 0.118 + 0.03) / 0.12, h)
+	end
+	sizeBar()
+	local cam = workspace.CurrentCamera
+	if cam then
+		cam:GetPropertyChangedSignal("ViewportSize"):Connect(sizeBar)
+	end
 	UIKit.corner(bar, 0.22)
 	UIKit.new("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
