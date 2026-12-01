@@ -177,6 +177,28 @@ local bannerText = UIKit.text({
 	Text = "", Outline = true, OutlinePx = 3.5, Max = 34, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left,
 	Position = UDim2.fromScale(0.16, 0.36), Size = UDim2.fromScale(0.82, 0.58), Parent = banner,
 })
+-- Le bandeau « respire » (gonfle / dégonfle doucement) pour attirer l'œil
+local bannerScale = UIKit.new("UIScale", { Parent = banner })
+TweenService:Create(bannerScale, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.06 }):Play()
+local bannerMaxW, bannerH = 400, 0 -- largeur maxi et hauteur (calculées par layoutTop)
+
+-- Largeur du bandeau ajustée à son texte (icône à gauche + texte + marge), plafonnée à bannerMaxW
+local function fitBanner()
+	local h = bannerH
+	if h < 2 then
+		return
+	end
+	local left = h * 1.1 + 10
+	bannerStep.Position = UDim2.new(0, left, 0.04, 0)
+	bannerStep.Size = UDim2.new(1, -left - 6, 0.34, 0)
+	bannerText.Position = UDim2.new(0, left, 0.36, 0)
+	bannerText.Size = UDim2.new(1, -left - 6, 0.58, 0)
+	-- On mesure le texte réellement affiché (TextBounds, calculé tout de suite) à la largeur maxi,
+	-- puis on resserre le bandeau dessus : la taille du texte ne change pas puisqu'il tient toujours.
+	banner.Size = UDim2.fromOffset(bannerMaxW, h)
+	local textW = math.max(bannerText.TextBounds.X, bannerStep.TextBounds.X) + UIKit.px(3.5) * 2 + 4
+	banner.Size = UDim2.fromOffset(math.clamp(left + textW + h * 0.3, h * 3, bannerMaxW), h)
+end
 
 -- Bord droit de la fenêtre de chat Roblox sur grand écran (0 si absente). Sur PC elle occupe le haut
 -- gauche et avale les clics des boutons placés dessous ; sur téléphone elle reste repliée.
@@ -217,8 +239,12 @@ local function layoutTop()
 	local barH = vp.Y * (compact and 0.13 or 0.085)
 	topBar.Size = UDim2.fromOffset(barW, barH)
 	topBar.Position = UDim2.new(0, center, 0, 2)
-	banner.Size = UDim2.fromOffset(bannerW, vp.Y * (compact and 0.14 or 0.1))
-	banner.Position = UDim2.new(0, center, 0, 2 + barH + vp.Y * 0.012)
+	-- Bandeau plus bas que la barre (dans le champ de vision, au-dessus du personnage), largeur = son texte
+	bannerH = vp.Y * (compact and 0.14 or 0.1)
+	bannerMaxW = bannerW
+	banner.Size = UDim2.fromOffset(bannerW, bannerH)
+	banner.Position = UDim2.new(0, center, 0, 2 + barH + vp.Y * (compact and 0.1 or 0.13))
+	fitBanner()
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutTop)
 layoutTop()
@@ -636,6 +662,7 @@ local function refreshHud(st)
 	banner.Visible = txt ~= nil
 	bannerText.Text = txt or ""
 	bannerStep.Text = txt and ("STEP %d/%d"):format(t + 1, TUTORIAL_STEPS) or ""
+	fitBanner()
 
 	-- Un seul « Dig » à la fois : le gros bouton n'apparaît que dans le bac de fouille ; ailleurs, le
 	-- « Dig » de la barre y emmène. Au tout début, on apparaît devant le bac avec le tracé jaune.
