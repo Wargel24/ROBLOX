@@ -31,9 +31,10 @@ MAX_LEVEL, LEVEL_COPIES, LEVEL_MULT, PITY, COLLECTION_BONUS = 4, [3, 4, 5], 1.34
 DIG = dict(baseTime=15, damage=1.25, guaranteedRare=6)
 MUSEUM = dict(interval=2, wishInterval=12, wishReward=25, boostMult=2, boostTime=20, sellSeconds=20)
 WORKERS = dict(max=3, base=250, growth=4, hit=1)
-DEPOSIT_MAX, BAG_MAX = 10, 25
+DEPOSIT_MAX, BAG_MAX = 9, 25  # 15 emplacements fixes : 9 ouverts + Bigger Drop Zone 3 × 2
 UPGRADES = {"ticket": dict(mult=1.10, base=50, growth=5.5), "flow": dict(mult=1.10, base=200, growth=7)}
-PRESTIGE = dict(region=2, finds=5, need=[1e8, 1e21, 1e24, 1e28], step=1e3, mult=600)
+PRESTIGE = dict(region=2, finds=5, need=[1e8, 1e21, 1e24, 1e28], step=1e3, mult=600,
+                reset=False, visit=1.0, research=0)  # reset : prestige v2 (apply_prestige_v2)
 DRILLS = dict(unlock=[5e3, 2e5, 1e7, 5e8], upMult=[40, 2e3, 1e5], interval=[90, 120, 150, 180])
 DRILL_CRATE = ["Basic", "Rare", "Epic", "Legendary"]
 CRATE_FACTOR = 30
@@ -109,7 +110,12 @@ class Player:
         self.money = self.run_earned = 0.0
         self.research = self.permits = 0
         self.nodes, self.collections, self.drills, self.prestige = set(), set(), [], 0
-        if keep:  # après un prestige : arbre, recherche, permis, collections, foreuses
+        if keep and PRESTIGE["reset"]:  # prestige v2 : tout repart de zéro sauf permis (rendus), collections
+            spent = sum(NODES[n]["cost"] for n in keep.nodes if NODES[n]["permit"])
+            self.permits = keep.permits + spent + 1
+            self.research = PRESTIGE["research"]
+            self.collections, self.prestige = set(keep.collections), keep.prestige + 1
+        elif keep:  # après un prestige : arbre, recherche, permis, collections, foreuses
             self.nodes, self.research, self.permits = set(keep.nodes), keep.research, keep.permits + 1
             self.collections, self.drills, self.prestige = set(keep.collections), list(keep.drills), keep.prestige + 1
         self.artifacts = {}  # id -> [niveau, doubles]
@@ -137,7 +143,8 @@ class Player:
                 * PRESTIGE["mult"] ** self.prestige * (1 + len(self.collections) * COLLECTION_BONUS))
 
     def interval(self, e):
-        return MUSEUM["interval"] / ((1 + e["visitorMult"]) * UPGRADES["flow"]["mult"] ** self.up["flow"])
+        return MUSEUM["interval"] / ((1 + e["visitorMult"]) * UPGRADES["flow"]["mult"] ** self.up["flow"]
+                                     * PRESTIGE["visit"] ** self.prestige)
 
     def value(self, aid, e):
         r, ra = ARTIFACTS[aid]
@@ -366,7 +373,7 @@ class Player:
         # monde à fouiller : le meilleur, sauf s'il manque des objets dans un monde fini plus bas (retour en arrière)
         self.region = max(self.regions)
         # assez gagné pour le prestige mais pas assez d'objets du monde 2 : il retourne y creuser
-        if self.run_earned >= self.need() and 2 in self.regions and                 sum(1 for a in self.artifacts if ARTIFACTS[a][0] == PRESTIGE["region"]) < PRESTIGE["finds"]:
+        if not PRESTIGE["reset"] and self.run_earned >= self.need() and 2 in self.regions and                 sum(1 for a in self.artifacts if ARTIFACTS[a][0] == PRESTIGE["region"]) < PRESTIGE["finds"]:
             self.region = PRESTIGE["region"]
 
     def mark(self, what):
@@ -377,6 +384,8 @@ class Player:
         return lst[self.prestige] if self.prestige < len(lst) else lst[-1] * PRESTIGE["step"] ** (self.prestige - len(lst) + 1)
 
     def can_prestige(self):
+        if PRESTIGE["reset"]:
+            return self.run_earned >= self.need()
         finds = sum(1 for a in self.artifacts if ARTIFACTS[a][0] == PRESTIGE["region"])
         return 2 in self.regions and finds >= PRESTIGE["finds"] and self.run_earned >= self.need()
 
@@ -462,6 +471,12 @@ def apply_visitor1():
     UPGRADES["flow"]["base"] *= 2
     DRILLS["unlock"][:] = [d * 2 for d in DRILLS["unlock"]]
     WORKERS["base"] *= 2
+
+def apply_prestige_v2(visit=1.5, research=5):
+    """Prestige v2 (2026-12-01) : seul le prix compte ; remet tout à zéro (arbre, recherche, foreuses compris) ;
+    bonus définitifs : × mult d'argent par visiteur, × visit visiteurs, + research points de recherche."""
+    PRESTIGE.update(reset=True, visit=visit, research=research)
+
 
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]

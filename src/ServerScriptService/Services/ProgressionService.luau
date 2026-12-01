@@ -126,18 +126,6 @@ function Progression.HasRegion(data, id)
 	return table.find(data.regions, id) ~= nil
 end
 
--- Objets différents trouvés dans le monde du prestige (Config.Prestige.requiredRegion)
-function Progression.PrestigeFinds(data)
-	local n = 0
-	local pool = Config.ArtifactsByRegion[Config.Prestige.requiredRegion]
-	for _, id in pool and pool.all or {} do
-		if data.artifacts[id] then
-			n += 1
-		end
-	end
-	return n
-end
-
 -- Meilleur monde débloqué (prix des ouvriers)
 function Progression.BestRegion(data)
 	local best = 1
@@ -157,11 +145,9 @@ function Progression.PrestigeNeed(data)
 	return Config.PrestigeNeed(data.prestige)
 end
 
--- Prestige : monde 2 débloqué, assez d'objets de ce monde trouvés, et assez d'argent gagné dans la partie
+-- Prestige : seul le prix compte (décision de l'auteur 2026-12-01) : assez d'argent gagné dans la partie
 function Progression.CanPrestige(data)
-	return Progression.HasRegion(data, Config.Prestige.requiredRegion)
-		and Progression.PrestigeFinds(data) >= Config.Prestige.requiredFinds
-		and (data.runEarned or 0) >= Progression.PrestigeNeed(data)
+	return (data.runEarned or 0) >= Progression.PrestigeNeed(data)
 end
 
 function Progression.CollectionCount(data)
@@ -194,7 +180,8 @@ end
 function Progression.VisitorInterval(data)
 	local e = Progression.GetEffects(data)
 	local flow = Config.Upgrades.flow.visitors ^ Progression.UpgradeLevel(data, "flow")
-	return Config.Museum.visitorInterval / ((1 + e.visitorMult) * flow)
+	local prestige = Config.Prestige.visitorMult ^ data.prestige -- bonus définitif de chaque prestige
+	return Config.Museum.visitorInterval / ((1 + e.visitorMult) * flow * prestige)
 end
 
 -- Prix de vente d'un objet de l'inventaire au stand Sell (Config.Sell)
@@ -365,7 +352,6 @@ function Progression.BuildState(player, data)
 		runEarned = data.runEarned or 0,
 		prestigeNeed = Progression.PrestigeNeed(data),
 		canPrestige = Progression.CanPrestige(data),
-		prestigeFinds = Progression.PrestigeFinds(data),
 	}
 end
 
@@ -453,9 +439,24 @@ end
 
 local function doPrestige(player, data)
 	data.prestige += 1
-	data.permits += 1
+	data.permits += refund + P.permits
+	data.nodes = {}
+	data.research = P.research
+	data.drills = {}
 	data.money = 0
+-- Prestige v2 (décision de l'auteur 2026-12-01) : tout repart de zéro, arbre de compétences, recherche et
+-- foreuses compris. Bonus définitifs (Config.Prestige) : argent par visiteur × incomeMult, visiteurs
+-- × visitorMult, un étage de plus, `research` points de recherche et `permits` permis tout de suite.
+-- Les permis dépensés dans l'arbre sont rendus (ils ne se gagnent qu'une fois : collections, 1re Legendary).
 	data.artifacts = {}
+	local P = Config.Prestige
+	local refund = 0
+	for id in data.nodes do
+		local node = Config.NodesById[id]
+		if node and node.currency == "permits" then
+			refund += Config.NodeCost(node)
+		end
+	end
 	data.seen = {}
 	data.inventory = {}
 	data.placed = {}
@@ -468,7 +469,7 @@ local function doPrestige(player, data)
 	data.pity = 0
 	data.upgrades = { ticket = 0, flow = 0 }
 	data.runEarned = 0
-	-- conservés : arbre (nodes), recherche, permis, collections, tutoriel ; un étage de plus (ascenseur)
+	-- conservés : permis, collections, caisses connues du Crate Shop, tutoriel, DAYPASS ; un étage de plus
 end
 
 function Progression.Start()
@@ -713,11 +714,7 @@ function Progression.Start()
 			return false, "Finish your dig first"
 		end
 		if not Progression.CanPrestige(data) then
-			if (data.runEarned or 0) < Progression.PrestigeNeed(data) then
-				return false, ("Earn $%s first"):format(Config.FormatName(Progression.PrestigeNeed(data)))
-			end
-			return false, ("Find %d treasures in %s first"):format(
-				Config.Prestige.requiredFinds, Config.Regions[Config.Prestige.requiredRegion].name)
+			return false, ("Earn $%s first"):format(Config.FormatName(Progression.PrestigeNeed(data)))
 		end
 		doPrestige(player, data)
 		S.Museum.Refresh(player)

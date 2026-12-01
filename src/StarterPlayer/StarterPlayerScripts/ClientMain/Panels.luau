@@ -15,6 +15,24 @@ local function clear(frame)
 	end
 end
 
+-- Hauteur de défilement d'une liste : AutomaticCanvasSize ne compte pas les lignes tenues par un
+-- UIAspectRatioConstraint (la liste « My Collection » de 6 objets faisait 500 px au lieu de 1 100 :
+-- impossible de défiler). On prend la vraie taille du contenu donnée par le layout.
+local function fitCanvas(scroll)
+	local layout = scroll:FindFirstChildWhichIsA("UIGridStyleLayout")
+	if not layout then
+		return
+	end
+	scroll.AutomaticCanvasSize = Enum.AutomaticSize.None
+	local pad = scroll:FindFirstChildWhichIsA("UIPadding")
+	local function fit()
+		local extra = pad and (pad.PaddingTop.Offset + pad.PaddingBottom.Offset) or 0
+		scroll.CanvasSize = UDim2.fromOffset(0, layout.AbsoluteContentSize.Y + extra)
+	end
+	layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(fit)
+	fit()
+end
+
 function Panels.close()
 	if current then
 		current.dim:Destroy()
@@ -594,7 +612,8 @@ local function ceremony(C, level)
 	UIKit.sound("reward", 0.9, 0.8)
 	task.wait(1.4)
 	local sub2 = UIKit.text({ Outline = true, Max = 40,
-		Text = ("x%s money forever  ·  +1 📜 permit"):format(C.Config.Format(C.Config.Prestige.incomeMult ^ level)),
+		Text = ("x%s money  ·  +%d%% visitors  ·  +%d 🔬  ·  +%d 📜"):format(C.Config.Format(C.Config.Prestige.incomeMult ^ level),
+			math.floor((C.Config.Prestige.visitorMult ^ level - 1) * 100 + 0.5), C.Config.Prestige.research, C.Config.Prestige.permits),
 		TextColor3 = colors.green, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.65), Size = UDim2.fromScale(0.7, 0.07), Parent = overlay,
 	})
 	UIKit.popIn(sub2, 0.2)
@@ -612,11 +631,14 @@ local function ceremony(C, level)
 end
 
 -- PRESTIGE (bouton « Prestige » à droite, retour de l'auteur 2026-12-01 : style « Renaissance ») -----------
--- Ce qu'on gagne en tuiles, les conditions en barres de progression, ce qui est remis à zéro en orange,
--- gros bouton vert en bas (deux appuis : le premier demande confirmation). Le serveur revérifie tout.
-local function rewardTile(C, parent, i, image, emoji, text, color)
+-- Seulement ce qu'on gagne (bonus définitifs, en tuiles) et le prix (barre d'argent), demande de l'auteur
+-- 2026-12-01. Gros bouton vert en bas (deux appuis : le premier prévient que tout repart de zéro).
+-- Le serveur revérifie tout.
+local function rewardTile(C, parent, i, n, image, emoji, text, color)
 	local UIKit = C.UIKit
-	local t = UIKit.new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.02 + (i - 1) * 0.327, 0.08), Size = UDim2.fromScale(0.3, 0.84), Parent = parent })
+	local gap = 0.02
+	local w = (1 - gap * (n + 1)) / n
+	local t = UIKit.new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(gap + (i - 1) * (w + gap), 0.08), Size = UDim2.fromScale(w, 0.84), Parent = parent })
 	UIKit.corner(t, 0.12)
 	UIKit.gradient(t, color:Lerp(Color3.new(1, 1, 1), 0.15), color:Lerp(Color3.new(0, 0, 0), 0.35))
 	UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(4), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = t })
@@ -650,34 +672,26 @@ local function renderPrestige(C, content)
 	local P = Config.Prestige
 	clear(content)
 
-	-- Ce qu'on gagne
-	label(C, { Text = "You get:", Outline = true, OutlinePx = 3, Max = 36, TextColor3 = Color3.new(1, 1, 1), Size = UDim2.fromScale(1, 0.08), Parent = content })
-	local tray = UIKit.new("Frame", { BackgroundColor3 = Color3.fromRGB(96, 92, 100), Position = UDim2.fromScale(0.03, 0.09), Size = UDim2.fromScale(0.94, 0.3), Parent = content })
+	-- Ce qu'on gagne, pour toujours
+	label(C, { Text = "You get forever:", Outline = true, OutlinePx = 3, Max = 36, TextColor3 = Color3.new(1, 1, 1), Size = UDim2.fromScale(1, 0.09), Parent = content })
+	local tray = UIKit.new("Frame", { BackgroundColor3 = Color3.fromRGB(96, 92, 100), Position = UDim2.fromScale(0.02, 0.1), Size = UDim2.fromScale(0.96, 0.4), Parent = content })
 	UIKit.corner(tray, 0.1)
 	UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(3), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = tray })
-	rewardTile(C, tray, 1, Config.Icons.hud_museum, "🏛️", "+1 Floor", Color3.fromRGB(40, 130, 255))
-	rewardTile(C, tray, 2, Config.Icons.hud_money, "💰", "x" .. Config.Format(P.incomeMult) .. " Money", Color3.fromRGB(60, 190, 70))
-	rewardTile(C, tray, 3, Config.Icons.hud_permit, "📜", "+1 Permit", Color3.fromRGB(245, 160, 20))
+	local tiles = {
+		{ Config.Icons.hud_money, "💰", "x" .. Config.Format(P.incomeMult) .. " Money", Color3.fromRGB(60, 190, 70) },
+		{ nil, "🚶", ("+%d%% Visitors"):format(math.floor((P.visitorMult - 1) * 100 + 0.5)), Color3.fromRGB(230, 90, 160) },
+		{ Config.Icons.hud_research, "🔬", ("+%d Research"):format(P.research), Color3.fromRGB(140, 80, 230) },
+		{ Config.Icons.hud_museum, "🏛️", "+1 Floor", Color3.fromRGB(40, 130, 255) },
+		{ Config.Icons.hud_permit, "📜", ("+%d Permit"):format(P.permits), Color3.fromRGB(245, 160, 20) },
+	}
+	for i, t in tiles do
+		rewardTile(C, tray, i, #tiles, t[1], t[2], t[3], t[4])
+	end
 
-	-- Conditions
-	label(C, { Text = "To do:", Outline = true, OutlinePx = 3, Max = 36, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0, 0.41), Size = UDim2.fromScale(1, 0.08), Parent = content })
-	local moneyBar = needBar(C, content, UDim2.fromScale(0.2, 0.5), UDim2.fromScale(0.6, 0.11), 44)
-	local findBar = needBar(C, content, UDim2.fromScale(0.2, 0.63), UDim2.fromScale(0.6, 0.08), 26)
-	local region = Config.Regions[P.requiredRegion]
+	-- Le prix : argent gagné dans la partie en cours
+	label(C, { Text = "Price:", Outline = true, OutlinePx = 3, Max = 36, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0, 0.54), Size = UDim2.fromScale(1, 0.09), Parent = content })
+	local moneyBar = needBar(C, content, UDim2.fromScale(0.2, 0.64), UDim2.fromScale(0.6, 0.13), 44)
 
-	-- Ce qui est remis à zéro / gardé
-	label(C, {
-		Text = "Prestige resets your money, items, crates, worlds, workers and upgrades!", Outline = true, OutlinePx = 3, Max = 26,
-		TextColor3 = Color3.fromRGB(255, 170, 30), Position = UDim2.fromScale(0, 0.73), Size = UDim2.fromScale(1, 0.07), Parent = content,
-	})
-	smallLabel(C, {
-		Text = "You keep: skill tree, permits, collections and drills.", Max = 18, TextColor3 = UIKit.Light.good,
-		Position = UDim2.fromScale(0, 0.8), Size = UDim2.fromScale(1, 0.05), Parent = content,
-	})
-
-	-- Bas : étages à gauche, gros bouton au centre, prestige actuel à droite
-	smallLabel(C, { Text = ("🏛️ Floors: %d"):format((st.prestige or 0) + 1), Max = 22, Position = UDim2.fromScale(0, 0.89), Size = UDim2.fromScale(0.28, 0.09), Parent = content })
-	smallLabel(C, { Text = ("Current prestige: %d"):format(st.prestige or 0), Max = 22, Position = UDim2.fromScale(0.72, 0.89), Size = UDim2.fromScale(0.28, 0.09), Parent = content })
 	local btn, btnLabel = UIKit.roleButton({ Role = "off", Text = "Prestige", Max = 40, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromScale(0.4, 0.14), Parent = content })
 	local armed = false
 
@@ -685,8 +699,6 @@ local function renderPrestige(C, content)
 		local need = s.prestigeNeed or 0
 		local earned = s.runEarned or 0
 		moneyBar(need > 0 and earned / need or 1, ("$%s / $%s"):format(Config.Format(math.min(earned, need)), Config.Format(need)), earned >= need)
-		local finds = s.prestigeFinds or 0
-		findBar(finds / P.requiredFinds, ("Find %d treasures in %s %s: %d/%d"):format(P.requiredFinds, region.emoji, region.name, math.min(finds, P.requiredFinds), P.requiredFinds), finds >= P.requiredFinds)
 		if not armed then
 			UIKit.recolor(btn, s.canPrestige and UIKit.Role.ok or UIKit.Role.off)
 			UIKit.pulse(btn, s.canPrestige == true)
@@ -701,14 +713,13 @@ local function renderPrestige(C, content)
 		local s = C.state
 		if not s.canPrestige then
 			UIKit.sound("tick", 0.8, 0.4)
-			C.toast(((s.prestigeFinds or 0) < P.requiredFinds) and ("Find %d treasures in %s first! 🗺️"):format(P.requiredFinds, region.name)
-				or ("Earn $%s in this run first!"):format(Config.Format(s.prestigeNeed or 0)))
+			C.toast(("Earn $%s in this run first!"):format(Config.Format(s.prestigeNeed or 0)))
 			return
 		end
 		if not armed then
-			-- Premier appui : on demande confirmation (on perd ses objets)
+			-- Premier appui : on demande confirmation (tout repart de zéro, arbre compris)
 			armed = true
-			btnLabel.Text = "Sure? Tap again!"
+			btnLabel.Text = "Restart all? Tap again!"
 			UIKit.recolor(btn, UIKit.Role.special)
 			task.delay(4, function()
 				if btn.Parent and armed then
@@ -791,6 +802,7 @@ local function renderCollection(C, content)
 	})
 	UIKit.new("UIPadding", { PaddingTop = UDim.new(0, UIKit.px(6)), PaddingBottom = UDim.new(0, UIKit.px(6)), PaddingLeft = UDim.new(0, UIKit.px(6)), PaddingRight = UDim.new(0, UIKit.px(16)), Parent = scroll })
 	UIKit.new("UIListLayout", { Padding = UDim.new(0, UIKit.px(8)), SortOrder = Enum.SortOrder.LayoutOrder, Parent = scroll })
+	fitCanvas(scroll)
 	for i, e in list do
 		local def = Config.ArtifactsById[e.id]
 		local rar = Config.Rarity[def.rarity]
@@ -933,6 +945,7 @@ local function renderSell(C, content)
 	})
 	UIKit.new("UIPadding", { PaddingTop = UDim.new(0, UIKit.px(6)), PaddingBottom = UDim.new(0, UIKit.px(6)), PaddingLeft = UDim.new(0, UIKit.px(6)), PaddingRight = UDim.new(0, UIKit.px(16)), Parent = scroll })
 	UIKit.new("UIListLayout", { Padding = UDim.new(0, UIKit.px(8)), SortOrder = Enum.SortOrder.LayoutOrder, Parent = scroll })
+	fitCanvas(scroll)
 	for i, e in list do
 		local def = Config.ArtifactsById[e.id]
 		local rar = Config.Rarity[def.rarity]
@@ -1018,6 +1031,7 @@ local function renderCrates(C, content)
 	})
 	UIKit.new("UIPadding", { PaddingTop = UDim.new(0, UIKit.px(6)), PaddingBottom = UDim.new(0, UIKit.px(6)), PaddingLeft = UDim.new(0, UIKit.px(6)), PaddingRight = UDim.new(0, UIKit.px(16)), Parent = scroll })
 	UIKit.new("UIListLayout", { Padding = UDim.new(0, UIKit.px(8)), SortOrder = Enum.SortOrder.LayoutOrder, Parent = scroll })
+	fitCanvas(scroll)
 	local grey = Color3.fromRGB(150, 150, 150)
 	for i, e in list do
 		local kind, region = Config.ParseBoxKey(e.key)
@@ -1170,13 +1184,7 @@ local function renderShop(C, content)
 	end
 
 	-- Prestige
-	local P, pr = C.Config.Prestige, C.Config.Regions[C.Config.Prestige.requiredRegion]
-	local need
-	if (st.prestigeFinds or 0) < P.requiredFinds then
-		need = ("Find %d/%d treasures in %s"):format(st.prestigeFinds or 0, P.requiredFinds, pr.name)
-	else
-		need = ("Earn $%s in this run"):format(Config.FormatName(st.prestigeNeed or 0))
-	end
+	local need = ("Earn $%s in this run"):format(Config.FormatName(st.prestigeNeed or 0))
 	row(0.56, "🔄", "Prestige", st.canPrestige and "Ready: build a new floor!" or need,
 		st.canPrestige and "Prestige" or "See", st.canPrestige, function()
 			Panels.open(C, "prestige")
@@ -1368,6 +1376,7 @@ local function renderIndex(C, content)
 	UIKit.new("UIAspectRatioConstraint", {
 		AspectRatio = 1 / 1.15, AspectType = Enum.AspectType.ScaleWithParentSize, DominantAxis = Enum.DominantAxis.Width, Parent = grid,
 	})
+	fitCanvas(scroll)
 	for j, id in list do
 		local def = Config.ArtifactsById[id]
 		local rar = Config.Rarity[def.rarity]
@@ -1615,7 +1624,7 @@ local function keyShop(C)
 	end
 	return table.concat({
 		placed, #st.inventory, st.workers, tostring(st.effects.workers), tostring(st.canPrestige), tostring(st.money >= st.nextWorkerCost),
-		tostring((st.runEarned or 0) >= (st.prestigeNeed or 0)), st.prestigeFinds or 0,
+		tostring((st.runEarned or 0) >= (st.prestigeNeed or 0)),
 	}, ",")
 end
 
@@ -1755,7 +1764,7 @@ function Panels.floors(C, plotIndex, here)
 		local b = UIKit.button({ Text = text, BackgroundColor3 = color, Position = UDim2.fromScale(0.8, 0.16), Size = UDim2.fromScale(0.18, 0.68), Parent = f })
 		b.Activated:Connect(function()
 			if locked then
-				C.toast("Find treasures in " .. C.Config.Regions[C.Config.Prestige.requiredRegion].name .. ", then tap Prestige to build a new floor!")
+				C.toast("Prestige to build a new floor!")
 				return
 			end
 			if k == here then

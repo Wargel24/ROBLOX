@@ -6,6 +6,10 @@ V.apply_dollar1()
 if "--visitor1" in sys.argv:
     V.apply_visitor1()
     sys.argv.remove("--visitor1")
+for a in list(sys.argv):
+    if a.startswith("--p2="):  # --p2=1.5 : prestige v2, × 1,5 visiteurs par prestige
+        V.apply_prestige_v2(float(a[5:]))
+        sys.argv.remove(a)
 
 
 def fmt(n):

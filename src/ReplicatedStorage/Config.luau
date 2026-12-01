@@ -237,13 +237,14 @@ function Config.DrillCost(i, rank)
 end
 
 Config.Workers = { max = 3, baseCost = 60, costGrowth = 4, hitInterval = 1 } -- prix × valueMult du meilleur monde débloqué
--- Prestige : le 1er à la fin du monde 2 (monde débloqué + `requiredFinds` objets du monde 2). Chaque prestige demande
--- d'avoir GAGNÉ `need[n]` dans la partie en cours (au-delà de la liste : × `needStep` à chaque fois) et multiplie
--- tout le revenu par `incomeMult` (cumulé : incomeMult ^ prestiges). Les mondes avec `minPrestige` ne se
--- débloquent qu'après au moins ce nombre de prestiges.
+-- Prestige (v2, décision de l'auteur 2026-12-01) : seul le prix compte : avoir GAGNÉ `need[n]` dans la partie en
+-- cours (au-delà de la liste : × `needStep` à chaque fois). Il remet TOUT à zéro, arbre de compétences, recherche
+-- et foreuses compris, et donne des bonus définitifs (cumulés à chaque prestige) : argent par visiteur
+-- × `incomeMult`, visiteurs × `visitorMult`, un étage de plus, `research` points de recherche et `permits` permis
+-- tout de suite (les permis dépensés dans l'arbre sont rendus). Les mondes avec `minPrestige` ne se débloquent
+-- qu'après au moins ce nombre de prestiges. visitorMult = 1,3 : même rythme qu'avant la remise à zéro de l'arbre
+-- (tools/sim/milestones.py --visitor1 --p2=1.3).
 Config.Prestige = {
-	requiredRegion = 2,
-	requiredFinds = 5,
 	-- $50K, $2 Trillion, $2 Sextillion, $2 Septillion, puis × 2 000 (rythme voulu par l'auteur le 2026-12-01,
 	-- simulation v3, joueur moyen : monde 2 à 5 min, prestige 1 à 10 min, monde 3 à 28 min, prestige 2 à 45 min,
 	-- monde 4 à 1 h 05, monde 5 à 1 h 32, prestige 3 à 2 h 12, puis des écarts qui grandissent ; P9 vers 10 h)
@@ -255,6 +256,9 @@ Config.Prestige = {
 -- STAND UPGRADES (payé en argent) : effet multiplié à chaque niveau, prix = base × growth ^ niveau.
 -- Remis à zéro au prestige. `value` multiplie la valeur des objets, `visitors` le nombre de visiteurs.
 Config.UpgradeOrder = { "ticket", "flow" }
+	visitorMult = 1.3, -- +30 % de visiteurs par prestige
+	research = 5,
+	permits = 1,
 Config.Upgrades = {
 	-- +5 % par niveau pour les deux (retour de l'auteur 2026-12-01 : +10 % montait trop vite) ; « ticket » = id gardé (sauvegardes)
 	ticket = { name = "Money per Visitor", emoji = "💵", desc = "+5% money per visitor", value = 1.05, base = 12, growth = 5.5 },

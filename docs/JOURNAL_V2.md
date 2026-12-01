@@ -856,3 +856,23 @@ Non vérifié : téléphone (taille du bandeau en vue compacte), un vrai enfant 
 Demande de l'auteur. `Config.Regions[1].shape` : crique 22 → 14 blocs (`.##.` + 3 × `####`) ;
 `Config.Regions[2].shape` : manette 30 → 26 blocs (`.####.`, 3 × `######`, `##..##`). Couches, PV et caisses inchangés.
 Tests (Play) : `selftest` PASS ✅ ; `digTest` PASS ✅ (monde 1 : 16 à 32 coups par fouille ; monde 2 : 45 à 282 selon dégâts/critique, un seul tirage par cas).
+
+### 2026-12-01 — Prestige v2 (prix seul, tout remis à zéro, bonus définitifs) et listes qui défilent
+
+Demande de l'auteur : le menu My Collection doit défiler (PC et téléphone) ; le menu Prestige ne montre que ce
+qu'il débloque et son prix ; plus de « Find 5 treasures in Console Forest » ; le prestige remet tout à zéro, même
+l'arbre de compétences, mais donne des bonus définitifs (plus de visiteurs, plus d'argent par visiteur, 5 points de recherche).
+
+| Fait | Détail |
+|---|---|
+| Défilement | `Panels.fitCanvas` : `AutomaticCanvasSize` ne comptait pas les lignes tenues par un `UIAspectRatioConstraint` (6 objets : 500 px au lieu de 1 100, presque pas de défilement). La hauteur vient maintenant de `AbsoluteContentSize` du layout. Appliqué aux 4 listes des menus (My Collection, Sell, Crate Shop, Index) |
+| Condition | `CanPrestige` = argent gagné dans la partie ≥ prix (plus de `requiredRegion` / `requiredFinds`, plus de `prestigeFinds` dans l'état) |
+| Remise à zéro | en plus d'avant : arbre (`nodes`), recherche, foreuses. Gardés : permis (ceux dépensés dans l'arbre sont rendus : ils ne se gagnent qu'une fois), collections, caisses connues du Crate Shop, tutoriel, DAYPASS |
+| Bonus définitifs | `Config.Prestige` : argent par visiteur × 600 (`incomeMult`), visiteurs × 1,3 (`visitorMult`, cumulé), +5 recherche, +1 permis, +1 étage |
+| Menu | « You get forever: » 5 tuiles (x600 Money, +30% Visitors, +5 Research, +1 Floor, +1 Permit), « Price: » barre d'argent, bouton (2e appui : « Restart all? Tap again! »). Plus de ligne « resets / you keep », plus d'étages ni de prestige actuel |
+| Rythme | `apply_prestige_v2` dans le simulateur ; sans bonus de visiteurs, la remise à zéro de l'arbre retarde P3 de 30 min ; × 1,3 garde le rythme d'avant (joueur moyen : P2 42 min, P3 2 h 11, P5 3 h 39 ; avant 45 min, 2 h 11, 3 h 35) |
+
+Tests (Play) : `selftest` PASS avant et après un prestige ✅ ; My Collection à 6 objets : liste de 1 110 px, la molette
+descend de 500 px ✅ ; menu Prestige regardé à l'écran ✅ ; prestige par le bouton (2 appuis) → arbre vide, recherche 5,
+foreuses 0, objets 0, argent 0, permis 2 ✅ ; un Common après P1 : 78 visiteurs/min et +$780/s (× 600 × 1,3) ✅ ;
+pas d'erreur de script. Non vérifié : défilement au doigt sur téléphone, rendu des permis rendus (aucun point à permis acheté pendant le test).
