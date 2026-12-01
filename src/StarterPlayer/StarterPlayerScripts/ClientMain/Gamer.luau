@@ -4,7 +4,8 @@
 	    faisait sortir) : il lève le joueur et le pose juste hors du cercle, côté caméra (sinon le cercle le
 	    rassoit au bout de Config.Practice.seatCooldown secondes).
 	  • Animation « il joue » : tout joueur assis sur un canapé de jeu (le sien ou celui d'un autre) tient une
-	    manette, bras devant lui, pouces qui s'agitent, tête qui suit le jeu. Faite sur chaque client en
+	    manette, bras devant lui, pouces qui s'agitent, tête qui suit le jeu, et change d'humeur (MOODS :
+	    penché concentré, rage 😡, victoire 🎉 bras en V en rebondissant). Faite sur chaque client en
 	    tournant les articulations juste après l'Animator (Transform, à PreSimulation ; marche avec les
 	    Motor6D comme avec les AnimationConstraint des avatars récents) : aucune animation à publier, rien qui
 	    passe par le réseau. Dès qu'il se lève, l'Animator reprend la main.
@@ -16,20 +17,94 @@ local Gamer = {}
 local player = Players.LocalPlayer
 local C, UIKit
 
--- Pose : angles en degrés (X, Y, Z) ajoutés par-dessus l'animation assise (R15), réglés en test : mains à
--- hauteur du ventre, 1,2 stud devant, à ±0,6 stud du milieu (Z de l'épaule ramène le bras vers le milieu).
-local R15 = {
-	RightShoulder = { 15, 20, -30 },
-	LeftShoulder = { 15, -20, 30 },
-	RightElbow = { 25, 0, 0 },
-	LeftElbow = { 25, 0, 0 },
-	RightWrist = { -10, 0, 0 },
-	LeftWrist = { -10, 0, 0 },
-	Neck = { -8, 0, 0 },
-}
-local R6 = { ["Right Shoulder"] = { 0, 0, 80 }, ["Left Shoulder"] = { 0, 0, -80 } }
+-- Humeurs (retour de l'auteur 2026-12-01 : « trop statique ») : le joueur passe de l'une à l'autre, avec
+-- un fondu. normal = il joue ; focus = penché vers la télé, pouces à fond ; rage = secoue la manette, tête
+-- qui dit non, 😡 ; celebrate = bras en V, manette dans la main droite, rebondit sur le canapé, 🎉.
+-- Angles en degrés (X, Y, Z) ajoutés par-dessus l'animation assise ; s = 1 à droite, -1 à gauche.
+-- X positif de l'épaule = bras levé vers l'avant ; X négatif de la taille / du cou = penché en avant.
+-- Pose de base (réglée en test) : mains à hauteur du ventre, 1,2 stud devant, à ±0,6 stud du milieu.
+local R15_JOINTS = { RightShoulder = true, LeftShoulder = true, RightElbow = true, LeftElbow = true, RightWrist = true, LeftWrist = true, Neck = true, Waist = true, Root = true }
+local R6_JOINTS = { ["Right Shoulder"] = true, ["Left Shoulder"] = true }
 
-local posed = {} -- [character] = { joints = { [joint] = angles }, off = { [joint] = CFrame }, base, applied, pad }
+local MOODS = {
+	normal = function(t, n, s)
+		local sway = math.sin(t * 1.7) * 4
+		if n == "Shoulder" then
+			return 15 + sway * 0.5, 20 * s, -30 * s + s * sway * 0.3
+		elseif n == "Elbow" then
+			return 25, 0, 0
+		elseif n == "Wrist" then
+			return -10 + s * math.sin(t * 19) * 4, 0, 0
+		elseif n == "Neck" then
+			return -8 + math.sin(t * 2.3) * 4, math.sin(t * 0.9) * 7, 0
+		elseif n == "R6Shoulder" then
+			return 0, 0, s * (80 + sway)
+		end
+		return 0, 0, 0
+	end,
+	focus = function(t, n, s)
+		if n == "Shoulder" then
+			return 38, 20 * s, -30 * s
+		elseif n == "Elbow" then
+			return 50, 0, 0
+		elseif n == "Wrist" then
+			return -12 + s * math.sin(t * 27) * 6, 0, 0
+		elseif n == "Waist" then
+			return -24, 0, 0
+		elseif n == "Neck" then
+			return 14, math.sin(t * 3.1) * 3, 0 -- (tête relevée vers l'écran)
+		elseif n == "R6Shoulder" then
+			return 0, 0, s * 95
+		end
+		return 0, 0, 0
+	end,
+	rage = function(t, n, s)
+		local shake = math.sin(t * 15)
+		if n == "Shoulder" then
+			return 45 + shake * 35, 20 * s, -30 * s
+		elseif n == "Elbow" then
+			return 50 + shake * 20, 0, 0
+		elseif n == "Wrist" then
+			return -10 - shake * 10, 0, 0
+		elseif n == "Waist" then
+			return -10 + shake * 8, math.sin(t * 7) * 12, 0
+		elseif n == "Neck" then
+			return -14, math.sin(t * 13) * 22, 0
+		elseif n == "R6Shoulder" then
+			return 0, 0, s * (85 + shake * 25)
+		end
+		return 0, 0, 0
+	end,
+	celebrate = function(t, n, s)
+		local wave = math.sin(t * 9)
+		if n == "Shoulder" then
+			return 155 + wave * 10, 0, (35 + wave * 8) * s -- (bras en V)
+		elseif n == "Elbow" then
+			return 10, 0, 0
+		elseif n == "Wrist" then
+			return 0, 0, 0
+		elseif n == "Waist" then
+			return 12, wave * 8, 0
+		elseif n == "Neck" then
+			return 10, 0, 0
+		elseif n == "R6Shoulder" then
+			return 0, 0, s * (165 + wave * 10)
+		end
+		return 0, 0, 0
+	end,
+}
+-- Rebond sur le canapé (stud, articulation Root des R15)
+local BOUNCE = { celebrate = function(t) return math.abs(math.sin(t * 9)) * 0.35 end }
+local EMOJI = { rage = "😡", celebrate = "🎉" }
+-- Enchaînement : durée (s) et humeurs suivantes possibles (poids) ; un « focus » finit souvent en victoire ou en rage
+local NEXT = {
+	normal = { min = 2.5, max = 4.5, to = { focus = 6, rage = 2, celebrate = 2 } },
+	focus = { min = 2.5, max = 4, to = { celebrate = 5, rage = 3.5, normal = 1.5 } },
+	rage = { min = 2.2, max = 3, to = { normal = 1 } },
+	celebrate = { min = 2.2, max = 3, to = { normal = 1 } },
+}
+
+local posed = {} -- [character] = { joints = { [joint] = { kind, side } }, off = { [joint] = CFrame }, base, applied, pad, mood, w }
 
 local function rad(x, y, z)
 	return CFrame.Angles(math.rad(x), math.rad(y), math.rad(z))
@@ -74,18 +149,79 @@ local function pose(char)
 	if posed[char] then
 		return posed[char]
 	end
-	local p = { joints = {}, off = {}, base = {}, applied = {} }
+	local p = { joints = {}, off = {}, base = {}, applied = {}, mood = "normal", w = { normal = 1 } }
 	local hum = char:FindFirstChildOfClass("Humanoid")
-	local rig = (hum and hum.RigType == Enum.HumanoidRigType.R6) and R6 or R15
+	local r6 = hum and hum.RigType == Enum.HumanoidRigType.R6
 	for _, d in char:GetDescendants() do
-		if isJoint(d) and rig[d.Name] then
-			p.joints[d] = rig[d.Name]
+		if isJoint(d) and (r6 and R6_JOINTS or R15_JOINTS)[d.Name] then
+			local side = d.Name:find("Right") and 1 or -1
+			local kind = r6 and "R6Shoulder" or d.Name:gsub("^Right", ""):gsub("^Left", "")
+			p.joints[d] = { kind, side }
 		end
 	end
+	-- (chacun son rythme : graine tirée du nom, les joueurs côte à côte ne bougent pas en même temps)
+	local seed = 0
+	for i = 1, #char.Name do
+		seed = (seed * 31 + char.Name:byte(i)) % 2147483647
+	end
+	p.rng = Random.new(seed + math.floor(os.clock() * 1000))
+	p.untilT = os.clock() + p.rng:NextNumber(1.5, 3)
 	p.pad = makePad()
 	p.pad.Parent = workspace
+	-- Émoji au-dessus de la tête (rage, victoire)
+	local head = char:FindFirstChild("Head")
+	if head then
+		local bb = Instance.new("BillboardGui")
+		bb.Name = "Mood"
+		bb.Adornee = head
+		bb.Size = UDim2.fromScale(2.2, 2.2)
+		bb.StudsOffsetWorldSpace = Vector3.new(0, 2.2, 0)
+		bb.LightInfluence = 0
+		bb.Enabled = false
+		local lbl = Instance.new("TextLabel")
+		lbl.Name = "Icon"
+		lbl.BackgroundTransparency = 1
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.AnchorPoint = Vector2.new(0.5, 0.5)
+		lbl.Position = UDim2.fromScale(0.5, 0.5)
+		lbl.TextScaled = true
+		lbl.Font = Enum.Font.GothamBold
+		lbl.Parent = bb
+		bb.Parent = p.pad
+		p.bubble = bb
+	end
 	posed[char] = p
 	return p
+end
+
+-- Humeur suivante, tirée au sort selon NEXT
+local function nextMood(p, now)
+	local rule = NEXT[p.mood]
+	local total = 0
+	for _, wt in rule.to do
+		total += wt
+	end
+	local r = p.rng:NextNumber(0, total)
+	local pick = "normal"
+	for m, wt in rule.to do
+		r -= wt
+		if r <= 0 then
+			pick = m
+			break
+		end
+	end
+	p.mood = pick
+	local nr = NEXT[pick]
+	p.untilT = now + p.rng:NextNumber(nr.min, nr.max)
+	if p.bubble then
+		local e = EMOJI[pick]
+		p.bubble.Enabled = e ~= nil
+		if e then
+			p.bubble.Icon.Text = e
+			p.bubble.Icon.Size = UDim2.fromScale(0.3, 0.3)
+			p.bubble.Icon:TweenSize(UDim2.fromScale(1, 1), Enum.EasingDirection.Out, Enum.EasingStyle.Back, 0.25, true)
+		end
+	end
 end
 
 local function unpose(char)
@@ -146,33 +282,49 @@ local function animate(t)
 	end
 	for char in now do
 		local p = pose(char)
-		-- Pouces qui s'agitent (rapide, petit), bras qui suivent l'action (lent), tête qui hoche
-		local mash = math.sin(t * 19) * 4
-		local sway = math.sin(t * 1.7) * 4
-		for j, v in p.joints do
-			local x, y, z = v[1], v[2], v[3]
-			local right = j.Name:find("Right") ~= nil
-			if j.Name:find("Wrist") then
-				x += right and mash or -mash
-			elseif j.Name:find("Shoulder") then
-				x += sway * 0.5
-				z += (right and 1 or -1) * sway * 0.3
-			elseif j.Name == "Neck" then
-				x += math.sin(t * 2.3) * 4
-				y += math.sin(t * 0.9) * 7
-			end
-			p.off[j] = rad(x, y, z)
+		if t >= p.untilT then
+			nextMood(p, t)
 		end
-		-- Manette entre les deux mains
+		-- Fondu entre humeurs (poids qui glissent vers 1 pour l'humeur en cours, 0 pour les autres)
+		local dt = math.min(t - (p.last or t), 0.1)
+		p.last = t
+		local a = 1 - math.exp(-dt * 7)
+		for m in MOODS do
+			local w = p.w[m] or 0
+			w += ((m == p.mood and 1 or 0) - w) * a
+			p.w[m] = w > 0.002 and w or nil
+		end
+		for j, info in p.joints do
+			local kind, s = info[1], info[2]
+			local x, y, z, ty = 0, 0, 0, 0
+			for m, w in p.w do
+				local mx, my, mz = MOODS[m](t, kind, s)
+				x += mx * w
+				y += my * w
+				z += mz * w
+				if kind == "Root" and BOUNCE[m] then
+					ty += BOUNCE[m](t) * w
+				end
+			end
+			p.off[j] = CFrame.new(0, ty, 0) * rad(x, y, z)
+		end
+		-- Manette entre les deux mains (dans la main droite pendant la victoire, bras écartés)
 		local lh = char:FindFirstChild("LeftHand") or char:FindFirstChild("Left Arm")
 		local rh = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")
 		local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
 		if p.pad and lh and rh and torso then
 			local tip = lh.Name == "Left Arm" and Vector3.new(0, -lh.Size.Y / 2, 0) or Vector3.zero
-			local mid = ((lh.CFrame * CFrame.new(tip)).Position + (rh.CFrame * CFrame.new(tip)).Position) / 2
-			local base = CFrame.new(mid) * torso.CFrame.Rotation * CFrame.Angles(math.rad(35), 0, 0)
+			local base
+			if (p.w.celebrate or 0) > 0.5 then
+				base = rh.CFrame * CFrame.new(tip + Vector3.new(0, -0.35, 0)) * CFrame.Angles(math.rad(90), 0, 0)
+			else
+				local mid = ((lh.CFrame * CFrame.new(tip)).Position + (rh.CFrame * CFrame.new(tip)).Position) / 2
+				base = CFrame.new(mid) * torso.CFrame.Rotation * CFrame.Angles(math.rad(35), 0, 0)
+			end
 			for _, part in p.pad:GetChildren() do
-				part.CFrame = base * (part:GetAttribute("Offset") or CFrame.new())
+				if part:IsA("BasePart") then -- (pas la bulle d'émoji)
+					part.CFrame = base * (part:GetAttribute("Offset") or CFrame.new())
+				end
 			end
 		end
 	end
