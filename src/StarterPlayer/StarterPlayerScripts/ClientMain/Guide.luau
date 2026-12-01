@@ -486,7 +486,7 @@ local function notices(st)
 	local cheapest, cheapestCost
 	for _, id in Config.UpgradeOrder do
 		local level = st.upgrades and st.upgrades[id] or 0
-		local cost = Config.UpgradeCost(id, level)
+		local cost = Config.UpgradeCost(id, level, st.priceRef)
 		local open = (st.prestige or 0) >= (Config.Upgrades[id].minPrestige or 0)
 		if open and level < Config.UpgradeMaxLevel and st.money >= cost and (not cheapestCost or cost < cheapestCost) then
 			cheapest, cheapestCost = id, cost

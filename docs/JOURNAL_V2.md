@@ -1379,3 +1379,17 @@ HUD « 👥 +20% » à l'écran ✅ ; tutoriel joué de zéro jusqu'à « Tutori
 `check_texts` 0 ✅. Non vérifié : vraie reconnexion pour le like (le cache de session refuse aussi), vrais achats Robux, vrais amis,
 envoi réel à l'AnalyticsService (Studio n'enregistre rien), téléphone.
 Évaluation mise à jour : 66/100.
+
+### 2026-12-01 — Défauts du playtest + premier test téléphone (simulateur Studio)
+
+| Fait | Détail |
+|---|---|
+| Étape « Claim the Gift » | un 🎁 posé sur le bouton GO DIG pendant l'étape (le renvoi vers GO DIG, décidé par l'auteur, est gardé) |
+| DAYPASS | la case réclamée garde l'argent vraiment reçu (`data.daily.got`, cycle de 7 jours) au lieu d'un montant recalculé (« +$1.12K » puis « +$120 ») |
+| Fouille de fin de tutoriel | la caisse basique garantie brille (✨) : le tutoriel ne finit plus sur « No whole crate... » |
+| Téléphone (Galaxy A06, 705×338) | l'argent / la recherche / la chance étaient **sous le joystick** : colonne remontée sur écran tactile (bas à 60 % de la hauteur) ; boutons trop petits pour le doigt (cases de la barre 28 px, Index 36×44, Store 36 px) : `UIKit.touchScale()` = ×1,35 sur écran tactile (barre 39-43 px, Index / My Collection 49×60) ; captures `docs/captures/evaluation-2026-12-01/02_a06_avant.jpg`, `03_a06_apres.jpg` |
+| Orientation | `StarterGui.ScreenOrientation` = LandscapeSensor (était Sensor : le portrait était possible) ; posé dans la place et dans `tools/BuildMap.luau`. **Place à sauvegarder** |
+
+Tests (Play, FreshSave) : 🎁 visible sur GO DIG à l'étape 7 ✅ ; jour 1 réclamé : « +$1.2K » gardé ✅ ; fouille de l'étape 9 : bloc qui brille (`glow`) ✅ ;
+selftest, selftestBroken, saveTest, digTest PASS ✅ ; A06 : plus rien sous le joystick ✅. Restent un peu serrés sur A06 : l'argent touche presque
+la ligne recherche/chance, la croix des notifications (27×44). Non vérifié : vrai téléphone, iPhone à encoche, tablette.

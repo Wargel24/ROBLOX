@@ -27,10 +27,33 @@ function Practice.Init(services)
 	S = services
 end
 
-local function tierOf(data)
+-- Niveau de l'installation (1..setupMax). Anciennes parties (6 décors, `tier` seul) : décor t → niveau
+-- (t - 1) × setupPerTier + 1, posé une fois dans data.practice.setup
+local function levelOf(data)
 	local P = Config.Practice
-	local t = data and type(data.practice) == "table" and tonumber(data.practice.tier) or 1
-	return math.clamp(math.floor(t or 1), 1, #P.tiers)
+	local pr = data and type(data.practice) == "table" and data.practice
+	if not pr then
+		return 1
+	end
+	if type(pr.setup) ~= "number" then
+		local t = math.clamp(math.floor(tonumber(pr.tier) or 1), 1, #P.tiers)
+		pr.setup = (t - 1) * P.setupPerTier + 1
+	end
+	pr.setup = math.clamp(math.floor(pr.setup), 1, P.setupMax)
+	pr.tier = Config.SetupTier(pr.setup)
+	return pr.setup
+end
+
+local function tierOf(data)
+	return Config.SetupTier(levelOf(data))
+end
+
+-- Prix pour passer au niveau suivant (en secondes du meilleur revenu, Config.SetupCost)
+local function nextCost(data, level)
+	if data then
+		S.Progression.NotePeak(data)
+	end
+	return Config.SetupCost(level, data and data.peakEver or 0)
 end
 
 local function ownerOf(plot)
@@ -241,25 +264,24 @@ local function updateLabels(plot, data)
 		return
 	end
 	local P = Config.Practice
-	local t = tierOf(data)
-	local nxt = P.tiers[t + 1]
+	local lv = levelOf(data)
 	local prompt = gaming.UpgradePad:FindFirstChild("UpgradePrompt")
-	local cur = P.tiers[t]
-	if nxt then
+	if lv < P.setupMax then
+		local price = nextCost(data, lv)
 		bb.Title.Text = "Upgrade Gaming Setup"
-		bb.Level.Text = ("Lv %d ▶ Lv %d"):format(t, t + 1)
-		bb.Gain.Text = ("🍀 +%s/s ▶ +%s/s"):format(Config.Format(cur.gain), Config.Format(nxt.gain))
-		bb.Price.Text = "$" .. Config.Format(nxt.price)
-		bb.Price.TextColor3 = (data and data.money >= nxt.price) and Color3.fromRGB(120, 255, 120) or Color3.fromRGB(255, 70, 70)
+		bb.Level.Text = ("Lv %d ▶ Lv %d"):format(lv, lv + 1)
+		bb.Gain.Text = ("🍀 +%s/s ▶ +%s/s"):format(Config.Format(Config.SetupGain(lv)), Config.Format(Config.SetupGain(lv + 1)))
+		bb.Price.Text = "$" .. Config.Format(price)
+		bb.Price.TextColor3 = (data and data.money >= price) and Color3.fromRGB(120, 255, 120) or Color3.fromRGB(255, 70, 70)
 		bb.Arrow.Visible = true
 		if prompt then
 			prompt.Enabled = data ~= nil
-			prompt.ObjectText = ("Gaming Setup Lv %d"):format(t + 1)
+			prompt.ObjectText = ("Gaming Setup Lv %d"):format(lv + 1)
 		end
 	else
 		bb.Title.Text = "Gaming Setup"
-		bb.Level.Text = ("Lv %d"):format(t)
-		bb.Gain.Text = ("🍀 +%s/s"):format(Config.Format(cur.gain))
+		bb.Level.Text = ("Lv %d"):format(lv)
+		bb.Gain.Text = ("🍀 +%s/s"):format(Config.Format(Config.SetupGain(lv)))
 		bb.Price.Text = "MAX"
 		bb.Price.TextColor3 = Color3.fromRGB(255, 220, 60)
 		bb.Arrow.Visible = false
@@ -275,20 +297,24 @@ function Practice.Upgrade(player, plot)
 	if not data or S.Museum.GetPlot(player) ~= plot then
 		return false, "This isn't your gaming zone!"
 	end
-	local t = tierOf(data)
-	local nxt = Config.Practice.tiers[t + 1]
-	if not nxt then
+	local lv = levelOf(data)
+	if lv >= Config.Practice.setupMax then
 		return false, "Already maxed!"
 	end
-	if data.money < nxt.price then
-		S.Progression.Notify(player, ("Not enough money: $%s needed"):format(Config.Format(nxt.price)))
+	local price = nextCost(data, lv)
+	if data.money < price then
+		S.Progression.Notify(player, ("Not enough money: $%s needed"):format(Config.Format(price)))
 		return false
 	end
-	S.Progression.Spend(data, nxt.price, "gaming")
-	data.practice.tier = t + 1
-	buildSetup(plot, t + 1)
+	S.Progression.Spend(data, price, "gaming")
+	local t = Config.SetupTier(lv)
+	data.practice.setup = lv + 1
+	data.practice.tier = Config.SetupTier(lv + 1)
+	if data.practice.tier ~= t then
+		buildSetup(plot, data.practice.tier) -- nouveau décor tous les setupPerTier niveaux
+	end
 	updateLabels(plot, data)
-	S.Progression.Notify(player, ("🎮 %s! +%s 🍀/s"):format(nxt.name, Config.Format(nxt.gain)), "big")
+	S.Progression.Notify(player, ("🎮 Gaming Setup Lv %d! +%s 🍀/s"):format(lv + 1, Config.Format(Config.SetupGain(lv + 1))), "big")
 	S.Progression.MarkDirty(player)
 	return true
 end
@@ -334,7 +360,7 @@ local function step()
 		local player = ownerOf(plot)
 		local data = player and S.Data.Get(player)
 		if data and type(data.practice) ~= "table" then
-			data.practice = { points = 0, tier = 1 }
+			data.practice = { points = 0, tier = 1, setup = 1 }
 		end
 		local t = tierOf(data)
 		local setup = gaming:FindFirstChild("Setup")
@@ -369,7 +395,7 @@ local function step()
 			local now = os.clock()
 			if now - (lastTick[player] or 0) >= P.tick then
 				lastTick[player] = now
-				local gain = P.tiers[t].gain
+				local gain = Config.SetupGain(levelOf(data))
 				local before = Config.PracticeLevel(data.practice.points)
 				data.practice.points = (tonumber(data.practice.points) or 0) + gain
 				if data.tutorial == Config.TutorialPractice then

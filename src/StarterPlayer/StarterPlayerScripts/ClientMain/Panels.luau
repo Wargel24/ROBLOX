@@ -1251,7 +1251,7 @@ local function renderUpgrades(C, content)
 		current.live = function(s)
 			stats.Text = ("💰 $%s   ·   +$%s/s"):format(Config.Format(s.money), Config.Format(s.income))
 			for id, b in buttons do
-				local cost = Config.UpgradeCost(id, (s.upgrades or {})[id] or 0)
+				local cost = Config.UpgradeCost(id, (s.upgrades or {})[id] or 0, s.priceRef)
 				local locked = (s.prestige or 0) < (Config.Upgrades[id].minPrestige or 0)
 				UIKit.recolor(b, (s.money >= cost and not locked) and colors.green or colors.panel2)
 			end
@@ -1260,13 +1260,13 @@ local function renderUpgrades(C, content)
 	for i, id in Config.UpgradeOrder do
 		local u = Config.Upgrades[id]
 		local level = (st.upgrades or {})[id] or 0
-		local cost = Config.UpgradeCost(id, level)
+		local cost = Config.UpgradeCost(id, level, st.priceRef)
 		local total = (u.value or u.visitors) ^ level
 		local f = UIKit.tile({ Position = UDim2.fromScale(0, 0.13 + (i - 1) * 0.3), Size = UDim2.fromScale(1, 0.26), Round = 0.2, Parent = content })
 		label(C, { Text = u.emoji, Position = UDim2.fromScale(0.01, 0.12), Size = UDim2.fromScale(0.1, 0.76), Parent = f })
 		label(C, { Text = ("%s  Lv %d"):format(u.name, level), TextXAlignment = Enum.TextXAlignment.Left,
 			Position = UDim2.fromScale(0.12, 0.1), Size = UDim2.fromScale(0.52, 0.45), Parent = f })
-		-- Bonus total : « +2.5% » au début (petits paliers de 0,5 %), « +21% », puis « x12 »
+		-- Bonus total : « +2.5% » au début (petits paliers de 0,25 %), « +21% », puis « x12 »
 		local pct = (total - 1) * 100
 		local now = total >= 10 and ("x" .. Config.Format(total))
 			or pct < 10 and ("+%.1f%%"):format(pct)
@@ -1309,7 +1309,7 @@ local function renderUpgrades(C, content)
 		end
 	end
 	smallLabel(C, {
-		Text = "💡 Prices go up fast. Upgrades reset when you Prestige.",
+		Text = "💡 Prices grow with your income. Upgrades reset when you Prestige.",
 		Position = UDim2.fromScale(0, 0.76), Size = UDim2.fromScale(1, 0.08), TextColor3 = colors.muted, Parent = content,
 	})
 	if current and current.live then
@@ -1319,7 +1319,8 @@ end
 
 local function keyUpgrades(C)
 	local u = C.state.upgrades or {}
-	return tostring(u.ticket or 0) .. "," .. tostring(u.flow or 0)
+	-- (+ revenu de référence : les prix suivent le meilleur revenu/s, Config.UpgradeCost)
+	return tostring(u.ticket or 0) .. "," .. tostring(u.flow or 0) .. "," .. C.Config.Format(C.state.priceRef or 0)
 end
 
 -- INDEX façon livre / « pokédex » (retour de l'auteur, 2026-11-30) : page de gauche = les mondes

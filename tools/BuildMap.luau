@@ -1241,6 +1241,8 @@ for idx = 1, 6 do
 end
 
 game:GetService("StarterPlayer").CharacterWalkSpeed = 22
+-- Téléphone : paysage seulement (tout le HUD est pensé en paysage ; 2026-12-01)
+game:GetService("StarterGui").ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
 game:GetService("Lighting").ClockTime = 14 -- le reste de l'éclairage : tools/Lighting.luau
 print("Ville v2 de Dig It! Treasure Museum construite ✔")
 

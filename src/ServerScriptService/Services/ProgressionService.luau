@@ -296,6 +296,17 @@ function Progression.IncomePerSecond(data)
 	return total / Progression.VisitorInterval(data)
 end
 
+-- Meilleur revenu/s de la partie (data.peakIncome) et de toutes les parties (data.peakEver) : référence des prix
+-- du stand Upgrades et de l'installation gaming. Ne baisse jamais (ranger ses trésors ne rend rien moins cher).
+function Progression.NotePeak(data)
+	local inc = Progression.IncomePerSecond(data)
+	if inc ~= inc or inc == math.huge then
+		return
+	end
+	data.peakIncome = math.max(tonumber(data.peakIncome) or 0, inc)
+	data.peakEver = math.max(tonumber(data.peakEver) or 0, data.peakIncome)
+end
+
 function Progression.AddMoney(player, data, amount)
 	Progression.Earn(data, amount)
 	Progression.MarkDirty(player)
@@ -363,6 +374,7 @@ end
 
 function Progression.BuildState(player, data)
 	Progression.CheckTutorial(data)
+	Progression.NotePeak(data)
 	local boxes = {} -- nombre de box du sac par clé "type:monde"
 	for _, b in data.boxes do
 		local key = Config.BoxKey(b.k, b.r)
@@ -435,7 +447,9 @@ function Progression.BuildState(player, data)
 			local money = {}
 			for i, r in Config.Daily.rewards do
 				if r.kind == "money" then
-					money[tostring(i)] = Progression.DailyMoney(data, r)
+					local got = type(data.daily.got) == "table" and data.daily.got[tostring(i)]
+					local claimed = i < day or (i == day and not ready) -- (case déjà réclamée dans ce cycle)
+					money[tostring(i)] = (got and claimed) and got or Progression.DailyMoney(data, r)
 				end
 			end
 			return { day = day, ready = ready and data.tutorial >= Config.TutorialGift, left = left, money = money }
@@ -447,6 +461,7 @@ function Progression.BuildState(player, data)
 		nextWorkerCost = Config.WorkerCost(data.workers) or 0,
 		offline = data.offlineGain or 0, -- argent gagné hors ligne, en attente dans la fenêtre « Welcome back! »
 		upgrades = data.upgrades,
+		priceRef = data.peakIncome or 0, -- revenu/s de référence des prix du stand Upgrades (Config.UpgradeCost)
 		drills = data.drills, -- ["1".."4"] = { rank, at, crates } (le tracé mène à la 1re foreuse quand on peut la payer)
 		sellPrices = sellPrices,
 		crateShop = crateShop,
@@ -514,6 +529,10 @@ function Progression.ClaimDaily(player, data)
 	if r.kind == "money" then
 		local amount = Progression.DailyMoney(data, r)
 		Progression.Earn(data, amount, "daily")
+		if type(data.daily.got) ~= "table" or day == 1 then
+			data.daily.got = {} -- nouveau cycle de 7 jours
+		end
+		data.daily.got[tostring(day)] = amount -- la case réclamée garde le montant reçu (pas recalculé)
 		text = "+$" .. Config.Format(amount)
 	elseif r.kind == "crate" then
 		table.insert(data.boxes, { k = r.crate, r = data.currentRegion })
@@ -635,6 +654,7 @@ local function doPrestige(player, data)
 	data.pity = 0
 	data.upgrades = { ticket = 0, flow = 0 }
 	data.runEarned = 0
+	data.peakIncome = 0 -- (peakEver est gardé)
 	if data.prestige == 1 then
 		data.tour = Config.Tour.research -- 1er prestige : parcours guidé vers ce qui est nouveau ou à refaire
 	end
@@ -752,7 +772,8 @@ function Progression.Start()
 		if level >= Config.UpgradeMaxLevel then
 			return false, "Max level!"
 		end
-		local cost = Config.UpgradeCost(id, level)
+		Progression.NotePeak(data)
+		local cost = Config.UpgradeCost(id, level, data.peakIncome)
 		if data.money < cost then
 			return false, "Not enough money"
 		end

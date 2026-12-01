@@ -53,13 +53,15 @@ local function defaultData()
 		drills = {}, -- ["1".."4"] = { rank = 1..4 (Common..Legendary), at = heure de la prochaine caisse, crates = { {k, r}… } empilées devant } (remises à zéro au prestige)
 		upgrades = { ticket = 0, flow = 0 }, -- niveaux du stand Upgrades (remis à zéro au prestige)
 		runEarned = 0, -- argent gagné depuis le dernier prestige (seuil du prestige)
+		peakIncome = 0, -- meilleur revenu/s depuis le dernier prestige (prix du stand Upgrades, ne baisse pas)
+		peakEver = 0, -- meilleur revenu/s de toutes les parties (prix de l'installation gaming)
 		tutorial = 0,
 		tour = 0, -- parcours guidé après le prestige 1 (Config.Tour)
 		tutorialV = 6, -- v6 : 10 étapes, « Buy an Upgrade » retirée (v5 : 11 étapes, « Collect Money » en 7 ; v4 : 10 = terminé ; v3 : 8 ; v2 : 7 ; avant : 5)
-		practice = { points = 0, tier = 1 }, -- zone gaming : points de chance gagnés sur le canapé, niveau de l'installation (gardés au prestige)
+		practice = { points = 0, tier = 1 }, -- zone gaming : points de chance gagnés sur le canapé, décor de l'installation ; `setup` = niveau de l'installation (1..Config.Practice.setupMax, posé par PracticeService, ancien `tier` t → (t-1) × setupPerTier + 1) (gardés au prestige)
 		collections = {}, -- ["1"] = true
 		firstLegendary = false,
-		daily = { last = 0, streak = 0 }, -- last = heure de la dernière récompense réclamée (fenêtre DAYPASS)
+		daily = { last = 0, streak = 0, got = {} }, -- last = heure de la dernière récompense réclamée (fenêtre DAYPASS) ; got["1".."7"] = argent reçu ce jour-là (cycle en cours)
 		seen = {}, -- [id] = true : objets déjà regardés dans l'Index (sinon pastille « ! »)
 		lastOnline = os.time(),
 		-- visitors/earned : classements ; crates = caisses sorties du sable ; rareGift = caisse Rare garantie reçue

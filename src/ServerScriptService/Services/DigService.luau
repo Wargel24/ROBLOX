@@ -406,6 +406,16 @@ function Dig.NewSession(data, e, region, tutorial)
 				s.boxes[#s.boxes].gift = true
 			end
 		end
+		-- Dernière étape du tutoriel (Go Find Treasure, re-creuser) : la caisse basique garantie brille (✨, comme
+		-- à la 1re fouille), pour que le tutoriel ne finisse pas sur « No whole crate... » (playtest 2026-12-01)
+		if data.tutorial == Config.TutorialDone - 1 then
+			for _, b in s.boxes do
+				if b.kind == "Basic" and b.cells[1] then
+					s.glow = b.cells[1]
+					break
+				end
+			end
+		end
 		if rng:NextNumber() < Config.Dig.looseArtifactChance then
 			local free = {}
 			for i in s.cells do

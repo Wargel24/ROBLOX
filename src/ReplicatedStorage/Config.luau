@@ -335,6 +335,18 @@ Config.Practice = {
 	luckPerLevel = 0.005, -- +0,5 % de chance par niveau
 	ringRadius = 7, -- entrer dans le cercle en pointillés assoit le joueur sur son canapé
 	seatCooldown = 3, -- secondes après avoir sauté du canapé avant d'y être rassis
+	-- INSTALLATION À NIVEAUX (retour de l'auteur 2026-12-01 : l'améliorer 4-5 fois sur une session de 10-30 min) :
+	-- niveaux 1 à setupMax ; gain = 20 × setupGain ^ (niveau - 1) points/s (Lv 100 ≈ 6 400/s) ; le décor change
+	-- tous les setupPerTier niveaux (tiers ci-dessous). Prix en secondes de revenu, comme le stand Upgrades
+	-- (Config.SetupCost) : setupSeconds × setupGrowth ^ (niveau - 1) × meilleur revenu/s de la partie, au moins
+	-- setupMin × setupGrowth ^ (niveau - 1) (meilleur revenu de toutes les parties, data.peakEver : l'installation
+	-- est gardée au prestige). Repères : Lv 2 = 30 s de revenu, Lv 50 = 78 s, Lv 100 = 3 min 30.
+	setupMax = 100,
+	setupPerTier = 17,
+	setupGain = 1.06,
+	setupSeconds = 30,
+	setupGrowth = 1.02,
+	setupMin = 100,
 	tiers = {
 		{ name = "Old TV", gain = 20, price = 0, couch = Color3.fromRGB(150, 96, 70), neon = Color3.fromRGB(255, 200, 120), screen = 5 },
 		{ name = "Flat Screen", gain = 60, price = 1e3, couch = Color3.fromRGB(70, 110, 200), neon = Color3.fromRGB(80, 200, 255), screen = 6 },
@@ -359,6 +371,20 @@ function Config.PracticeLevel(points)
 		need *= g
 	end
 	return level, math.max(0, points - start), need
+end
+-- Installation de la zone gaming : décor (1 à #tiers), points par seconde, prix pour passer au niveau `level` + 1
+function Config.SetupTier(level)
+	local P = Config.Practice
+	return math.clamp(1 + math.floor((level - 1) / P.setupPerTier), 1, #P.tiers)
+end
+function Config.SetupGain(level)
+	local P = Config.Practice
+	return math.floor(P.tiers[1].gain * P.setupGain ^ (level - 1) + 0.5)
+end
+function Config.SetupCost(level, ref)
+	local P = Config.Practice
+	local g = P.setupGrowth ^ (level - 1)
+	return math.floor(math.max(P.setupMin * g, (tonumber(ref) or 0) * P.setupSeconds * g) + 0.5)
 end
 function Config.PracticeLuck(points)
 	return Config.Practice.luckPerLevel * (Config.PracticeLevel(points))
@@ -458,10 +484,16 @@ Config.Upgrades = {
 	-- niveau) : 19,1 niveaux à +0,5 % = +10 %, donc growth = 5,5^(1/19,1) et 7^(1/19,1), base calée pour que le coût
 	-- cumulé de +100 %, x10, x100 reste celui d'avant (à 20 % près). « ticket » = id gardé (sauvegardes). `minPrestige` : l'amélioration
 	-- n'apparaît qu'après ce nombre de prestiges (les deux : après le 1er, décision de l'auteur 2026-12-01)
-	ticket = { name = "Money per Visitor", emoji = "💵", desc = "+0.5% money per visitor", value = 1.005, base = 0.85, growth = 1.0934, minPrestige = 1 },
-	flow = { name = "More Visitors", emoji = "🚶", desc = "+0.5% visitors", visitors = 1.005, base = 3.7, growth = 1.1071, minPrestige = 1 },
+	-- PRIX (retour de l'auteur 2026-12-01 : « Lv 34 à $18, ça ne coûte rien ») : +0,25 % par niveau, prix en
+	-- SECONDES DE REVENU (Config.UpgradeCost) : `seconds` × growth ^ niveau × meilleur revenu/s de la partie
+	-- (data.peakIncome, ne baisse jamais : ranger ses trésors ne fait pas baisser les prix). Les 2 montent au même
+	-- rythme. Repères : Lv 0 = 1 s de revenu, Lv 50 = 3,4 s, Lv 100 = 12 s, Lv 150 = 41 s ; Lv 0 → 100 = 7 min de
+	-- revenu pour chacune (beaucoup d'achats sur une session de 20-30 min).
+	ticket = { name = "Money per Visitor", emoji = "💵", desc = "+0.25% money per visitor", value = 1.0025, seconds = 1, growth = 1.025, minPrestige = 1 },
+	flow = { name = "More Visitors", emoji = "🚶", desc = "+0.25% visitors", visitors = 1.0025, seconds = 1, growth = 1.025, minPrestige = 1 },
 }
 Config.UpgradeMaxLevel = 5000 -- garde-fou (le prix est astronomique bien avant)
+Config.UpgradeMinRef = 10 -- revenu/s de référence au plus bas (rien d'exposé encore : prix jamais à $0)
 
 -- BOUTIQUE (gamepasses) : gamepassId = 0 → affiché « Soon ». Effets codés côté serveur (PassService →
 -- Progression.GetEffects) : `effect` = ce que le pass ajoute. Jamais de box payantes (garde-fou public jeune).
@@ -972,10 +1004,15 @@ function Config.WorkerCost(owned)
 	return Config.Workers.costs[(owned or 0) + 1]
 end
 
--- Prix du prochain niveau d'une amélioration du stand Upgrades
-function Config.UpgradeCost(id, level)
+-- Prix du prochain niveau d'une amélioration du stand Upgrades ; `ref` = meilleur revenu/s de la partie
+-- (data.peakIncome côté serveur, state.priceRef côté client)
+function Config.UpgradeCost(id, level, ref)
 	local u = Config.Upgrades[id]
-	return u and math.max(1, math.floor(u.base * u.growth ^ (level or 0) + 0.5)) or math.huge
+	if not u then
+		return math.huge
+	end
+	ref = math.max(Config.UpgradeMinRef, tonumber(ref) or 0)
+	return math.max(1, math.floor(ref * u.seconds * u.growth ^ (level or 0) + 0.5))
 end
 
 -- Prix du prestige n° (prestiges + 1) : le joueur doit avoir cette somme et la paie (décision de l'auteur 2026-12-01)

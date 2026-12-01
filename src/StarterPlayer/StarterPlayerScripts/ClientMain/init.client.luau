@@ -50,8 +50,11 @@ end
 local T, R = UIKit.Theme, UIKit.Role
 local stats = UIKit.new("Frame", {
 	Name = "Stats", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1),
-	Position = UIKit.compact() and UDim2.fromScale(0.015, 0.79) or UDim2.new(0.012, 0, 1, -10),
-	Size = UDim2.fromScale(0.62, 0.46), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud, -- (agrandi, retour de l'auteur 2026-12-01)
+	-- Écran tactile : le bas de la colonne s'arrête au-dessus du joystick de Roblox (bas gauche, à partir de
+	-- ~60 % de la hauteur ; test sur Galaxy A06 2026-12-01 : l'argent passait sous le joystick)
+	Position = game:GetService("UserInputService").TouchEnabled and UDim2.fromScale(0.015, 0.6)
+		or UIKit.compact() and UDim2.fromScale(0.015, 0.79) or UDim2.new(0.012, 0, 1, -10),
+	Size = UDim2.fromScale(0.62 * UIKit.touchScale(), 0.46 * UIKit.touchScale()), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud, -- (agrandi, retour de l'auteur 2026-12-01)
 })
 UIKit.new("UIListLayout", {
 	FillDirection = Enum.FillDirection.Vertical, HorizontalAlignment = Enum.HorizontalAlignment.Left, VerticalAlignment = Enum.VerticalAlignment.Bottom,
@@ -346,7 +349,7 @@ task.delay(2, layoutTop) -- la fenêtre de chat se met en place après le HUD
 -- MENUS DU JEU (grosses icônes à droite, sous les monnaies, au-dessus du bouton Saut mobile) ---
 local side = UIKit.new("Frame", {
 	Name = "Menus", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(0.985, 0.335),
-	Size = UDim2.fromScale(0.42, 0.34), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
+	Size = UDim2.fromScale(0.42 * UIKit.touchScale(), 0.34 * UIKit.touchScale()), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
 })
 UIKit.new("UIGridLayout", {
 	-- Une colonne : Index en haut, My Collection dessous (retour de l'auteur 2026-12-01 : l'un au-dessus de l'autre)
@@ -587,7 +590,7 @@ function C.cheapestUpgrade(st)
 	for _, id in Config.UpgradeOrder do
 		local level = st.upgrades and st.upgrades[id] or 0
 		if (st.prestige or 0) >= (Config.Upgrades[id].minPrestige or 0) and level < Config.UpgradeMaxLevel then
-			local cost = Config.UpgradeCost(id, level)
+			local cost = Config.UpgradeCost(id, level, st.priceRef)
 			if not best or cost < best then
 				best = cost
 			end
@@ -1894,6 +1897,19 @@ function C.spotTarget()
 	local st = C.state
 	if not st or C.busy or not hud.Visible then
 		return nil
+	end
+	-- Étape « Claim the Gift » : un 🎁 sur GO DIG (le cadeau géant est sur la place) pour que le lien se voie
+	-- (playtest 2026-12-01 : « GO DIG » pour aller chercher un cadeau ne se comprenait pas)
+	local digTp = teleportButtons.dig
+	if digTp then
+		local badge = digTp:FindFirstChild("GiftBadge")
+		if not badge then
+			badge = UIKit.label({
+				Name = "GiftBadge", Text = "🎁", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.99, 0.05),
+				Size = UDim2.fromScale(0.85, 0.85), SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = 20, Parent = digTp,
+			})
+		end
+		badge.Visible = st.tutorial == Config.TutorialGift
 	end
 	if st.tutorial < TUTORIAL_STEPS and not Panels.current() then
 		local hint = teleportHint(st.tutorial, myPlot())

@@ -835,7 +835,7 @@ function Build.init(ctx)
 	bar = UIKit.new("Frame", {
 		Name = "Hotbar", BackgroundColor3 = Color3.fromRGB(10, 60, 70), BackgroundTransparency = 0.25,
 		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -2),
-		Size = UDim2.fromScale(n * 0.118 + 0.03, compact and 0.15 or 0.12), SizeConstraint = Enum.SizeConstraint.RelativeYY,
+		Size = UDim2.fromScale((n * 0.118 + 0.03) * UIKit.touchScale(), (compact and 0.15 or 0.12) * UIKit.touchScale()), SizeConstraint = Enum.SizeConstraint.RelativeYY,
 		Visible = false, Parent = C.hud,
 	})
 	UIKit.corner(bar, 0.22)

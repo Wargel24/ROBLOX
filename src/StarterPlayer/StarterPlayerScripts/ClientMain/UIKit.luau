@@ -365,6 +365,14 @@ end
 
 -- Petit écran (téléphone tenu à l'horizontale, ~375 px de haut) : on agrandit panneaux et boutons
 -- pour que tout reste lisible et touchable au pouce (cibles ≥ 44 px).
+-- Téléphone tactile (petit écran) : les boutons du HUD sont agrandis de ce facteur pour rester au moins à
+-- ~44 px sous le doigt (mesure sur Galaxy A06, 2026-12-01 : cases de la barre à 28 px, Store à 36 px)
+function UIKit.touchScale()
+	-- (au démarrage la caméra ne connaît pas encore la taille de l'écran : tactile = téléphone, sauf grand écran connu)
+	local h = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize.Y or 0
+	return (game:GetService("UserInputService").TouchEnabled and h < 520) and 1.35 or 1
+end
+
 function UIKit.compact()
 	local cam = workspace.CurrentCamera
 	local h = cam and cam.ViewportSize.Y or 720
