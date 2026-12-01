@@ -1251,8 +1251,6 @@ local function renderUpgrades(C, content)
 				local cost = Config.UpgradeCost(id, (s.upgrades or {})[id] or 0)
 				local locked = (s.prestige or 0) < (Config.Upgrades[id].minPrestige or 0)
 				UIKit.recolor(b, (s.money >= cost and not locked) and colors.green or colors.panel2)
-				-- Tutoriel (étape 5) : la première amélioration payable clignote
-				UIKit.pulse(b, s.tutorial == 5 and id == Config.UpgradeOrder[1] and s.money >= cost)
 			end
 		end
 	end
@@ -1289,6 +1287,20 @@ local function renderUpgrades(C, content)
 				C.toast(msg, "error")
 			end
 		end)
+		-- Pas encore disponible (retour de l'auteur 2026-12-01) : la case entière grisée, avec la condition écrite par-dessus
+		if locked then
+			local veil = UIKit.new("TextButton", {
+				Name = "Locked", Text = "", AutoButtonColor = false, BackgroundColor3 = Color3.fromRGB(70, 70, 75),
+				BackgroundTransparency = 0.12, Size = UDim2.fromScale(1, 1), ZIndex = 5, Parent = f,
+			})
+			UIKit.corner(veil, 0.2)
+			UIKit.text({ Text = ("🔒 Available after Prestige %d"):format(need), Outline = true, Max = 30,
+				AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.9, 0.55),
+				ZIndex = 6, Parent = veil })
+			veil.Activated:Connect(function()
+				UIKit.shake(f)
+			end)
+		end
 	end
 	smallLabel(C, {
 		Text = "💡 Prices go up fast. Upgrades reset when you Prestige.",
@@ -1296,17 +1308,6 @@ local function renderUpgrades(C, content)
 	})
 	if current and current.live then
 		current.live(st)
-	end
-	-- Tutoriel « Buy an Upgrade » : la première amélioration, dès qu'elle est payable
-	if current then
-		current.guide = function(s)
-			local id = Config.UpgradeOrder[1]
-			local b = buttons[id]
-			if s.tutorial == 5 and b and s.money >= Config.UpgradeCost(id, (s.upgrades or {})[id] or 0) then
-				return b
-			end
-			return nil
-		end
 	end
 end
 

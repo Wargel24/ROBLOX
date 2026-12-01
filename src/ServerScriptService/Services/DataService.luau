@@ -54,7 +54,7 @@ local function defaultData()
 		upgrades = { ticket = 0, flow = 0 }, -- niveaux du stand Upgrades (remis à zéro au prestige)
 		runEarned = 0, -- argent gagné depuis le dernier prestige (seuil du prestige)
 		tutorial = 0,
-		tutorialV = 5, -- v5 : 11 étapes, « Collect Money » en 7 (v4 : 10 = terminé ; v3 : 8 ; v2 : 7 ; avant : 5)
+		tutorialV = 6, -- v6 : 10 étapes, « Buy an Upgrade » retirée (v5 : 11 étapes, « Collect Money » en 7 ; v4 : 10 = terminé ; v3 : 8 ; v2 : 7 ; avant : 5)
 		practice = { points = 0, tier = 1 }, -- zone gaming : points de chance gagnés sur le canapé, niveau de l'installation (gardés au prestige)
 		collections = {}, -- ["1"] = true
 		firstLegendary = false,
@@ -400,7 +400,10 @@ function Data.Load(player)
 		if loaded.tutorialV == 4 and type(loaded.tutorial) == "number" and loaded.tutorial >= 7 then
 			loaded.tutorial += 1 -- tutoriel v4 : « Collect Money » s'est glissée en 7 (Gift, Drill, re-creuser, fin décalés)
 		end
-		loaded.tutorialV = 5
+		if (loaded.tutorialV == 4 or loaded.tutorialV == 5) and type(loaded.tutorial) == "number" and loaded.tutorial > 5 then
+			loaded.tutorial -= 1 -- tutoriel v5 : « Buy an Upgrade » (5) retirée, les étapes suivantes reculent d'un cran
+		end
+		loaded.tutorialV = 6
 		data = reconcile(migrate(loaded), defaultData())
 		fixDeposits(data)
 		fixPlaced(data)

@@ -637,9 +637,7 @@ local function nextAction(st)
 		return "inventory"
 	elseif t == 4 then
 		return "research"
-	elseif t == 5 then
-		return "shop"
-	elseif t == 6 then
+	elseif t == Config.TutorialPractice then
 		return "practice"
 	elseif t == Config.TutorialCollect then
 		return "collect"
@@ -751,7 +749,8 @@ local function crateIcon(st)
 end
 -- Textes des étapes choisis par l'auteur (2026-12-01), chacun suivi de son icône :
 -- Go Find Treasure → Open the Crate (la poser puis l'ouvrir) → Place the Treasure → Do Research →
--- Buy an Upgrade → Go Practice (manette, ajoutée par l'auteur le 2026-12-01) → Go Find Treasure
+-- Go Practice (manette) → Collect Money → Claim the Gift → Buy a Drill → Go Find Treasure (« Buy an Upgrade » retirée
+-- par l'auteur le 2026-12-01)
 local function tutorialPicto(st)
 	local t = st.tutorial
 	if t == 0 or t == Config.TutorialDone - 1 then
@@ -763,9 +762,7 @@ local function tutorialPicto(st)
 		return { { t = "Place the Treasure" }, (id and UIKit.icon(id)) and { img = id } or { img = "hud_museum" } }
 	elseif t == 4 then
 		return { { t = "Do Research" }, { e = "🔬" } }
-	elseif t == 5 then
-		return { { t = "Buy an Upgrade" }, { e = "⬆️" } }
-	elseif t == 6 then
+	elseif t == Config.TutorialPractice then
 		return { { t = "Go Practice" }, { e = "🎮" } }
 	elseif t == Config.TutorialCollect then
 		return { { t = "Collect Money" }, { e = "💰" } } -- (texte de l'auteur 2026-12-01)
@@ -1038,7 +1035,7 @@ local function refreshHud(st)
 		setGuide(nil) -- (roue d'une caisse : l'objet n'est pas encore montré, la consigne de le poser attend)
 	elseif t == 0 or t == TUTORIAL_STEPS - 1 then
 		setGuide(not C.inDig and digSite or nil) -- (le panneau du bac montre déjà « ⛏️ DIG » + coffre)
-	elseif plot and t == 6 then
+	elseif plot and t == Config.TutorialPractice then
 		-- Go Practice : le cercle autour du canapé de la zone gaming
 		local gaming = plot:FindFirstChild("Wing") and plot.Wing:FindFirstChild("Gaming")
 		local ring = gaming and gaming:FindFirstChild("SeatRing")
@@ -1049,7 +1046,7 @@ local function refreshHud(st)
 		local zone = lab and lab:FindFirstChild("ShopZone")
 		setGuide(zone and zone.PrimaryPart, { e = "🔬", disc = UIKit.Vivid.purple })
 	elseif plot and (act == "collect" or ((st.bank or 0) > 0 and t == Config.TutorialDrill and st.money < (Config.DrillCost(1, 0) or 0))) then
-		-- Collect Money (étape 7, retour de l'auteur 2026-12-01 : plus avant Buy an Upgrade), ou pas encore de
+		-- Collect Money (étape 6, retour de l'auteur 2026-12-01), ou pas encore de
 		-- quoi payer la foreuse : le trésor qui porte le plus d'argent empilé (ou le premier posé)
 		local best, bestBank = nil, -1
 		for uid, p in st.placed do
@@ -1060,12 +1057,6 @@ local function refreshHud(st)
 		local items = plot:FindFirstChild("Items")
 		local m = best and items and items:FindFirstChild(best)
 		setGuide(m and m.PrimaryPart or plot:FindFirstChild("Floor"), { e = "💰" })
-	elseif t == 5 then
-		local stall = map and map:FindFirstChild("Stalls") and map.Stalls:FindFirstChild("Upgrades")
-		local zone = stall and stall:FindFirstChild("ShopZone")
-		-- (juste la ⬇️ : un ⬆️ au-dessus faisait deux flèches opposées, retour de l'auteur 2026-12-01 ; le
-		-- panneau du stand montre déjà ⬆️ UPGRADES)
-		setGuide(zone and zone.PrimaryPart or (stall and stall:FindFirstChild("Counter")) or digSite)
 	elseif plot and (act == "box" or (t == 1)) then
 		setGuide(back and back:FindFirstChild("BoxDeposit"), { img = crateIcon(st) })
 	elseif plot and (act == "deposit" or t == 2) then
@@ -1859,14 +1850,14 @@ local function teleportHint(t, plot)
 	if not hrp or not floor then
 		return nil
 	end
-	local museumSteps = { [4] = true, [6] = true, [Config.TutorialCollect] = true, [Config.TutorialDrill] = true }
+	local museumSteps = { [4] = true, [Config.TutorialPractice] = true, [Config.TutorialCollect] = true, [Config.TutorialDrill] = true }
 	if museumSteps[t] then
 		-- Sur son terrain : repère du sol, terrain de 126 × 145 autour de (13, 27)
 		local v = floor.CFrame:PointToObjectSpace(hrp.Position)
 		if math.abs(v.X - 13) > 70 or math.abs(v.Z - 27) > 80 then
 			return teleportButtons.museum
 		end
-	elseif t == 5 or t == Config.TutorialGift then
+	elseif t == Config.TutorialGift then
 		local map = workspace:FindFirstChild("Map")
 		local site = map and map:FindFirstChild("DigSite")
 		if site and (site:GetPivot().Position - hrp.Position).Magnitude > 120 then

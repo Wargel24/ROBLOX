@@ -587,7 +587,7 @@ function Progression.Start()
 		data[cur] -= cost
 		data.nodes[nodeId] = 1
 		if data.tutorial == 4 then
-			data.tutorial = 5 -- étape suivante : retourner au centre, au stand Upgrades
+			data.tutorial = Config.TutorialPractice -- étape suivante : jouer sur le canapé (Go Practice)
 		end
 		Progression.MarkDirty(player)
 		return true
@@ -661,9 +661,6 @@ function Progression.Start()
 		end
 		data.money -= cost
 		data.upgrades[id] = level + 1
-		if data.tutorial == 5 then
-			data.tutorial = 6 -- étape suivante : jouer sur le canapé (Go Practice), puis re-creuser
-		end
 		S.Museum.Refresh(player) -- les étiquettes « +$X/s » des objets changent
 		Progression.MarkDirty(player)
 		return true, level + 1

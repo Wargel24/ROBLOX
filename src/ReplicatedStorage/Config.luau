@@ -101,16 +101,16 @@ Config.Dig = {
 }
 
 -- TUTORIEL (la boucle du jeu) : 0 creuser → 1 poser la caisse → 2 l'ouvrir → 3 poser l'objet →
--- 4 acheter une compétence (Research) → 5 retourner au centre, stand Upgrades, acheter une amélioration →
--- 6 aller jouer sur le canapé de la zone gaming (Go Practice, ajouté par l'auteur le 2026-12-01) →
--- 7 ramasser l'argent empilé sur ses trésors (Collect Money, ajouté par l'auteur le 2026-12-01 ; avant cette
--- étape, les visiteurs paient directement dans la poche, pour pouvoir acheter l'amélioration en 5) →
--- 8 prendre le cadeau DAYPASS de la place (Claim the Gift : le jour 1 donne de quoi payer la foreuse) →
--- 9 acheter la 1re foreuse (Buy a Drill) → 10 re-creuser → 11 terminé
-Config.TutorialCollect = 7
-Config.TutorialGift = 8
-Config.TutorialDrill = 9
-Config.TutorialDone = 11
+-- 4 acheter une compétence (Research) → 5 aller jouer sur le canapé de la zone gaming (Go Practice, ajouté par
+-- l'auteur le 2026-12-01) → 6 ramasser l'argent empilé sur ses trésors (Collect Money ; avant cette étape, les
+-- visiteurs paient directement dans la poche) → 7 prendre le cadeau DAYPASS de la place (Claim the Gift : le jour 1
+-- donne de quoi payer la foreuse) → 8 acheter la 1re foreuse (Buy a Drill) → 9 re-creuser → 10 terminé.
+-- (« Buy an Upgrade », ancienne étape 5, retirée par l'auteur le 2026-12-01 : sauvegardes tutorialV 6)
+Config.TutorialPractice = 5
+Config.TutorialCollect = 6
+Config.TutorialGift = 7
+Config.TutorialDrill = 8
+Config.TutorialDone = 10
 
 -- DÉPLACEMENT : sprint (Maj sur PC, bouton 🏃 sur téléphone), retour de l'auteur 2026-12-01
 Config.Move = { walkSpeed = 16, sprintSpeed = 30 }

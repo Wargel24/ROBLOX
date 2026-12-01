@@ -1247,3 +1247,15 @@ caché derrière une invite « Manage museum » invisible à l'entrée ; icône 
 Tests (Play, Studio, après BuildMap) : selftest PASS ✅ ; menu ouvert dans l'anneau (On display, Workers 🔒 Tech Quarry, Prestige
 « Earn $20K ») ✅ ; fermé en sortant ✅ ; teleport `prestige` → au centre de l'anneau, menu ouvert ✅ ; icône 🔄 sur le totem ✅ ; pas d'erreur de script.
 Non vérifié : rendu à l'écran (Studio réduit, pas de capture), téléphone.
+
+### 2026-12-01 — « Buy an Upgrade » retirée du tutoriel, More Visitors grisé avant le prestige 1
+
+Demandes de l'auteur. Tutoriel en 10 étapes : … Do Research (4) → Go Practice (5, `Config.TutorialPractice`) → Collect Money (6)
+→ Claim the Gift (7) → Buy a Drill (8) → Go Find Treasure (9) → fini (10). Sauvegardes `tutorialV` 6 : une partie v4 / v5 au-delà
+de l'étape 5 recule d'un cran (celle qui était sur Buy an Upgrade arrive sur Go Practice). Retirés : tracé vers le stand
+Upgrades, bouton qui bat et projecteur dans le menu, passage d'étape à l'achat d'une amélioration.
+Stand Upgrades : tant qu'on n'a pas de prestige, la case More Visitors est couverte d'un voile gris
+« 🔒 Available after Prestige 1 » (toucher = la case tremble).
+Tests (Play) : recherche achetée à l'étape 4 → bandeau « Go Practice » ✅ ; une amélioration achetée ne fait plus avancer ✅ ;
+assis sur le canapé → étape suivante ✅ ; voile gris à l'écran ✅ ; selftest PASS ✅ ; `check_texts` 0 ✅.
+Non vérifié : migration d'une vraie sauvegarde v5 (DataStore coupé en Studio), téléphone.

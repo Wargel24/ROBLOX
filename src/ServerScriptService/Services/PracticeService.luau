@@ -321,7 +321,7 @@ local function step()
 				lastTick[player] = now
 				local gain = P.tiers[t].gain
 				data.practice.points = (tonumber(data.practice.points) or 0) + gain
-				if data.tutorial == 6 then
+				if data.tutorial == Config.TutorialPractice then
 					data.tutorial = Config.TutorialCollect -- Go Practice fait : étape suivante, ramasser l'argent des trésors
 				end
 				popLuck(char, gain)
