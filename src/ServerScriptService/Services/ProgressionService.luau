@@ -18,8 +18,8 @@ end
 function Progression.GetEffects(data)
 	local e = {
 		damage = 0, time = 0, hints = 0, visitorMult = 0, valueMult = 0, wishMult = 0,
-		luck = 0, pityReduce = 0, extraBoxes = 0, openSpeed = 0, crit = 0, doubleFind = 0, depositSlots = 0,
-		workers = false, keeper = false,
+		luck = 0, pityReduce = 0, openSpeed = 0, crit = 0, doubleFind = 0, depositSlots = 0,
+		workers = false,
 	}
 	for id, level in data.nodes do
 		local node = Config.NodesById[id]

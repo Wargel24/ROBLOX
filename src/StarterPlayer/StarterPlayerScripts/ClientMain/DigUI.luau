@@ -229,10 +229,27 @@ function DigUI.run(C, info)
 		marks[list[1]] = f
 		return f, st, l
 	end
-	for _, list in info.hints or {} do
-		local _, st, l = mark(list, Color3.new(1, 1, 1), 2, "?")
-		st.Transparency = 0.35
-		l.TextTransparency = 0.5
+	-- Treasure Sense : lueur qui bat au-dessus des blocs d'une caisse proche (il ne reste qu'une couche) ;
+	-- couleur de la rareté au niveau III (kind), sinon doré pâle. Effacée quand la caisse sort.
+	local senses = {}
+	local function senseGlow(sn)
+		local color = sn.kind and Config.Rarity[Config.Boxes[sn.kind].rarity].color or Color3.fromRGB(255, 236, 170)
+		local pos, size = blockRect(sn.cells)
+		local f = UIKit.new("Frame", { Name = "Sense", Position = pos, Size = size, BackgroundColor3 = color, BackgroundTransparency = 0.8, ZIndex = 4, Parent = grid })
+		UIKit.corner(f, 0.12)
+		local st = UIKit.stroke(f, color, UIKit.px(3))
+		UIKit.label({
+			Text = "✨", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(math.floor(step * 0.5), math.floor(step * 0.5)), ZIndex = 4, Parent = f,
+		})
+		local pulse = TweenInfo.new(0.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+		TweenService:Create(f, pulse, { BackgroundTransparency = 0.5 }):Play()
+		TweenService:Create(st, pulse, { Transparency = 0.6 }):Play()
+		UIKit.popIn(f, 0.3)
+		UIKit.sound("tick", 1.9, 0.35)
+		for _, bi in sn.cells do
+			senses[bi] = f
+		end
 	end
 	if info.glow then
 		local _, st = mark({ info.glow }, Color3.fromRGB(255, 240, 90), 4, "✨")
@@ -346,6 +363,9 @@ function DigUI.run(C, info)
 			showUnder(b.kind, b.cells)
 			UIKit.sound("tick", 1.4, 0.4)
 		end
+		for _, sn in u.sense or {} do
+			senseGlow(sn)
+		end
 		if u.artifact and u.ab then
 			local def = Config.ArtifactsById[u.artifact]
 			local pos, size = blockRect({ u.ab })
@@ -364,6 +384,12 @@ function DigUI.run(C, info)
 			local old = marks[ex.cells[1]]
 			if old then
 				old:Destroy()
+			end
+			for _, bi in ex.cells do
+				if senses[bi] then
+					senses[bi]:Destroy()
+					senses[bi] = nil
+				end
 			end
 			local base = showUnder(ex.kind, ex.cells)
 			base.BackgroundColor3 = rar.color

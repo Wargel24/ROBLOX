@@ -119,9 +119,6 @@ function Box.Grant(player, data, id)
 			S.Progression.Notify(player, "📜 First Legendary! +1 permit", "big")
 		end
 		Box.CheckCollection(player, data, def.region)
-		if S.Progression.GetEffects(data).keeper then
-			S.Museum.AutoPlace(player, data, id)
-		end
 	elseif owned.out or owned.level < Config.MaxLevel then
 		-- Objet vendu au stand Sell : il revient dans la barre (et monte d'un niveau s'il peut)
 		if owned.out then
@@ -129,9 +126,6 @@ function Box.Grant(player, data, id)
 			res.back = true
 			table.insert(data.inventory, id)
 			S.Progression.HotbarAdd(data, "i:" .. id)
-			if S.Progression.GetEffects(data).keeper then
-				S.Museum.AutoPlace(player, data, id)
-			end
 		end
 		-- Un double compte vers le niveau suivant (Config.LevelCopies) ; l'objet qui revient n'en est pas un
 		if not res.back and owned.level < Config.MaxLevel then

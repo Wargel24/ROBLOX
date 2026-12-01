@@ -32,7 +32,7 @@ Data.Timing = {
 
 local function defaultData()
 	return {
-		version = 3,
+		version = 4,
 		money = 0,
 		research = 0,
 		permits = 0,
@@ -98,15 +98,48 @@ local function migrateTree(data)
 	data.version = 3
 end
 
--- Anciennes sauvegardes (v1 : socles, nœuds à un seul niveau) -> v2 -> v3
-local function migrate(data)
-	if (data.version or 1) >= 3 then
-		return data
+-- v3 -> v4 (arbre v4, décisions de l'auteur 2026-12-01) : les points retirés (Golden Pickaxe, Rich Deposit,
+-- Keeper, Lucky Strike IV) sont remboursés à leur ancien prix ; un point dont le point d'avant manque
+-- (Workers dépend maintenant de Power Dig IV) est retiré et remboursé au prix du jour
+local OLD_COSTS = { golden_1 = 5, golden_2 = 6, golden_3 = 8, extra_1 = 4, extra_2 = 5, extra_3 = 6, crit_4 = 5 }
+local OLD_PERMITS = { keeper = 1 }
+local function migrateTreeV4(data)
+	local nodes = type(data.nodes) == "table" and data.nodes or {}
+	local research, permits = 0, 0
+	for id in nodes do
+		if not Config.NodesById[id] then
+			research += OLD_COSTS[id] or 0
+			permits += OLD_PERMITS[id] or 0
+			nodes[id] = nil
+		end
 	end
-	if data.version == 2 then
-		migrateTree(data)
-		return data
+	local changed = true
+	while changed do
+		changed = false
+		for id in nodes do
+			local node = Config.NodesById[id]
+			for _, r in node.requires do
+				if not nodes[r] then
+					if node.currency == "permits" then
+						permits += node.cost
+					else
+						research += node.cost
+					end
+					nodes[id] = nil
+					changed = true
+					break
+				end
+			end
+		end
 	end
+	data.nodes = nodes
+	data.research = (tonumber(data.research) or 0) + research
+	data.permits = (tonumber(data.permits) or 0) + permits
+	data.version = 4
+end
+
+-- v1 -> v2 : objets exposés remis dans l'inventaire, anciens nœuds renommés
+local function migrateV1(data)
 	for _, id in data.displayed or {} do
 		if not table.find(data.inventory, id) then
 			table.insert(data.inventory, id)
@@ -126,7 +159,20 @@ local function migrate(data)
 		end
 	end
 	data.nodes = nodes
-	migrateTree(data)
+end
+
+-- Anciennes sauvegardes (v1 : socles, nœuds à un seul niveau) -> v2 -> v3 -> v4
+local function migrate(data)
+	local v = data.version or 1
+	if v == 2 then
+		migrateTree(data)
+	elseif v < 2 then
+		migrateV1(data)
+		migrateTree(data)
+	end
+	if data.version == 3 then
+		migrateTreeV4(data)
+	end
 	return data
 end
 

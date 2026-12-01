@@ -179,7 +179,8 @@ end
 -- Un coup de pioche sur le grain g. Renvoie la mise à jour envoyée au client (nil si rien n'a cassé) :
 -- x0..x1, y0..y1 = rectangle de l'éclat (grains), l = couche cassée (les grains du rectangle qui en étaient
 -- à cette couche en perdent une), k = coup chanceux (tout le rectangle s'ouvre), o = grains ouverts,
--- see = caisses aperçues pour la 1re fois, extracted = caisses sorties, artifact = objet trouvé.
+-- see = caisses aperçues pour la 1re fois, extracted = caisses sorties, artifact = objet trouvé,
+-- sense = blocs qui se mettent à briller (Treasure Sense : { cells, kind = rareté montrée au niveau III }).
 function Dig.Hit(player, s, g, byWorker)
 	if s.ended then
 		return nil
@@ -224,6 +225,7 @@ function Dig.Hit(player, s, g, byWorker)
 	end
 
 	local opened, changed = {}, false
+	local near = {} -- blocs où un grain n'a plus qu'une couche (Treasure Sense)
 	for y = y0, y1 do
 		for x = x0, x1 do
 			local j = (y - 1) * W + x
@@ -234,6 +236,8 @@ function Dig.Hit(player, s, g, byWorker)
 				if s.gr[j] >= nj then
 					table.insert(opened, j)
 					s.blockOpen[s.gb[j]] += 1
+				elseif s.sense > 0 and s.gr[j] == nj - 1 then
+					near[s.gb[j]] = true
 				end
 			end
 		end
@@ -257,6 +261,29 @@ function Dig.Hit(player, s, g, byWorker)
 			box.seen = true
 			upd.see = upd.see or {}
 			table.insert(upd.see, { kind = box.kind, cells = box.cells })
+		end
+	end
+	-- Treasure Sense (arbre v4, idée de l'auteur 2026-12-01) : rien au départ ; une caisse brille seulement
+	-- quand un coup laisse une seule couche au-dessus d'elle. Niveau I = ce bloc-là, II = toute la caisse,
+	-- III = toute la caisse à la couleur de sa rareté. Une caisse déjà aperçue par un trou ne brille plus.
+	for bi in near do
+		local k = s.occupied[bi]
+		local box = k and s.boxes[k]
+		if box and not box.found and not box.seen then
+			local cells
+			if s.sense >= 2 then
+				if not box.sensed then
+					box.sensed = true
+					cells = box.cells
+				end
+			elseif not s.sensed[bi] then
+				s.sensed[bi] = true
+				cells = { bi }
+			end
+			if cells then
+				upd.sense = upd.sense or {}
+				table.insert(upd.sense, { cells = cells, kind = s.sense >= 3 and box.kind or nil })
+			end
 		end
 	end
 	-- Caisse assez dégagée : elle sort (le reste de sa surface s'ouvre)
@@ -314,6 +341,7 @@ function Dig.NewSession(data, e, region, tutorial)
 		damage = Config.Dig.baseDamage + e.damage, layerHp = region.layerHp, crit = math.min(0.5, e.crit),
 		ended = false, hitWindowStart = os.clock(), hitCount = 0,
 		tutorial = tutorial,
+		sense = (not tutorial) and math.clamp(e.hints or 0, 0, 3) or 0, sensed = {}, -- Treasure Sense
 	}
 	if s.tutorial then
 		-- Première fouille scriptée : 3×3, sol tendre, pas de chrono, un bloc brille
@@ -338,7 +366,7 @@ function Dig.NewSession(data, e, region, tutorial)
 		for _, i in list do
 			s.cells[i] = { layers = depth }
 		end
-		local count = rng:NextInteger(region.boxCount[1], region.boxCount[2]) + e.extraBoxes
+		local count = rng:NextInteger(region.boxCount[1], region.boxCount[2])
 		local weights = S.Box.ApplyLuck(region.boxWeights, e.luck)
 		local kinds = {}
 		for _ = 1, count do
@@ -417,21 +445,6 @@ function Dig.Begin(player)
 
 	local duration = (not s.tutorial) and (Config.Dig.baseTime + e.time) or nil
 
-	-- Indices : silhouettes des plus grosses box
-	local hints = {}
-	if not s.tutorial and e.hints > 0 then
-		local order = {}
-		for i in s.boxes do
-			table.insert(order, i)
-		end
-		table.sort(order, function(a, b)
-			return #s.boxes[a].cells > #s.boxes[b].cells
-		end)
-		for k = 1, math.min(e.hints, #order) do
-			table.insert(hints, s.boxes[order[k]].cells)
-		end
-	end
-
 	if duration then
 		task.delay(duration + 0.3, function()
 			Dig.End(player, s)
@@ -461,7 +474,7 @@ function Dig.Begin(player)
 
 	-- Le nombre de couches de chaque bloc n'est pas envoyé : il trahirait les grosses box (plus profondes)
 	return {
-		id = s.id, w = s.w, h = s.h, grains = s.G, shape = s.shape, region = region.id, duration = duration, hints = hints,
+		id = s.id, w = s.w, h = s.h, grains = s.G, shape = s.shape, region = region.id, duration = duration,
 		glow = s.glow, tutorial = s.tutorial, workers = workers,
 	}
 end

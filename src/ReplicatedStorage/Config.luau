@@ -482,20 +482,22 @@ Config.Research = { perNewItem = 1, perLevelUp = 1 }
 -- `tag` = petit symbole dans la bulle de l'arbre (« + », « x2 », « +20% »…) ; pas de tag = déblocage.
 Config.TreeSeries = {
 	-- FOUILLE (visible dès le départ)
+	-- (arbre v4, décisions de l'auteur 2026-12-01 : départ vers le haut = musée ; Stronger Shovel à 2, Longer
+	-- Digs à 1 ; Golden Pickaxe, Rich Deposit et Keeper retirés ; Workers au bout de Power Dig)
 	{ id = "shovel", tag = "+", branch = "dig", name = "Stronger Shovel", emoji = "⛏️", desc = "+0.25 shovel damage", effect = { damage = 0.25 },
-		costs = { 1, 1, 2, 2, 3 }, start = { 1, 0 }, dir = { 1, 0 } },
-	{ id = "time", tag = "+3s", branch = "dig", name = "Longer Digs", emoji = "⏱️", desc = "+3 seconds per dig", effect = { time = 3 },
-		costs = { 1, 2, 2, 3, 3 }, start = { 0, -1 }, dir = { 0, -1 } },
-	{ id = "hint", tag = "+1", branch = "dig", name = "Treasure Sense", emoji = "👁️", desc = "Shows 1 more crate outline", effect = { hints = 1 },
+		costs = { 2, 2, 2, 2, 3 }, start = { 1, 0 }, dir = { 1, 0 } },
+	{ id = "time", tag = "+2s", branch = "dig", name = "Longer Digs", emoji = "⏱️", desc = "+2 seconds per dig", effect = { time = 2 },
+		costs = { 1, 1, 2, 3, 3 }, start = { 0, -1 }, dir = { 0, -1 } },
+	-- Treasure Sense : une caisse brille quand il ne reste qu'une couche au-dessus d'elle (DigService) ;
+	-- niveau I = le bloc touché, II = toute la caisse, III = à la couleur de sa rareté
+	{ id = "hint", branch = "dig", name = "Treasure Sense", emoji = "👁️", desc = "Crates glow when you're close", effect = { hints = 1 },
 		costs = { 2, 3, 4 }, parent = "shovel_2", start = { 2, 1 }, dir = { 0, 1 } },
-	{ id = "power", tag = "++", branch = "dig", name = "Power Dig", emoji = "💪", desc = "+0.5 shovel damage", effect = { damage = 0.5 },
-		costs = { 2, 3, 3, 4 }, parent = "time_2", start = { 1, -2 }, dir = { 1, 0 } },
+	{ id = "power", tag = "++", branch = "dig", name = "Power Dig", emoji = "💪", desc = "+0.25 shovel damage", effect = { damage = 0.25 },
+		costs = { 1, 2, 3, 4 }, parent = "time_2", start = { 1, -2 }, dir = { 1, 0 } },
 	{ id = "crit", tag = "%", branch = "dig", name = "Lucky Strike", emoji = "⚡", desc = "+8% chance of a mega hit that digs to the bottom", effect = { crit = 0.08 },
-		costs = { 3, 3, 4, 5 }, parent = "shovel_4", start = { 4, 1 }, dir = { 0, 1 } },
-	{ id = "golden", tag = "+1", branch = "dig", name = "Golden Pickaxe", emoji = "🌟", desc = "+1 shovel damage", effect = { damage = 1 },
-		costs = { 5, 6, 8 }, parent = "power_4", start = { 4, -3 }, dir = { 0, -1 } },
+		costs = { 3, 4, 5 }, parent = "shovel_4", start = { 4, 1 }, dir = { 0, 1 } },
 	{ id = "workers", branch = "permit", name = "Workers", emoji = "👷", desc = "Unlocks workers who dig with you", effect = { workers = true },
-		costs = { 1 }, currency = "permits", parent = "power_2", start = { 2, -3 } },
+		costs = { 1 }, currency = "permits", parent = "power_4", start = { 5, -2 } },
 
 	-- MUSÉE : la porte se montre après Longer Digs II
 	{ id = "museum", tag = "+10%", branch = "museum", gate = true, name = "Museum Wing", emoji = "🏛️", desc = "Opens museum research. +10% visitors", effect = { visitorMult = 0.1 },
@@ -510,8 +512,6 @@ Config.TreeSeries = {
 		costs = { 2, 2, 3 }, parent = "value_3", start = { -3, 1 }, dir = { -1, 0 } },
 	{ id = "gift", tag = "+10%", branch = "museum", name = "Gift Shop", emoji = "🛍️", desc = "+10% item value", effect = { valueMult = 0.1 },
 		costs = { 2, 3, 3 }, parent = "visit_5", start = { -7, -1 }, dir = { 0, 1 } },
-	{ id = "keeper", branch = "permit", name = "Keeper", emoji = "💂", desc = "Places new items in your museum for you", effect = { keeper = true },
-		costs = { 1 }, currency = "permits", parent = "value_5", start = { -3, 3 } },
 
 	-- CHANCE : la porte se montre après Treasure Sense III
 	{ id = "lucky", tag = "+5%", branch = "luck", gate = true, name = "Lucky Charm", emoji = "🧿", desc = "Opens luck research. Rarer crates and items", effect = { luck = 0.05 },
@@ -530,8 +530,6 @@ Config.TreeSeries = {
 		costs = { 3 }, parent = "shovel_5", start = { 7, 0 } },
 	{ id = "quick", tag = "+15%", branch = "box", name = "Quick Unboxing", emoji = "⏩", desc = "Crates open 15% faster", effect = { openSpeed = 0.15 },
 		costs = { 2, 3, 3, 4 }, parent = "boxes", start = { 8, 0 }, dir = { 1, 0 } },
-	{ id = "extra", tag = "+1", branch = "box", name = "Rich Deposit", emoji = "📦", desc = "+1 crate per dig", effect = { extraBoxes = 1 },
-		costs = { 4, 5, 6 }, parent = "boxes", start = { 7, 1 }, dir = { 0, 1 } },
 	{ id = "slots", tag = "+2", branch = "box", name = "Bigger Drop Zone", emoji = "🧱", desc = "+2 crate spots behind your museum (15 max)", effect = { depositSlots = 2 },
 		costs = { 2, 3, 4 }, parent = "boxes", start = { 7, -1 }, dir = { 0, -1 } },
 }

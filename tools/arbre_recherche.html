@@ -1,0 +1,970 @@
+<title>Arbre de recherche Fouilles &amp; Musée</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Mise en page : bandeau d'outils en haut, grand cadre noir de l'arbre (comme le panneau du jeu) + fiche à droite (en bas sur téléphone).
+   Un seul look sombre, voulu : c'est l'écran du labo du jeu. */
+:root {
+  color-scheme: dark;
+  --ink: #09090d;        /* fond du cadre de l'arbre */
+  --bg: #121219;         /* fond de page */
+  --panel: #1a1a23;
+  --panel-2: #232330;
+  --line: #2f2f3e;
+  --fg: #ececf4;
+  --mute: #9c9cb2;
+  --research: #50e6ff;
+  --permit: #ff7878;
+  --ok: #3ccf5a;
+  --ok-ink: #062a10;
+  --gold: #ffc83c;
+  --tag: #78ff6e;
+  --bad: #ff5a5a;
+  --display: "Fredoka", "Trebuchet MS", system-ui, sans-serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --emoji: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+}
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 14px;
+  display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; overflow: hidden;
+  padding-block: 10px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* ---------- bandeau ---------- */
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+h1 { font-family: var(--display); font-weight: 700; font-size: 20px; margin: 0; letter-spacing: .2px; white-space: nowrap; }
+h1 small { font-weight: 500; color: var(--mute); font-size: 13px; margin-left: 6px; }
+.seg { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+.seg button { border: 0; background: transparent; padding: 6px 14px; border-radius: 7px; font-family: var(--display); font-weight: 600; font-size: 15px; color: var(--mute); }
+.seg button[aria-pressed="true"] { background: var(--panel-2); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line); }
+.wallet { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.coin { display: inline-flex; align-items: center; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 3px 4px 3px 8px; }
+.coin .e { font-family: var(--emoji); font-size: 17px; }
+.coin input { width: 46px; background: transparent; border: 0; font-family: var(--display); font-weight: 700; font-size: 18px; text-align: center; font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
+.coin input::-webkit-inner-spin-button { -webkit-appearance: none; }
+.coin.r input { color: var(--research); } .coin.p input { color: var(--permit); }
+.coin button { width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel-2); font-weight: 700; line-height: 1; padding: 0; }
+.tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-left: auto; }
+.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 9px; padding: 7px 12px; font-weight: 600; font-size: 13px; white-space: nowrap; }
+.btn:hover { background: var(--panel-2); }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.primary { background: var(--gold); color: #2a1d00; border-color: transparent; }
+.btn.primary:hover { filter: brightness(1.07); }
+.chk { display: inline-flex; gap: 6px; align-items: center; color: var(--mute); font-size: 13px; cursor: pointer; user-select: none; }
+.badge { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--bad); color: #fff; font-size: 11px; line-height: 18px; text-align: center; margin-left: 4px; }
+.modified { color: var(--gold); font-size: 12px; font-weight: 600; }
+body.mode-edit .play-only, body.mode-play .edit-only { display: none !important; }
+
+/* ---------- zone principale ---------- */
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 10px; }
+#stage { position: relative; background: var(--ink); border-radius: 14px; border: 1px solid var(--line); overflow: hidden; min-height: 0; touch-action: none; }
+#svg { width: 100%; height: 100%; display: block; cursor: grab; user-select: none; -webkit-user-select: none; }
+#svg.panning { cursor: grabbing; }
+.zoom { position: absolute; right: calc(10px + env(safe-area-inset-right, 0px)); bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
+.zoom button { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: rgba(26,26,35,.9); font-size: 18px; font-weight: 700; }
+.legend { position: absolute; left: 10px; top: 10px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; max-width: calc(100% - 70px); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; background: rgba(18,18,25,.85); border: 1px solid var(--line); padding: 3px 8px; border-radius: 20px; font-size: 12px; color: var(--mute); }
+.legend i, .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); display: inline-block; flex: none; }
+.helpline { position: absolute; left: 10px; bottom: 10px; font-size: 12px; color: var(--mute); background: rgba(18,18,25,.85); padding: 4px 9px; border-radius: 8px; pointer-events: none; max-width: calc(100% - 70px); }
+
+/* nœuds SVG */
+.node { cursor: pointer; }
+.node text.emo { font-family: var(--emoji); pointer-events: none; }
+.node text.tag { font-family: var(--display); font-weight: 700; fill: var(--tag); pointer-events: none; paint-order: stroke; stroke: #000; stroke-width: 3px; }
+.bob { transform-box: fill-box; transform-origin: center; }
+.afford .bob { animation: pulse .9s ease-in-out infinite alternate; }
+@keyframes pulse { from { transform: scale(1); } to { transform: scale(1.1); } }
+.puff { transform-box: fill-box; transform-origin: center; animation: drift 7s ease-in-out infinite alternate; pointer-events: none; }
+@keyframes drift { to { transform: translate(var(--dx), var(--dy)) scale(var(--s)); } }
+@media (prefers-reduced-motion: reduce) { .afford .bob, .puff { animation: none; } }
+
+/* ---------- fiche / éditeur ---------- */
+#panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow-y: auto; min-height: 0; padding: 14px; display: flex; flex-direction: column; gap: 16px; }
+.card { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 4px 12px; background: #1a1a20; border: 3px solid var(--edge, var(--gold)); border-radius: 16px; padding: 12px; }
+.card .big { font-family: var(--emoji); font-size: 44px; line-height: 64px; text-align: center; grid-row: span 2; }
+.card h2 { font-family: var(--display); font-weight: 700; font-size: 20px; margin: 0; align-self: end; text-wrap: balance; }
+.card .desc { color: var(--tag); font-family: var(--display); font-weight: 500; font-size: 15px; margin: 0; }
+.card .meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: var(--panel-2); border-radius: 20px; padding: 2px 9px; font-size: 12px; color: var(--mute); }
+.card .act { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.buy { border: 0; border-radius: 12px; padding: 11px; font-family: var(--display); font-weight: 700; font-size: 18px; background: #4a4a58; color: #d8d8e2; }
+.buy.go { background: var(--ok); color: #fff; text-shadow: 0 1px 0 rgba(0,0,0,.45); box-shadow: 0 4px 0 #1f7a33; }
+.buy.go:active { transform: translateY(2px); box-shadow: 0 2px 0 #1f7a33; }
+.buy:disabled { cursor: default; }
+.why { margin: 0; color: var(--mute); font-size: 13px; }
+.why a, .linkbtn { color: var(--research); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; font-size: 13px; }
+.linkbtn:disabled { color: var(--mute); text-decoration: none; cursor: default; }
+.hint { color: var(--mute); margin: 0; line-height: 1.5; }
+h3 { font-family: var(--display); font-weight: 600; font-size: 15px; margin: 0 0 8px; color: var(--fg); letter-spacing: .3px; }
+h3 .sub { color: var(--mute); font-weight: 500; font-size: 12px; margin-left: 6px; font-family: var(--body); }
+.brow { display: grid; grid-template-columns: 12px minmax(0,1fr) auto; gap: 2px 8px; align-items: center; margin-bottom: 8px; font-size: 13px; }
+.brow .num { font-variant-numeric: tabular-nums; color: var(--mute); }
+.brow .bar { grid-column: 2 / -1; height: 6px; background: var(--panel-2); border-radius: 4px; overflow: hidden; }
+.brow .bar i { display: block; height: 100%; border-radius: 4px; }
+.eff { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 5px 10px; font-size: 13px; }
+.eff .v { font-variant-numeric: tabular-nums; text-align: right; font-weight: 600; }
+.eff .m { font-variant-numeric: tabular-nums; text-align: right; color: var(--mute); }
+.eff .hd { color: var(--mute); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; }
+.note { font-size: 12px; color: var(--mute); margin: 8px 0 0; line-height: 1.45; }
+
+form.ed { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+form.ed label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--mute); text-transform: uppercase; letter-spacing: .5px; min-width: 0; }
+form.ed .full { grid-column: 1 / -1; }
+form.ed input, form.ed select, form.ed textarea { background: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; font-size: 14px; text-transform: none; letter-spacing: 0; min-width: 0; width: 100%; box-sizing: border-box; }
+form.ed textarea { resize: vertical; min-height: 54px; }
+form.ed .bad { border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad); }
+form.ed .row { display: flex; gap: 6px; }
+form.ed .chkrow { flex-direction: row; align-items: center; gap: 8px; text-transform: none; font-size: 13px; color: var(--fg); letter-spacing: 0; }
+form.ed .chkrow input { width: auto; }
+.edhead { display: flex; align-items: center; gap: 10px; }
+.edhead .big { font-family: var(--emoji); font-size: 32px; }
+.edhead h2 { font-family: var(--display); font-size: 18px; margin: 0; }
+.edhead .sub { color: var(--mute); font-size: 12px; }
+.tierlist { display: flex; flex-wrap: wrap; gap: 6px; }
+.tierlist button { border: 1px solid var(--line); background: var(--panel-2); border-radius: 8px; padding: 4px 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.tierlist button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
+.btnrow { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn.danger { color: var(--bad); }
+.btn.danger.armed { background: var(--bad); color: #fff; }
+.warns { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.warns li { font-size: 13px; background: rgba(255,90,90,.1); border: 1px solid rgba(255,90,90,.35); border-radius: 8px; padding: 6px 9px; }
+.ok-line { font-size: 13px; color: var(--ok); }
+
+/* ---------- export ---------- */
+#modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 20;
+  padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+.sheet { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; width: min(900px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 10px; padding: 16px; box-sizing: border-box; }
+.sheet h2 { font-family: var(--display); margin: 0; font-size: 20px; }
+.sheet p { margin: 0; color: var(--mute); line-height: 1.45; }
+.sheet code { font-family: var(--mono); font-size: 12.5px; color: var(--fg); }
+.sheet textarea { flex: 1; min-height: 260px; background: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-family: var(--mono); font-size: 12px; line-height: 1.5; white-space: pre; overflow: auto; resize: none; tab-size: 4; }
+#toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--panel-2); border: 1px solid var(--line); color: var(--fg); padding: 9px 16px; border-radius: 10px; font-weight: 600; z-index: 30; max-width: calc(100% - 40px); box-shadow: 0 8px 30px rgba(0,0,0,.4); }
+
+@media (max-width: 780px) {
+  body { overflow: auto; height: auto; min-height: 100%; }
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: 58vh auto; }
+  #panel { overflow: visible; }
+  .tools { margin-left: 0; }
+  h1 small { display: none; }
+}
+</style>
+
+<header>
+  <h1>Arbre de recherche<small>Fouilles &amp; Musée</small></h1>
+  <div class="seg" role="group" aria-label="Mode">
+    <button id="m-play" aria-pressed="true">Jouer</button>
+    <button id="m-edit" aria-pressed="false">Modifier</button>
+  </div>
+  <div class="wallet play-only" aria-label="Porte-monnaie">
+    <span class="coin r" title="Points de recherche"><span class="e">🧪</span><button data-w="research" data-d="-1" aria-label="Retirer 1 point de recherche">−</button><input id="w-research" type="number" min="0" inputmode="numeric" aria-label="Points de recherche"><button data-w="research" data-d="1" aria-label="Ajouter 1 point de recherche">+</button><button data-w="research" data-d="10" aria-label="Ajouter 10 points de recherche" style="width:auto;padding:0 6px">+10</button></span>
+    <span class="coin p" title="Permis"><span class="e">📜</span><button data-w="permits" data-d="-1" aria-label="Retirer 1 permis">−</button><input id="w-permits" type="number" min="0" inputmode="numeric" aria-label="Permis"><button data-w="permits" data-d="1" aria-label="Ajouter 1 permis">+</button></span>
+    <label class="chk"><input type="checkbox" id="fog" checked> Brouillard</label>
+  </div>
+  <div class="tools">
+    <span class="modified" id="modified" hidden>● arbre modifié</span>
+    <button class="btn play-only" id="refund-all">Tout rembourser</button>
+    <button class="btn edit-only" id="undo" disabled>Annuler</button>
+    <button class="btn edit-only danger" id="reset-tree">Arbre d'origine</button>
+    <button class="btn primary" id="export">Exporter en Luau<span class="badge" id="warn-badge" hidden></span></button>
+  </div>
+</header>
+
+<main>
+  <div id="stage">
+    <svg id="svg" aria-label="Arbre de recherche">
+      <defs>
+        <radialGradient id="smoke">
+          <stop offset="0" stop-color="#000" stop-opacity="1"></stop>
+          <stop offset=".55" stop-color="#07070c" stop-opacity=".75"></stop>
+          <stop offset="1" stop-color="#000" stop-opacity="0"></stop>
+        </radialGradient>
+        <radialGradient id="smoke2">
+          <stop offset="0" stop-color="#14121c" stop-opacity="1"></stop>
+          <stop offset=".6" stop-color="#0c0b12" stop-opacity=".7"></stop>
+          <stop offset="1" stop-color="#000" stop-opacity="0"></stop>
+        </radialGradient>
+      </defs>
+      <g id="world"></g>
+    </svg>
+    <div class="legend" id="legend"></div>
+    <div class="helpline" id="helpline"></div>
+    <div class="zoom">
+      <button id="z-in" aria-label="Zoomer">+</button>
+      <button id="z-out" aria-label="Dézoomer">−</button>
+      <button id="z-fit" aria-label="Recentrer" title="Recentrer">⤢</button>
+    </div>
+  </div>
+  <aside id="panel"></aside>
+</main>
+
+<div id="modal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ex-title">
+    <h2 id="ex-title">Export Luau</h2>
+    <p>Remplace le bloc <code>Config.TreeSeries = { … }</code> dans <code>src/ReplicatedStorage/Config.luau</code>, ou colle-le à Claude dans le chat pour qu'il l'applique et lance le selftest.</p>
+    <p id="ex-warn" class="hint" hidden></p>
+    <textarea id="ex-code" readonly spellcheck="false" aria-label="Code Luau"></textarea>
+    <div class="btnrow">
+      <button class="btn primary" id="ex-copy">Copier</button>
+      <button class="btn" id="ex-close">Fermer</button>
+    </div>
+  </div>
+</div>
+<div id="toast" hidden></div>
+
+<script>
+// ===== Données : copie de Config.TreeSeries (src/ReplicatedStorage/Config.luau) =====
+// v2 (2026-12-01) : départ vers le haut (musée). Stronger Shovel 2,2,2,2,3 ; Longer Digs +2 s, 1,1,2,3,3 ;
+// Power Dig +0.25, 2,2,3,4.
+// v3 : Power Dig 1,2,3,4 ; Golden Pickaxe retiré ; Workers au bout de Power Dig IV (5, -2).
+// v4 : Rich Deposit retiré ; Lucky Strike 3,4,5 ; Treasure Sense = lueur quand il ne reste qu'une couche
+//      au-dessus d'une caisse (I : le bloc touché, II : toute la caisse, III : couleur de sa rareté).
+// v5 : Keeper retiré. Cet arbre est maintenant celui de Config.luau.
+const DATA_VERSION = 5;
+const BRANCHES = {
+  dig:    { name: "Digging", color: "#ff9614" },
+  museum: { name: "Museum",  color: "#00c8b9" },
+  luck:   { name: "Luck",    color: "#46d73c" },
+  box:    { name: "Crates",  color: "#aa50ff" },
+  permit: { name: "Permits", color: "#eb3c46" },
+};
+const BRANCH_ORDER = ["dig", "museum", "luck", "box", "permit"];
+const ROOT = { id: "root", name: "Dig Camp", emoji: "🏕️", pos: [0, 0], desc: "Your research starts here!" };
+const ORIGINAL = [
+  // FOUILLE
+  { section: "dig", id: "shovel", tag: "+", branch: "dig", name: "Stronger Shovel", emoji: "⛏️", desc: "+0.25 shovel damage", effect: { damage: 0.25 }, costs: [2, 2, 2, 2, 3], start: [1, 0], dir: [1, 0] },
+  { section: "dig", id: "time", tag: "+2s", branch: "dig", name: "Longer Digs", emoji: "⏱️", desc: "+2 seconds per dig", effect: { time: 2 }, costs: [1, 1, 2, 3, 3], start: [0, -1], dir: [0, -1] },
+  { section: "dig", id: "hint", branch: "dig", name: "Treasure Sense", emoji: "👁️", desc: "Crates glow when you're close", effect: { hints: 1 }, costs: [2, 3, 4], parent: "shovel_2", start: [2, 1], dir: [0, 1] },
+  { section: "dig", id: "power", tag: "++", branch: "dig", name: "Power Dig", emoji: "💪", desc: "+0.25 shovel damage", effect: { damage: 0.25 }, costs: [1, 2, 3, 4], parent: "time_2", start: [1, -2], dir: [1, 0] },
+  { section: "dig", id: "crit", tag: "%", branch: "dig", name: "Lucky Strike", emoji: "⚡", desc: "+8% chance of a mega hit that digs to the bottom", effect: { crit: 0.08 }, costs: [3, 4, 5], parent: "shovel_4", start: [4, 1], dir: [0, 1] },
+  { section: "dig", id: "workers", branch: "permit", name: "Workers", emoji: "👷", desc: "Unlocks workers who dig with you", effect: { workers: true }, costs: [1], currency: "permits", parent: "power_4", start: [5, -2] },
+  // MUSÉE
+  { section: "museum", id: "museum", tag: "+10%", branch: "museum", gate: true, name: "Museum Wing", emoji: "🏛️", desc: "Opens museum research. +10% visitors", effect: { visitorMult: 0.1 }, costs: [2], parent: "time_2", start: [-2, -2] },
+  { section: "museum", id: "visit", tag: "+20%", branch: "museum", name: "Posters", emoji: "📢", desc: "+20% visitors", effect: { visitorMult: 0.2 }, costs: [1, 2, 2, 3, 3], parent: "museum", start: [-3, -2], dir: [-1, 0] },
+  { section: "museum", id: "value", tag: "+20%", branch: "museum", name: "Pro Lighting", emoji: "💡", desc: "+20% item value", effect: { valueMult: 0.2 }, costs: [1, 2, 2, 3, 3], parent: "museum", start: [-2, -1], dir: [0, 1] },
+  { section: "museum", id: "wish", tag: "+50%", branch: "museum", name: "Friendly Guide", emoji: "💬", desc: "+50% wish rewards", effect: { wishMult: 0.5 }, costs: [2, 3, 3, 4], parent: "visit_2", start: [-4, -3], dir: [0, -1] },
+  { section: "museum", id: "benches", tag: "+10%", branch: "museum", name: "Comfy Benches", emoji: "🪑", desc: "+10% visitors", effect: { visitorMult: 0.1 }, costs: [2, 2, 3], parent: "value_3", start: [-3, 1], dir: [-1, 0] },
+  { section: "museum", id: "gift", tag: "+10%", branch: "museum", name: "Gift Shop", emoji: "🛍️", desc: "+10% item value", effect: { valueMult: 0.1 }, costs: [2, 3, 3], parent: "visit_5", start: [-7, -1], dir: [0, 1] },
+  // CHANCE
+  { section: "luck", id: "lucky", tag: "+5%", branch: "luck", gate: true, name: "Lucky Charm", emoji: "🧿", desc: "Opens luck research. Rarer crates and items", effect: { luck: 0.05 }, costs: [3], parent: "hint_3", start: [2, 5] },
+  { section: "luck", id: "luck", tag: "+15%", branch: "luck", name: "Luck", emoji: "🍀", desc: "Rarer crates and items", effect: { luck: 0.15 }, costs: [2, 3, 3, 4, 5], parent: "lucky", start: [1, 5], dir: [-1, 0] },
+  { section: "luck", id: "nose", tag: "+10%", branch: "luck", name: "Treasure Nose", emoji: "👃", desc: "Rarer crates in the ground", effect: { luck: 0.1 }, costs: [3, 4, 5], parent: "lucky", start: [2, 6], dir: [0, 1] },
+  { section: "luck", id: "double", tag: "x2", branch: "luck", name: "Double Find", emoji: "✌️", desc: "+5% chance to get a 2nd item from a crate", effect: { doubleFind: 0.05 }, costs: [3, 4, 4, 5], parent: "luck_3", start: [-1, 6], dir: [0, 1] },
+  { section: "luck", id: "pity", tag: "-4", branch: "luck", name: "Better Pity", emoji: "🎯", desc: "Epic guaranteed 4 crates sooner", effect: { pityReduce: 4 }, costs: [3, 4, 4, 5], parent: "luck_5", start: [-4, 5], dir: [-1, 0] },
+  // BOX
+  { section: "box", id: "boxes", tag: "+5%", branch: "box", gate: true, name: "Crate Workshop", emoji: "🧰", desc: "Opens crate research. Crates open 5% faster", effect: { openSpeed: 0.05 }, costs: [3], parent: "shovel_5", start: [7, 0] },
+  { section: "box", id: "quick", tag: "+15%", branch: "box", name: "Quick Unboxing", emoji: "⏩", desc: "Crates open 15% faster", effect: { openSpeed: 0.15 }, costs: [2, 3, 3, 4], parent: "boxes", start: [8, 0], dir: [1, 0] },
+  { section: "box", id: "slots", tag: "+2", branch: "box", name: "Bigger Drop Zone", emoji: "🧱", desc: "+2 crate spots behind your museum (15 max)", effect: { depositSlots: 2 }, costs: [2, 3, 4], parent: "boxes", start: [7, -1], dir: [0, -1] },
+];
+const SECTION_LABEL = { dig: "FOUILLE", museum: "MUSÉE", luck: "CHANCE", box: "BOX" };
+const EFFECTS = {
+  damage:       { label: "Dégâts de la pelle", fmt: v => "+" + round(v) },
+  time:         { label: "Temps de fouille", fmt: v => "+" + round(v) + " s" },
+  hints:        { label: "Lueur des caisses", fmt: v => "niveau " + round(v) },
+  crit:         { label: "Coup géant", fmt: pct },
+  visitorMult:  { label: "Visiteurs", fmt: pct },
+  valueMult:    { label: "Valeur des objets", fmt: pct },
+  wishMult:     { label: "Récompenses d'envie", fmt: pct },
+  luck:         { label: "Chance", fmt: pct },
+  doubleFind:   { label: "2e objet par caisse", fmt: pct },
+  pityReduce:   { label: "Epic garantie plus tôt", fmt: v => "−" + round(v) + " caisses" },
+  openSpeed:    { label: "Ouverture des caisses", fmt: pct },
+  extraBoxes:   { label: "Caisses par fouille", fmt: v => "+" + round(v) },
+  depositSlots: { label: "Places de dépôt", fmt: v => "+" + round(v) },
+  workers:      { label: "Ouvriers", fmt: v => v ? "oui" : "non" },
+  keeper:       { label: "Gardien", fmt: v => v ? "oui" : "non" },
+};
+const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"];
+const CELL = 84;
+function round(v) { return Math.round(v * 100) / 100; }
+function pct(v) { return "+" + Math.round(v * 100) + "%"; }
+function clone(o) { return JSON.parse(JSON.stringify(o)); }
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+const $ = s => document.querySelector(s);
+function load(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+// ===== État =====
+// Une nouvelle version de l'arbre de base remplace l'arbre gardé dans le navigateur
+if (load("rt.version", 1) !== DATA_VERSION) { save("rt.series", null); save("rt.owned", []); save("rt.version", DATA_VERSION); }
+const S = {
+  series: load("rt.series", null) || clone(ORIGINAL),
+  owned: new Set(load("rt.owned", [])),
+  wallet: load("rt.wallet", { research: 10, permits: 1 }),
+  mode: "play",
+  fog: true,
+  sel: null,           // "root" | { si, tier }
+  view: { x: 0, y: 0, z: 1 },
+};
+let N = [], byId = {}, warnings = [], badPos = new Set();
+
+function buildNodes() {
+  const out = [];
+  S.series.forEach((s, si) => {
+    const n = s.costs.length, dir = s.dir || [0, 0];
+    for (let i = 1; i <= n; i++) {
+      out.push({
+        id: n === 1 ? s.id : s.id + "_" + i, si, tier: i, tiers: n, branch: s.branch, gate: !!s.gate,
+        name: n === 1 ? s.name : s.name + " " + ROMAN[i - 1], emoji: s.emoji, tag: s.tag, desc: s.desc, effect: s.effect,
+        cost: s.costs[i - 1], currency: s.currency || "research",
+        requires: i === 1 ? (s.parent ? [s.parent] : []) : [s.id + "_" + (i - 1)],
+        pos: [s.start[0] + dir[0] * (i - 1), s.start[1] + dir[1] * (i - 1)],
+      });
+    }
+  });
+  return out;
+}
+
+function rebuild() {
+  N = buildNodes();
+  byId = {};
+  for (const n of N) if (!byId[n.id]) byId[n.id] = n;
+  for (const id of [...S.owned]) if (!byId[id]) S.owned.delete(id);
+  validate();
+}
+
+function validate() {
+  warnings = []; badPos = new Set();
+  const ids = new Set(), sids = new Set();
+  for (const s of S.series) {
+    if (!/^[a-z][a-z0-9]*$/.test(s.id)) warnings.push(`« ${s.id} » : un id ne garde que des minuscules et des chiffres.`);
+    if (sids.has(s.id)) warnings.push(`L'id « ${s.id} » est utilisé deux fois.`);
+    sids.add(s.id);
+    if (s.parent && !byId[s.parent]) warnings.push(`${s.name} : le point parent « ${s.parent} » n'existe pas.`);
+    if (!BRANCHES[s.branch]) warnings.push(`${s.name} : branche « ${s.branch} » inconnue.`);
+  }
+  for (const n of N) { if (ids.has(n.id)) warnings.push(`Point « ${n.id} » en double.`); ids.add(n.id); }
+  const at = { "0,0": ["Dig Camp"] };
+  for (const n of N) { const k = n.pos.join(","); (at[k] = at[k] || []).push(n.name); }
+  for (const [k, names] of Object.entries(at)) if (names.length > 1) { badPos.add(k); warnings.push(`Même case (${k}) : ${names.join(", ")}.`); }
+  // boucle : un point qui dépend (indirectement) de lui-même
+  const state = {};
+  const visit = id => {
+    if (state[id] === 1) return true;
+    if (state[id] === 2 || !byId[id]) return false;
+    state[id] = 1;
+    for (const r of byId[id].requires) if (visit(r)) return true;
+    state[id] = 2; return false;
+  };
+  for (const n of N) if (visit(n.id)) { warnings.push(`Boucle : « ${n.name} » finit par dépendre de lui-même.`); break; }
+}
+
+function isOwned(n) { return S.owned.has(n.id); }
+function isAvailable(n) { return !isOwned(n) && n.requires.every(r => S.owned.has(r)); }
+function isVisible(n) { return isOwned(n) || isAvailable(n); }
+function selNode() {
+  if (S.sel === "root") return ROOT;
+  if (!S.sel) return null;
+  return N.find(n => n.si === S.sel.si && n.tier === S.sel.tier) || N.find(n => n.si === S.sel.si) || null;
+}
+function persist() { save("rt.series", S.series); save("rt.owned", [...S.owned]); save("rt.wallet", S.wallet); }
+
+// ===== Dessin de l'arbre =====
+const NODE_R = CELL * 0.31;
+function nodeR(n) { return n === ROOT ? NODE_R * 1.3 : n.gate ? NODE_R * 1.2 : NODE_R; }
+function mix(hex, k) { // fonce une couleur vers le noir (k = part de noir)
+  const v = parseInt(hex.slice(1), 16); const r = v >> 16, g = (v >> 8) & 255, b = v & 255;
+  return `rgb(${Math.round(r * (1 - k))},${Math.round(g * (1 - k))},${Math.round(b * (1 - k))})`;
+}
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+function linkSVG(a, b, color, w, dash) {
+  return `<line x1="${a[0] * CELL}" y1="${a[1] * CELL}" x2="${b[0] * CELL}" y2="${b[1] * CELL}" stroke="${color}" stroke-width="${w}" stroke-linecap="round"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
+}
+
+function nodeSVG(n, o) {
+  const r = nodeR(n), x = n.pos[0] * CELL, y = n.pos[1] * CELL;
+  let s = `<g class="node${o.afford ? " afford" : ""}" data-id="${esc(n.id)}" transform="translate(${x},${y})"><g class="bob">`;
+  if (o.selected) s += `<circle r="${r + 8}" fill="none" stroke="#fff" stroke-width="3"/>`;
+  if (o.warn) s += `<circle r="${r + 13}" fill="none" stroke="#ff5a5a" stroke-width="3" stroke-dasharray="6 5"/>`;
+  s += `<circle r="${r}" fill="${o.fill}" stroke="${o.edge}" stroke-width="${o.edgeW}"/>`;
+  s += `<text class="emo" text-anchor="middle" dominant-baseline="central" font-size="${r * 1.05}" opacity="${o.alpha ?? 1}">${esc(n.emoji)}</text>`;
+  if (n.tag) {
+    const d = r * 2, w = (n.tag.length <= 2 ? 0.5 : 0.78) * d, h = 0.4 * d, cx = 0.36 * d, cy = 0.34 * d;
+    s += `<rect x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" rx="${h / 2}" fill="#14141a" stroke="${o.edge}" stroke-width="${Math.max(1.5, o.edgeW * 0.7)}"/>`;
+    s += `<text class="tag" x="${cx}" y="${cy + 1}" text-anchor="middle" dominant-baseline="central" font-size="${h * 0.66}" opacity="${o.alpha ? 0.75 : 1}">${esc(n.tag)}</text>`;
+  }
+  return s + `</g></g>`;
+}
+
+function renderCanvas() {
+  const play = S.mode === "play";
+  const fog = play && S.fog;
+  const shown = fog ? N.filter(isVisible) : N;
+  const shownSet = new Set(shown.map(n => n.id));
+  const sel = selNode();
+  const selSi = S.sel && S.sel !== "root" ? S.sel.si : -1;
+  let links = "", ghosts = "", nodes = "", smoke = "";
+  const GRAY = "#46465a";
+
+  // silhouettes sous le brouillard
+  if (fog) {
+    for (const n of N) if (!shownSet.has(n.id)) {
+      const from = n.requires.length && byId[n.requires[0]] ? byId[n.requires[0]].pos : ROOT.pos;
+      ghosts += linkSVG(from, n.pos, "#181820", 6);
+    }
+    for (const n of N) if (!shownSet.has(n.id)) {
+      const r = nodeR(n);
+      ghosts += `<g transform="translate(${n.pos[0] * CELL},${n.pos[1] * CELL})"><circle r="${r}" fill="#22222c" stroke="${mix(BRANCHES[n.branch]?.color || "#888888", 0.72)}" stroke-width="2"/><text class="emo" style="font-family:var(--emoji)" text-anchor="middle" dominant-baseline="central" font-size="${r * 1.05}" opacity=".1">${esc(n.emoji)}</text></g>`;
+    }
+  }
+  // liens
+  for (const n of shown) {
+    const col = BRANCHES[n.branch]?.color || "#888888";
+    const color = play ? (isOwned(n) ? col : GRAY) : (selSi === n.si ? col : mix(col, 0.35));
+    const reqs = n.requires.length ? n.requires : ["root"];
+    for (const r of reqs) {
+      const p = r === "root" ? ROOT : byId[r];
+      if (p) links += linkSVG(p.pos, n.pos, color, Math.max(4, CELL * 0.07));
+    }
+  }
+  // fumée
+  if (fog) {
+    const rand = rng(1234);
+    let minX = 0, maxX = 0, minY = 0, maxY = 0;
+    for (const n of N) { minX = Math.min(minX, n.pos[0]); maxX = Math.max(maxX, n.pos[0]); minY = Math.min(minY, n.pos[1]); maxY = Math.max(maxY, n.pos[1]); }
+    for (let gx = minX - 1; gx <= maxX + 1; gx += 1.5) for (let gy = minY - 1; gy <= maxY + 1; gy += 1.5) {
+      const jx = rand() * 1.2 - 0.6, jy = rand() * 1.2 - 0.6, sz = 2.2 + rand() * 1.4, a = rand(), dx = rand() * 0.7 - 0.35, dy = rand() * 0.7 - 0.35, t = 5 + rand() * 4, sc = 0.85 + rand() * 0.3, shade = rand();
+      let near = Math.abs(gx) + Math.abs(gy);
+      for (const n of shown) near = Math.min(near, Math.abs(n.pos[0] - gx) + Math.abs(n.pos[1] - gy));
+      if (near <= 0.9) continue;
+      const dense = Math.min(1, (near - 0.9) / 2.5);
+      const op = Math.min(0.97, 0.42 + dense * 0.5 + (a - 0.5) * 0.16);
+      smoke += `<circle class="puff" cx="${(gx + jx) * CELL}" cy="${(gy + jy) * CELL}" r="${sz * CELL / 2}" fill="url(#${shade < 0.5 ? "smoke" : "smoke2"})" style="opacity:${op.toFixed(2)};--dx:${(dx * CELL).toFixed(1)}px;--dy:${(dy * CELL).toFixed(1)}px;--s:${sc.toFixed(2)};animation-duration:${t.toFixed(1)}s;animation-delay:-${(a * t).toFixed(1)}s"/>`;
+    }
+  }
+  // points
+  nodes += nodeSVG(ROOT, { fill: "#ffc83c", edge: "#fff", edgeW: 4, selected: S.sel === "root" });
+  for (const n of shown) {
+    const col = BRANCHES[n.branch]?.color || "#888888";
+    const isSel = sel && sel !== ROOT && sel.id === n.id;
+    const warn = !play && badPos.has(n.pos.join(","));
+    if (play) {
+      if (isOwned(n)) nodes += nodeSVG(n, { fill: col, edge: "#fff", edgeW: n.gate ? 4 : 3, selected: isSel });
+      else if (isAvailable(n)) nodes += nodeSVG(n, { fill: "#1e1e26", edge: col, edgeW: 3, alpha: 0.35, selected: isSel, afford: (S.wallet[n.currency] || 0) >= n.cost });
+      else nodes += nodeSVG(n, { fill: "#1e1e26", edge: mix(col, 0.45), edgeW: 2, alpha: 0.25, selected: isSel });
+    } else {
+      const inSel = selSi === n.si;
+      nodes += nodeSVG(n, { fill: inSel ? col : "#1e1e26", edge: inSel ? "#fff" : col, edgeW: inSel ? 3 : 3, alpha: inSel ? 1 : 0.9, selected: isSel, warn });
+    }
+  }
+  $("#world").innerHTML = `<g>${ghosts}</g><g>${links}</g><g>${smoke}</g><g>${nodes}</g>`;
+  applyView();
+}
+
+// ===== Vue (déplacer / zoomer) =====
+const svg = $("#svg");
+function applyView() { $("#world").setAttribute("transform", `translate(${S.view.x},${S.view.y}) scale(${S.view.z})`); }
+function zoomAt(sx, sy, f) {
+  const z = Math.min(3, Math.max(0.25, S.view.z * f)); const k = z / S.view.z;
+  S.view.x = sx - (sx - S.view.x) * k; S.view.y = sy - (sy - S.view.y) * k; S.view.z = z; applyView();
+}
+function fit() {
+  const rect = svg.getBoundingClientRect();
+  const list = (S.mode === "play" && S.fog ? N.filter(isVisible) : N).concat([ROOT]);
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const n of list) { minX = Math.min(minX, n.pos[0]); maxX = Math.max(maxX, n.pos[0]); minY = Math.min(minY, n.pos[1]); maxY = Math.max(maxY, n.pos[1]); }
+  const bw = (maxX - minX + 2) * CELL, bh = (maxY - minY + 2) * CELL;
+  const z = Math.max(0.25, Math.min(1.3, rect.width / bw, rect.height / bh));
+  S.view.z = z;
+  S.view.x = rect.width / 2 - (minX + maxX) / 2 * CELL * z;
+  S.view.y = rect.height / 2 - (minY + maxY) / 2 * CELL * z;
+  applyView();
+}
+function screenToGrid(cx, cy) {
+  const rect = svg.getBoundingClientRect();
+  return [Math.round((cx - rect.left - S.view.x) / S.view.z / CELL), Math.round((cy - rect.top - S.view.y) / S.view.z / CELL)];
+}
+
+const pointers = new Map();
+let drag = null, pinch = null;
+svg.addEventListener("pointerdown", e => {
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  svg.setPointerCapture(e.pointerId);
+  if (pointers.size === 1) {
+    const el = e.target.closest("[data-id]");
+    const id = el ? el.dataset.id : null;
+    drag = { x0: e.clientX, y0: e.clientY, vx: S.view.x, vy: S.view.y, moved: false, id, move: null };
+    if (S.mode === "edit" && id && id !== "root" && byId[id]) {
+      const n = byId[id];
+      drag.move = { si: n.si, start: [...S.series[n.si].start], grab: screenToGrid(e.clientX, e.clientY), undo: false };
+    }
+  } else if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: S.view.z };
+    drag = null;
+  }
+});
+svg.addEventListener("pointermove", e => {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    const rect = svg.getBoundingClientRect();
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    zoomAt((a.x + b.x) / 2 - rect.left, (a.y + b.y) / 2 - rect.top, (pinch.z * d / pinch.d) / S.view.z);
+    return;
+  }
+  if (!drag) return;
+  const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+  if (!drag.moved && Math.hypot(dx, dy) > 5) drag.moved = true;
+  if (!drag.moved) return;
+  if (drag.move) {
+    const g = screenToGrid(e.clientX, e.clientY);
+    const s = S.series[drag.move.si];
+    const nx = drag.move.start[0] + g[0] - drag.move.grab[0], ny = drag.move.start[1] + g[1] - drag.move.grab[1];
+    if (nx !== s.start[0] || ny !== s.start[1]) {
+      if (!drag.move.undo) { pushUndo(); drag.move.undo = true; }
+      s.start = [nx, ny];
+      S.sel = { si: drag.move.si, tier: byId[drag.id]?.tier || 1 };
+      commit(false);
+      const fx = $("#f-sx"), fy = $("#f-sy");
+      if (fx && fy && S.sel.si === drag.move.si) { fx.value = nx; fy.value = ny; }
+      else renderPanel();
+    }
+  } else {
+    svg.classList.add("panning");
+    S.view.x = drag.vx + dx; S.view.y = drag.vy + dy; applyView();
+  }
+});
+function endPointer(e) {
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinch = null;
+  svg.classList.remove("panning");
+  if (drag && pointers.size === 0) {
+    if (!drag.moved) {
+      if (drag.id === "root") select("root");
+      else if (drag.id && byId[drag.id]) select(drag.id);
+      else { S.sel = null; renderCanvas(); renderPanel(); }
+    } else if (drag.move) renderPanel();
+    drag = null;
+  }
+}
+svg.addEventListener("pointerup", endPointer);
+svg.addEventListener("pointercancel", endPointer);
+svg.addEventListener("wheel", e => {
+  e.preventDefault();
+  const rect = svg.getBoundingClientRect();
+  zoomAt(e.clientX - rect.left, e.clientY - rect.top, Math.exp(-e.deltaY * 0.0015));
+}, { passive: false });
+$("#z-in").onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1.25); };
+$("#z-out").onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 0.8); };
+$("#z-fit").onclick = fit;
+
+function select(id) {
+  if (id === "root") S.sel = "root";
+  else { const n = byId[id]; S.sel = { si: n.si, tier: n.tier }; }
+  renderCanvas(); renderPanel();
+}
+
+// ===== Fiche (mode Jouer) =====
+function cardHTML() {
+  const n = selNode();
+  if (!n) return `<p class="hint">Touche un point de l'arbre pour ouvrir sa fiche. Les points qui battent sont achetables avec tes 🧪.<br>Glisser = déplacer, molette ou pincer = zoomer.</p>`;
+  if (n === ROOT) return `<div class="card" style="--edge:var(--gold)"><div class="big">${n.emoji}</div><h2>${esc(n.name)}</h2><p class="desc" style="color:#dcdce6">${esc(n.desc)}</p></div>`;
+  const br = BRANCHES[n.branch] || { name: n.branch, color: "#888888" };
+  const owned = isOwned(n), avail = isAvailable(n);
+  const icon = n.currency === "permits" ? "📜" : "🔬";
+  const have = S.wallet[n.currency] || 0;
+  let act;
+  if (owned) {
+    const child = N.find(c => c.requires.includes(n.id) && isOwned(c));
+    act = `<button class="buy" disabled>Owned ✔</button>` +
+      (child ? `<p class="why">Pour le rembourser, rembourse d'abord ${esc(child.name)}.</p>` : `<button class="linkbtn" data-act="refund" style="align-self:flex-start">Rembourser (pour tester)</button>`);
+  } else if (!avail) {
+    const miss = n.requires.filter(r => !S.owned.has(r)).map(r => byId[r] ? `<a href="#" data-act="goto" data-id="${esc(r)}">${esc(byId[r].name)}</a>` : esc(r));
+    act = `<button class="buy" disabled>🔒 Locked</button><p class="why">Il faut d'abord : ${miss.join(", ")}</p>`;
+  } else if (have >= n.cost) {
+    act = `<button class="buy go" data-act="buy">Buy&nbsp; ${icon} ${n.cost}</button>`;
+  } else {
+    act = `<button class="buy" disabled>Buy&nbsp; ${icon} ${n.cost}</button><p class="why">Il manque ${n.cost - have} ${n.currency === "permits" ? "📜 permis" : "🧪 points de recherche"}.</p>`;
+  }
+  return `<div class="card" style="--edge:${br.color}">
+    <div class="big">${esc(n.emoji)}</div><h2>${esc(n.name)}</h2><p class="desc">${esc(n.desc)}</p>
+    <div class="meta"><span class="chip"><span class="dot" style="--c:${br.color}"></span>${esc(br.name)}</span>${n.tiers > 1 ? `<span class="chip">Niveau ${n.tier}/${n.tiers}</span>` : ""}${n.gate ? `<span class="chip">Porte de branche</span>` : ""}<span class="chip">${esc(n.id)}</span></div>
+    <div class="act">${act}<button class="linkbtn" data-act="edit" style="align-self:flex-start">Modifier ce point</button></div>
+  </div>`;
+}
+
+function statsHTML() {
+  let rows = "";
+  for (const b of BRANCH_ORDER) {
+    const ns = N.filter(n => n.branch === b); if (!ns.length) continue;
+    const br = BRANCHES[b];
+    const parts = [];
+    for (const [cur, ic] of [["research", "🧪"], ["permits", "📜"]]) {
+      const c = ns.filter(n => n.currency === cur); if (!c.length) continue;
+      const tot = c.reduce((a, n) => a + n.cost, 0), own = c.filter(isOwned).reduce((a, n) => a + n.cost, 0);
+      parts.push(S.mode === "play" ? `${own} / ${tot} ${ic}` : `${tot} ${ic}`);
+    }
+    const done = ns.filter(isOwned).length;
+    rows += `<div class="brow"><span class="dot" style="--c:${br.color}"></span><span>${esc(br.name)} <span style="color:var(--mute)">· ${S.mode === "play" ? done + "/" : ""}${ns.length} pts</span></span><span class="num">${parts.join(" · ")}</span>${S.mode === "play" ? `<div class="bar"><i style="width:${Math.round(done / ns.length * 100)}%;background:${br.color}"></i></div>` : ""}</div>`;
+  }
+  const totR = N.filter(n => n.currency === "research").reduce((a, n) => a + n.cost, 0);
+  const totP = N.filter(n => n.currency === "permits").reduce((a, n) => a + n.cost, 0);
+  // effets cumulés
+  const cur = {}, max = {};
+  for (const n of N) for (const [k, v] of Object.entries(n.effect || {})) {
+    const add = (o) => { o[k] = typeof v === "boolean" ? (o[k] || v) : (o[k] || 0) + v; };
+    add(max); if (isOwned(n)) add(cur);
+  }
+  const keys = Object.keys(max);
+  let eff = `<div class="eff"><span class="hd">Effet</span><span class="hd" style="text-align:right">${S.mode === "play" ? "Acheté" : ""}</span><span class="hd" style="text-align:right">Arbre complet</span>`;
+  for (const k of keys) {
+    const E = EFFECTS[k] || { label: k, fmt: v => String(round(v)) };
+    const has = cur[k] !== undefined;
+    eff += `<span>${esc(E.label)}</span><span class="v">${S.mode === "play" ? (has ? esc(E.fmt(cur[k])) : "—") : ""}</span><span class="m">${esc(E.fmt(max[k]))}</span>`;
+  }
+  eff += `</div>`;
+  return `<section><h3>Branches<span class="sub">${N.length} points · ${totR} 🧪 · ${totP} 📜 en tout</span></h3>${rows}</section>
+    <section><h3>Effets cumulés</h3>${eff}<p class="note">On gagne 1 🧪 par nouvel objet et 1 🧪 par montée de niveau d'un objet (<code>Config.Research</code>).</p></section>`;
+}
+
+// ===== Éditeur (mode Modifier) =====
+const DIRS = [["1,0", "→ droite"], ["-1,0", "← gauche"], ["0,1", "↓ bas"], ["0,-1", "↑ haut"], ["none", "aucune (1 seul niveau)"]];
+function editHTML() {
+  const n = selNode();
+  let head = `<div class="btnrow"><button class="btn" data-act="new">+ Nouvelle amélioration${n && n !== ROOT ? " ici" : ""}</button></div>`;
+  if (!n || n === ROOT) return head + `<p class="hint">Touche un point pour modifier son amélioration (nom, prix de chaque niveau, effet, place…). Fais glisser un point pour déplacer toute sa suite sur la grille.</p>`;
+  const s = S.series[n.si];
+  const val = Object.values(s.effect || {})[0];
+  const key = Object.keys(s.effect || {})[0] || "";
+  const own = new Set(N.filter(x => x.si === n.si).map(x => x.id));
+  const parentOpts = [`<option value="">— Dig Camp (départ)</option>`].concat(
+    N.filter(x => !own.has(x.id)).map(x => `<option value="${esc(x.id)}"${s.parent === x.id ? " selected" : ""}>${esc(x.name)} (${esc(x.id)})</option>`));
+  if (s.parent && !byId[s.parent]) parentOpts.push(`<option value="${esc(s.parent)}" selected>⚠ ${esc(s.parent)} (introuvable)</option>`);
+  const dirVal = s.dir ? s.dir.join(",") : "none";
+  const tiers = N.filter(x => x.si === n.si).map(x => `<button type="button" data-act="tier" data-id="${esc(x.id)}" aria-pressed="${x.id === n.id}">${ROMAN[x.tier - 1] || x.tier} · ${x.cost}</button>`).join("");
+  return head + `
+  <div class="edhead"><span class="big">${esc(s.emoji)}</span><div><h2>${esc(s.name)}</h2><div class="sub">${s.costs.length} niveau${s.costs.length > 1 ? "x" : ""} · ${s.costs.reduce((a, b) => a + b, 0)} ${s.currency === "permits" ? "📜" : "🧪"} au total</div></div></div>
+  ${s.costs.length > 1 ? `<div class="tierlist">${tiers}</div>` : ""}
+  <form class="ed" onsubmit="return false">
+    <label>Id<input id="f-id" data-f="id" value="${esc(s.id)}" autocomplete="off"></label>
+    <label>Emoji<input id="f-emoji" data-f="emoji" value="${esc(s.emoji)}"></label>
+    <label class="full">Nom (anglais, en jeu)<input id="f-name" data-f="name" value="${esc(s.name)}"></label>
+    <label class="full">Description (anglais, en jeu)<textarea id="f-desc" data-f="desc">${esc(s.desc)}</textarea></label>
+    <label>Pastille (tag)<input id="f-tag" data-f="tag" value="${esc(s.tag || "")}" placeholder="vide = déblocage"></label>
+    <label>Branche<select id="f-branch" data-f="branch">${BRANCH_ORDER.map(b => `<option value="${b}"${s.branch === b ? " selected" : ""}>${BRANCHES[b].name}</option>`).join("")}</select></label>
+    <label class="full">Prix de chaque niveau<input id="f-costs" data-f="costs" value="${esc(s.costs.join(", "))}" inputmode="numeric" placeholder="1, 2, 3"></label>
+    <label>Monnaie<select id="f-currency" data-f="currency"><option value="research"${s.currency !== "permits" ? " selected" : ""}>🧪 Recherche</option><option value="permits"${s.currency === "permits" ? " selected" : ""}>📜 Permis</option></select></label>
+    <label class="chkrow" style="align-self:end;padding-bottom:8px"><input type="checkbox" id="f-gate" data-f="gate"${s.gate ? " checked" : ""}> Porte de branche</label>
+    <label>Effet (clé)<input id="f-ekey" data-f="ekey" value="${esc(key)}" list="effkeys" autocomplete="off"></label>
+    <label>Valeur par niveau<input id="f-eval" data-f="eval" value="${esc(String(val))}" placeholder="0.25 ou true"></label>
+    <label class="full">Dépend de<select id="f-parent" data-f="parent">${parentOpts.join("")}</select></label>
+    <label>Départ x / y<span class="row"><input id="f-sx" data-f="sx" type="number" value="${s.start[0]}"><input id="f-sy" data-f="sy" type="number" value="${s.start[1]}"></span></label>
+    <label>Direction des niveaux<select id="f-dir" data-f="dir">${DIRS.map(([v, l]) => `<option value="${v}"${dirVal === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+  </form>
+  <datalist id="effkeys">${Object.keys(EFFECTS).map(k => `<option value="${k}">${EFFECTS[k].label}</option>`).join("")}</datalist>
+  <div class="btnrow"><button class="btn danger" data-act="del">Supprimer cette amélioration</button></div>`;
+}
+
+function warnsHTML() {
+  return `<section id="warns"><h3>Vérifications</h3>${warnings.length
+    ? `<ul class="warns">${warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul>`
+    : `<p class="ok-line">✔ Aucun problème : ids uniques, parents trouvés, pas deux points sur la même case.</p>`}</section>`;
+}
+
+function renderPanel() {
+  const p = $("#panel");
+  if (S.mode === "play") p.innerHTML = cardHTML() + `<div id="stats">${statsHTML()}</div>`;
+  else p.innerHTML = editHTML() + warnsHTML() + `<div id="stats">${statsHTML()}</div>`;
+}
+function updateSide() {
+  const st = $("#stats"); if (st) st.innerHTML = statsHTML();
+  const w = $("#warns"); if (w) w.outerHTML = warnsHTML();
+  const head = document.querySelector(".edhead");
+  if (head && S.sel && S.sel !== "root") {
+    const s = S.series[S.sel.si];
+    if (s) head.innerHTML = `<span class="big">${esc(s.emoji)}</span><div><h2>${esc(s.name)}</h2><div class="sub">${s.costs.length} niveau${s.costs.length > 1 ? "x" : ""} · ${s.costs.reduce((a, b) => a + b, 0)} ${s.currency === "permits" ? "📜" : "🧪"} au total</div></div>`;
+  }
+  updateHeader();
+}
+function updateHeader() {
+  $("#w-research").value = S.wallet.research; $("#w-permits").value = S.wallet.permits;
+  $("#modified").hidden = JSON.stringify(S.series) === JSON.stringify(ORIGINAL);
+  const b = $("#warn-badge"); b.hidden = !warnings.length; b.textContent = warnings.length;
+  $("#undo").disabled = !undoStack.length;
+  $("#helpline").textContent = S.mode === "play"
+    ? "Comme dans le jeu : on ne voit que ce qu'on a acheté et ce qu'on peut acheter."
+    : "Glisse un point pour déplacer sa suite · touche-le pour la modifier.";
+}
+
+function commit(full = true) {
+  rebuild(); persist(); renderCanvas();
+  if (full) updateSide(); else updateHeader();
+}
+
+// ===== Actions =====
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2600);
+}
+function buy() {
+  const n = selNode(); if (!n || n === ROOT || !isAvailable(n)) return;
+  if ((S.wallet[n.currency] || 0) < n.cost) return;
+  S.wallet[n.currency] -= n.cost; S.owned.add(n.id);
+  const before = new Set(N.filter(isVisible).map(x => x.id));
+  persist(); renderCanvas(); renderPanel(); updateHeader();
+  const gates = N.filter(x => x.gate && isVisible(x) && !before.has(x.id));
+  toast(gates.length ? `${gates[0].emoji} New research area: ${BRANCHES[gates[0].branch].name}!` : `${n.emoji} ${n.name}!`);
+}
+function refund() {
+  const n = selNode(); if (!n || n === ROOT || !isOwned(n)) return;
+  if (N.some(c => c.requires.includes(n.id) && isOwned(c))) return;
+  S.owned.delete(n.id); S.wallet[n.currency] = (S.wallet[n.currency] || 0) + n.cost;
+  persist(); renderCanvas(); renderPanel(); updateHeader();
+}
+function refundAll() {
+  for (const id of S.owned) { const n = byId[id]; if (n) S.wallet[n.currency] = (S.wallet[n.currency] || 0) + n.cost; }
+  S.owned.clear(); persist(); renderCanvas(); renderPanel(); updateHeader(); fit();
+  toast("Tout est remboursé");
+}
+
+// annuler (mode Modifier)
+const undoStack = [];
+function snap() { return JSON.stringify({ series: S.series, owned: [...S.owned] }); }
+function pushUndo() {
+  const s = snap();
+  if (undoStack[undoStack.length - 1] !== s) { undoStack.push(s); if (undoStack.length > 100) undoStack.shift(); }
+  $("#undo").disabled = false;
+}
+function undo() {
+  const cur = snap(); let s;
+  while (undoStack.length && (s = undoStack.pop()) === cur) s = null;
+  if (!s) { updateHeader(); return; }
+  const o = JSON.parse(s); S.series = o.series; S.owned = new Set(o.owned);
+  if (S.sel && S.sel !== "root" && !S.series[S.sel.si]) S.sel = null;
+  rebuild(); persist(); renderCanvas(); renderPanel(); updateHeader();
+}
+
+function seriesNodeIds(s) { const n = s.costs.length; return n === 1 ? [s.id] : s.costs.map((_, i) => s.id + "_" + (i + 1)); }
+function remapRefs(fn) {
+  for (const o of S.series) if (o.parent) o.parent = fn(o.parent);
+  S.owned = new Set([...S.owned].map(fn));
+}
+function setCosts(s, arr) {
+  const oldN = s.costs.length, newN = arr.length, id = s.id;
+  if (oldN !== newN) {
+    remapRefs(ref => {
+      if (oldN === 1) return ref === id ? (newN === 1 ? id : id + "_1") : ref;
+      const m = ref.match(new RegExp("^" + id + "_(\\d+)$"));
+      if (!m) return ref;
+      return newN === 1 ? id : id + "_" + Math.min(+m[1], newN);
+    });
+    if (newN > 1 && !s.dir) s.dir = [1, 0];
+  }
+  s.costs = arr;
+  if (S.sel && S.sel !== "root" && S.sel.tier > newN) S.sel.tier = newN;
+}
+function renameSeries(s, nid, el) {
+  if (nid === s.id) return true;
+  if (!/^[a-z][a-z0-9]*$/.test(nid)) { el && el.classList.add("bad"); toast("Id : minuscules et chiffres seulement (ex. shovel2)"); return false; }
+  if (S.series.some(o => o !== s && o.id === nid)) { el && el.classList.add("bad"); toast(`L'id « ${nid} » existe déjà`); return false; }
+  const old = s.id, n = s.costs.length;
+  remapRefs(ref => {
+    if (n === 1) return ref === old ? nid : ref;
+    const m = ref.match(new RegExp("^" + old + "_(\\d+)$"));
+    return m ? nid + "_" + m[1] : ref;
+  });
+  s.id = nid; el && el.classList.remove("bad");
+  return true;
+}
+
+function applyField(f, v, el) {
+  if (!S.sel || S.sel === "root") return;
+  const s = S.series[S.sel.si]; if (!s) return;
+  const bad = on => el && el.classList.toggle("bad", on);
+  switch (f) {
+    case "name": s.name = v; break;
+    case "emoji": s.emoji = v; break;
+    case "desc": s.desc = v; break;
+    case "tag": if (v.trim()) s.tag = v.trim(); else delete s.tag; break;
+    case "branch": s.branch = v; break;
+    case "currency": if (v === "permits") s.currency = "permits"; else delete s.currency; break;
+    case "gate": if (v) s.gate = true; else delete s.gate; break;
+    case "parent": if (v) s.parent = v; else delete s.parent; break;
+    case "dir": if (v === "none") delete s.dir; else s.dir = v.split(",").map(Number); break;
+    case "sx": case "sy": { const x = parseInt(v, 10); if (!Number.isFinite(x)) return bad(true); bad(false); s.start[f === "sx" ? 0 : 1] = x; break; }
+    case "costs": {
+      const arr = v.split(/[\s,;]+/).filter(Boolean).map(Number);
+      const ok = arr.length > 0 && arr.length <= 8 && arr.every(x => Number.isFinite(x) && x >= 0 && Math.floor(x) === x);
+      bad(!ok); if (!ok) return;
+      const changed = arr.length !== s.costs.length;
+      setCosts(s, arr);
+      if (changed) { commit(); const keep = document.activeElement?.id; renderPanel(); refocus(keep); return; }
+      break;
+    }
+    case "ekey": {
+      const k = v.trim(); if (!/^[A-Za-z_]\w*$/.test(k)) return bad(true); bad(false);
+      const val = Object.values(s.effect || {})[0]; s.effect = { [k]: val ?? 0 }; break;
+    }
+    case "eval": {
+      const t = v.trim(); const val = t === "true" ? true : t === "false" ? false : Number(t);
+      if (t === "" || (typeof val === "number" && !Number.isFinite(val))) return bad(true); bad(false);
+      const k = Object.keys(s.effect || {})[0] || "damage"; s.effect = { [k]: val }; break;
+    }
+    case "id": if (!renameSeries(s, v.trim(), el)) return; commit(); renderPanel(); return;
+  }
+  commit();
+}
+function refocus(id) { if (!id) return; const el = document.getElementById(id); if (el) { el.focus(); const l = el.value.length; try { el.setSelectionRange(l, l); } catch (e) {} } }
+
+function freeSpot(pos, len) {
+  const used = new Set(["0,0", ...N.map(n => n.pos.join(","))]);
+  const dirs = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  for (let d = 1; d <= 8; d++) for (const [dx, dy] of dirs) {
+    const st = [pos[0] + dx * d, pos[1] + dy * d];
+    let ok = true;
+    for (let i = 0; i < len; i++) if (used.has(`${st[0] + dx * i},${st[1] + dy * i}`)) { ok = false; break; }
+    if (ok) return { start: st, dir: [dx, dy] };
+  }
+  return { start: [pos[0] + 1, pos[1] + 1], dir: [1, 0] };
+}
+function newSeries() {
+  pushUndo();
+  const p = selNode();
+  const base = p && p !== ROOT ? S.series[p.si] : null;
+  let k = 1; while (S.series.some(s => s.id === "new" + k)) k++;
+  const spot = freeSpot(p ? p.pos : [0, 0], 3);
+  const s = { section: base ? base.section : "dig", id: "new" + k, tag: "+", branch: base ? base.branch : "dig", name: "New Upgrade", emoji: "✨", desc: "+0.1 shovel damage", effect: { damage: 0.1 }, costs: [1, 2, 3], start: spot.start, dir: spot.dir };
+  if (p && p !== ROOT) s.parent = p.id;
+  const at = base ? p.si + 1 : S.series.length;
+  S.series.splice(at, 0, s);
+  S.sel = { si: at, tier: 1 };
+  commit(); renderPanel();
+  toast("Nouvelle amélioration ajoutée : change son nom, ses prix et son effet");
+}
+function delSeries(btn) {
+  if (!btn.classList.contains("armed")) {
+    btn.classList.add("armed"); btn.textContent = "Clique encore pour supprimer";
+    setTimeout(() => { if (btn.isConnected) { btn.classList.remove("armed"); btn.textContent = "Supprimer cette amélioration"; } }, 3500);
+    return;
+  }
+  pushUndo();
+  const si = S.sel.si, s = S.series[si], ids = seriesNodeIds(s);
+  const moved = [];
+  for (const o of S.series) if (o !== s && ids.includes(o.parent)) { if (s.parent) o.parent = s.parent; else delete o.parent; moved.push(o.name); }
+  S.series.splice(si, 1); S.sel = null;
+  commit(); renderPanel();
+  toast(moved.length ? `Supprimé. ${moved.join(", ")} dépend${moved.length > 1 ? "ent" : ""} maintenant du point d'avant.` : "Supprimé");
+}
+
+// ===== Export Luau =====
+function luaStr(s) { return '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"'; }
+function luaVal(v) { return typeof v === "boolean" ? String(v) : typeof v === "number" ? String(v) : luaStr(v); }
+function sectionComment(sec) {
+  const label = SECTION_LABEL[sec] || String(sec).toUpperCase();
+  const gate = S.series.find(s => s.section === sec && s.gate);
+  if (!gate) return `-- ${label} (visible dès le départ)`;
+  const p = gate.parent && byId[gate.parent];
+  return `-- ${label} : la porte se montre après ${p ? p.name : "le Camp"}`;
+}
+function exportLuau() {
+  const out = ["Config.TreeSeries = {"]; let sec;
+  S.series.forEach((s, i) => {
+    if (s.section !== sec) { if (i) out.push(""); sec = s.section; out.push("\t" + sectionComment(sec)); }
+    let a = `{ id = ${luaStr(s.id)}`;
+    if (s.tag) a += `, tag = ${luaStr(s.tag)}`;
+    a += `, branch = ${luaStr(s.branch)}`;
+    if (s.gate) a += `, gate = true`;
+    a += `, name = ${luaStr(s.name)}, emoji = ${luaStr(s.emoji)}, desc = ${luaStr(s.desc)}, effect = { ${Object.entries(s.effect || {}).map(([k, v]) => `${k} = ${luaVal(v)}`).join(", ")} },`;
+    let b = `costs = { ${s.costs.join(", ")} }`;
+    if (s.currency === "permits") b += `, currency = "permits"`;
+    if (s.parent) b += `, parent = ${luaStr(s.parent)}`;
+    b += `, start = { ${s.start[0]}, ${s.start[1]} }`;
+    if (s.dir && s.costs.length > 1) b += `, dir = { ${s.dir[0]}, ${s.dir[1]} }`;
+    out.push("\t" + a); out.push("\t\t" + b + " },");
+  });
+  out.push("}");
+  return out.join("\n");
+}
+
+// ===== Branchements =====
+function setMode(m) {
+  S.mode = m;
+  document.body.classList.toggle("mode-edit", m === "edit");
+  document.body.classList.toggle("mode-play", m === "play");
+  $("#m-play").setAttribute("aria-pressed", m === "play");
+  $("#m-edit").setAttribute("aria-pressed", m === "edit");
+  renderCanvas(); renderPanel(); updateHeader(); fit();
+}
+$("#m-play").onclick = () => setMode("play");
+$("#m-edit").onclick = () => setMode("edit");
+$("#fog").onchange = e => { S.fog = e.target.checked; renderCanvas(); fit(); };
+document.querySelectorAll("[data-w]").forEach(b => b.onclick = () => {
+  const k = b.dataset.w; S.wallet[k] = Math.max(0, (S.wallet[k] || 0) + Number(b.dataset.d));
+  persist(); renderCanvas(); renderPanel(); updateHeader();
+});
+for (const k of ["research", "permits"]) $("#w-" + k).addEventListener("change", e => {
+  const v = Math.max(0, parseInt(e.target.value, 10) || 0); S.wallet[k] = v; persist(); renderCanvas(); renderPanel(); updateHeader();
+});
+$("#refund-all").onclick = refundAll;
+$("#undo").onclick = undo;
+$("#reset-tree").onclick = e => {
+  const b = e.currentTarget;
+  if (!b.classList.contains("armed")) {
+    b.classList.add("armed"); b.textContent = "Confirmer : tout remettre";
+    setTimeout(() => { b.classList.remove("armed"); b.textContent = "Arbre d'origine"; }, 3500);
+    return;
+  }
+  b.classList.remove("armed"); b.textContent = "Arbre d'origine";
+  pushUndo(); S.series = clone(ORIGINAL); S.sel = null;
+  rebuild(); persist(); renderCanvas(); renderPanel(); updateHeader(); fit();
+  toast("Arbre d'origine remis (Annuler pour revenir)");
+};
+$("#export").onclick = () => {
+  $("#ex-code").value = exportLuau();
+  const w = $("#ex-warn");
+  w.hidden = !warnings.length;
+  w.textContent = warnings.length ? `⚠ ${warnings.length} problème${warnings.length > 1 ? "s" : ""} à corriger avant de mettre ce code dans le jeu (Config refuse un parent introuvable) : ${warnings.join(" ")}` : "";
+  $("#modal").hidden = false;
+};
+$("#ex-close").onclick = () => { $("#modal").hidden = true; };
+$("#modal").addEventListener("click", e => { if (e.target.id === "modal") $("#modal").hidden = true; });
+$("#ex-copy").onclick = () => {
+  const ta = $("#ex-code");
+  const fallback = () => { ta.focus(); ta.select(); toast("Sélectionné : fais Ctrl+C"); };
+  try { navigator.clipboard.writeText(ta.value).then(() => toast("Copié ✔"), fallback); } catch (e) { fallback(); }
+};
+
+const panel = $("#panel");
+panel.addEventListener("click", e => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  e.preventDefault();
+  const a = b.dataset.act;
+  if (a === "buy") buy();
+  else if (a === "refund") refund();
+  else if (a === "edit") { const keep = S.sel; setMode("edit"); S.sel = keep; renderCanvas(); renderPanel(); }
+  else if (a === "goto" || a === "tier") select(b.dataset.id);
+  else if (a === "new") newSeries();
+  else if (a === "del") delSeries(b);
+});
+panel.addEventListener("focusin", e => { if (e.target.dataset && e.target.dataset.f) pushUndo(); });
+panel.addEventListener("input", e => {
+  const t = e.target, f = t.dataset.f; if (!f || f === "id" || t.tagName === "SELECT" || t.type === "checkbox") return;
+  applyField(f, t.value, t);
+});
+panel.addEventListener("change", e => {
+  const t = e.target, f = t.dataset.f; if (!f) return;
+  if (t.type === "checkbox") applyField(f, t.checked, t);
+  else if (t.tagName === "SELECT" || f === "id") applyField(f, t.value, t);
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && !$("#modal").hidden) { $("#modal").hidden = true; return; }
+  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "");
+  if (!typing && S.mode === "edit" && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); }
+});
+window.addEventListener("resize", () => { clearTimeout(window._rz); window._rz = setTimeout(fit, 150); });
+
+$("#legend").innerHTML = BRANCH_ORDER.map(b => `<span><i style="--c:${BRANCHES[b].color}"></i>${BRANCHES[b].name}</span>`).join("");
+rebuild();
+setMode("play");
+</script>

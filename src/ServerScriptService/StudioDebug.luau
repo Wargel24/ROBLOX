@@ -344,11 +344,12 @@ local function digTest(S)
 	local data = { stats = { digs = 10, crates = 0, rareGift = true } }
 	local cases = { { 0, 0 }, { 6, 0 }, { 0, 0.3 } } -- { bonus de dégâts, Lucky Strike }
 	for _, region in Config.Regions do
+		local senses = 0 -- Treasure Sense III dans ce monde : des caisses doivent briller, et rien d'autre
 		for _, case in cases do
 			local tutorial = region.id == 1 and case[1] == 0 and case[2] == 0
 			local total, runs = 0, tutorial and 2 or 4
 			for run = 1, runs do
-				local e = { damage = case[1], crit = case[2], extraBoxes = 0, luck = 0 }
+				local e = { damage = case[1], crit = case[2], luck = 0, hints = 3 }
 				local s = S.Dig.NewSession(data, e, region, tutorial and run == 1)
 				s.test = true
 				local where = ("monde %d dégâts +%g crit %g"):format(region.id, case[1], case[2])
@@ -368,6 +369,13 @@ local function digTest(S)
 					check(upd ~= nil, where .. " : coup sur un grain fermé sans effet")
 					if upd then
 						check(upd.x0 >= 1 and upd.y0 >= 1 and upd.x1 <= s.W and upd.y1 <= s.H and upd.x0 <= upd.x1 and upd.y0 <= upd.y1, where .. " : éclat hors zone")
+						for _, sn in upd.sense or {} do
+							senses += 1
+							check(not s.tutorial, where .. " : lueur pendant le tutoriel")
+							check(#sn.cells > 0 and sn.kind ~= nil, where .. " : lueur vide ou sans rareté (niveau III)")
+							local k = s.occupied[sn.cells[1]]
+							check(k ~= nil and s.boxes[k].cells == sn.cells, where .. " : lueur qui n'est pas une caisse entière")
+						end
 					end
 				end
 				check(s.done, where .. " : fouille jamais finie (" .. hits .. " coups)")
@@ -391,6 +399,7 @@ local function digTest(S)
 			end
 			table.insert(lines, ("monde %d, dégâts +%g, crit %g%s : %.0f coups par fouille"):format(region.id, case[1], case[2], tutorial and " (tutoriel inclus)" or "", total / runs))
 		end
+		check(senses > 0, ("monde %d : Treasure Sense n'a fait briller aucune caisse"):format(region.id))
 	end
 	return fails, lines
 end
@@ -435,7 +444,7 @@ return function(S)
 			broken.collections = { [2] = true }
 			broken.boxes = { { k = "Mega", r = 99 } }
 			broken.tutorial = 42
-			broken.nodes = { inconnu = 1, shovel_1 = 99, golden_3 = 1 }
+			broken.nodes = { inconnu = 1, shovel_1 = 99, power_3 = 1 }
 			broken.deposits = { ["7"] = { k = "Basic", r = 1, x = 5, z = 0, at = 0 } }
 			broken.runEarned = -1
 			broken.upgrades = { ticket = 1.5, hack = 3 }

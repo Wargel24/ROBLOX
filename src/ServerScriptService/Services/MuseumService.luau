@@ -640,18 +640,6 @@ function Museum.Place(player, data, id, f, x, z, r)
 	return true, uid
 end
 
--- Le Gardien (compétence) pose un nouvel objet dans la première place libre
-function Museum.AutoPlace(player, data, id)
-	for f = 0, data.prestige do
-		for _, s in Config.TreasureSlots(f) do
-			if not cellTaken(data, f, s.x, s.z) then
-				Museum.Place(player, data, id, f, s.x, s.z, 0)
-				return
-			end
-		end
-	end
-end
-
 -- VISITEURS -------------------------------------------------------------------------------
 local function popMoney(part, amount)
 	local bb = Instance.new("BillboardGui")

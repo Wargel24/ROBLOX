@@ -1105,3 +1105,23 @@ caisses dans le sac, pile vide, invite éteinte ✅ ; carte verrouillée puis ca
 étiquettes « Common Crate / WORLD 2 » ✅ ; carte UPGRADE! ✅ ; GO Research → anneau du labo, menu Research ouvert ✅ ;
 téléport `upgrades` ✅ ; selftest PASS ✅ ; `check_texts` 0 ✅ ; pas d'erreur de script.
 Non vérifié à l'écran : rebond de l'encadré du niveau (double), carte RESEARCH! elle-même, invite Collect vue d'un autre joueur.
+
+### Suite : arbre de recherche v4 (page de l'arbre hors Studio)
+
+Outil : `tools/arbre_recherche.html` (publié en artifact : https://claude.ai/artifact/DDpoUo3g4aKwxwJwhuxbi8) : l'arbre
+jouable comme en jeu (brouillard, achats, effets cumulés) et modifiable (prix, effets, places), export Luau de
+`Config.TreeSeries`. Décisions de l'auteur prises dessus : le joueur part vers le haut (musée, plus de visiteurs) d'abord.
+
+| Fait | Détail |
+|---|---|
+| Fouille | Stronger Shovel 2, 2, 2, 2, 3 ; Longer Digs +2 s (au lieu de +3), 1, 1, 2, 3, 3 ; Power Dig +0,25 (au lieu de +0,5), 1, 2, 3, 4 ; Lucky Strike 3 niveaux (3, 4, 5) ; Golden Pickaxe retiré ; Workers au bout de Power Dig IV (case 5, -2) : 12 🧪 + 1 📜 pour les avoir |
+| Retirés | Rich Deposit (`extraBoxes` supprimé de `GetEffects` et `DigService`) ; Keeper (`Museum.AutoPlace` supprimé : le joueur pose lui-même ses trésors) |
+| Treasure Sense | Plus de contour « ? » dès le départ. `DigService.Hit` : quand un coup laisse une seule couche au-dessus d'une caisse pas encore aperçue, `upd.sense` ; niveau I = ce bloc, II = toute la caisse, III = toute la caisse avec sa rareté (`kind`). `DigUI` : cadre qui bat + ✨, doré pâle ou couleur de la rareté, effacé quand la caisse sort. Texte : « Crates glow when you're close », sans pastille |
+| Sauvegardes | `DataService` v4 (`migrateTreeV4`) : points disparus remboursés à leur ancien prix (Golden 5/6/8, Rich Deposit 4/5/6, Lucky Strike IV 5, Keeper 1 📜) ; un point sans son point d'avant (Workers sans Power Dig IV) est retiré et remboursé |
+| Tests | `digTest` vérifie Treasure Sense III (des caisses brillent dans chaque monde, toujours une caisse entière avec sa rareté, jamais au tutoriel) ; `selftestBroken` injecte `power_3` sans `power_2` (au lieu de `golden_3`) |
+
+Testé (Play, Studio) : selftest PASS ✅ ; digTest PASS ✅ ; saveTest PASS ✅ ; selftestBroken PASS (18/16) ✅ ; fouille du
+monde 1 avec Treasure Sense III : 2 caisses Common qui brillent en vert avec ✨ ✅ ; `check_texts` 0 ✅.
+Non vérifié : migration v3 → v4 sur une vraie sauvegarde (DataStore fermé en test) ; tutoriel rejoué avec les nouveaux prix.
+À surveiller : sans Golden Pickaxe la pelle plafonne à 3,5 de dégâts (1,25 + 2,25) ; digTest donne ~1 200 coups (monde 4)
+et ~1 600 (monde 5) à la pelle de base et ~260 / ~340 à +6 : les mondes 4 et 5 seront longs.
