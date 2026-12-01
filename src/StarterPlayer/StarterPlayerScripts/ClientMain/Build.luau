@@ -431,6 +431,39 @@ local function updateTreasureMarkers()
 	tMarkers.Parent = workspace
 end
 
+-- Place libre la plus proche du personnage, sur son étage (ou au rez-de-chaussée s'il est verrouillé / plein) :
+-- { kind = "i", ok, f, x, z } ou nil s'il n'y a plus aucune place libre
+function Build.fallbackTreasureTarget()
+	local plot = myPlot()
+	local floor = plot and plot:FindFirstChild("Floor")
+	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not floor or not hrp or not C.state then
+		return nil
+	end
+	local loc = floor.CFrame:PointToObjectSpace(hrp.Position)
+	local here = playerFloor(plot)
+	local floors = { here <= C.state.prestige and here or 0 }
+	for f = 0, C.state.prestige do
+		if f ~= floors[1] then
+			table.insert(floors, f)
+		end
+	end
+	for _, f in floors do
+		local free = treasureFree(f)
+		local x, z, best = nil, nil, math.huge
+		for i, sl in Config.TreasureSlots(f) do
+			local d = math.abs(sl.x - loc.X) + math.abs(sl.z - loc.Z)
+			if free[i] and d < best then
+				x, z, best = sl.x, sl.z, d
+			end
+		end
+		if x then
+			return { kind = "i", ok = true, f = f, x = x, z = z }
+		end
+	end
+	return nil
+end
+
 local function snap(v, step)
 	return math.floor(v / step + 0.5) * step
 end
@@ -605,19 +638,27 @@ function Build.confirm()
 	if not kind then
 		return
 	end
-	if not target then
+	local t = target
+	if not t and kind == "i" then
+		-- Rien de visé (ex. dans l'arrière-boutique juste après l'ouverture de la caisse, où le tutoriel montre
+		-- le bouton Place) : le trésor va sur la place libre la plus proche de l'étage où l'on est (sinon du
+		-- rez-de-chaussée). Plus de bouton Place qui ne fait rien (les bandeaux d'erreur n'affichent plus rien).
+		-- (variable locale : `target` sert aussi au fantôme, qui a besoin de sa position `cf`)
+		t = Build.fallbackTreasureTarget()
+	end
+	if not t then
 		C.toast(kind == "b" and "Put it on the blue CRATE DROP zone!" or "Put it on your museum floor!", "error")
 		return
 	end
-	if not target.ok then
-		C.toast(target.why or (kind == "b" and "You can't drop a crate here" or "You can't place it here"), "error")
+	if not t.ok then
+		C.toast(t.why or (kind == "b" and "You can't drop a crate here" or "You can't place it here"), "error")
 		return
 	end
 	if kind == "b" then
-		dropAt(target.x, target.z)
+		dropAt(t.x, t.z)
 		return
 	end
-	local ok, msg = C.Remotes.PlaceItem:InvokeServer(value, target.f, target.x, target.z, rot)
+	local ok, msg = C.Remotes.PlaceItem:InvokeServer(value, t.f, t.x, t.z, rot)
 	if ok then
 		UIKit.sound("place", 1, 0.75)
 		if kind == "i" then
@@ -776,18 +817,9 @@ function Build.refresh()
 			-- Taux de drop toujours affichés quand on tient une box (garde-fou public jeune ; le sac qui
 			-- les montrait a été retiré)
 			local _, value = parse(refAt(selected))
-			local box = Config.Boxes[(Config.ParseBoxKey(value))]
-			local rates, sum = {}, 0
-			for _, w in box and box.weights or {} do
-				sum += w
-			end
-			for _, r in Config.RarityOrder do
-				local w = box and box.weights[r] or 0
-				if w > 0 and sum > 0 then
-					table.insert(rates, ("%s %d%%"):format(Config.Rarity[r].name, math.floor(w / sum * 100 + 0.5)))
-				end
-			end
-			hint("📦 ➡️ ⬜" .. (pc and "  [E]" or "") .. "\n" .. table.concat(rates, " · "))
+			local st = C.state
+			local luck = st and st.effects and st.effects.luck or 0
+			hint("📦 ➡️ ⬜" .. (pc and "  [E]" or "") .. "\n" .. Config.BoxOddsText((Config.ParseBoxKey(value)), luck))
 		else
 			hint("✨ ➡️ ⬜" .. (pc and "  [E]" or ""))
 		end

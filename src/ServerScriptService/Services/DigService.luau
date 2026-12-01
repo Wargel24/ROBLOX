@@ -192,6 +192,9 @@ function Dig.Hit(player, s, g, byWorker)
 	-- Taille de l'éclat : un peu au hasard, plus ou moins large (rectangles du dessin de l'auteur)
 	local crit = s.crit > 0 and not byWorker and rng:NextNumber() < s.crit
 	local area = s.chunkArea * (0.8 + 0.45 * rng:NextNumber())
+	if byWorker then
+		area /= s.shovelMult or 1 -- la pelle dorée ne compte que pour les coups du joueur
+	end
 	if crit then
 		area = math.max(area * Config.Dig.critArea, s.G * s.G * 1.5)
 	end
@@ -336,7 +339,7 @@ function Dig.NewSession(data, e, region, tutorial)
 	nextId += 1
 	local s = {
 		id = nextId, region = region.id, cells = {}, boxes = {}, occupied = {}, loose = {}, looseFound = {}, found = {},
-		damage = Config.Dig.baseDamage + e.damage, layerHp = region.layerHp, crit = math.min(0.5, e.crit),
+		damage = (Config.Dig.baseDamage + e.damage) * (e.shovelMult or 1), shovelMult = e.shovelMult or 1, layerHp = region.layerHp, crit = math.min(0.5, e.crit),
 		ended = false, hitWindowStart = os.clock(), hitCount = 0,
 		tutorial = tutorial,
 		sense = (not tutorial) and math.clamp(e.hints or 0, 0, 3) or 0, sensed = {}, -- Treasure Sense
@@ -444,7 +447,8 @@ function Dig.Begin(player)
 	end
 
 	-- Ouvriers : ils creusent à côté du joueur dans la même zone (un éclat sur un grain pas encore ouvert)
-	local workers = (not s.tutorial and e.workers) and data.workers or 0
+	-- (+ l'ouvrier VIP du gamepass, même avant le monde 3)
+	local workers = (not s.tutorial) and (((e.workers and data.workers) or 0) + (e.vipWorker or 0)) or 0
 	if workers > 0 then
 		task.spawn(function()
 			task.wait(1)

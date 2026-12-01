@@ -1308,7 +1308,7 @@ function Museum.Start()
 		local e = S.Progression.GetEffects(data)
 		-- (ArtifactValue = ce que paie un visiteur ; ÷ visitorPay = revenu par seconde au rythme de base)
 		local amount = Config.Museum.wishReward * S.Progression.ArtifactValue(data, wish) / Config.Museum.visitorPay * (1 + e.wishMult)
-		S.Progression.Earn(data, amount)
+		S.Progression.Earn(data, amount, "wish")
 		boosts[player] = os.clock() + Config.Museum.boostTime
 		popMoney(visitor.Body, amount)
 		S.Progression.MarkDirty(player)
@@ -1411,7 +1411,7 @@ function Museum.Start()
 		end
 		data.placed[uid] = nil
 		if (p.bank or 0) > 0 then
-			S.Progression.Earn(data, p.bank) -- l'argent empilé sur le trésor n'est pas perdu
+			S.Progression.Earn(data, p.bank, "collect") -- l'argent empilé sur le trésor n'est pas perdu
 		end
 		table.insert(data.inventory, p.id)
 		S.Progression.HotbarAdd(data, "i:" .. p.id)
@@ -1433,11 +1433,28 @@ function Museum.Start()
 					S.Progression.Notify(liker, "This is your museum! Bring friends here to get likes ❤️")
 					return
 				end
-				liked[liker] = liked[liker] or {}
-				if liked[liker][ownerId] then
-					S.Progression.Notify(liker, "You already liked this museum")
+				-- Une fois par musée et par jour, gardé dans la sauvegarde (sinon on rejoint le serveur et on relike :
+				-- deux comptes pouvaient se donner de l'argent en boucle)
+				local likerData = S.Data.Get(liker)
+				if not likerData then
 					return
 				end
+				local today = os.time() // 86400
+				if type(likerData.liked) ~= "table" then
+					likerData.liked = {}
+				end
+				for k, day in likerData.liked do
+					if day ~= today then
+						likerData.liked[k] = nil -- seulement les likes du jour (la table ne grossit pas)
+					end
+				end
+				local key = tostring(ownerId)
+				if likerData.liked[key] == today or (liked[liker] and liked[liker][ownerId]) then
+					S.Progression.Notify(liker, "You already liked this museum today")
+					return
+				end
+				likerData.liked[key] = today
+				liked[liker] = liked[liker] or {}
 				liked[liker][ownerId] = true
 				local owner = Players:GetPlayerByUserId(ownerId)
 				local ownerData = owner and S.Data.Get(owner)
@@ -1449,7 +1466,7 @@ function Museum.Start()
 					local d = p and S.Data.Get(p)
 					if d then
 						local bonus = math.max(25, S.Progression.IncomePerSecond(d) * 60)
-						S.Progression.Earn(d, bonus)
+						S.Progression.Earn(d, bonus, "like")
 						S.Progression.MarkDirty(p)
 						S.Progression.Notify(p, (p == liker and "❤️ Like sent! +$%s" or ("❤️ " .. liker.DisplayName .. " liked your museum! +$%s")):format(Config.Format(bonus)), "big")
 					end

@@ -430,8 +430,9 @@ function Drill.Buy(player, i, slot)
 		S.Progression.Notify(player, ("Not enough money: $%s needed"):format(Config.Format(cost)))
 		return false
 	end
-	data.money -= cost
+	S.Progression.Spend(data, cost, "drill")
 	rank = i
+	S.Stats.Event(player, "DrillUnlocked", i, { "Drill " .. i, "Prestige " .. data.prestige })
 	data.drills[key] = { rank = rank, at = os.time() + Config.Drills.interval[rank], crates = d and d.crates or {} }
 	if i == 1 and data.tutorial == Config.TutorialDrill then
 		data.tutorial = Config.TutorialDrill + 1 -- étape suivante : re-creuser (dernière du tutoriel)

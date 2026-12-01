@@ -11,8 +11,6 @@ local Box = {}
 local S
 local rng = Random.new()
 
-local LUCK_FACTOR = { Rare = 0.5, Epic = 1, Legendary = 1.5 }
-
 function Box.Init(services)
 	S = services
 end
@@ -39,14 +37,9 @@ function Box.WeightedPick(weights)
 	return last
 end
 
--- La chance multiplie le poids des résultats rares (marche pour les raretés ET les types de box)
-function Box.ApplyLuck(weights, luck)
-	local out = {}
-	for k, w in weights do
-		out[k] = w * (1 + (LUCK_FACTOR[k] or 0) * (luck or 0))
-	end
-	return out
-end
+-- La chance multiplie le poids des résultats rares (marche pour les raretés ET les types de box) :
+-- même formule que les taux affichés (Config.ApplyLuck)
+Box.ApplyLuck = Config.ApplyLuck
 
 local function lowerRarity(r)
 	local rank = Config.Rarity[r].rank
@@ -94,6 +87,7 @@ function Box.CheckCollection(player, data, regionId)
 		end
 	end
 	data.collections[key] = true
+	S.Stats.Event(player, "CollectionComplete", regionId, { "World " .. regionId })
 	data.permits += 1
 	local region = Config.Regions[regionId]
 	S.Progression.Notify(player, ("🏆 %s collection complete! +1 permit and +10%% money forever"):format(region.theme), "big")
@@ -114,6 +108,7 @@ function Box.Grant(player, data, id)
 		S.Progression.HotbarAdd(data, "i:" .. id)
 		if def.rarity == "Legendary" and not data.firstLegendary then
 			data.firstLegendary = true
+			S.Stats.Event(player, "FirstLegendary", 1, { "Opened " .. tostring(data.stats.opened) })
 			data.permits += 1
 			res.permit = true
 			S.Progression.Notify(player, "📜 First Legendary! +1 permit", "big")
@@ -149,7 +144,7 @@ function Box.Grant(player, data, id)
 		local perSecond = S.Progression.ArtifactValue(data, id) / S.Progression.VisitorInterval(data)
 		local value = math.max(1, math.floor(perSecond * Config.Museum.sellSeconds))
 		owned.sold += 1
-		S.Progression.Earn(data, value)
+		S.Progression.Earn(data, value, "duplicate")
 		res.level = owned.level
 		res.sold = value
 	end

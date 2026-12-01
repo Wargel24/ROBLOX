@@ -48,6 +48,47 @@ Config.Boxes = {
 		weights = { Common = 0, Rare = 0, Epic = 72, Legendary = 28 } }, -- épique minimum
 }
 
+-- CHANCE : multiplie le poids des résultats rares (raretés des objets ET types de caisses trouvées).
+-- Poids × (1 + facteur × chance) ; chance 0,5 = +50 %.
+Config.LuckFactor = { Rare = 0.5, Epic = 1, Legendary = 1.5 }
+function Config.ApplyLuck(weights, luck)
+	local out = {}
+	for k, w in weights do
+		out[k] = w * (1 + (Config.LuckFactor[k] or 0) * (luck or 0))
+	end
+	return out
+end
+
+-- Taux réels d'une caisse pour ce joueur (chance comprise, pity non compris), en % arrondis :
+-- liste { {rarity, pct} } dans l'ordre des raretés. Affichés = tirés (garde-fou public jeune).
+function Config.BoxOdds(kind, luck)
+	local box = Config.Boxes[kind]
+	if not box then
+		return {}
+	end
+	local w = Config.ApplyLuck(box.weights, luck)
+	local sum = 0
+	for _, v in w do
+		sum += v
+	end
+	local out = {}
+	for _, r in Config.RarityOrder do
+		local v = w[r] or 0
+		if v > 0 and sum > 0 then
+			local pct = v / sum * 100
+			table.insert(out, { r, pct >= 10 and math.floor(pct + 0.5) or math.floor(pct * 10 + 0.5) / 10 })
+		end
+	end
+	return out
+end
+function Config.BoxOddsText(kind, luck)
+	local parts = {}
+	for _, o in Config.BoxOdds(kind, luck) do
+		table.insert(parts, ("%s %s%%"):format(Config.Rarity[o[1]].name, tostring(o[2])))
+	end
+	return table.concat(parts, " · ")
+end
+
 -- NIVEAUX DES TRÉSORS (décision de l'auteur 2026-12-01) : il faut accumuler des doubles pour monter :
 -- 3 doubles → niveau 2, 4 de plus → niveau 3, 5 de plus → niveau 4 (max). Au max, un double est vendu.
 Config.MaxLevel = 4
@@ -422,13 +463,24 @@ Config.Upgrades = {
 }
 Config.UpgradeMaxLevel = 5000 -- garde-fou (le prix est astronomique bien avant)
 
--- BOUTIQUE (gamepasses) : gamepassId = 0 → affiché « Bientôt ». Effets à coder côté serveur.
--- Jamais de box payantes (garde-fou public jeune).
+-- BOUTIQUE (gamepasses) : gamepassId = 0 → affiché « Soon ». Effets codés côté serveur (PassService →
+-- Progression.GetEffects) : `effect` = ce que le pass ajoute. Jamais de box payantes (garde-fou public jeune).
 Config.Store = {
-	{ id = "income2", name = "2x Money", emoji = "💰", desc = "Your museum earns twice as much, forever.", gamepassId = 0 },
-	{ id = "goldShovel", name = "Golden Shovel", emoji = "⛏️", desc = "Every shovel hit counts double.", gamepassId = 0 },
-	{ id = "vipWorker", name = "VIP Worker", emoji = "👷", desc = "One extra worker digs with you.", gamepassId = 0 },
+	{ id = "income2", name = "2x Money", emoji = "💰", desc = "Your museum earns twice as much, forever.", gamepassId = 0,
+		effect = { passIncome = 2 } }, -- revenus × 2
+	{ id = "goldShovel", name = "Golden Shovel", emoji = "⛏️", desc = "Every shovel hit counts double.", gamepassId = 0,
+		effect = { shovelMult = 2 } }, -- éclats 2 fois plus grands (coups du joueur, pas des ouvriers)
+	{ id = "vipWorker", name = "VIP Worker", emoji = "👷", desc = "One extra worker digs with you.", gamepassId = 0,
+		effect = { vipWorker = 1 } }, -- un ouvrier de plus pendant les fouilles, même avant le monde 3
 }
+
+Config.StoreById = {}
+for _, item in Config.Store do
+	Config.StoreById[item.id] = item
+end
+
+-- BONUS AMIS : +perFriend d'argent par ami (ami Roblox) sur le même serveur, au plus `max` amis
+Config.Friends = { perFriend = 0.10, max = 3 }
 
 -- RÉGIONS ------------------------------------------------------------------
 local rgb = Color3.fromRGB

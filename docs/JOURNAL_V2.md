@@ -1347,3 +1347,35 @@ Repères : Old TV 5 min = Lv 19 (+9,5 %), 2 h = Lv 42 (+21 %) ; Golden Setup 2 h
 de la tête au passage d'un niveau. Anciennes sauvegardes : points gardés tels quels (gagnés à l'ancien rythme, donc moins de niveaux).
 Tests : PracticeLevel cohérent de 0 à 200 000 points (niveau croissant, barre jamais pleine) ; Play : assis, Lv 8, barre et chance
 sur la télé et dans le HUD (capture), selftest PASS, pas d'erreur.
+
+### 2026-12-01 — Évaluation complète (62/100, « Prometteur », +9 depuis le 30/11)
+
+Rapport : `docs/evaluations/2026-12-01-dig-it-treasure-museum.md`. Maillon faible : le clic (pas d'icône ni de miniature, place
+nommée en français), puis les amis (1,5/5). Corrections proposées : page du jeu, bonus amis + likes réparés, module Stats +
+playtest chronométré sur téléphone. Relecture du code : likes rejouables en se reconnectant, x2 Robux payé pour rien si la
+fenêtre est fermée, taux du Crate Shop sans la chance, gamepasses de `Config.Store` sans effet. Pas de partie neuve jouée :
+la place est enregistrée sur Roblox et le DataStore actif en test (une partie neuve écraserait la vraie sauvegarde).
+
+### 2026-12-01 — Corrections de l'évaluation (« tout fais tout »)
+
+| Fait | Détail |
+|---|---|
+| Mode test sans sauvegarde | `ServerStorage` attribut `FreshSave = true` en Édition avant Play : partie neuve, DataStore ni lu ni écrit (la place est enregistrée sur Roblox, une partie dans Studio est la vraie sauvegarde). Retiré après chaque test |
+| Likes | un par musée et par jour, retenu dans la sauvegarde (`data.liked["<UserId>"] = jour`, seulement les likes du jour) : plus de like rejoué en se reconnectant |
+| x2 hors ligne | fenêtre déjà fermée quand l'achat arrive : le montant de la dernière fenêtre (`data.offlineLast`) va dans la poche (sinon 10 min de revenu) ; plus jamais payé pour rien. `Progression.HandleReceipt` exposé pour les tests |
+| Taux affichés | `Config.ApplyLuck` / `Config.BoxOdds` / `BoxOddsText` : même formule que le tirage ; Crate Shop et caisse en main montrent les taux **chance comprise** (ex. Common Crate à +110 % : 74 / 21 / 5,6 %) |
+| Gamepasses du Store | effets codés (`Config.Store[i].effect`, `PassService`) : 2x Money (revenu × 2), Golden Shovel (éclats × 2, coups du joueur seulement), VIP Worker (+1 ouvrier même avant le monde 3) ; bouton « Owned » |
+| Bonus amis | `Config.Friends` (+10 % par ami Roblox sur le serveur, 3 au plus), `PassService` (IsFriendsWith en cache par paire) ; HUD « 👥 +X% » à droite de la chance |
+| Module Stats | `StatsService` : funnel d'onboarding (Joined + 10 étapes du tutoriel, `data.statsStep`), économie (`Progression.Earn(data, x, source)` / `Progression.Spend(data, x, sink)`, envoi groupé toutes les 60 s et au départ), 7 événements |
+| Tutoriel « Place the Treasure » | bloquant trouvé au playtest : dans l'arrière-boutique, Place ne faisait rien (rien de visé, bandeaux d'erreur muets). `Build.fallbackTreasureTarget` : la place libre la plus proche de l'étage (sinon du rez-de-chaussée) |
+| Arbre de recherche (page) | point Workers retiré, `DATA_VERSION` 6, artifact republié |
+| Page du jeu | brouillons `docs/page/` (icône 512, 3 miniatures 1920×1080, nom, description), `tools/make_page.py` |
+| StudioDebug | `stats`, `effects`, `pass`, `friends`, `receiptX2` |
+
+Tests (Play, FreshSave) : selftest PASS, selftestBroken PASS (18/16), saveTest PASS (15), digTest PASS ✅ ; funnel 1 → 11 dans l'ordre
+une fois chacun ✅ ; multiplicateur 1 → 2 (2x Money) → 2,4 (+2 amis) → 2,6 (5 amis, plafond 3) → 1 après retrait ✅ ; VIP Worker :
+`workers = 1` au monde 1 ✅ ; x2 avec fenêtre fermée : +$1 800 puis +$600 (10 min) ✅ ; like : +$60, 2e like refusé, `liked` sauvegardé ✅ ;
+HUD « 👥 +20% » à l'écran ✅ ; tutoriel joué de zéro jusqu'à « Tutorial Done » ✅ ; Place dans l'arrière-boutique → trésor posé ✅ ;
+`check_texts` 0 ✅. Non vérifié : vraie reconnexion pour le like (le cache de session refuse aussi), vrais achats Robux, vrais amis,
+envoi réel à l'AnalyticsService (Studio n'enregistre rien), téléphone.
+Évaluation mise à jour : 66/100.

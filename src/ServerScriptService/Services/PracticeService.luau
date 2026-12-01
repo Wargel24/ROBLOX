@@ -284,7 +284,7 @@ function Practice.Upgrade(player, plot)
 		S.Progression.Notify(player, ("Not enough money: $%s needed"):format(Config.Format(nxt.price)))
 		return false
 	end
-	data.money -= nxt.price
+	S.Progression.Spend(data, nxt.price, "gaming")
 	data.practice.tier = t + 1
 	buildSetup(plot, t + 1)
 	updateLabels(plot, data)

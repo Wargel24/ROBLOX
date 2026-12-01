@@ -73,6 +73,17 @@ local luckLabel = UIKit.new("TextLabel", {
 	TextSize = UIKit.textPx(36), AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), LayoutOrder = 5, Parent = researchPill,
 })
 UIKit.outlineText(luckLabel, UIKit.px(3), UIKit.Theme.outline)
+-- Bonus amis : « 👥 +10% » à droite de la chance, seulement quand un ami est sur le serveur (Config.Friends)
+local friendsGap = UIKit.new("Frame", { Name = "FriendsGap", BackgroundTransparency = 1, Visible = false, Size = UDim2.fromScale(0.25, 1), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = 6, Parent = researchPill })
+local friendsIcon = UIKit.new("ImageLabel", {
+	Name = "FriendsIcon", BackgroundTransparency = 1, Image = Config.Icons.hud_friends or "", ScaleType = Enum.ScaleType.Fit, Visible = false,
+	Size = UDim2.fromScale(0.95, 0.95), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = 7, Parent = researchPill,
+})
+local friendsLabel = UIKit.new("TextLabel", {
+	Name = "Friends", BackgroundTransparency = 1, Font = Enum.Font.FredokaOne, Text = "+0%", TextColor3 = Color3.fromRGB(255, 150, 230), Visible = false,
+	TextSize = UIKit.textPx(36), AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), LayoutOrder = 8, Parent = researchPill,
+})
+UIKit.outlineText(friendsLabel, UIKit.px(3), UIKit.Theme.outline)
 
 local moneyValue = Instance.new("NumberValue")
 moneyValue.Changed:Connect(function(v)
@@ -955,6 +966,9 @@ local function refreshHud(st)
 	researchLabel.Text = tostring(st.research)
 	local luck = st.effects and tonumber(st.effects.luck) or 0
 	luckLabel.Text = ("+%d%%"):format(math.floor(luck * 100 + 0.5))
+	local friendBonus = st.effects and tonumber(st.effects.friendBonus) or 0
+	friendsGap.Visible, friendsIcon.Visible, friendsLabel.Visible = friendBonus > 0, friendBonus > 0, friendBonus > 0
+	friendsLabel.Text = ("+%d%%"):format(math.floor(friendBonus * 100 + 0.5))
 	permitLabel.Text = tostring(st.permits)
 	moneyPill.Visible = t >= 3
 	researchPill.Visible = t >= 3

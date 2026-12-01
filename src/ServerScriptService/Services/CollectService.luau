@@ -83,7 +83,7 @@ local function collectFor(player, plot, data)
 		end
 	end
 	if got then
-		S.Progression.Earn(data, total)
+		S.Progression.Earn(data, total, "collect")
 		if data.tutorial == Config.TutorialCollect then
 			data.tutorial = Config.TutorialGift -- Collect Money fait : étape suivante, le cadeau DAYPASS
 		end
@@ -151,7 +151,7 @@ function Collect.Start()
 		if data.money < lvl.price then
 			return false, "Not enough money"
 		end
-		data.money -= lvl.price
+		S.Progression.Spend(data, lvl.price, "magnet")
 		data.magnet = nextLvl
 		S.Progression.Notify(player, "🧲 Magnet Lv " .. nextLvl .. "!", "big")
 		S.Progression.MarkDirty(player)

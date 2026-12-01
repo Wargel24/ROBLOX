@@ -10,6 +10,8 @@ local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Progression = {}
 local S
 local dirty = {}
+-- Bonus du joueur non sauvegardés : Extra[data] = { passes = { [storeId] = true }, friends = n } (PassService)
+Progression.Extra = setmetatable({}, { __mode = "k" })
 
 function Progression.Init(services)
 	S = services
@@ -40,6 +42,23 @@ function Progression.GetEffects(data)
 	e.luck += e.practiceLuck
 	-- Ouvriers : débloqués par un monde (Config.Workers.unlockRegion), plus par l'arbre
 	e.workers = type(data.regions) == "table" and table.find(data.regions, Config.Workers.unlockRegion) ~= nil
+	-- Bonus liés au joueur et non sauvegardés (gamepasses du Store, amis sur le serveur) : posés par
+	-- PassService dans Progression.Extra[data]
+	local extra = Progression.Extra[data]
+	e.passIncome, e.shovelMult, e.vipWorker, e.friendBonus = 1, 1, 0, 0
+	if extra then
+		for id in extra.passes or {} do
+			local item = Config.StoreById[id]
+			for k, v in item and item.effect or {} do
+				if k == "vipWorker" then
+					e[k] += v
+				else
+					e[k] *= v
+				end
+			end
+		end
+		e.friendBonus = math.min(extra.friends or 0, Config.Friends.max) * Config.Friends.perFriend
+	end
 	return e
 end
 
@@ -170,6 +189,7 @@ function Progression.IncomeMultiplier(data)
 		* Config.Upgrades.ticket.value ^ Progression.UpgradeLevel(data, "ticket")
 		* Config.Prestige.incomeMult ^ data.prestige
 		* (1 + Progression.CollectionCount(data) * Config.CollectionBonus)
+		* e.passIncome * (1 + e.friendBonus)
 end
 
 -- Argent rapporté par un visiteur devant cet artefact
@@ -219,7 +239,7 @@ function Progression.SellItems(player, data, ids)
 			local price = Progression.SellPrice(data, id)
 			table.remove(data.inventory, pos)
 			owned.out = true -- vendu : reste trouvé (Index, collections), revient s'il ressort d'une caisse
-			Progression.Earn(data, price)
+			Progression.Earn(data, price, "sell")
 			count += 1
 			total += price
 		end
@@ -282,10 +302,22 @@ function Progression.AddMoney(player, data, amount)
 end
 
 -- Argent gagné en jouant : compte aussi pour le classement « Top Money »
-function Progression.Earn(data, amount)
+-- `source` : d'où vient l'argent (statistiques d'économie, StatsService ; nil = "other")
+function Progression.Earn(data, amount, source)
 	data.money += amount
 	data.runEarned = (data.runEarned or 0) + amount -- partie en cours (seuil du prestige)
 	data.stats.earned = (data.stats.earned or 0) + amount
+	if S and S.Stats then
+		S.Stats.Money(data, amount, source or "other")
+	end
+end
+
+-- Dépense d'argent (le prix est déjà vérifié par l'appelant) ; `sink` = à quoi il sert (statistiques)
+function Progression.Spend(data, amount, sink)
+	data.money -= amount
+	if S and S.Stats then
+		S.Stats.Money(data, -amount, sink or "other")
+	end
 end
 
 function Progression.Notify(player, text, kind)
@@ -397,6 +429,7 @@ function Progression.BuildState(player, data)
 		bank = bank,
 		magnet = data.magnet or 0,
 		giantMagnet = S.Collect.HasGiant(player),
+		passes = S.Pass.OwnedList(player), -- gamepasses du Store possédés (« Owned »)
 		daily =(function()
 			local day, ready, left = Progression.DailyStatus(data)
 			local money = {}
@@ -480,7 +513,7 @@ function Progression.ClaimDaily(player, data)
 	local text
 	if r.kind == "money" then
 		local amount = Progression.DailyMoney(data, r)
-		Progression.Earn(data, amount)
+		Progression.Earn(data, amount, "daily")
 		text = "+$" .. Config.Format(amount)
 	elseif r.kind == "crate" then
 		table.insert(data.boxes, { k = r.crate, r = data.currentRegion })
@@ -494,6 +527,7 @@ function Progression.ClaimDaily(player, data)
 		text = ("+%d permit 📜"):format(r.amount)
 	end
 	Progression.Notify(player, ("🎁 Day %d: %s!"):format(day, text), "big")
+	S.Stats.Event(player, "DailyClaimed", day, { "Day " .. day })
 	if data.tutorial == Config.TutorialGift then
 		data.tutorial = Config.TutorialDrill -- étape suivante : acheter la 1re foreuse (le cadeau du jour 1 la paie)
 	end
@@ -546,12 +580,27 @@ local function closeOffline(data, double)
 		p.offline = nil
 	end
 	if double and added < amount then
-		Progression.Earn(data, amount - added)
+		Progression.Earn(data, amount - added, "offline")
 	end
 	data.offlineGain = nil
+	-- Fenêtre fermée sans x2 : on garde le montant, au cas où un achat du x2 arrive juste après (COLLECT touché
+	-- pendant que l'achat se termine) : le joueur ne paie jamais pour rien
+	data.offlineLast = (not double) and amount or nil
 	return double and amount or 0
 end
 Progression.CloseOffline = closeOffline
+
+-- Achat du x2 quand la fenêtre est déjà fermée : le montant de la dernière fenêtre va dans la poche
+-- (à défaut, 10 min de revenu). Renvoie le montant donné.
+local function lateDouble(data)
+	local amount = tonumber(data.offlineLast) or 0
+	if amount <= 0 then
+		amount = math.max(1, math.floor(Progression.IncomePerSecond(data) * 600))
+	end
+	data.offlineLast = nil
+	Progression.Earn(data, amount, "offline")
+	return amount
+end
 
 -- Prestige v2 (décision de l'auteur 2026-12-01) : tout repart de zéro, arbre de compétences, recherche et
 -- foreuses compris. Bonus définitifs (Config.Prestige) : argent par visiteur × incomeMult, visiteurs
@@ -602,6 +651,7 @@ function Progression.Start()
 				local data = S.Data.Get(player)
 				if data and player.Parent then
 					Remotes.State:FireClient(player, Progression.BuildState(player, data))
+					S.Stats.Check(player, data) -- étapes du tutoriel franchies → funnel d'onboarding
 					updateLeaderstats(player, data)
 				end
 			end
@@ -677,7 +727,7 @@ function Progression.Start()
 		if not cost or data.money < cost then
 			return false, "Not enough money"
 		end
-		data.money -= cost
+		Progression.Spend(data, cost, "worker")
 		data.workers += 1
 		Progression.MarkDirty(player)
 		return true
@@ -706,7 +756,7 @@ function Progression.Start()
 		if data.money < cost then
 			return false, "Not enough money"
 		end
-		data.money -= cost
+		Progression.Spend(data, cost, "upgrade")
 		data.upgrades[id] = level + 1
 		S.Museum.Refresh(player) -- les étiquettes « +$X/s » des objets changent
 		Progression.MarkDirty(player)
@@ -734,10 +784,11 @@ function Progression.Start()
 		if data.money < region.unlockCost then
 			return false, "Not enough money"
 		end
-		data.money -= region.unlockCost
+		Progression.Spend(data, region.unlockCost, "region")
 		table.insert(data.regions, regionId)
 		data.currentRegion = regionId
 		Progression.Notify(player, ("%s New region: %s!"):format(region.emoji, region.name), "big")
+		S.Stats.Event(player, "RegionUnlocked", regionId, { "World " .. regionId, "Prestige " .. data.prestige })
 		Progression.MarkDirty(player)
 		return true
 	end
@@ -786,7 +837,7 @@ function Progression.Start()
 			return false, "Not enough money"
 		end
 		local kind, region = Config.ParseBoxKey(key)
-		data.money -= price
+		Progression.Spend(data, price, "crate")
 		table.insert(data.boxes, { k = kind, r = region })
 		Progression.HotbarAdd(data, "b:" .. Config.BoxKey(kind, region))
 		Progression.MarkDirty(player)
@@ -849,7 +900,7 @@ function Progression.Start()
 	-- Achats Robux (developer products). x2 de l'argent hors ligne : la récompense n'est donnée qu'une fois par
 	-- achat (data.receipts), la partie est sauvegardée tout de suite après
 	local MarketplaceService = game:GetService("MarketplaceService")
-	MarketplaceService.ProcessReceipt = function(info)
+	local function handleReceipt(info)
 		local player = game:GetService("Players"):GetPlayerByUserId(info.PlayerId)
 		local data = player and S.Data.Get(player)
 		if not data then
@@ -860,8 +911,14 @@ function Progression.Start()
 			return Enum.ProductPurchaseDecision.PurchaseGranted
 		end
 		if info.ProductId == Config.Offline.doubleProductId and Config.Offline.doubleProductId > 0 then
+			S.Stats.Event(player, "OfflineX2", 1)
 			local amount = closeOffline(data, true)
-			Progression.Notify(player, amount > 0 and ("💰 x2! +$%s on your treasures!"):format(Config.Format(amount)) or "💰 Thanks!", "big")
+			if amount > 0 then
+				Progression.Notify(player, ("💰 x2! +$%s on your treasures!"):format(Config.Format(amount)), "big")
+			else
+				amount = lateDouble(data) -- fenêtre déjà fermée : l'argent va dans la poche
+				Progression.Notify(player, ("💰 x2! +$%s"):format(Config.Format(amount)), "big")
+			end
 		else
 			return Enum.ProductPurchaseDecision.NotYetProcessed
 		end
@@ -878,6 +935,8 @@ function Progression.Start()
 		task.spawn(S.Data.Save, player)
 		return Enum.ProductPurchaseDecision.PurchaseGranted
 	end
+	Progression.HandleReceipt = handleReceipt -- (StudioDebug : rejoue un achat sans Robux)
+	MarketplaceService.ProcessReceipt = handleReceipt
 
 	Remotes.Prestige.OnServerInvoke = function(player)
 		local data = S.Data.Get(player)
@@ -890,8 +949,9 @@ function Progression.Start()
 		if not Progression.CanPrestige(data) then
 			return false, ("You need $%s"):format(Config.FormatName(Progression.PrestigeNeed(data)))
 		end
-		data.money -= Progression.PrestigeNeed(data) -- on paie le prix (le reste repart aussi à zéro)
+		Progression.Spend(data, Progression.PrestigeNeed(data), "prestige") -- on paie le prix (le reste repart aussi à zéro)
 		doPrestige(player, data)
+		S.Stats.Event(player, "Prestige", data.prestige, { "Prestige " .. data.prestige })
 		S.Museum.Refresh(player)
 		Progression.MarkDirty(player)
 		return true, data.prestige

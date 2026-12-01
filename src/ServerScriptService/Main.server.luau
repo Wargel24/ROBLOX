@@ -18,6 +18,8 @@ local S = {
 	Drill = require(Services:WaitForChild("DrillService")),
 	Collect = require(Services:WaitForChild("CollectService")),
 	Practice = require(Services:WaitForChild("PracticeService")),
+	Pass = require(Services:WaitForChild("PassService")),
+	Stats = require(Services:WaitForChild("StatsService")),
 }
 
 for _, service in S do
@@ -66,6 +68,7 @@ end
 
 Players.PlayerRemoving:Connect(function(player)
 	S.Museum.Release(player)
+	S.Stats.Flush(player)
 	S.Data.Release(player)
 end)
 

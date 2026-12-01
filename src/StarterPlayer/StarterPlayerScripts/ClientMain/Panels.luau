@@ -1118,16 +1118,9 @@ local function renderCrates(C, content)
 				Text = ("World %d · %s"):format(region, reg.name), Max = 15, TextColor3 = UIKit.Light.muted,
 				TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.23, 0.36), Size = UDim2.fromScale(0.5, 0.22), Parent = row,
 			})
-			-- Taux de tirage affichés (garde-fou public jeune)
-			local odds = {}
-			for _, r in Config.RarityOrder do
-				local w = box.weights[r] or 0
-				if w > 0 then
-					table.insert(odds, ("%s %d%%"):format(Config.Rarity[r].name, w))
-				end
-			end
+			-- Taux de tirage affichés (garde-fou public jeune), chance du joueur comprise : affiché = tiré
 			smallLabel(C, {
-				Text = table.concat(odds, " · "), Max = 13, TextColor3 = UIKit.Light.muted,
+				Text = Config.BoxOddsText(kind, st.effects and st.effects.luck or 0), Max = 13, TextColor3 = UIKit.Light.muted,
 				TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.23, 0.62), Size = UDim2.fromScale(0.5, 0.26), Parent = row,
 			})
 			if locked then
@@ -1533,9 +1526,13 @@ local function renderStore(C, content)
 		label(C, { Text = item.name, Outline = true, OutlinePx = 3, TextColor3 = Color3.new(1, 1, 1), Max = 34, Position = UDim2.fromScale(0.05, 0.36), Size = UDim2.fromScale(0.9, 0.12), Parent = card })
 		smallLabel(C, { Text = item.desc, TextWrapped = true, Outline = true, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.07, 0.5), Size = UDim2.fromScale(0.86, 0.22), Parent = card })
 		local live = (item.gamepassId or 0) > 0
-		local b = UIKit.roleButton({ Role = live and "ok" or "off", Text = live and "View" or "Soon", Position = UDim2.fromScale(0.1, 0.77), Size = UDim2.fromScale(0.8, 0.17), Parent = card })
+		local has = C.state and C.state.passes and C.state.passes[item.id]
+		local b = UIKit.roleButton({
+			Role = has and "special" or live and "ok" or "off", Text = has and "Owned" or live and "View" or "Soon",
+			Position = UDim2.fromScale(0.1, 0.77), Size = UDim2.fromScale(0.8, 0.17), Parent = card,
+		})
 		b.Activated:Connect(function()
-			if live then
+			if live and not has then
 				game:GetService("MarketplaceService"):PromptGamePassPurchase(C.player, item.gamepassId)
 			end
 		end)

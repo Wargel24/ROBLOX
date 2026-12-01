@@ -544,6 +544,34 @@ return function(S)
 		elseif cmd == "offlineX2" then
 			-- comme un achat du x2 (produit Robux) : chaque trésor reçoit encore sa part hors ligne
 			S.Progression.CloseOffline(data, true)
+		elseif cmd == "stats" then
+			-- derniers événements envoyés à l'AnalyticsService (Roblox ne les garde pas dans Studio)
+			local n = tonumber(value) or 30
+			local log = S.Stats.Log
+			return table.concat(log, string.char(10), math.max(1, #log - n + 1), #log)
+		elseif cmd == "effects" then
+			-- effets calculés (arbre, canapé, gamepasses, amis) + multiplicateur d'argent et revenu par seconde
+			local e = S.Progression.GetEffects(data)
+			e.incomeMultiplier = S.Progression.IncomeMultiplier(data)
+			e.incomePerSecond = S.Progression.IncomePerSecond(data)
+			return game:GetService("HttpService"):JSONEncode(e)
+		elseif cmd == "pass" then
+			-- value = "income2" / "goldShovel" / "vipWorker" (préfixe « - » = retirer)
+			local off = type(value) == "string" and value:sub(1, 1) == "-"
+			local id = off and value:sub(2) or value
+			if not S.Pass or not Config.StoreById[id] then
+				return "pass inconnu : " .. tostring(value)
+			end
+			S.Pass.SetPass(player, id, not off)
+		elseif cmd == "friends" then
+			S.Pass.SetFriends(player, tonumber(value)) -- nil = vrai calcul
+		elseif cmd == "receiptX2" then
+			-- rejoue l'achat du x2 hors ligne (produit fictif n° 1), sans Robux
+			local saved = Config.Offline.doubleProductId
+			Config.Offline.doubleProductId = 1
+			local ok, res = pcall(S.Progression.HandleReceipt, { PlayerId = player.UserId, ProductId = 1, PurchaseId = "test-" .. os.clock() })
+			Config.Offline.doubleProductId = saved
+			return ok and tostring(res) or ("erreur : " .. tostring(res))
 		elseif cmd == "teleport" then
 			local cf = S.Museum.TeleportTarget(player, value)
 			local char = player.Character

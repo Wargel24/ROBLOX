@@ -228,7 +228,7 @@ form.ed .chkrow input { width: auto; }
 // v4 : Rich Deposit retiré ; Lucky Strike 3,4,5 ; Treasure Sense = lueur quand il ne reste qu'une couche
 //      au-dessus d'une caisse (I : le bloc touché, II : toute la caisse, III : couleur de sa rareté).
 // v5 : Keeper retiré. Cet arbre est maintenant celui de Config.luau.
-const DATA_VERSION = 5;
+const DATA_VERSION = 6; // v6 : point Workers retiré (ouvriers débloqués par le monde 3)
 const BRANCHES = {
   dig:    { name: "Digging", color: "#ff9614" },
   museum: { name: "Museum",  color: "#00c8b9" },
@@ -245,7 +245,6 @@ const ORIGINAL = [
   { section: "dig", id: "hint", branch: "dig", name: "Treasure Sense", emoji: "👁️", desc: "Crates glow when you're close", effect: { hints: 1 }, costs: [2, 3, 4], parent: "shovel_2", start: [2, 1], dir: [0, 1] },
   { section: "dig", id: "power", tag: "++", branch: "dig", name: "Power Dig", emoji: "💪", desc: "+0.25 shovel damage", effect: { damage: 0.25 }, costs: [1, 2, 3, 4], parent: "time_2", start: [1, -2], dir: [1, 0] },
   { section: "dig", id: "crit", tag: "%", branch: "dig", name: "Lucky Strike", emoji: "⚡", desc: "+8% chance of a mega hit that digs to the bottom", effect: { crit: 0.08 }, costs: [3, 4, 5], parent: "shovel_4", start: [4, 1], dir: [0, 1] },
-  { section: "dig", id: "workers", branch: "permit", name: "Workers", emoji: "👷", desc: "Unlocks workers who dig with you", effect: { workers: true }, costs: [1], currency: "permits", parent: "power_4", start: [5, -2] },
   // MUSÉE
   { section: "museum", id: "museum", tag: "+10%", branch: "museum", gate: true, name: "Museum Wing", emoji: "🏛️", desc: "Opens museum research. +10% visitors", effect: { visitorMult: 0.1 }, costs: [2], parent: "time_2", start: [-2, -2] },
   { section: "museum", id: "visit", tag: "+20%", branch: "museum", name: "Posters", emoji: "📢", desc: "+20% visitors", effect: { visitorMult: 0.2 }, costs: [1, 2, 2, 3, 3], parent: "museum", start: [-3, -2], dir: [-1, 0] },

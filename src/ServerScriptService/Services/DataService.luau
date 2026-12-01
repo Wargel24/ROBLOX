@@ -65,6 +65,8 @@ local function defaultData()
 		-- visitors/earned : classements ; crates = caisses sorties du sable ; rareGift = caisse Rare garantie reçue
 		stats = { digs = 0, opened = 0, visitors = 0, earned = 0, crates = 0, rareGift = false },
 		likes = 0, -- likes reçus par le musée (classement)
+		liked = {}, -- ["<UserId du propriétaire>"] = jour (os.time() // 86400) : musées likés aujourd'hui (un like par musée et par jour)
+		statsStep = 0, -- dernière étape du funnel d'onboarding envoyée (StatsService ; 99 = partie d'avant les stats)
 		magnet = 0, -- niveau de l'aimant de récolte acheté en dollars (0 à 5, remis à zéro au prestige)
 	}
 end
@@ -286,6 +288,13 @@ local function reconcile(data, template)
 end
 
 function Data.Init(_services)
+	-- Studio : attribut FreshSave = true sur ServerStorage (posé en Édition avant Play) → partie neuve, rien lu
+	-- ni écrit. Sert aux tests « de zéro » sans toucher la vraie sauvegarde (la place est enregistrée sur Roblox).
+	if RunService:IsStudio() and game:GetService("ServerStorage"):GetAttribute("FreshSave") == true then
+		warn("[DataService] FreshSave : partie neuve, aucune sauvegarde lue ni écrite.")
+		store = nil
+		return
+	end
 	local ok, err = pcall(function()
 		store = DataStoreService:GetDataStore(STORE_NAME)
 	end)
@@ -391,6 +400,9 @@ function Data.Load(player)
 		loaded = table.clone(loaded)
 		loaded._lock = nil
 		local hadSeen = type(loaded.seen) == "table"
+		if loaded.statsStep == nil then
+			loaded.statsStep = 99 -- partie d'avant le module de stats : pas de funnel d'onboarding
+		end
 		if loaded.tutorialV == nil and type(loaded.tutorial) == "number" and loaded.tutorial >= 5 then
 			loaded.tutorial = Config.TutorialDone -- ancien tutoriel en 5 étapes déjà fini
 		elseif loaded.tutorialV == 2 and type(loaded.tutorial) == "number" and loaded.tutorial >= 7 then
