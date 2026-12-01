@@ -189,6 +189,15 @@ Config.Textures = {
 	studs = "rbxassetid://91849705962209", -- tenons seuls (une image = 8 × 8 studs)
 	chevron = "rbxassetid://75145172583608", -- flèche du tapis roulant (le bas de l'image = sens de la marche)
 	smoke = "rbxassetid://116763937076232", -- bouffée de fumée blanche floue (brouillard de l'arbre de recherche)
+	-- Fond de l'écran de fouille, par monde (id de Config.Regions) : sol des illustrations de l'auteur,
+	-- recadré par assets/textures/dig_bg/make_dig_bg.py
+	digBg = {
+		[1] = "rbxassetid://74226684558268", -- plage : sable + mer
+		[2] = "rbxassetid://121474624175093", -- terre au pied du grand arbre
+		[3] = "rbxassetid://121599284902444", -- terre battue + herbe en haut de la cascade
+		[4] = "rbxassetid://84456863963568", -- chemin de sable dans les bambous
+		[5] = "rbxassetid://121051405776613", -- terre noire du volcan
+	},
 }
 
 -- FOREUSES de l'arrière-boutique (4 emplacements Backroom.DrillSlots.D1..D4, demande de l'auteur 2026-12-01).

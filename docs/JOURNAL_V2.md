@@ -749,3 +749,26 @@ Non vérifié : téléphone, prix aux mondes 3-5 et après prestige (formule sui
 
 `Config.RoundPrice` : 2 chiffres significatifs, le 2e valant 0 ou 5 (556 → $550, 1 202 → $1K, 3 744 → $3.5K, 14 400 → $15K, 2,3e7 → $25M). Appliqué aux prix du Crate Shop et du stand Sell (le serveur arrondit : affiché = payé). Monde 1 : Basic $550, Rare $1K, Epic $3.5K, Legendary $15K.
 Tests : arrondis vérifiés de 3 à 4,4e15 ✅ ; menu Crate Shop en jeu ($550 / $1K / $3.5K) ✅ ; `selftest` PASS.
+
+### 2026-12-01 — Zones de fouille à formes + simulation v3 (proposition, pas encore codée)
+
+Proposition : zones non carrées, 6 rangées max (téléphone en paysage), 22 / 30 / 40 / 50 / 60 blocs (crique, manette,
+carrière, croix, volcan) ; sol plus dur (couches 1–3 / 2–3 / 2–4 / 3–4 / 3–5, PV 2 / 3 / 3,5 / 4 / 4,5) ; caisses
+2 / 2–3 / 3–4 / 3–5 / 4–5 ; pelle à la place du curseur. Simulateur à jour des règles actuelles :
+`python tools/sim/economy_sim_v3.py [parties] [heures] [--prix]` ; recherche des prix : `tools/sim/search4.py`.
+
+Constats : (1) la fouille ne freine presque plus la progression : avec l'arbre (dégâts jusqu'à ~7,5) et les ouvriers, la
+zone est vidée à ~100 % dès le monde 1 ; le sol proposé ne retarde que de ~5 min. (2) Avec les prix actuels il y a un
+mur : joueur moyen au monde 3 à 3 h 15, monde 4 à 11 h 45, **ni monde 5 ni prestige 2 en 30 h** (revenu plafonné une fois
+les objets d'un monde au niveau 4 ; chaque monde coûte × 1 000 mais rapporte × 100).
+
+Prix proposés (`--prix`) : mondes 3 / 4 / 5 à 100B / 100T / 30Qa ; prestiges 100M, 10Qi, 30Sx, 100Sp, puis × 1 000.
+Joueur moyen (médianes, temps actif) : prestige 1 à 52 min, monde 3 à 1 h 37, monde 4 à 2 h 50, monde 5 à 3 h 47,
+prestige 2 à 4 h 32, P3 à 6 h 03, P4 à 9 h 03, P5 à 11 h 31, P6 à 13 h 34 (enfant mobile : +10 à 15 %, PC actif : −20 %).
+
+### 2026-12-01 — Fond de l'écran de fouille par monde
+
+Fond = sol des 5 illustrations de l'auteur (plage, grand arbre, cascade, bambous, volcan), recadré en 16:9 avec le décor
+autour (mer, herbe, cailloux) par `assets/textures/dig_bg/make_dig_bg.py`, envoyé sur Roblox, ids dans
+`Config.Textures.digBg[id du monde]` ; `DigUI` le pose sous la grille avec un voile sombre à 20 %.
+Tests : écran de fouille en jeu, monde 1 (sable + mer) et monde 5 (terre noire) ✅ ; mondes 2-4 non regardés en jeu.

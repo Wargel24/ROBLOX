@@ -42,6 +42,20 @@ function DigUI.run(C, info)
 	})
 	setChatVisible(false)
 
+	-- Fond : le sol du monde (Config.Textures.digBg), un voile sombre léger pour que la grille ressorte
+	local bgImage = Config.Textures.digBg and Config.Textures.digBg[region.id]
+	if bgImage then
+		overlay.BackgroundTransparency = 0
+		UIKit.new("ImageLabel", {
+			Name = "Ground", Image = bgImage, ScaleType = Enum.ScaleType.Crop, Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1, ZIndex = 0, Parent = overlay,
+		})
+		UIKit.new("Frame", {
+			Name = "Shade", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
+			BackgroundTransparency = 0.8, ZIndex = 0, Parent = overlay,
+		})
+	end
+
 	UIKit.text({
 		Text = info.tutorial and "⛏️ Dig the glowing tile: a crate is hiding there!" or (region.emoji .. " " .. region.name .. "  ·  " .. region.soil),
 		Outline = true, OutlinePx = 3.5, Max = 44, TextColor3 = Color3.fromRGB(0, 240, 255),
