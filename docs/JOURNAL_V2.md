@@ -1007,3 +1007,77 @@ Retour de l'auteur : « encore plus imposante », ne plus voir le fond bleu entr
 
 Vérifié en Édition (vue d'en haut et au sol depuis l'arrière-boutique) : vallée fermée, plus de fond bleu.
 Non vérifié : images/s sur téléphone (≈ 5 000 pièces ancrées de plus).
+
+### 2026-12-01 — Retours de la vidéo de l'auteur (début de partie commenté)
+
+L'auteur a joué le début du jeu en vidéo et l'a commenté (vidéo sans son, remarques reliées à l'écran par la souris).
+
+| Remarque | Fait |
+|---|---|
+| Flèches au sol : pas d'ombres sur les côtés, plus fluides | plus de bande sombre sous les chevrons (pièce invisible, seule la texture se voit) ; pièces réutilisées d'un calcul à l'autre et défilement compté depuis l'arrivée : les chevrons ne sautent plus quand le chemin est recalculé (avant : saut tous les 4 studs) |
+| « On peut rehausser un peu celui-là » (bouton DIG) | DIG! remonté de 5 % de la hauteur d'écran |
+| « Follow the arrow: drop it behind your museum! » inutile | phrase retirée sous « +1 CRATE! » et sous le nom d'un objet trouvé |
+| Place the Treasure : pas besoin de noircir l'écran | projecteur sans voile pour cette étape (anneau doré + ⬇️ sur Place seulement) ; `Guide.spotlight(target, noShade)`, 2e valeur de `C.spotTarget` |
+| Index et My Collection l'un au-dessus de l'autre | grille du flanc droit en une colonne (Index en haut) |
+| Labo : un seul logo, avec le « ! », au-dessus de la flèche | le repère du chemin vers le labo = disque violet 🔬 + pastille « ! » posé sur la ⬇️ ; le 🔬 qui flotte au-dessus de la paillasse se cache pendant ce temps |
+| Research : pas besoin d'assombrir, la recherche clignote, une flèche sur la recherche puis sur Buy | voile retiré dans Research ; la recherche payable bat, anneau + ⬇️ dessus, puis sur Buy |
+| « Il faut enlever cette flèche-là » (stand Upgrades) | plus de ⬆️ au-dessus de la ⬇️ (deux flèches opposées) : juste la ⬇️, le panneau du stand montre déjà ⬆️ UPGRADES |
+| Canapé : sortir seulement avec Espace, c'est nul ; animation de jeu | nouveau module client `Gamer` : bouton rouge **EXIT** en bas au centre quand on est assis (au-dessus de Rotate/Place si on tient un objet) ; il lève le joueur et le pose hors du cercle côté caméra (pas rassis). Pose « il joue » : manette tenue devant lui, pouces qui s'agitent, tête qui hoche, pour tout joueur assis sur un canapé de jeu |
+
+Détail technique : les avatars récents n'ont plus de Motor6D mais des `AnimationConstraint` ; tourner leur C0 ou leurs attaches
+ne fait rien. La pose modifie `Transform` juste après l'Animator (`RunService.PreSimulation`), ce qui marche pour les deux
+types d'articulations, sans animation à publier. Angles réglés en test (mains à ±0,6 stud du milieu, 1,2 stud devant).
+Une texture sur une pièce à Transparency = 1 s'affiche bien (vérifié).
+
+Tests (Play, Studio) : chevrons seuls au sol ✅ ; DIG plus haut ✅ ; Place sans voile, anneau + flèche ✅ ; Index au-dessus de
+My Collection ✅ ; disque 🔬 « ! » sur la flèche du labo, icône flottante cachée ✅ ; Research sans voile, recherche qui bat +
+flèche ✅ ; Upgrades : une seule ⬇️ ✅ ; EXIT visible assis, clic → debout hors du cercle, pas rassis au bout de 4,5 s, manette
+retirée ✅ ; pose avec manette ✅ ; selftest, saveTest PASS ✅ ; `check_texts` 0 ✅ ; pas d'erreur de script.
+Non vérifié : « +1 CRATE! » sans phrase (changement d'une ligne, pas de fouille complète jouée) ; fluidité des flèches en
+marchant (à juger en jouant) ; pose vue par un autre joueur (test multijoueur) ; téléphone.
+En attente de l'auteur : déplacer l'icône 🔄 Prestige (« pas de bouton ici, il faut le mettre plutôt ici ») — endroit à préciser.
+
+### Suite : caisses solides, Collect Money, Prestige, panneau de la file, pastille du canapé
+
+Retours de l'auteur (captures) : on ne doit pas traverser les caisses ; après Research, aller directement à Buy an
+Upgrade (sans passer par l'argent) ; nouvelle étape « Collect Money » après Go Practice, qui montre qu'il faut
+s'approcher des trésors ; Prestige à gauche devant le musée ; panneau de la file plus petit et derrière la file ;
+pastille du canapé incompréhensible → « Upgrade Gaming Setup », le niveau et la chance par seconde.
+
+| Fait | Détail |
+|---|---|
+| Caisses solides | `Visuals.box(…, { solid = true })` : caisses déposées derrière le musée et piles des foreuses (`CanCollide`) ; le fantôme de pose reste traversable |
+| Tutoriel | 11 étapes : … Buy an Upgrade (5, flèches directement vers le stand) → Go Practice (6) → **Collect Money** 💰 (7, `Config.TutorialCollect` : flèches vers le trésor le plus chargé ; finie à la première récolte, `CollectService`) → Claim the Gift (8) → Buy a Drill (9) → Go Find Treasure (10) → fini (11). Sautée s'il n'y a aucun trésor posé. Sauvegardes : `tutorialV` 5 (v4 ≥ 7 : +1) |
+| Argent avant l'étape 7 | sans ramasser, le joueur n'aurait eu que ~2 $ pour l'amélioration à 12 $ : avant Collect Money, les visiteurs paient directement dans la poche (`MuseumService.payAt`) ; ensuite l'argent s'empile sur les trésors comme avant |
+| Prestige | `PrestigeSpot` à l'avant gauche du sol du musée (repère du sol x 28, z -24), case réservée « That's the Prestige spot! » (`Config.Place.reserved`) |
+| Panneau de la file | 65 % de la taille, au bord avant du musée (vu de la place : la file, le panneau, le musée) |
+| Pastille | étiquette « Upgrade Gaming Setup », « Lv 1 ▶ Lv 2 », « 🍀 +1/s ▶ +3/s », prix, ▼ ; au maximum « Gaming Setup », « Lv 4 », MAX ; invite « Gaming Setup Lv 2 » |
+
+Carte reconstruite (`BuildMap`) dans Studio. Testé : PrestigeSpot et panneau aux nouvelles places (vue de face) ✅ ; textes de
+la pastille ✅ (➜ ne s'affichait pas dans la police du jeu : remplacé par ▶, pas revu à l'écran) ; selftest PASS ✅ ;
+`check_texts` 0 ✅.
+Non vérifié en jeu (Studio repris par l'auteur pendant le test) : caisses qu'on ne traverse plus, étape Collect Money de
+bout en bout, paiement direct avant l'étape 7, ▶ affiché. La place n'est pas sauvegardée après la reconstruction.
+
+### Suite : places fixes des trésors, notifications
+
+Demandes de l'auteur : le même système que les caisses pour poser les trésors dans le musée (places fixes indiquées),
+avec par étage autant de places que d'objets à récolter (rez-de-chaussée = mondes 1 et 2…) ; et des notifications
+(modèle : carte « nouvel aliment débloqué » d'un autre jeu) quand une caisse est prête, une foreuse à débloquer ou
+améliorer, un prestige à passer, un cadeau à ouvrir, avec ce que ça dit et un moyen de s'y téléporter.
+Réponses de l'auteur : étages par paires de mondes ; un trésor va dans n'importe quelle place libre.
+
+| Fait | Détail |
+|---|---|
+| Places fixes | `Config.FloorWorlds` = { {1, 2}, {3, 4}, {5} } → 16, 21 et 6 places (étage 3 et au-delà : 0) ; `Config.TreasureSlots(f)` : grille de 6 × 6 cases (pas de 8 studs, allée centrale libre, hors cases réservées), remplie de l'avant vers le fond, du milieu vers les côtés ; `Config.TreasureSlotIndex` |
+| Pose | trésor en main : cube **bleu** (le blanc disparaissait sur le sol blanc) + invite « Place » [E] sur chaque place libre de l'étage où l'on est ; le fantôme se cale sur la place libre la plus proche du point visé ; bouton Place toujours là ; « This floor is full: Store or Sell a treasure! » ; serveur : refus hors place (« Put it on a free spot! ») ; le Gardien pose sur la 1re place libre |
+| Anciennes parties | `DataService.fixPlaced` : un trésor hors place va sur la 1re place libre de son étage, sinon d'un autre étage ouvert, sinon retourne dans l'inventaire |
+| Notifications | remplacent les pop-ups « New Drill! » / « Crate Ready! » : carte (bandeau titre à la couleur + X, icône dans un carré, ligne grise, nom en couleur, prix, bouton **GO!** qui téléporte, barre de 9 s). Cas : CRATE READY! (caisse et nombre), NEW DRILL! / DRILL UPGRADE! (« Drill 2 ▶ Rare », prix), PRESTIGE READY!, GIFT READY! (« Day N »). Une à la fois, en file ; pas si on est déjà à moins de 40 studs ; rappel après 3 min |
+| Téléport | nouvelles destinations `drill:<n>`, `prestige` (7 studs devant l'icône 🔄), `gift` (dans l'anneau du cadeau : le menu s'ouvre) |
+
+Testé (Play, Studio) : 16 / 21 / 6 / 0 places ✅ ; 16 cubes sur le rez-de-chaussée avec un trésor en main ✅ ; pose refusée hors
+place, acceptée sur une place, le cube disparaît ✅ ; cartes NEW DRILL!, PRESTIGE READY!, DRILL UPGRADE! ✅ ; GO → devant la
+foreuse ✅ ; téléport drill:1, drill:3, prestige, gift ✅ ; selftest PASS ✅ ; `check_texts` 0 ✅ ; pas d'erreur de script.
+Non vérifié : cubes bleus et « X » du bouton fermer à l'écran (corrigés après les captures), cartes CRATE READY! et GIFT
+READY!, invite E sur un cube, places des étages 1 et 2, migration d'une vraie ancienne partie ; toujours pas testés en jeu :
+caisses solides, étape Collect Money.

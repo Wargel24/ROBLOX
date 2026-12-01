@@ -82,6 +82,9 @@ local function collectFor(player, plot, data)
 	end
 	if got then
 		S.Progression.Earn(data, total)
+		if data.tutorial == Config.TutorialCollect then
+			data.tutorial = Config.TutorialGift -- Collect Money fait : étape suivante, le cadeau DAYPASS
+		end
 		S.Progression.MarkDirty(player)
 	end
 	return got

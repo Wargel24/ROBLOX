@@ -103,11 +103,14 @@ Config.Dig = {
 -- TUTORIEL (la boucle du jeu) : 0 creuser → 1 poser la caisse → 2 l'ouvrir → 3 poser l'objet →
 -- 4 acheter une compétence (Research) → 5 retourner au centre, stand Upgrades, acheter une amélioration →
 -- 6 aller jouer sur le canapé de la zone gaming (Go Practice, ajouté par l'auteur le 2026-12-01) →
--- 7 prendre le cadeau DAYPASS de la place (Claim the Gift, ajouté par l'auteur le 2026-12-01 : le jour 1 donne
--- de quoi payer la foreuse) → 8 acheter la 1re foreuse (Buy a Drill) → 9 re-creuser → 10 terminé
-Config.TutorialGift = 7
-Config.TutorialDrill = 8
-Config.TutorialDone = 10
+-- 7 ramasser l'argent empilé sur ses trésors (Collect Money, ajouté par l'auteur le 2026-12-01 ; avant cette
+-- étape, les visiteurs paient directement dans la poche, pour pouvoir acheter l'amélioration en 5) →
+-- 8 prendre le cadeau DAYPASS de la place (Claim the Gift : le jour 1 donne de quoi payer la foreuse) →
+-- 9 acheter la 1re foreuse (Buy a Drill) → 10 re-creuser → 11 terminé
+Config.TutorialCollect = 7
+Config.TutorialGift = 8
+Config.TutorialDrill = 9
+Config.TutorialDone = 11
 
 -- DÉPLACEMENT : sprint (Maj sur PC, bouton 🏃 sur téléphone), retour de l'auteur 2026-12-01
 Config.Move = { walkSpeed = 16, sprintSpeed = 30 }
@@ -192,13 +195,15 @@ Config.Place = {
 	grid = 4, -- pas de la grille
 	halfW = 32, -- x de -32 à 32 (sol de 70 de large)
 	halfD = 28, -- z de -28 à 28 (sol de 60 de profondeur)
-	-- Cases réservées : sous la trappe des visiteurs (centre) et ascenseur (coin arrière gauche)
+	-- Cases réservées : sous la trappe des visiteurs (centre), entrée, ascenseur (coin arrière) et Prestige (coin avant)
 	-- `why` : raison montrée au joueur quand il vise une de ces cases
 	reserved = {
 		{ x0 = -4, x1 = 4, z0 = -4, z1 = 4, why = "Keep the center free for visitors!" },
 		-- Entrée : la file d'attente entre par là (Config.Queue.door)
 		{ x0 = -4, x1 = 4, z0 = -32, z1 = -24, why = "Keep the door free for visitors!" },
 		{ x0 = -36, x1 = -24, z0 = 20, z1 = 32, why = "That's the elevator spot!" },
+		-- Icône Prestige, à l'avant gauche vu de la place (tools/BuildMap.luau, PrestigeSpot)
+		{ x0 = 24, x1 = 32, z0 = -28, z1 = -20, why = "That's the Prestige spot!" },
 	},
 	cooldown = 0.12, -- secondes entre deux poses
 }
@@ -679,6 +684,77 @@ end
 -- Vrai si la case (x, z) du sol est dans les limites, sur la grille et hors des zones réservées
 function Config.PlaceCellOk(x, z)
 	return Config.PlaceCellWhy(x, z) == nil
+end
+
+-- EMPLACEMENTS DES TRÉSORS (décision de l'auteur 2026-12-01 : comme les caisses, des places fixes marquées
+-- d'un cube blanc quand on tient un trésor). Chaque étage a autant de places qu'il y a d'objets dans ses
+-- mondes : rez-de-chaussée = mondes 1 et 2, étage 1 = mondes 3 et 4, étage 2 = monde 5 (paires de mondes,
+-- choix de l'auteur) ; un étage au-delà n'a pas de place. Un trésor va dans n'importe quelle place libre.
+Config.FloorWorlds = { { 1, 2 }, { 3, 4 }, { 5 } }
+Config.TreasureSlotGrid = {
+	xs = { -24, -16, -8, 8, 16, 24 }, -- (allée centrale libre, x = 0)
+	zs = { -20, -12, -4, 4, 12, 20 },
+}
+
+-- Nombre de places de l'étage f (0 = rez-de-chaussée)
+function Config.FloorCapacity(f)
+	local worlds = Config.FloorWorlds[(f or 0) + 1]
+	if not worlds then
+		return 0
+	end
+	local n = 0
+	for _, a in Config.Artifacts do
+		if table.find(worlds, a.region) then
+			n += 1
+		end
+	end
+	return n
+end
+
+-- Places de l'étage f, dans l'ordre où elles se remplissent : de l'avant (entrée) vers le fond, du milieu
+-- vers les côtés. Liste de { x, z } (repère du sol du musée, cases de la grille, hors cases réservées).
+local slotCache = {}
+function Config.TreasureSlots(f)
+	f = f or 0
+	if not slotCache[f] then
+		local G = Config.TreasureSlotGrid
+		local all = {}
+		for _, z in G.zs do
+			for _, x in G.xs do
+				if Config.PlaceCellOk(x, z) then
+					table.insert(all, { x = x, z = z })
+				end
+			end
+		end
+		table.sort(all, function(a, b)
+			if a.z ~= b.z then
+				return a.z < b.z
+			end
+			if math.abs(a.x) ~= math.abs(b.x) then
+				return math.abs(a.x) < math.abs(b.x)
+			end
+			return a.x < b.x
+		end)
+		local list = {}
+		for i = 1, math.min(Config.FloorCapacity(f), #all) do
+			list[i] = all[i]
+		end
+		slotCache[f] = list
+	end
+	return slotCache[f]
+end
+
+-- Numéro de la place (x, z) de l'étage f, ou nil si ce n'est pas une place
+function Config.TreasureSlotIndex(f, x, z)
+	if type(f) ~= "number" or type(x) ~= "number" or type(z) ~= "number" then
+		return nil
+	end
+	for i, s in Config.TreasureSlots(f) do
+		if s.x == x and s.z == z then
+			return i
+		end
+	end
+	return nil
 end
 
 -- Emplacements de dépôt des box, dans l'ordre où ils s'ouvrent : rangée du milieu d'abord, du centre

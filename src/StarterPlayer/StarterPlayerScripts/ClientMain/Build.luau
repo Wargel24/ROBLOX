@@ -3,7 +3,8 @@
 	- PC : touches 1 à 5 pour prendre une case, clic pour poser, R pour tourner (90° à chaque appui).
 	- Téléphone : toucher une case, le fantôme se place devant le personnage (ou là où on touche le sol),
 	  boutons Rotate / Place / Cancel au-dessus de la barre. Pas de glisser-déposer.
-	- Une case « objet » se pose au sol du musée (n'importe quel étage débloqué) ;
+	- Une case « objet » se pose sur une place libre du musée (places fixes, cube bleu + invite E, comme les
+	  caisses ; Config.TreasureSlots, nombre de places par étage = objets de ses mondes) ;
 	  une case « box » se pose sur la zone de dépôt derrière le musée.
 	Le serveur revérifie tout (case libre, objet possédé, zone, distance).
 ]]
@@ -331,6 +332,105 @@ local function updateMarkers()
 	markers.Parent = workspace
 end
 
+-- PLACES DES TRÉSORS ------------------------------------------------------------------------
+-- Étage où se trouve le personnage (0 = rez-de-chaussée), d'après sa hauteur dans son musée
+local function playerFloor(plot)
+	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local floor = plot and plot:FindFirstChild("Floor")
+	if not hrp or not floor then
+		return 0
+	end
+	local lp = floor.CFrame:PointToObjectSpace(hrp.Position)
+	return math.max(0, math.floor((lp.Y - floor.Size.Y / 2) / storyStep(plot)))
+end
+
+-- free[i] = true si la place i de l'étage f est libre
+local function treasureFree(f)
+	local free = {}
+	local st = C.state
+	for i, sl in Config.TreasureSlots(f) do
+		free[i] = true
+		for _, p in st and st.placed or {} do
+			if p.f == f and p.x == sl.x and p.z == sl.z then
+				free[i] = nil
+			end
+		end
+	end
+	return free
+end
+
+-- Trésor en main : un cube bleu sur chaque place libre de l'étage où l'on est (invite E / bouton au
+-- téléphone pour l'y poser). Rien sur les places prises.
+local tMarkers, tMarkersKey = nil, ""
+local placeAt -- défini plus bas
+local function clearTreasureMarkers()
+	if tMarkers then
+		tMarkers:Destroy()
+	end
+	tMarkers, tMarkersKey = nil, ""
+end
+
+local function updateTreasureMarkers()
+	local plot = myPlot()
+	local floor = plot and plot:FindFirstChild("Floor")
+	if not floor or not C.state then
+		clearTreasureMarkers()
+		return
+	end
+	local f = playerFloor(plot)
+	if f > C.state.prestige then
+		clearTreasureMarkers()
+		return
+	end
+	local free = treasureFree(f)
+	local parts = { tostring(f) }
+	for i in Config.TreasureSlots(f) do
+		table.insert(parts, free[i] and "f" or "x")
+	end
+	local key = table.concat(parts)
+	if tMarkers and key == tMarkersKey then
+		return
+	end
+	clearTreasureMarkers()
+	tMarkersKey = key
+	tMarkers = Instance.new("Folder")
+	tMarkers.Name = "TreasureSpots"
+	local SIZE = Config.Pedestal.size + 0.6
+	for i, sl in Config.TreasureSlots(f) do
+		if free[i] then
+			local p = Instance.new("Part")
+			p.Name = "Spot" .. i
+			p.Anchored = true
+			p.CanCollide = false
+			p.CanQuery = false
+			p.CanTouch = false
+			p.Transparency = 1
+			p.Size = Vector3.new(SIZE, SIZE, SIZE)
+			p.CFrame = floor.CFrame * CFrame.new(sl.x, floor.Size.Y / 2 + f * storyStep(plot) + SIZE / 2, sl.z)
+			local box = Instance.new("SelectionBox")
+			box.Adornee = p
+			box.LineThickness = 0.14
+			box.Color3 = Color3.fromRGB(40, 160, 255) -- (bleu : un cube blanc disparaissait sur le sol blanc du musée)
+			box.SurfaceTransparency = 0.85
+			box.SurfaceColor3 = Color3.fromRGB(40, 160, 255)
+			box.Parent = p
+			local prompt = Instance.new("ProximityPrompt")
+			prompt.ActionText = "Place"
+			prompt.ObjectText = ""
+			prompt.KeyboardKeyCode = Enum.KeyCode.E
+			prompt.HoldDuration = 0
+			prompt.MaxActivationDistance = 9
+			prompt.RequiresLineOfSight = false
+			prompt.Parent = p
+			prompt.Triggered:Connect(function()
+				placeAt(f, sl.x, sl.z)
+			end)
+			p.Parent = tMarkers
+		end
+	end
+	tMarkers.Parent = workspace
+end
+
 local function snap(v, step)
 	return math.floor(v / step + 0.5) * step
 end
@@ -345,14 +445,23 @@ local function computeTarget(kind)
 	if kind == "i" then
 		local f = hit.Instance:GetAttribute("Slab") or 0
 		local loc = plot.Floor.CFrame:PointToObjectSpace(hit.Position)
-		local P = Config.Place
-		local x = math.clamp(snap(loc.X, P.grid), -P.halfW, P.halfW)
-		local z = math.clamp(snap(loc.Z, P.grid), -P.halfD, P.halfD)
-		local why = Config.PlaceCellWhy(x, z) or (f > st.prestige and "This floor is locked!" or nil)
-		for _, p in st.placed do
-			if p.f == f and p.x == x and p.z == z then
-				why = why or "Something is already here!"
+		-- Le trésor va sur la place libre la plus proche du point visé (places fixes, comme les caisses)
+		local free = treasureFree(f)
+		local x, z, best = nil, nil, math.huge
+		for i, sl in Config.TreasureSlots(f) do
+			local d = math.abs(sl.x - loc.X) + math.abs(sl.z - loc.Z)
+			if free[i] and d < best then
+				x, z, best = sl.x, sl.z, d
 			end
+		end
+		local why = nil
+		if f > st.prestige then
+			why = "This floor is locked!"
+		elseif not x then
+			why = #Config.TreasureSlots(f) == 0 and "No spot on this floor!" or "This floor is full: Store or Sell a treasure!"
+		end
+		if not x then
+			x, z = snap(loc.X, 4), snap(loc.Z, 4)
 		end
 		local cf = plot.Floor.CFrame * CFrame.new(x, plot.Floor.Size.Y / 2 + f * storyStep(plot), z)
 		return { kind = "i", ok = why == nil, why = why, f = f, x = x, z = z, cf = cf }
@@ -527,6 +636,28 @@ function dropAt(x, z)
 	end
 end
 
+-- Pose le trésor tenu sur la place (f, x, z) (cube bleu, invite E)
+local placing = false
+function placeAt(f, x, z)
+	if not selected or C.busy or placing then
+		return
+	end
+	local kind, value = parse(refAt(selected))
+	if kind ~= "i" then
+		return
+	end
+	placing = true
+	local ok, msg = C.Remotes.PlaceItem:InvokeServer(value, f, x, z, rot)
+	placing = false
+	if ok then
+		UIKit.sound("place", 1, 0.8)
+		tMarkersKey = ""
+		Build.deselect()
+	elseif msg then
+		C.toast(msg, "error")
+	end
+end
+
 -- BARRE -----------------------------------------------------------------------------------
 local function slotVisual(i)
 	local s = slots[i]
@@ -645,7 +776,7 @@ function Build.refresh()
 			end
 			hint("📦 ➡️ ⬜" .. (pc and "  [E]" or "") .. "\n" .. table.concat(rates, " · "))
 		else
-			hint(pc and "Click to place it" or "Tap Place to put it here")
+			hint("✨ ➡️ ⬜" .. (pc and "  [E]" or ""))
 		end
 	end
 end
@@ -806,6 +937,11 @@ function Build.init(ctx)
 			updateMarkers()
 		elseif markers then
 			clearMarkers()
+		end
+		if kind == "i" then
+			updateTreasureMarkers()
+		elseif tMarkers then
+			clearTreasureMarkers()
 		end
 		if not selected or not ghost then
 			return

@@ -280,9 +280,13 @@ function Progression.MarkDirty(player)
 	dirty[player] = true
 end
 
--- Tutoriel : saute « Claim the Gift » si le cadeau n'est pas prêt (déjà pris) et « Buy a Drill » si la
--- foreuse 1 est déjà là (le joueur ne reste jamais bloqué sur une étape impossible)
+-- Tutoriel : saute « Collect Money » s'il n'y a aucun trésor posé, « Claim the Gift » si le cadeau n'est
+-- pas prêt (déjà pris) et « Buy a Drill » si la foreuse 1 est déjà là (le joueur ne reste jamais bloqué
+-- sur une étape impossible)
 function Progression.CheckTutorial(data)
+	if data.tutorial == Config.TutorialCollect and next(data.placed) == nil then
+		data.tutorial = Config.TutorialGift
+	end
 	if data.tutorial == Config.TutorialGift then
 		local _, ready = Progression.DailyStatus(data)
 		if not ready then

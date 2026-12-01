@@ -996,16 +996,20 @@ for idx = 1, 6 do
 		end
 		rope(xEnd, Q.z0 + Q.laneGap / 2 + hallZ, xEnd, Q.z0 - (lanes - 0.5) * Q.laneGap + hallZ)
 
-		-- Panneau juste derrière la file (côté place) : visiteurs/min, bonus d'argent par visiteur, argent/s.
-		-- Les chiffres sont écrits par MuseumService (QueueSign.SurfaceGui.Rows.<Visitors|Bonus|Income>.Value)
+		-- Panneau derrière la file, au bord du musée (vu de la place : la file, puis le panneau, puis le musée ;
+		-- retour de l'auteur 2026-12-01 : plus petit et derrière la file, il cachait la file) : visiteurs/min,
+		-- bonus d'argent par visiteur, argent/s. Les chiffres sont écrits par MuseumService
+		-- (QueueSign.SurfaceGui.Rows.<Visitors|Bonus|Income>.Value)
+		local k = 0.65 -- taille par rapport à l'ancien panneau (13 × 6,4)
 		local midX = (xHead + xEnd) / 2
-		local sz = Q.z0 - (lanes - 0.5) * Q.laneGap + hallZ - 3
-		for _, dx in { -5.5, 5.5 } do
-			P({ Name = "SignPost", Size = Vector3.new(0.8, 9, 0.8), CFrame = L(midX + dx, GROUND + 4.5, sz + 0.2), Color = COL.steel, Material = Enum.Material.Metal, CanCollide = false, CanQuery = false, Parent = queue })
+		local sz = hallFront - 0.4
+		local sy = GROUND + 6.4
+		for _, dx in { -5.5 * k, 5.5 * k } do
+			P({ Name = "SignPost", Size = Vector3.new(0.6, sy, 0.6), CFrame = L(midX + dx, GROUND + sy / 2, sz + 0.2), Color = COL.steel, Material = Enum.Material.Metal, CanCollide = false, CanQuery = false, Parent = queue })
 		end
-		local board = P({ Name = "QueueSign", Size = Vector3.new(13, 6.4, 0.6), CFrame = L(midX, GROUND + 9.4, sz), Color = Color3.fromRGB(28, 32, 70), CanCollide = false, CanQuery = false, Parent = queue })
+		local board = P({ Name = "QueueSign", Size = Vector3.new(13 * k, 6.4 * k, 0.5), CFrame = L(midX, sy, sz), Color = Color3.fromRGB(28, 32, 70), CanCollide = false, CanQuery = false, Parent = queue })
 		for _, f in { { 0, 3.2, 13.8, 0.6 }, { 0, -3.2, 13.8, 0.6 }, { -6.6, 0, 0.6, 7 }, { 6.6, 0, 0.6, 7 } } do
-			P({ Name = "SignFrame", Size = Vector3.new(f[3], f[4], 0.9), CFrame = L(midX + f[1], GROUND + 9.4 + f[2], sz - 0.1), Color = Color3.fromRGB(255, 190, 20), CanCollide = false, CanQuery = false, Parent = queue })
+			P({ Name = "SignFrame", Size = Vector3.new(f[3] * k, f[4] * k, 0.7), CFrame = L(midX + f[1] * k, sy + f[2] * k, sz - 0.1), Color = Color3.fromRGB(255, 190, 20), CanCollide = false, CanQuery = false, Parent = queue })
 		end
 		local qg = Instance.new("SurfaceGui")
 		qg.Name = "SurfaceGui"
@@ -1089,15 +1093,18 @@ for idx = 1, 6 do
 		local padCf = L(x1 - 6, GROUND, gz - 9)
 		P({ Name = "UpgradePad", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 6, 6), CFrame = padCf * CFrame.new(0, 0.3, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(255, 205, 70), Parent = gaming })
 		P({ Name = "UpgradePadRim", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, 6.8, 6.8), CFrame = padCf * CFrame.new(0, 0.2, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(110, 120, 150), CanCollide = false, CanQuery = false, Parent = gaming })
-		-- Icône Prestige : flotte devant la zone gaming, côté place (cliquable, gérée par le client)
-		local ps = marker("PrestigeSpot", L(x0 + 6, GROUND + 7, hallFront + 2), gaming)
+		-- Icône Prestige (cliquable, gérée par le client) : à l'avant gauche du sol du musée, vue de la place
+		-- (retour de l'auteur 2026-12-01 ; avant : devant le canapé, elle gênait « Go Practice »). Case
+		-- réservée dans Config.Place.reserved (repère du sol : x 28, z -24)
+		local px, pz = hw - 7, hallFront + 6
+		local ps = marker("PrestigeSpot", L(px, GROUND + 7, pz), gaming)
 		ps.Size = Vector3.new(5, 5, 5)
 		ps.CanQuery = true
 		local cd = Instance.new("ClickDetector")
 		cd.Name = "Click"
 		cd.MaxActivationDistance = 80
 		cd.Parent = ps
-		P({ Name = "PrestigeBase", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 5, 5), CFrame = L(x0 + 6, GROUND + 0.3, hallFront + 2) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(255, 140, 0), Material = Enum.Material.Neon, Transparency = 0.3, CanCollide = false, CanQuery = false, Parent = gaming })
+		P({ Name = "PrestigeBase", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 5, 5), CFrame = L(px, GROUND + 0.3, pz) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(255, 140, 0), Material = Enum.Material.Neon, Transparency = 0.3, CanCollide = false, CanQuery = false, Parent = gaming })
 
 		-- Labo de recherche : paillasse, fioles, microscope, tableau ; entrer dans l'anneau ouvre Research
 		local lab = Instance.new("Folder")

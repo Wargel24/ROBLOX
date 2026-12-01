@@ -272,6 +272,19 @@ end
 -- avec le numéro de son monde d'origine. Sans le modèle : caisse en blocs avec ruban blanc.
 -- Visuals.box("Basic", 2) ou Visuals.box("Basic:2") (clé de la barre d'objets).
 -- opts.cube : cube d'une case, quelle que soit la rareté (pile devant les foreuses).
+-- opts.solid : on ne passe pas au travers (caisses posées dans le monde, retour de l'auteur 2026-12-01 ;
+-- le fantôme de pose du client, lui, reste traversable).
+local function solidify(m, opts)
+	if opts and opts.solid then
+		for _, p in m:GetDescendants() do
+			if p:IsA("BasePart") then
+				p.CanCollide = true
+			end
+		end
+	end
+	return m
+end
+
 function Visuals.box(kind, region, opts)
 	if region == nil then
 		kind, region = Config.ParseBoxKey(kind)
@@ -312,7 +325,7 @@ function Visuals.box(kind, region, opts)
 		worldNumber(body, region)
 		m:SetAttribute("Height", s)
 		m:SetAttribute("Region", region)
-		return m
+		return solidify(m, opts)
 	end
 	local body = part({ Name = "Body", Size = Vector3.new(w, s, d), CFrame = CFrame.new(0, s / 2, 0), Color = rar.color })
 	Visuals.studs(body, { Enum.NormalId.Top }, false)
@@ -326,7 +339,7 @@ function Visuals.box(kind, region, opts)
 	m.PrimaryPart = body
 	m.WorldPivot = CFrame.new()
 	m:SetAttribute("Height", s)
-	return m
+	return solidify(m, opts)
 end
 
 return Visuals

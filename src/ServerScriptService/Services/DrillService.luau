@@ -281,7 +281,7 @@ local function renderPile(slot, rig, crates)
 			break
 		end
 		local spot = PILE_SPOTS[(n - 1) % #PILE_SPOTS + 1]
-		local box = Visuals.box(b.k, b.r, { cube = true })
+		local box = Visuals.box(b.k, b.r, { cube = true, solid = true })
 		local h = box:GetAttribute("Height") or 3
 		box:ScaleTo(box:GetScale() * PILE_CRATE / math.max(h, 0.01))
 		box:PivotTo(top * CFrame.new(PILE_X + spot[1] * 1.15, spot[3] * PILE_CRATE, PILE_Z + spot[2] * 1.15)

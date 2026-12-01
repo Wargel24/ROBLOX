@@ -2,13 +2,15 @@
 	Guide : les aides qui montrent où aller et quoi toucher (demandes de l'auteur 2026-12-01).
 	  • Flèches au sol : un chemin de chevrons qui défilent du joueur jusqu'à la cible (PathfindingService,
 	    contourne les obstacles ; ligne droite posée au sol si aucun chemin n'est trouvé). Remplace le trait
-	    bleu à mi-corps.
+	    bleu à mi-corps. Seuls les chevrons se voient (pas de bande dessous) ; pièces réutilisées et phase
+	    comptée depuis l'arrivée, pour un défilement sans à-coups quand le chemin est recalculé.
 	  • Projecteur : pendant le tutoriel, quand il faut toucher un bouton (ou une invite / une caisse du monde),
-	    l'écran s'assombrit sauf ce bouton, entouré d'un anneau doré, et une flèche qui sautille pointe dessus.
+	    l'écran s'assombrit sauf ce bouton, entouré d'un anneau doré, et une flèche qui sautille pointe dessus
+	    (sans assombrir pour Place et dans Research : anneau + flèche seulement).
 	    Le voile ne bloque rien (Active = false) : on peut toujours marcher, tourner la caméra, toucher ailleurs.
-	  • Pop-ups : après le tutoriel, une carte cliquable en haut au centre quand une foreuse devient payable
-	    (« New Drill! ») ou qu'une caisse est prête (« Crate Ready! ») ; la toucher téléporte sur place. Jamais
-	    pendant une fouille ni pendant l'ouverture d'une caisse (C.busy).
+	  • Notifications : après le tutoriel, une carte en haut au centre quand une caisse est prête, une foreuse
+	    peut être débloquée ou améliorée, un prestige est possible ou le cadeau du jour attend ; bouton GO qui
+	    téléporte sur place, ✕ pour fermer. Jamais pendant une fouille ni pendant l'ouverture d'une caisse (C.busy).
 ]]
 local Players = game:GetService("Players")
 local PathfindingService = game:GetService("PathfindingService")
@@ -85,35 +87,37 @@ local function clearSegments()
 	table.clear(path.segs)
 end
 
-local function segment(a, b, start)
+-- Segment n° i du chemin, de a à b. Les pièces sont réutilisées d'un calcul à l'autre (pas de clignotement)
+-- et `start` est compté depuis l'arrivée : quand le chemin est recalculé parce qu'on a bougé, les chevrons
+-- restent exactement où ils étaient (avant, ils sautaient tous les 4 studs : « saccadé », retour de l'auteur).
+local function segment(i, a, b, start)
 	local dir = b - a
-	local flat = Vector3.new(dir.X, 0, dir.Z)
-	if flat.Magnitude < 0.2 then
-		return
-	end
 	local len = dir.Magnitude
 	local mid = (a + b) / 2 + Vector3.new(0, 0.14, 0)
-	local p = Instance.new("Part")
-	p.Name = "GuideArrow"
-	p.Anchored = true
-	p.CanCollide = false
-	p.CanQuery = false
-	p.CanTouch = false
-	p.CastShadow = false
-	-- Bande sombre translucide sous les chevrons : ils ressortent sur le sable et le sol clair
-	p.Color = Color3.fromRGB(10, 40, 70)
-	p.Material = Enum.Material.SmoothPlastic
-	p.Transparency = 0.75
-	p.Size = Vector3.new(WIDTH, 0.05, len + 0.05)
-	p.CFrame = CFrame.lookAt(mid, mid + dir)
-	local tex = Instance.new("Texture")
-	tex.Texture = Config.Textures.guideArrow or Config.Textures.chevron
-	tex.Face = Enum.NormalId.Top
-	tex.StudsPerTileU = WIDTH
-	tex.StudsPerTileV = TILE
-	tex.Parent = p
-	p.Parent = path.folder
-	table.insert(path.segs, { part = p, tex = tex, start = start })
+	local s = path.segs[i]
+	if not s then
+		local p = Instance.new("Part")
+		p.Name = "GuideArrow"
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CastShadow = false
+		-- Pièce invisible : seuls les chevrons se voient (plus de bande sombre sur les côtés, retour de l'auteur)
+		p.Transparency = 1
+		local tex = Instance.new("Texture")
+		tex.Texture = Config.Textures.guideArrow or Config.Textures.chevron
+		tex.Face = Enum.NormalId.Top
+		tex.StudsPerTileU = WIDTH
+		tex.StudsPerTileV = TILE
+		tex.Parent = p
+		p.Parent = path.folder
+		s = { part = p, tex = tex }
+		path.segs[i] = s
+	end
+	s.part.Size = Vector3.new(WIDTH, 0.05, len + 0.05)
+	s.part.CFrame = CFrame.lookAt(mid, mid + dir)
+	s.start = start
 end
 
 -- Points du chemin (au sol) du joueur à l'arrivée
@@ -170,8 +174,8 @@ local function computePath()
 		if token ~= path.token then
 			return -- cible changée entre-temps
 		end
-		clearSegments()
 		-- Fusionne les points alignés (moins de pièces), commence 2,5 studs devant les pieds
+		local specs = {}
 		local dist, last = 0, pts[1]
 		local skip = 2.5
 		for i = 2, #pts do
@@ -189,12 +193,21 @@ local function computePath()
 					local cut = math.min(skip - dist, d.Magnitude)
 					a = last + d.Unit * cut
 				end
-				if (p - a).Magnitude > 0.3 and #path.segs < MAX_SEGMENTS then
-					segment(a, p, dist + (a - last).Magnitude)
+				local flat = Vector3.new(p.X - a.X, 0, p.Z - a.Z)
+				if (p - a).Magnitude > 0.3 and flat.Magnitude >= 0.2 and #specs < MAX_SEGMENTS then
+					table.insert(specs, { a, p, dist + (a - last).Magnitude })
 				end
 				dist += d.Magnitude
 				last = p
 			end
+		end
+		-- Phase comptée depuis l'arrivée (dist - longueur totale) : stable d'un calcul à l'autre
+		for i, sp in specs do
+			segment(i, sp[1], sp[2], sp[3] - dist)
+		end
+		for i = #path.segs, #specs + 1, -1 do
+			path.segs[i].part:Destroy()
+			path.segs[i] = nil
 		end
 	end)
 end
@@ -334,8 +347,10 @@ local function buildSpot()
 end
 
 -- target : GuiObject, ou { world = BasePart | Model | Vector3, size = Vector2 (px), offset = Vector2 (px) }, ou nil
-function Guide.spotlight(target)
+-- noShade : pas d'écran assombri, seulement l'anneau et la flèche (Place, Research : retour de l'auteur)
+function Guide.spotlight(target, noShade)
 	spot.target = target
+	spot.noShade = noShade == true
 end
 
 local function updateSpot(dt)
@@ -371,7 +386,9 @@ local function updateSpot(dt)
 	s[2].Position, s[2].Size = UDim2.fromOffset(0, y1), UDim2.fromOffset(W, H - y1)
 	s[3].Position, s[3].Size = UDim2.fromOffset(0, y0), UDim2.fromOffset(x0, y1 - y0)
 	s[4].Position, s[4].Size = UDim2.fromOffset(x1, y0), UDim2.fromOffset(W - x1, y1 - y0)
-	local tr = 1 - (1 - SHADE) * spot.alpha
+	-- (le voile suit en douceur le passage avec / sans assombrissement)
+	spot.shade = (spot.shade or 0) + ((spot.noShade and 0 or 1) - (spot.shade or 0)) * math.min(1, dt * 6)
+	local tr = 1 - (1 - SHADE) * spot.alpha * spot.shade
 	for _, f in s do
 		f.BackgroundTransparency = tr
 	end
@@ -407,39 +424,93 @@ function Guide.shownPrompt(filter)
 	return nil
 end
 
--- POP-UPS ---------------------------------------------------------------------------------------------
-local POPUP_TIME = 8 -- secondes à l'écran
-local REMIND = 180 -- rappel si c'est toujours vrai et pas fait
-local pop = { card = nil, kind = nil, queue = {}, last = {}, was = {} }
-
-local function popupNear(kind)
-	-- Déjà sur place : inutile
-	local hrp = hrpOf()
-	local plot = C.myPlot and C.myPlot()
-	local back = plot and plot:FindFirstChild("Backroom")
-	if not hrp or not back then
-		return false
-	end
-	local slots = back:FindFirstChild("DrillSlots")
-	local ref = kind == "drill" and slots and slots:FindFirstChild("D1") or back:FindFirstChild("BoxDeposit")
-	local p = ref and ref:IsA("BasePart") and ref.Position or nil
-	return p ~= nil and (p - hrp.Position).Magnitude < 40
-end
+-- NOTIFICATIONS ---------------------------------------------------------------------------------------
+-- Demande de l'auteur 2026-12-01 (modèle : carte « nouvel aliment débloqué » d'un autre jeu) : quand une
+-- caisse est prête, une foreuse peut être débloquée ou améliorée, un prestige est possible ou le cadeau du
+-- jour attend, une carte apparaît en haut : bandeau titre + ✕, icône, ce que ça dit, bouton GO qui téléporte
+-- sur place, barre du temps restant. Après le tutoriel ; jamais pendant une fouille ni une ouverture de
+-- caisse (C.busy) ; pas si on est déjà sur place ; rappel au bout de REMIND secondes si c'est toujours vrai.
+local POPUP_TIME = 9 -- secondes à l'écran
+local REMIND = 180
+local pop = { card = nil, key = nil, queue = {}, last = {}, was = {} }
 
 local function crateIconKey()
 	local plot = C.myPlot and C.myPlot()
 	local deps = plot and plot:FindFirstChild("Backroom") and plot.Backroom:FindFirstChild("Deposits")
 	for _, m in deps and deps:GetChildren() or {} do
 		if m:GetAttribute("Ready") and m:GetAttribute("Kind") and UIKit.icon("box_" .. m:GetAttribute("Kind")) then
-			return "box_" .. m:GetAttribute("Kind")
+			return "box_" .. m:GetAttribute("Kind"), m:GetAttribute("Kind")
 		end
 	end
-	return "box_Basic"
+	return "box_Basic", "Basic"
+end
+
+-- Ce qui mérite une notification en ce moment : liste de { key, title, sub, name, cost, icon = {img|e},
+-- color, tp (destination de la remote Teleport), near = Vector3 (déjà sur place à moins de 40 studs) }
+local function notices(st)
+	local list = {}
+	local plot = C.myPlot and C.myPlot()
+	local back = plot and plot:FindFirstChild("Backroom")
+	-- Caisse prête
+	if (st.depositsReady or 0) > 0 then
+		local icon, kind = crateIconKey()
+		local box = Config.Boxes[kind]
+		local zone = back and back:FindFirstChild("BoxDeposit")
+		table.insert(list, {
+			key = "crates", title = "CRATE READY!", sub = "READY TO OPEN",
+			name = (box and box.name or kind) .. ((st.depositsReady or 0) > 1 and (" ×" .. st.depositsReady) or ""),
+			icon = { img = icon }, color = UIKit.Vivid.green, tp = "crates", near = zone and zone.Position,
+		})
+	end
+	-- Foreuse à débloquer ou à améliorer (la première payable)
+	for i = 1, Config.Drills.count do
+		local d = st.drills and st.drills[tostring(i)]
+		local rank = d and d.rank or 0
+		local cost = Config.DrillCost(i, rank)
+		if cost and st.money >= cost then
+			local rar = Config.Rarity[Config.RarityOrder[rank + 1]]
+			local slot = back and back:FindFirstChild("DrillSlots") and back.DrillSlots:FindFirstChild("D" .. i)
+			table.insert(list, {
+				key = ("drill:%d:%d"):format(i, rank), title = rank == 0 and "NEW DRILL!" or "DRILL UPGRADE!",
+				sub = rank == 0 and "YOU CAN NOW UNLOCK" or "YOU CAN NOW UPGRADE",
+				name = rank == 0 and ("Drill " .. i) or ("Drill %d ▶ %s"):format(i, rar and rar.name or "?"),
+				cost = "$" .. Config.Format(cost), icon = { e = "⚙️" }, color = rar and rar.color or UIKit.Vivid.orange,
+				tp = "drill:" .. i, near = slot and slot.Position,
+			})
+			break
+		end
+	end
+	-- Prestige possible
+	if st.canPrestige then
+		local gaming = plot and plot:FindFirstChild("Wing") and plot.Wing:FindFirstChild("Gaming")
+		local spot = gaming and gaming:FindFirstChild("PrestigeSpot")
+		table.insert(list, {
+			key = "prestige", title = "PRESTIGE READY!", sub = "START OVER WITH BIG BONUSES",
+			name = "Prestige " .. ((st.prestige or 0) + 1), icon = { e = "🔄" }, color = UIKit.Vivid.orange,
+			tp = "prestige", near = spot and spot.Position,
+		})
+	end
+	-- Cadeau du jour
+	if st.daily and st.daily.ready then
+		local map = workspace:FindFirstChild("Map")
+		local gift = map and map:FindFirstChild("Stalls") and map.Stalls:FindFirstChild("Daily")
+		table.insert(list, {
+			key = "gift", title = "GIFT READY!", sub = "YOUR DAILY REWARD IS WAITING",
+			name = "Day " .. tostring(st.daily.day or 1), icon = { e = "🎁" }, color = UIKit.Vivid.purple,
+			tp = "gift", near = gift and gift:GetPivot().Position,
+		})
+	end
+	return list
+end
+
+local function isNear(n)
+	local hrp = hrpOf()
+	return hrp ~= nil and n.near ~= nil and (n.near - hrp.Position).Magnitude < 40
 end
 
 local function closePopup()
 	local card = pop.card
-	pop.card, pop.kind = nil, nil
+	pop.card, pop.key = nil, nil
 	if card then
 		local sc = UIKit.getScale(card)
 		TweenService:Create(sc, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0 }):Play()
@@ -449,57 +520,82 @@ local function closePopup()
 	end
 end
 
-local function showPopup(kind)
+local function goTo(n)
+	if C.busy then
+		return
+	end
+	closePopup()
+	C.Build.deselect()
+	local ok, msg = C.Remotes.Teleport:InvokeServer(n.tp)
+	if not ok and msg then
+		C.toast(msg, "error")
+	elseif ok then
+		-- Caméra derrière le joueur, l'endroit droit devant (sinon elle reste où elle était)
+		task.wait(0.15)
+		local hrp = hrpOf()
+		local cam = workspace.CurrentCamera
+		if hrp and cam then
+			cam.CFrame = CFrame.lookAt((hrp.CFrame * CFrame.new(0, 8, 15)).Position, hrp.Position + hrp.CFrame.LookVector * 10)
+		end
+	end
+end
+
+local function showPopup(n)
 	closePopup()
 	local vp = C.gui.AbsoluteSize
-	local h = math.max(64, vp.Y * (UIKit.compact() and 0.13 or 0.1))
-	local card = UIKit.chunky({
-		Name = "Popup", Color = kind == "drill" and UIKit.Vivid.orange or UIKit.Vivid.green, Round = 0.3, StrokePx = 4,
-		AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(h * 3.6, h), Parent = C.gui,
+	local h = math.clamp(vp.Y * (UIKit.compact() and 0.3 or 0.24), 120, 230)
+	local w = math.min(h * 2.3, vp.X * 0.62)
+	local card = UIKit.new("Frame", {
+		Name = "Notice", BackgroundColor3 = Color3.fromRGB(22, 24, 34), AnchorPoint = Vector2.new(0.5, 0),
+		Size = UDim2.fromOffset(w, h), ZIndex = 70, Parent = C.gui,
 	})
-	card.ZIndex = 70
-	-- Sous la barre de téléportation (là où est le bandeau pendant le tutoriel)
+	UIKit.corner(card, 0.12)
+	UIKit.stroke(card, Color3.fromRGB(10, 10, 16), UIKit.px(4))
+	-- Sous la barre de téléportation
 	local bar = C.hud:FindFirstChild("TeleportBar")
-	local y = bar and (bar.AbsolutePosition.Y + bar.AbsoluteSize.Y + vp.Y * 0.03) or vp.Y * 0.14
+	local y = bar and (bar.AbsolutePosition.Y + bar.AbsoluteSize.Y + vp.Y * 0.02) or vp.Y * 0.14
 	card.Position = UDim2.new(0.5, 0, 0, y)
-	if kind == "drill" then
-		UIKit.label({ Text = "⚙️", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.04, 0.5), Size = UDim2.fromScale(0.8, 0.8), SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = 72, Parent = card })
+	-- Bandeau du titre, à la couleur de la notification, avec ✕
+	local head = UIKit.new("Frame", { Name = "Head", BackgroundColor3 = n.color, Size = UDim2.fromScale(1, 0.27), ZIndex = 71, Parent = card })
+	UIKit.corner(head, 0.35)
+	UIKit.text({ Text = n.title, Outline = true, OutlinePx = 3.5, Max = 40, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.04, 0.1), Size = UDim2.fromScale(0.76, 0.8), ZIndex = 72, Parent = head })
+	local close = UIKit.chunky({ Name = "Close", Color = UIKit.Role.danger, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.985, 0.5), Size = UDim2.fromScale(0.86, 0.86), SizeConstraint = Enum.SizeConstraint.RelativeYY, Round = 0.25, StrokePx = 3, Parent = head })
+	close.ZIndex = 73
+	UIKit.text({ Text = "X", Outline = true, Max = 30, Size = UDim2.fromScale(1, 1), ZIndex = 74, Parent = close }) -- (« ✕ » ne s'affiche pas dans la police du jeu)
+	UIKit.minTouch(close)
+	-- Icône dans un carré de couleur
+	local s = h * 0.56
+	local tile = UIKit.new("Frame", { Name = "Tile", BackgroundColor3 = n.color, Position = UDim2.new(0.035, 0, 0.33, 0), Size = UDim2.fromOffset(s, s), ZIndex = 71, Parent = card })
+	UIKit.corner(tile, 0.18)
+	if n.icon.img then
+		UIKit.image({ Image = UIKit.icon(n.icon.img) or "", Position = UDim2.fromScale(0.06, 0.06), Size = UDim2.fromScale(0.88, 0.88), ZIndex = 72, Parent = tile })
 	else
-		UIKit.image({ Image = UIKit.icon(crateIconKey()) or "", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.03, 0.5), Size = UDim2.fromScale(1, 1), SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = 72, Parent = card })
+		UIKit.label({ Text = n.icon.e, Position = UDim2.fromScale(0.12, 0.12), Size = UDim2.fromScale(0.76, 0.76), ZIndex = 72, Parent = tile })
 	end
-	UIKit.text({
-		Text = kind == "drill" and "New Drill!" or "Crate Ready!", Outline = true, OutlinePx = 3.5, Max = 60,
-		AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.3, 0.5), Size = UDim2.fromScale(0.52, 0.62), ZIndex = 72, Parent = card,
-	})
-	UIKit.label({ Text = "👆", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.97, 0.55), Size = UDim2.fromScale(0.62, 0.62), SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = 72, Parent = card })
+	-- Ce que ça dit
+	local x0 = (s + w * 0.07) / w
+	UIKit.text({ Text = n.sub, Max = 18, TextColor3 = Color3.fromRGB(190, 195, 210), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(x0, 0.33), Size = UDim2.fromScale(0.95 - x0, 0.13), ZIndex = 72, Parent = card })
+	UIKit.text({ Text = n.name, Outline = true, OutlinePx = 3, Max = 46, TextColor3 = n.color:Lerp(Color3.new(1, 1, 1), 0.25), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(x0, 0.47), Size = UDim2.fromScale(0.95 - x0, 0.2), ZIndex = 72, Parent = card })
+	if n.cost then
+		UIKit.text({ Text = n.cost, Outline = true, Max = 30, TextColor3 = Color3.fromRGB(120, 255, 120), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(x0, 0.7), Size = UDim2.fromScale(0.3, 0.15), ZIndex = 72, Parent = card })
+	end
+	-- Bouton GO : téléporte sur place
+	local go = UIKit.roleButton({ Name = "Go", Role = "ok", Text = "GO!", AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(0.965, 0.9), Size = UDim2.fromScale(0.28, 0.22), Parent = card })
+	go.ZIndex = 73
+	UIKit.minTouch(go)
 	-- Barre du temps restant
-	local barBg = UIKit.new("Frame", { BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.6, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 0.94), Size = UDim2.fromScale(0.8, 0.07), ZIndex = 72, Parent = card })
+	local barBg = UIKit.new("Frame", { BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.4, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 0.97), Size = UDim2.fromScale(0.93, 0.035), ZIndex = 72, Parent = card })
 	UIKit.corner(barBg, 0.5)
-	local fill = UIKit.new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ZIndex = 73, Parent = barBg })
+	local fill = UIKit.new("Frame", { BackgroundColor3 = n.color, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ZIndex = 73, Parent = barBg })
 	UIKit.corner(fill, 0.5)
 	TweenService:Create(fill, TweenInfo.new(POPUP_TIME, Enum.EasingStyle.Linear), { Size = UDim2.fromScale(0, 1) }):Play()
 	UIKit.popIn(card, 0.2)
 	UIKit.sound("reward", 1.3, 0.45)
-	pop.card, pop.kind = card, kind
-	pop.last[kind] = os.clock()
-	card.Activated:Connect(function()
-		if C.busy then
-			return
-		end
-		closePopup()
-		C.Build.deselect()
-		local ok, msg = C.Remotes.Teleport:InvokeServer(kind == "drill" and "drill" or "crates")
-		if not ok and msg then
-			C.toast(msg, "error")
-		elseif ok then
-			-- Caméra derrière le joueur, la foreuse / la caisse droit devant (sinon elle reste où elle était)
-			task.wait(0.15)
-			local hrp = hrpOf()
-			local cam = workspace.CurrentCamera
-			if hrp and cam then
-				cam.CFrame = CFrame.lookAt((hrp.CFrame * CFrame.new(0, 8, 15)).Position, hrp.Position + hrp.CFrame.LookVector * 10)
-			end
-		end
+	pop.card, pop.key = card, n.key
+	pop.last[n.key] = os.clock()
+	close.Activated:Connect(closePopup)
+	go.Activated:Connect(function()
+		goTo(n)
 	end)
 	task.delay(POPUP_TIME, function()
 		if pop.card == card then
@@ -508,19 +604,9 @@ local function showPopup(kind)
 	end)
 end
 
--- Ce qui mérite une pop-up en ce moment : { drill = bool, crates = bool }
-local function popupWants(st)
-	local want = {}
-	-- Première foreuse pas encore débloquée et payable
-	for i = 1, Config.Drills.count do
-		if not (st.drills and st.drills[tostring(i)]) then
-			local cost = Config.DrillCost(i, 0)
-			want.drill = cost ~= nil and st.money >= cost
-			break
-		end
-	end
-	want.crates = (st.depositsReady or 0) > 0
-	return want
+-- Notifications du moment (tests)
+function Guide.notices()
+	return C.state and notices(C.state) or {}
 end
 
 local function updatePopups()
@@ -528,23 +614,28 @@ local function updatePopups()
 	if not st or st.tutorial < Config.TutorialDone then
 		return
 	end
-	local want = popupWants(st)
+	local list = notices(st)
+	local byKey = {}
 	local now = os.clock()
-	for _, kind in { "drill", "crates" } do
-		local rising = want[kind] and not pop.was[kind]
-		-- Une caisse de plus est prête : nouvelle pop-up même s'il y en avait déjà une
-		if kind == "crates" and (st.depositsReady or 0) > (pop.readyCount or 0) then
+	for _, n in list do
+		byKey[n.key] = n
+		local rising = not pop.was[n.key]
+		-- Une caisse de plus est prête : nouvelle notification même s'il y en avait déjà une
+		if n.key == "crates" and (st.depositsReady or 0) > (pop.readyCount or 0) then
 			rising = true
 		end
-		local remind = want[kind] and pop.last[kind] and now - pop.last[kind] > REMIND
-		if (rising or remind) and not table.find(pop.queue, kind) and pop.kind ~= kind then
-			table.insert(pop.queue, kind)
+		local remind = pop.last[n.key] and now - pop.last[n.key] > REMIND
+		if (rising or remind) and not table.find(pop.queue, n.key) and pop.key ~= n.key then
+			table.insert(pop.queue, n.key)
 		end
-		pop.was[kind] = want[kind]
+	end
+	pop.was = {}
+	for key in byKey do
+		pop.was[key] = true
 	end
 	pop.readyCount = st.depositsReady or 0
-	-- La carte affichée n'a plus lieu d'être (foreuse achetée, caisse ouverte) : on la retire
-	if pop.kind and not want[pop.kind] then
+	-- La carte affichée n'a plus lieu d'être (caisse ouverte, foreuse achetée…) : on la retire
+	if pop.key and not byKey[pop.key] then
 		closePopup()
 	end
 	-- Pas pendant une fouille ni une ouverture de caisse : elles attendent
@@ -552,12 +643,13 @@ local function updatePopups()
 		return
 	end
 	while #pop.queue > 0 do
-		local kind = table.remove(pop.queue, 1)
-		if want[kind] then
-			if popupNear(kind) then
-				pop.last[kind] = now -- déjà sur place : on compte comme vu
+		local key = table.remove(pop.queue, 1)
+		local n = byKey[key]
+		if n then
+			if isNear(n) then
+				pop.last[key] = now -- déjà sur place : on compte comme vu
 			else
-				showPopup(kind)
+				showPopup(n)
 				break
 			end
 		end
@@ -620,8 +712,8 @@ function Guide.init(ctx)
 	task.spawn(function()
 		while true do
 			task.wait(0.1)
-			local ok, target = pcall(C.spotTarget)
-			Guide.spotlight(ok and target or nil)
+			local ok, target, noShade = pcall(C.spotTarget)
+			Guide.spotlight(ok and target or nil, ok and noShade)
 		end
 	end)
 end

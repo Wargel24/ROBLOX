@@ -6,7 +6,7 @@
 	- assis, il « joue à la console » : chaque seconde, + gain points de chance (« +3 🍀 » qui monte) ;
 	  la chance des caisses et des objets monte avec (Config.PracticeLuck, ajoutée dans GetEffects) ;
 	- la pastille jaune : ProximityPrompt « Upgrade », prix et gain du niveau suivant au-dessus ;
-	- tutoriel : étape 6 (Go Practice) → 7 au premier point gagné.
+	- tutoriel : étape 6 (Go Practice) → 7 (Collect Money) au premier point gagné.
 	Le serveur décide de tout : l'assise est lue sur le Humanoid (SeatPart), jamais envoyée par le client.
 ]]
 local Players = game:GetService("Players")
@@ -140,7 +140,17 @@ local function buildSetup(plot, t)
 	return m
 end
 
--- Étiquette de la pastille : prix du niveau suivant (vert si payable, rouge sinon), gain, ▼
+-- Étiquette de la pastille (retour de l'auteur 2026-12-01 : « on ne comprend pas ce qu'elle fait ») :
+-- « Upgrade Gaming Setup », niveau actuel → suivant, chance par seconde actuelle → suivante, prix (vert si
+-- payable, rouge sinon), ▼
+local PAD_ROWS = {
+	-- nom, haut, hauteur (fraction de l'étiquette), couleur, épaisseur du contour
+	{ "Title", 0, 0.2, Color3.new(1, 1, 1), 3.5 },
+	{ "Level", 0.21, 0.17, Color3.fromRGB(255, 220, 60), 3 },
+	{ "Gain", 0.39, 0.17, Color3.fromRGB(120, 255, 140), 3 },
+	{ "Price", 0.57, 0.28, Color3.fromRGB(255, 220, 60), 5 },
+	{ "Arrow", 0.86, 0.14, Color3.fromRGB(255, 220, 60), 3 },
+}
 local function padLabel(plot)
 	local gaming = plot.Wing.Gaming
 	local pad = gaming:FindFirstChild("UpgradePad")
@@ -151,22 +161,22 @@ local function padLabel(plot)
 	if not bb then
 		bb = Instance.new("BillboardGui")
 		bb.Name = "PadLabel"
-		bb.Size = UDim2.new(10, 0, 5, 0)
-		bb.StudsOffset = Vector3.new(0, 5.5, 0)
+		bb.Size = UDim2.new(12, 0, 8.5, 0)
+		bb.StudsOffset = Vector3.new(0, 7, 0)
 		bb.LightInfluence = 0
 		bb.MaxDistance = 120
-		for i, n in { "Price", "Gain", "Arrow" } do
+		for _, r in PAD_ROWS do
 			local t = Instance.new("TextLabel")
-			t.Name = n
+			t.Name = r[1]
 			t.BackgroundTransparency = 1
-			t.Position = UDim2.fromScale(0, ({ 0, 0.48, 0.78 })[i])
-			t.Size = UDim2.fromScale(1, ({ 0.48, 0.3, 0.22 })[i])
+			t.Position = UDim2.fromScale(0, r[2])
+			t.Size = UDim2.fromScale(1, r[3])
 			t.Font = Enum.Font.FredokaOne
 			t.TextScaled = true
-			t.TextColor3 = n == "Gain" and Color3.fromRGB(120, 255, 140) or Color3.fromRGB(255, 220, 60)
-			t.Text = n == "Arrow" and "▼" or ""
+			t.TextColor3 = r[4]
+			t.Text = r[1] == "Arrow" and "▼" or ""
 			local st = Instance.new("UIStroke")
-			st.Thickness = n == "Price" and 5 or 3
+			st.Thickness = r[5]
 			st.Color = Color3.fromRGB(15, 20, 30)
 			st.Parent = t
 			t.Parent = bb
@@ -204,19 +214,24 @@ local function updateLabels(plot, data)
 	local t = tierOf(data)
 	local nxt = P.tiers[t + 1]
 	local prompt = gaming.UpgradePad:FindFirstChild("UpgradePrompt")
+	local cur = P.tiers[t]
 	if nxt then
+		bb.Title.Text = "Upgrade Gaming Setup"
+		bb.Level.Text = ("Lv %d ▶ Lv %d"):format(t, t + 1)
+		bb.Gain.Text = ("🍀 +%s/s ▶ +%s/s"):format(Config.Format(cur.gain), Config.Format(nxt.gain))
 		bb.Price.Text = "$" .. Config.Format(nxt.price)
 		bb.Price.TextColor3 = (data and data.money >= nxt.price) and Color3.fromRGB(120, 255, 120) or Color3.fromRGB(255, 70, 70)
-		bb.Gain.Text = ("+%s 🍀/s"):format(Config.Format(nxt.gain))
 		bb.Arrow.Visible = true
 		if prompt then
 			prompt.Enabled = data ~= nil
-			prompt.ObjectText = nxt.name
+			prompt.ObjectText = ("Gaming Setup Lv %d"):format(t + 1)
 		end
 	else
+		bb.Title.Text = "Gaming Setup"
+		bb.Level.Text = ("Lv %d"):format(t)
+		bb.Gain.Text = ("🍀 +%s/s"):format(Config.Format(cur.gain))
 		bb.Price.Text = "MAX"
 		bb.Price.TextColor3 = Color3.fromRGB(255, 220, 60)
-		bb.Gain.Text = ("+%s 🍀/s"):format(Config.Format(P.tiers[t].gain))
 		bb.Arrow.Visible = false
 		if prompt then
 			prompt.Enabled = false
@@ -307,7 +322,7 @@ local function step()
 				local gain = P.tiers[t].gain
 				data.practice.points = (tonumber(data.practice.points) or 0) + gain
 				if data.tutorial == 6 then
-					data.tutorial = Config.TutorialGift -- Go Practice fait : étape suivante, le cadeau DAYPASS de la place
+					data.tutorial = Config.TutorialCollect -- Go Practice fait : étape suivante, ramasser l'argent des trésors
 				end
 				popLuck(char, gain)
 				S.Progression.MarkDirty(player)

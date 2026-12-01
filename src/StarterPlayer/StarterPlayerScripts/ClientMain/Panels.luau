@@ -410,17 +410,18 @@ local function renderResearch(C, frame)
 		local node = tree.selected == "root" and camp or Config.NodesById[tree.selected]
 		select(node, selectedBtn)
 	end
-	-- Tutoriel « Do Research » : d'abord la recherche payable, puis le Buy de sa fiche
+	-- Tutoriel « Do Research » : d'abord la recherche payable (elle bat), puis le Buy de sa fiche ; une
+	-- flèche sur chacun, sans assombrir l'écran (retour de l'auteur 2026-12-01 ; 2e valeur = pas de voile)
 	if current then
 		current.guide = function(s)
 			if s.tutorial ~= 4 then
 				return nil
 			end
 			if cardBuy and cardCan and cardBuy.Parent then
-				return cardBuy
+				return cardBuy, true
 			end
 			local n = C.affordableNode(s)
-			return n and canvas:FindFirstChild(n.id) or nil
+			return n and canvas:FindFirstChild(n.id) or nil, true
 		end
 	end
 

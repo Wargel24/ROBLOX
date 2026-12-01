@@ -148,7 +148,7 @@ local function checkPlayer(S, player, override)
 		if type(p) == "table" then
 			check(not seen[p.id], "objet posé deux fois : " .. tostring(p.id))
 			seen[p.id] = true
-			check(Config.PlaceCellOk(p.x, p.z), "objet posé hors grille / hors limites : " .. tostring(uid))
+			check(Config.TreasureSlotIndex(p.f, p.x, p.z) ~= nil, "objet posé hors des places fixes : " .. tostring(uid))
 			check(isNumber(p.f) and p.f >= 0 and p.f <= data.prestige, "objet posé sur un étage verrouillé : " .. tostring(uid))
 			check(p.r == 0 or p.r == 1 or p.r == 2 or p.r == 3, "rotation invalide : " .. tostring(uid))
 			local cell = ("%s:%s:%s"):format(tostring(p.f), tostring(p.x), tostring(p.z))

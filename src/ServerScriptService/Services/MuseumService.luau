@@ -337,7 +337,7 @@ local function renderDeposits(plot, data)
 	end
 	for uid, d in want do
 		if not folder:FindFirstChild(uid) and Config.Boxes[d.k] then
-			local m = Visuals.box(d.k, d.r)
+			local m = Visuals.box(d.k, d.r, { solid = true })
 			m.Name = uid
 			m:SetAttribute("Uid", uid)
 			m:SetAttribute("PlotIndex", plot:GetAttribute("PlotIndex"))
@@ -472,9 +472,36 @@ function Museum.TeleportTarget(player, where)
 		return S.City.DigTarget()
 	elseif where == "shops" then
 		return S.City.ShopsTarget()
-	elseif where == "drill" or where == "crates" then
-		-- Pop-ups « New Drill! » / « Crate Ready! » (client) : à côté de la foreuse à débloquer ou devant
-		-- la première caisse prête, à l'arrière de SON musée. Le serveur choisit l'endroit.
+	elseif where == "prestige" or where == "gift" then
+		-- Notifications « Prestige Ready! » (devant l'icône 🔄 de SON musée) et « Gift Ready! » (dans l'anneau
+		-- du cadeau géant de la place : le menu s'ouvre en arrivant)
+		if where == "gift" then
+			local map = workspace:FindFirstChild("Map")
+			local gift = map and map:FindFirstChild("Stalls") and map.Stalls:FindFirstChild("Daily")
+			local zone = gift and gift:FindFirstChild("ShopZone")
+			local part = zone and zone.PrimaryPart
+			local look = gift and gift:FindFirstChild("Gift")
+			if not part then
+				return nil
+			end
+			local lp = look and look:IsA("BasePart") and look.Position or (gift:GetPivot().Position)
+			return CFrame.lookAt(part.Position, Vector3.new(lp.X, part.Position.Y, lp.Z))
+		end
+		local plot = playerPlot[player]
+		local spot = plot and plot:FindFirstChild("Wing") and plot.Wing:FindFirstChild("Gaming") and plot.Wing.Gaming:FindFirstChild("PrestigeSpot")
+		local floor = plot and plot:FindFirstChild("Floor")
+		if not (spot and floor) then
+			return nil
+		end
+		-- 7 studs devant l'icône, côté place (repère du sol : -Z = vers la place), au sol
+		local front = floor.CFrame:VectorToWorldSpace(Vector3.new(0, 0, -1))
+		local ground = floor.Position.Y + floor.Size.Y / 2
+		local p = Vector3.new(spot.Position.X, ground, spot.Position.Z) + front * 7
+		return CFrame.lookAt(p, Vector3.new(spot.Position.X, ground, spot.Position.Z))
+	elseif where == "drill" or where == "crates" or string.match(where, "^drill:%d$") then
+		-- Notifications « New Drill! » / « Drill Upgrade! » / « Crate Ready! » (client) : à côté de la foreuse
+		-- (« drill:<n> » = la foreuse n, « drill » = la prochaine à débloquer) ou devant la première caisse
+		-- prête, à l'arrière de SON musée. Le serveur choisit l'endroit.
 		local plot = playerPlot[player]
 		local data = S.Data.Get(player)
 		local back = plot and plot:FindFirstChild("Backroom")
@@ -483,10 +510,11 @@ function Museum.TeleportTarget(player, where)
 			return nil
 		end
 		local spot, look
-		if where == "drill" then
+		if where ~= "crates" then
 			local slots = back:FindFirstChild("DrillSlots")
+			local want = tonumber(string.match(where, "^drill:(%d)$"))
 			for i = 1, Config.Drills.count do
-				if not data.drills[tostring(i)] then
+				if (want and i == want) or (not want and not data.drills[tostring(i)]) then
 					local slot = slots and slots:FindFirstChild("D" .. i)
 					local rig = slot and slot:FindFirstChild("Rig")
 					local ps = rig and rig:FindFirstChild("PromptSpot")
@@ -567,8 +595,8 @@ function Museum.Place(player, data, id, f, x, z, r)
 	if r ~= math.floor(r) or r < 0 or r > 3 then
 		return false
 	end
-	if not Config.PlaceCellOk(x, z) then
-		return false, "You can't place it here"
+	if not Config.TreasureSlotIndex(f, x, z) then
+		return false, "Put it on a free spot!" -- (places fixes, comme les caisses)
 	end
 	local pos = table.find(data.inventory, id)
 	if not pos then
@@ -588,16 +616,13 @@ function Museum.Place(player, data, id, f, x, z, r)
 	return true, uid
 end
 
--- Le Gardien (compétence) pose un nouvel objet dans la première case libre
+-- Le Gardien (compétence) pose un nouvel objet dans la première place libre
 function Museum.AutoPlace(player, data, id)
-	local P = Config.Place
 	for f = 0, data.prestige do
-		for z = -P.halfD, P.halfD, P.grid do
-			for x = -P.halfW, P.halfW, P.grid do
-				if Config.PlaceCellOk(x, z) and not cellTaken(data, f, x, z) then
-					Museum.Place(player, data, id, f, x, z, 0)
-					return
-				end
+		for _, s in Config.TreasureSlots(f) do
+			if not cellTaken(data, f, s.x, s.z) then
+				Museum.Place(player, data, id, f, s.x, s.z, 0)
+				return
 			end
 		end
 	end
@@ -635,7 +660,13 @@ local function payAt(player, uid)
 		return 0
 	end
 	local amount = S.Progression.ArtifactValue(data, p.id) * Museum.GetBoost(player)
-	p.bank = (p.bank or 0) + amount
+	if data.tutorial < Config.TutorialCollect then
+		-- Début du tutoriel : directement dans la poche (le joueur peut payer l'amélioration de l'étape 5 ;
+		-- ramasser l'argent empilé s'apprend à l'étape « Collect Money »)
+		S.Progression.Earn(data, amount)
+	else
+		p.bank = (p.bank or 0) + amount
+	end
 	S.Progression.MarkDirty(player) -- (total à ramasser dans l'état : tracé du tutoriel)
 	return amount
 end

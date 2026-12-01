@@ -54,7 +54,7 @@ local function defaultData()
 		upgrades = { ticket = 0, flow = 0 }, -- niveaux du stand Upgrades (remis à zéro au prestige)
 		runEarned = 0, -- argent gagné depuis le dernier prestige (seuil du prestige)
 		tutorial = 0,
-		tutorialV = 4, -- v4 : 10 étapes, « Claim the Gift » et « Buy a Drill » en 7 et 8 (v3 : 8 = terminé ; v2 : 7 ; avant : 5)
+		tutorialV = 5, -- v5 : 11 étapes, « Collect Money » en 7 (v4 : 10 = terminé ; v3 : 8 ; v2 : 7 ; avant : 5)
 		practice = { points = 0, tier = 1 }, -- zone gaming : points de chance gagnés sur le canapé, niveau de l'installation (gardés au prestige)
 		collections = {}, -- ["1"] = true
 		firstLegendary = false,
@@ -132,6 +132,59 @@ end
 
 -- Box posées sur l'ancienne grille libre (avant les 15 emplacements fixes) : rangées sur les emplacements
 -- libres, dans l'ordre ; s'il n'y a plus de place, elles retournent dans le sac
+-- Trésors posés hors des places fixes (anciennes parties, pose libre) : rangés sur la première place libre
+-- du même étage, sinon d'un autre étage ouvert, sinon remis dans l'inventaire
+local function fixPlaced(data)
+	if type(data.placed) ~= "table" then
+		return
+	end
+	local used, moved = {}, {}
+	local uids = {}
+	for uid in data.placed do
+		table.insert(uids, uid)
+	end
+	table.sort(uids, function(a, b)
+		return (tonumber(a) or 0) < (tonumber(b) or 0)
+	end)
+	for _, uid in uids do
+		local p = data.placed[uid]
+		local i = Config.TreasureSlotIndex(p.f, p.x, p.z)
+		local key = i and (p.f .. ":" .. i)
+		if key and not used[key] then
+			used[key] = true
+		else
+			table.insert(moved, uid)
+		end
+	end
+	for _, uid in moved do
+		local p = data.placed[uid]
+		local floors = { p.f }
+		for f = 0, math.max(0, tonumber(data.prestige) or 0) do
+			if f ~= p.f then
+				table.insert(floors, f)
+			end
+		end
+		local done = false
+		for _, f in floors do
+			for i, s in Config.TreasureSlots(f) do
+				if not used[f .. ":" .. i] then
+					used[f .. ":" .. i] = true
+					p.f, p.x, p.z = f, s.x, s.z
+					done = true
+					break
+				end
+			end
+			if done then
+				break
+			end
+		end
+		if not done then
+			data.placed[uid] = nil
+			table.insert(data.inventory, p.id)
+		end
+	end
+end
+
 local function fixDeposits(data)
 	if type(data.deposits) ~= "table" then
 		return
@@ -290,9 +343,13 @@ function Data.Load(player)
 		elseif loaded.tutorialV == 3 and type(loaded.tutorial) == "number" and loaded.tutorial >= 8 then
 			loaded.tutorial = Config.TutorialDone -- tutoriel v3 (8 = fini) : « Claim the Gift » et « Buy a Drill » ajoutées en 7 et 8
 		end
-		loaded.tutorialV = 4
+		if loaded.tutorialV == 4 and type(loaded.tutorial) == "number" and loaded.tutorial >= 7 then
+			loaded.tutorial += 1 -- tutoriel v4 : « Collect Money » s'est glissée en 7 (Gift, Drill, re-creuser, fin décalés)
+		end
+		loaded.tutorialV = 5
 		data = reconcile(migrate(loaded), defaultData())
 		fixDeposits(data)
+		fixPlaced(data)
 		if not hadSeen then
 			-- Ancienne partie : tout ce qui est déjà trouvé compte comme vu (pas de pluie de « ! »)
 			for id in data.artifacts do
