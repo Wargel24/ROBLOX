@@ -385,8 +385,13 @@ end
 
 function UIKit.compact()
 	local cam = workspace.CurrentCamera
-	local h = cam and cam.ViewportSize.Y or 720
-	return h > 200 and h < 520
+	local h = cam and cam.ViewportSize.Y or 0
+	if h < 200 then
+		-- Au démarrage la caméra ne connaît pas encore la taille de l'écran (1 px) : tactile = téléphone, comme
+		-- touchScale (sinon la barre d'objets, créée tout de suite, ne s'agrandissait jamais sur iPhone, 2026-12-02)
+		return game:GetService("UserInputService").TouchEnabled
+	end
+	return h < 520
 end
 
 -- Taille de texte : comme px(), mais un téléphone garde au moins 72 % de la taille PC
