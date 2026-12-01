@@ -2,7 +2,8 @@
 	CollectService : l'argent empilé sur les trésors posés (data.placed[uid].bank, rempli par les visiteurs
 	de MuseumService et par le hors-ligne) est ramassé quand le joueur passe tout près (Config.Collect.radius),
 	sur le même étage de SON musée.
-	- Aimant (BuyMagnet, payé en dollars du jeu, un seul achat, data.magnet) : rayon Config.Collect.magnetRadius.
+	- Aimant (BuyMagnet, payé en dollars du jeu, data.magnet = niveau 0 à 5, remis à zéro au prestige) :
+	  rayon Config.Collect.magnet[niveau].radius (0 = tout l'étage).
 	- Aimant géant (gamepass Robux Config.Collect.giantGamepassId) : tout l'étage où se trouve le joueur.
 	Chaque ramassage envoie Remotes.Collected au client (pièces qui volent du trésor vers le joueur).
 ]]
@@ -67,9 +68,10 @@ local function collectFor(player, plot, data)
 		return nil
 	end
 	local C = Config.Collect
-	local radius = data.magnet and C.magnetRadius or C.radius
-	-- Aimant géant : tout l'étage, à condition d'être dans la salle (petite marge au bord)
-	local whole = giant[player] and math.abs(x) <= size.X / 2 + 4 and math.abs(z) <= size.Z / 2 + 4
+	local lvl = C.magnet[data.magnet or 0]
+	local radius = lvl and lvl.radius > 0 and lvl.radius or C.radius
+	-- Aimant géant ou dernier niveau : tout l'étage, à condition d'être dans la salle (petite marge au bord)
+	local whole = (giant[player] or (lvl and lvl.radius == 0)) and math.abs(x) <= size.X / 2 + 4 and math.abs(z) <= size.Z / 2 + 4
 	local got, total = nil, 0
 	for uid, p in data.placed do
 		local bank = p.bank or 0
@@ -130,7 +132,7 @@ function Collect.Start()
 		end
 	end)
 
-	-- Aimant payé en dollars du jeu : un seul achat, gardé pour toujours (prestige compris)
+	-- Aimant payé en dollars du jeu : achète le niveau suivant (5 niveaux, remis à zéro au prestige)
 	Remotes.BuyMagnet.OnServerInvoke = function(player)
 		local now = os.clock()
 		if lastBuy[player] and now - lastBuy[player] < 0.3 then
@@ -141,16 +143,17 @@ function Collect.Start()
 		if not data then
 			return false
 		end
-		if data.magnet then
-			return false, "You already have the magnet!"
+		local nextLvl = (data.magnet or 0) + 1
+		local lvl = Config.Collect.magnet[nextLvl]
+		if not lvl then
+			return false, "Magnet is maxed!"
 		end
-		local price = Config.Collect.magnetPrice
-		if data.money < price then
+		if data.money < lvl.price then
 			return false, "Not enough money"
 		end
-		data.money -= price
-		data.magnet = true
-		S.Progression.Notify(player, "🧲 Magnet ON! Your money comes to you!", "big")
+		data.money -= lvl.price
+		data.magnet = nextLvl
+		S.Progression.Notify(player, "🧲 Magnet Lv " .. nextLvl .. "!", "big")
 		S.Progression.MarkDirty(player)
 		return true
 	end

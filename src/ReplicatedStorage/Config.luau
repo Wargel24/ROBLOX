@@ -112,6 +112,11 @@ Config.TutorialGift = 7
 Config.TutorialDrill = 8
 Config.TutorialDone = 10
 
+-- PARCOURS APRÈS LE PRESTIGE 1 (demande de l'auteur 2026-12-01) : tout a été remis à zéro, on guide le joueur
+-- vers ce qui est nouveau ou à refaire. data.tour : 0 = aucun, puis les étapes ci-dessous, `done` = fini.
+-- Textes de l'auteur : Do Research → Go Find Treasure → Buy an Upgrade → Buy a Drill → Go to Floor 1.
+Config.Tour = { research = 1, dig = 2, upgrade = 3, drill = 4, floor = 5, done = 6 }
+
 -- DÉPLACEMENT : sprint (Maj sur PC, bouton 🏃 sur téléphone), retour de l'auteur 2026-12-01
 Config.Move = { walkSpeed = 16, sprintSpeed = 30 }
 
@@ -160,7 +165,11 @@ Config.Museum = {
 	-- `visitorPay` (le quart) de la valeur de l'objet. visitorPay / visitorInterval = 1 : un Common rapporte toujours $1/s.
 	visitorInterval = 0.25, -- secondes entre deux visiteurs (avant bonus)
 	visitorPay = 0.25, -- part de la valeur d'un objet payée par un visiteur
-	maxVisibleVisitors = 12, -- par musée (les autres paient sans être affichés)
+	-- Visiteurs montrés dans le musée (les autres paient sans être affichés) : la foule grandit avec l'affluence
+	-- (demande de l'auteur 2026-12-01 : plus de monde dans le musée), voir Config.MuseumCrowd
+	crowdMin = 10,
+	crowdPerDouble = 6,
+	maxVisibleVisitors = 36,
 	visitorSpeed = 7,
 	wishInterval = 12,
 	wishReward = 50, -- secondes de revenu de l'artefact voulu (au rythme de base)
@@ -174,14 +183,20 @@ Config.Museum = {
 
 -- RÉCOLTE (demande de l'auteur 2026-12-01) : l'argent des visiteurs s'empile sur chaque trésor posé (étiquette
 -- « 💰 $X » au-dessus, « +$X/s » dessous) ; le joueur le ramasse en passant à moins de `radius` studs du trésor
--- (même étage). Aimant (payé en dollars du jeu, un seul achat, gardé au prestige) : le corps du joueur attire
--- l'argent de tous les trésors à moins de `magnetRadius` studs. Aimant géant (gamepass Robux, `giantGamepassId`,
+-- (même étage). Aimant (payé en dollars du jeu, 5 niveaux, remis à zéro au prestige ; demande de l'auteur
+-- 2026-12-01) : le corps du joueur attire l'argent de tous les trésors à moins de `magnet[n].radius` studs ;
+-- le dernier niveau (radius = 0) prend tout l'étage. Aimant géant (gamepass Robux, `giantGamepassId`,
 -- 0 = « Soon ») : tout l'étage du musée où se trouve le joueur.
 Config.Collect = {
 	radius = 7,
 	tick = 0.15, -- secondes entre deux vérifications côté serveur
-	magnetPrice = 5000,
-	magnetRadius = 22,
+	magnet = {
+		{ price = 1.5e3, radius = 11 },
+		{ price = 1.5e4, radius = 16 },
+		{ price = 1e6, radius = 22 },
+		{ price = 1e9, radius = 30 },
+		{ price = 1e12, radius = 0 }, -- tout l'étage
+	},
 	giantGamepassId = 0,
 	-- Prix affiché du gamepass (le vrai prix se règle sur le Creator Hub) : 80 Robux ≈ 0,99 € (plus petit pack de Robux)
 	giantPrice = 80,
@@ -225,23 +240,32 @@ Config.Elevator = { x = -30, z = 26, size = 8, useRange = 14 }
 -- entrent par la porte (`door`, case de la grille), visitent, puis repartent par la trappe du toit.
 -- Repère local du sol du musée (z < -30 = l'allée devant l'entrée). Serpentin de `lanes` rangées de `perLane`
 -- places, à droite de l'allée vu de la place ; la tête est à (headX, z0). Panneau des chiffres juste derrière.
+-- Plus de monde (demande de l'auteur 2026-12-01) : 3 rangées de 16, serrées, dans la cour de 15 studs.
 Config.Queue = {
-	maxPeople = 18,
-	perLane = 9,
-	spacing = 2.2,
+	maxPeople = 48,
+	perLane = 16,
+	spacing = 1.9,
 	headX = -10,
 	z0 = -33,
-	laneGap = 3.5,
+	laneGap = 3.4,
 	door = { x = 0, z = -28 },
-	refill = 0.4, -- secondes entre deux arrivées dans la file
+	refill = 0.15, -- secondes entre deux arrivées dans la file (plus vite que les visiteurs n'en sortent)
 }
--- Longueur de la file pour `vpm` visiteurs par minute : 240/min (le début) = 9 personnes (une rangée),
--- +3 à chaque doublement (pleine à 1 920/min)
+-- Longueur de la file pour `vpm` visiteurs par minute : 240/min (le début) = 16 personnes (une rangée),
+-- +5 à chaque doublement (pleine vers 20 000/min)
 function Config.QueueLength(vpm)
 	if not vpm or vpm <= 0 then
 		return 0
 	end
-	return math.clamp(math.floor(3 + 3 * math.log(vpm / 60, 2)), 1, Config.Queue.maxPeople)
+	return math.clamp(math.floor(6 + 5 * math.log(vpm / 60, 2)), 1, Config.Queue.maxPeople)
+end
+-- Nombre de visiteurs montrés en même temps dans le musée : 240/min = 22, +6 à chaque doublement (36 au plus)
+function Config.MuseumCrowd(vpm)
+	local M = Config.Museum
+	if not vpm or vpm <= 0 then
+		return 0
+	end
+	return math.clamp(math.floor(M.crowdMin + M.crowdPerDouble * math.log(vpm / 60, 2)), M.crowdMin, M.maxVisibleVisitors)
 end
 -- Place n° i de la file (1 = tête) : x, z dans le repère du sol du musée
 function Config.QueueSlot(i)
@@ -315,32 +339,29 @@ Config.Textures = {
 }
 
 -- FOREUSES de l'arrière-boutique (4 emplacements Backroom.DrillSlots.D1..D4, demande de l'auteur 2026-12-01).
--- Une foreuse débloquée commence Common (verte) ; chaque amélioration la fait passer à la rareté suivante
--- (jusqu'à Legendary). Elle sort une caisse de sa rareté (Common → Common Crate…) d'un monde débloqué tiré au hasard toutes les
+-- Rareté FIXE (décision de l'auteur 2026-12-01) : la foreuse n° i a la rareté n° i (1 = Common, 2 = Rare,
+-- 3 = Epic, 4 = Legendary) ; on la débloque au prix `unlock[i]`, elle ne s'améliore pas.
+-- Elle sort une caisse de sa rareté (Common → Common Crate…) d'un monde débloqué tiré au hasard toutes les
 -- `interval[rang]` secondes, posée en pile devant elle (au plus `stock` caisses : elle continue de tourner
 -- quand le joueur est AFK ou hors ligne). Le joueur ramasse la pile avec l'invite « Collect » posée dessus
--- (vers son sac, au plus `maxBag` caisses). Prix : `unlock[i]` pour la débloquer, × `upgradeMult[rang]` pour l'améliorer.
--- Les foreuses sont remises à zéro au prestige.
+-- (vers son sac, au plus `maxBag` caisses). Les foreuses sont remises à zéro au prestige.
 Config.Drills = {
 	count = 4,
-	-- Prix étalés jusqu'au prestige 3 (demande de l'auteur 2026-12-01 : les 4 foreuses Legendary vers le prestige 3 ;
-	-- simulation v4, joueur moyen : 6 h) ; la dernière amélioration coûte 1e12 × 3e9 = $3 Sextillion
-	unlock = { 1200, 1e6, 1e9, 1e12 },
-	upgradeMult = { 100, 1e5, 3e9 }, -- Common→Rare, Rare→Epic, Epic→Legendary
+	-- Prix (retour de l'auteur 2026-12-01 : au début du prestige 2, 2 Rare et bientôt une Epic, deux fois trop fort).
+	-- Simulation v4 : voir docs/JOURNAL_V2.md
+	unlock = { 1200, 1e15, 1e19, 1e24 },
 	interval = { 90, 120, 150, 180 },
 	crate = { Common = "Basic", Rare = "Rare", Epic = "Epic", Legendary = "Legendary" },
 	maxBag = 25,
 	stock = 6, -- caisses empilées devant une foreuse au plus (2 × 2 au sol, 2 par-dessus, à gauche du pupitre)
 }
 
--- Prix pour débloquer (rank 0) ou améliorer (rank 1..3) la foreuse n° i ; nil = déjà Legendary
+-- Prix pour débloquer la foreuse n° i (rank 0) ; nil = déjà débloquée (pas d'amélioration)
 function Config.DrillCost(i, rank)
-	local D = Config.Drills
-	local base = D.unlock[i]
-	if not base or rank >= #Config.RarityOrder then
+	if rank and rank > 0 then
 		return nil
 	end
-	return rank == 0 and base or base * D.upgradeMult[rank]
+	return Config.Drills.unlock[i]
 end
 
 -- OUVRIERS (décision de l'auteur 2026-12-01) : ils se débloquent avec le monde `unlockRegion` (plus de point dans

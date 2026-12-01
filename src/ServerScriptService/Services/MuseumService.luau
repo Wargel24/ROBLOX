@@ -464,6 +464,26 @@ function Museum.SpawnCharacter(player, character)
 	end
 end
 
+-- Déplace un personnage. S'il est assis, on le lève d'abord (soudure du siège retirée) : un siège
+-- soudé au personnage, même ancré, partirait avec lui (bug du canapé de la zone gaming, 2026-12-01).
+function Museum.MoveCharacter(char, cf)
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local seat = hum and hum.SeatPart
+	if seat then
+		for _, w in seat:GetChildren() do
+			if w:IsA("JointInstance") or w:IsA("WeldConstraint") then
+				if w.Part1 and w.Part1:IsDescendantOf(char) then
+					w:Destroy()
+				end
+			end
+		end
+		hum.Sit = false
+		-- (le temps que le client reprenne la main sur son personnage, sinon il le renvoie au canapé)
+		task.wait(0.15)
+	end
+	char:PivotTo(cf)
+end
+
 -- Destination de la barre de téléportation ("dig" | "museum" | "shops"), ou nil si inconnue
 function Museum.TeleportTarget(player, where)
 	if where == "museum" then
@@ -520,7 +540,7 @@ function Museum.TeleportTarget(player, where)
 		local lp = look and look:IsA("BasePart") and look.Position or (gift:GetPivot().Position)
 		return CFrame.lookAt(part.Position, Vector3.new(lp.X, part.Position.Y, lp.Z))
 	elseif where == "drill" or where == "crates" or string.match(where, "^drill:%d$") then
-		-- Notifications « New Drill! » / « Drill Upgrade! » / « Crate Ready! » (client) : à côté de la foreuse
+		-- Notifications « New Drill! » / « Crate Ready! » (client) : à côté de la foreuse
 		-- (« drill:<n> » = la foreuse n, « drill » = la prochaine à débloquer) ou devant la première caisse
 		-- prête, à l'arrière de SON musée. Le serveur choisit l'endroit.
 		local plot = playerPlot[player]
@@ -945,7 +965,7 @@ local function updateQueue(player, plot, data)
 	local vpm = next(data.placed) ~= nil and 60 / S.Progression.VisitorInterval(data) or 0
 	local want = Config.QueueLength(vpm)
 	local now = os.clock()
-	if #q < want and now - (queueLast[plot] or 0) >= Config.Queue.refill then
+	if #q < want and now - (queueLast[plot] or 0) >= Config.Queue.refill * 0.9 then
 		queueLast[plot] = now
 		-- arrive de la place (bord du terrain), passe devant la file et prend la dernière place
 		local i = #q + 1
@@ -1051,7 +1071,7 @@ local function spawnVisitor(player, plot, count)
 	for _, uid in upper do
 		payAt(player, uid, count)
 	end
-	if #list >= Config.Museum.maxVisibleVisitors or #ground == 0 then
+	if #list >= Config.MuseumCrowd(60 / S.Progression.VisitorInterval(data)) or #ground == 0 then
 		-- Visiteurs « invisibles » : ils paient quand même
 		for _, uid in ground do
 			payAt(player, uid, count)
@@ -1196,7 +1216,7 @@ function Museum.Start()
 	-- File d'attente : elle grandit ou raccourcit avec l'affluence
 	task.spawn(function()
 		while true do
-			task.wait(0.3)
+			task.wait(Config.Queue.refill)
 			for player, plot in playerPlot do
 				local data = S.Data.Get(player)
 				if data then
@@ -1301,7 +1321,7 @@ function Museum.Start()
 			return false
 		end
 		lastTeleport[player] = now
-		char:PivotTo(cf + Vector3.new(0, 4, 0))
+		Museum.MoveCharacter(char, cf + Vector3.new(0, 4, 0))
 		return true
 	end
 
@@ -1337,7 +1357,13 @@ function Museum.Start()
 		-- On sort de l'ascenseur tourné vers le centre de l'étage
 		local from = Museum.FloorCFrame(plot, floor, E.x, E.z).Position + Vector3.new(0, 3.5, 0)
 		local center = Museum.FloorCFrame(plot, floor, 0, 0).Position + Vector3.new(0, 3.5, 0)
-		char:PivotTo(CFrame.lookAt(from, center))
+		Museum.MoveCharacter(char, CFrame.lookAt(from, center))
+		-- Parcours après le prestige 1 : « Go to Floor 1 » fait (dans son propre musée)
+		local data = S.Data.Get(player)
+		if data and owner == player and floor >= 1 and data.tour == Config.Tour.floor then
+			data.tour = Config.Tour.done
+			S.Progression.MarkDirty(player)
+		end
 		return true
 	end
 

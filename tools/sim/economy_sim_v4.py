@@ -83,7 +83,6 @@ for _id in ("ticket", "flow"):
         UPGRADE_MIN_PRESTIGE[_id] = int(_m.group(4))
 _dr = _block(r"Config\.Drills")
 DRILLS.update(unlock=_nums(re.search(r"unlock = \{([^}]*)\}", _dr).group(1)),
-              upMult=_nums(re.search(r"upgradeMult = \{([^}]*)\}", _dr).group(1)),
               interval=_nums(re.search(r"interval = \{([^}]*)\}", _dr).group(1)))
 PRACTICE["tiers"] = [(float(g), float(pr)) for g, pr in re.findall(r'\{ name = "[^"]+", gain = ([\d.e]+), price = ([\d.e]+)', CONFIG)]
 _wk = re.search(r"Config\.Workers = \{ max = (\d+), unlockRegion = (\d+), costs = \{([^}]*)\}", CONFIG)
@@ -631,27 +630,12 @@ class Player:
             self.money -= MAGNET_PRICE
             self.magnet = True
             self.mark("Aimant")
-        while True:  # foreuses : débloquer la suivante ou améliorer la moins chère
-            opts = []
-            if len(self.drills) < 4:
-                opts.append((DRILLS["unlock"][len(self.drills)], None))
-            for i, d in enumerate(self.drills):
-                if d[0] < 4:
-                    opts.append((DRILLS["unlock"][i] * DRILLS["upMult"][d[0] - 1], i))
-            if not opts:
-                break
-            cost, i = min(opts, key=lambda o: o[0])
-            if self.money < cost:
-                break
-            self.money -= cost
-            if i is None:
-                self.drills.append([1, self.clock + DRILLS["interval"][0], []])
-                if len(self.drills) == 4:
-                    self.mark("4 foreuses" + self.suffix())
-            else:
-                self.drills[i][0] += 1
-                if all(d[0] == 4 for d in self.drills) and len(self.drills) == 4:
-                    self.mark("4 foreuses Legendary" + self.suffix())
+        # foreuses : rareté fixe (n° i = rang i), seulement à débloquer, dans l'ordre
+        while len(self.drills) < 4 and self.money >= DRILLS["unlock"][len(self.drills)]:
+            self.money -= DRILLS["unlock"][len(self.drills)]
+            n = len(self.drills) + 1
+            self.drills.append([n, self.clock + DRILLS["interval"][n - 1], []])
+            self.mark(f"Foreuse {n} ({ORDER[n - 1]})" + self.suffix())
         e = self.eff()
         while e["workers"] and self.workers < WORKERS["max"]:
             c = (WORKERS["costs"][self.workers] if WORKERS["costs"]

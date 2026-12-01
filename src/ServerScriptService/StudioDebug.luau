@@ -7,12 +7,13 @@
 		earn [n]                         gagne n comme en jeu (compte pour le seuil du prestige)
 		skipTutorial                     termine le tutoriel
 		tutorial n                       saute à l'étape n du tutoriel (0 à Config.TutorialDone)
+		tour n                           étape n du parcours après le prestige 1 (0 à Config.Tour.done)
 		box "Basic"|"Rare"|"Epic"|"Legendary"
 		state                            données du joueur en JSON
 		reset                            données neuves (comme un nouveau joueur)
 		floors n                         n étages en plus (niveau de renaissance, 0 à 20)
 		teleport "museum"|"dig"|"shops"  déplace le personnage
-		drill (n)                        débloque / améliore la foreuse n° n (comme son panneau)
+		drill (n)                        débloque la foreuse n° n (comme son panneau ; rareté fixe n° n)
 		readyDrills                      les foreuses sortent leur caisse tout de suite
 		selftest                         vérifie les invariants serveur (fouille comprise), renvoie un rapport
 		digTest                          joue des fouilles sans joueur dans chaque monde → PASS/FAIL + coups par fouille
@@ -21,7 +22,7 @@
 		                                 verrou d'un autre serveur, verrou perdu…) → PASS/FAIL
 		readyBoxes                       termine le minuteur de toutes les box déposées
 		item "<id>"                      donne un objet (comme s'il sortait d'une box)
-		magnet (false)                   donne (retire) l'aimant payé en dollars
+		magnet (n | false)               aimant payé en dollars au niveau n (1 à 5 ; false = 0)
 		giantMagnet (false)              donne (retire) l'aimant géant sans gamepass
 		bank [n]                         ajoute n dollars à ramasser sur chaque trésor posé
 ]]
@@ -111,8 +112,7 @@ local function checkPlayer(S, player, override)
 	for key, d in type(data.drills) == "table" and data.drills or {} do
 		local i = tonumber(key)
 		check(i ~= nil and i >= 1 and i <= Config.Drills.count and i == math.floor(i), "foreuse inconnue : " .. tostring(key))
-		check(type(d) == "table" and isNumber(d.rank) and d.rank >= 1 and d.rank <= #Config.RarityOrder and d.rank == math.floor(d.rank),
-			"rareté de foreuse invalide : " .. tostring(key))
+		check(type(d) == "table" and d.rank == i, "rareté de foreuse invalide (la n° i a la rareté n° i) : " .. tostring(key))
 		check(type(d) == "table" and isNumber(d.at), "minuteur de foreuse invalide : " .. tostring(key))
 		local stock = type(d) == "table" and d.crates
 		check(stock == nil or (type(stock) == "table" and #stock <= Config.Drills.stock), "pile de foreuse invalide : " .. tostring(key))
@@ -215,6 +215,7 @@ local function checkPlayer(S, player, override)
 
 	count()
 	check(isNumber(data.tutorial) and data.tutorial >= 0 and data.tutorial <= Config.TutorialDone, "étape de tutoriel invalide : " .. tostring(data.tutorial))
+	check(isNumber(data.tour) and data.tour >= 0 and data.tour <= Config.Tour.done and data.tour == math.floor(data.tour), "étape du parcours après prestige invalide : " .. tostring(data.tour))
 
 	count()
 	local plot = S.Museum.GetPlot(player)
@@ -474,6 +475,8 @@ return function(S)
 			data.tutorial = Config.TutorialDone
 		elseif cmd == "tutorial" then
 			data.tutorial = math.clamp(math.floor(tonumber(value) or 0), 0, Config.TutorialDone) -- saute à une étape
+		elseif cmd == "tour" then
+			data.tour = math.clamp(math.floor(tonumber(value) or 0), 0, Config.Tour.done) -- étape du parcours après prestige
 		elseif cmd == "box" then
 			if not BOX_KINDS[value or "Basic"] then
 				return "type de box inconnu : " .. tostring(value)
@@ -520,7 +523,9 @@ return function(S)
 			end
 			data.currentRegion = n
 		elseif cmd == "magnet" then
-			data.magnet = value ~= false -- (false : le retire)
+			-- niveau 0 à 5 (true = 1, false = 0)
+			local lv = value == false and 0 or (tonumber(value) or 1)
+			data.magnet = math.clamp(math.floor(lv), 0, #Config.Collect.magnet)
 		elseif cmd == "giantMagnet" then
 			S.Collect.SetGiant(player, value ~= false)
 		elseif cmd == "bank" then
@@ -545,7 +550,7 @@ return function(S)
 			if not cf or not char then
 				return "destination ou personnage introuvable : " .. tostring(value)
 			end
-			char:PivotTo(cf + Vector3.new(0, 4, 0))
+			S.Museum.MoveCharacter(char, cf + Vector3.new(0, 4, 0))
 			return "ok"
 		else
 			return "commande inconnue : " .. tostring(cmd)

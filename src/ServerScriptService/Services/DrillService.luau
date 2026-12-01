@@ -1,13 +1,13 @@
 --[[
 	DrillService : les 4 foreuses de l'arrière-boutique (Backroom.DrillSlots.D1..D4).
-	Une foreuse se débloque avec de l'argent, commence Common (verte) et s'améliore rareté par rareté
-	jusqu'à Legendary. Elle sort régulièrement une caisse de sa rareté et l'empile devant elle (au plus
+	Une foreuse se débloque avec de l'argent ; sa rareté est fixe (la n° i a la rareté n° i : Common, Rare,
+	Epic, Legendary ; plus d'amélioration, décision de l'auteur 2026-12-01). Elle sort régulièrement une caisse de sa rareté et l'empile devant elle (au plus
 	Config.Drills.stock) : elle tourne même quand le joueur est AFK ou hors ligne (rattrapage à l'arrivée).
 	Chaque caisse vient d'un monde débloqué tiré au hasard. Le joueur ramasse la pile en appuyant sur
 	l'invite « Collect » posée dessus (vers son sac, au plus Config.Drills.maxBag).
 	Rendu : un portique, la foreuse (modèle ReplicatedStorage.ItemModels.drill) pointée dans un trou et
 	tournée par un moteur (HingeConstraint, rien à animer côté client), de la terre qui gicle, et un panneau
-	devant (rareté, production, prix) avec un ProximityPrompt sur le côté pour débloquer / améliorer, et un
+	devant (rareté, production, prix) avec un ProximityPrompt sur le côté pour débloquer, et un
 	minuteur 3D (BillboardGui) devant la foreuse : temps avant la prochaine caisse.
 	Données : data.drills["1".."4"] = { rank, at, crates = { {k, r}… } } (Config.Drills), remises à zéro au prestige.
 ]]
@@ -345,8 +345,10 @@ local function renderSlot(slot, data)
 	local prompt = rig.PromptSpot.BuyPrompt
 	local timer = rig.TimerSpot.Timer
 	sg.Title.Text = "⚙️ DRILL " .. i
-	sg.Rarity.Text = rarity and string.upper(rarity.name) or "🔒 LOCKED"
-	sg.Rarity.TextColor3 = color
+	-- rareté de l'emplacement, affichée même verrouillée (le joueur voit ce qu'il va débloquer)
+	local slotRarity = Config.Rarity[Config.RarityOrder[i]]
+	sg.Rarity.Text = rarity and string.upper(rarity.name) or ("🔒 " .. string.upper(slotRarity and slotRarity.name or "LOCKED"))
+	sg.Rarity.TextColor3 = rarity and color or (slotRarity and slotRarity.color or color)
 	if not data then
 		if rig:FindFirstChild("PileSpot") then
 			rig.PileSpot.PickupPrompt.Enabled = false
@@ -374,25 +376,23 @@ local function renderSlot(slot, data)
 		timer.Crate.Text = full and ("📦 %d/%d"):format(#stored, Config.Drills.stock) or crate.name
 	end
 	if not crate then
-		local first = Config.Boxes[Config.Drills.crate.Common]
-		sg.Info.Text = ("Finds a %s every %s"):format(first.name, fmtTime(Config.Drills.interval[1]))
+		local first = slotRarity and Config.Boxes[Config.Drills.crate[slotRarity.name]]
+		sg.Info.Text = first and ("Finds a %s every %s"):format(first.name, fmtTime(Config.Drills.interval[i])) or ""
 	elseif full then
 		sg.Info.Text = ("📦 %d/%d FULL"):format(#stored, Config.Drills.stock)
 	else
 		sg.Info.Text = ("%s in %s"):format(crate.name, fmtTime(d.at - os.time()))
 	end
 	local cost = Config.DrillCost(i, rank)
-	sg.Button.Visible = true
+	sg.Button.Visible = cost ~= nil -- débloquée : plus de bouton (pas d'amélioration)
 	if cost then
 		local can = data.money >= cost
 		sg.Button.BackgroundColor3 = can and Color3.fromRGB(60, 200, 60) or Color3.fromRGB(200, 60, 60)
-		sg.Button.Price.Text = (rank == 0 and "UNLOCK $%s" or "UPGRADE $%s"):format(Config.Format(cost))
+		sg.Button.Price.Text = ("UNLOCK $%s"):format(Config.Format(cost))
 		prompt.Enabled = true
 		-- Texte court : l'invite tient entre deux pupitres (le prix est écrit sur le panneau)
-		prompt.ActionText = rank == 0 and "Unlock" or "Upgrade"
+		prompt.ActionText = "Unlock"
 	else
-		sg.Button.BackgroundColor3 = Color3.fromRGB(255, 180, 0)
-		sg.Button.Price.Text = "MAX ✔"
 		prompt.Enabled = false
 	end
 end
@@ -403,7 +403,7 @@ function Drill.Render(plot, data)
 	end
 end
 
--- Débloque (rang 0 → 1) ou améliore la foreuse n° i du joueur
+-- Débloque la foreuse n° i du joueur, directement à sa rareté (rang i)
 function Drill.Buy(player, i, slot)
 	local data = S.Data.Get(player)
 	if not data or typeof(i) ~= "number" or not Config.Drills.unlock[i] then
@@ -431,17 +431,13 @@ function Drill.Buy(player, i, slot)
 		return false
 	end
 	data.money -= cost
-	rank += 1
-	if d then
-		d.rank = rank
-	else
-		data.drills[key] = { rank = rank, at = os.time() + Config.Drills.interval[rank], crates = {} }
-	end
+	rank = i
+	data.drills[key] = { rank = rank, at = os.time() + Config.Drills.interval[rank], crates = d and d.crates or {} }
 	if i == 1 and data.tutorial == Config.TutorialDrill then
 		data.tutorial = Config.TutorialDrill + 1 -- étape suivante : re-creuser (dernière du tutoriel)
 	end
 	local name = Config.RarityOrder[rank]
-	S.Progression.Notify(player, rank == 1 and "⚙️ Drill unlocked! It will find crates for you" or ("⚙️ Drill upgraded: %s!"):format(name), "big")
+	S.Progression.Notify(player, ("⚙️ %s Drill unlocked! It will find crates for you"):format(name), "big")
 	Drill.Render(plot, data)
 	S.Progression.MarkDirty(player)
 	return true
@@ -454,6 +450,11 @@ function Drill.Tick(player, data)
 	local found = 0
 	for key, d in data.drills do
 		d.crates = d.crates or {}
+		-- anciennes sauvegardes (foreuses améliorables) : rareté ramenée à celle de l'emplacement
+		local slotRank = tonumber(key)
+		if slotRank and Config.RarityOrder[slotRank] and d.rank ~= slotRank then
+			d.rank = slotRank
+		end
 		local kind = Config.Drills.crate[Config.RarityOrder[d.rank]]
 		local interval = Config.Drills.interval[d.rank]
 		while kind and now >= d.at and #d.crates < Config.Drills.stock do

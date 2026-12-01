@@ -1300,3 +1300,22 @@ pas d'icône au-dessus du totem ✅ ; Do Research : projecteur sur le compteur �
 Open the Crate : caisse en main (case 1, Place / Cancel), tracé de 10 flèches ✅ ; inactif : GO PRACTICE! / GO DIG! en
 alternance toutes les 7 à 10 s, COLLECT MONEY! quand de l'argent attend ✅ ; pastille « Lv 1 » / « Lv 2 » à l'écran ✅ ;
 pas d'erreur de script. Non vérifié : téléphone, bouton GO de GO PRACTICE! (téléport dans le cercle du canapé).
+
+### 2026-12-01 — Foreuses : rareté fixe, plus d'amélioration, prix revus
+
+Retour de l'auteur : au début du prestige 2, 2 foreuses Rare très vite et bientôt une Epic : au moins deux fois trop fort.
+
+| Avant | Maintenant |
+|---|---|
+| Chaque foreuse commence Common et s'améliore jusqu'à Legendary (`upgradeMult`) | Rareté fixe : D1 Common, D2 Rare, D3 Epic, D4 Legendary ; on les débloque seulement (`Config.Drills.unlock`) |
+| Prix $1.2K / $1M / $1B / $1T (+ améliorations) | $1.2K / $1Qa (1e15) / $10Qi (1e19) / $1Sp (1e24) |
+
+Anciennes sauvegardes : la rareté est ramenée à celle de l'emplacement (`Drill.Tick`). Pupitre verrouillé : « 🔒 RARE »
+dans la couleur de la rareté + « Finds a Rare Crate every 2:00 » ; débloquée : plus de bouton. Notification : « NEW DRILL! /
+Rare Drill » seulement (plus de « DRILL UPGRADE! »). Selftest : rang = numéro de l'emplacement.
+
+Simulation v4 (12 joueurs, joueur moyen) : avant le P2, seulement la Common ; P2 à 1 h 12 (inchangé) ; Rare 20 min après le P2
+(1 h 33) ; Epic à 4 h 04 (avant le monde 5) ; P3 à 7 h 49 (+15 min) ; Legendary après le P3 (8 h 45). Joueur actif : Rare à 1 h 09,
+Epic 3 h 19, Legendary 7 h 21. Avant : 4 foreuses dès 35 min (P1), 4 Legendary à 5 h.
+Tests (Play, Studio) : déblocage des 4 (rang 1 à 4, argent retiré au bon prix), 2e achat refusé, pupitres verrouillés « 🔒 EPIC » /
+« 🔒 LEGENDARY », selftest et selftestBroken PASS, pas d'erreur de script.

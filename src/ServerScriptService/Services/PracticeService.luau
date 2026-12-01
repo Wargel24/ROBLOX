@@ -85,6 +85,7 @@ local function buildSetup(plot, t)
 	seat.Anchored = true
 	seat.Size = Vector3.new(2.6, 0.4, 2.4)
 	seat.CFrame = c * CFrame.new(0, 2.15, -0.3)
+	seat:SetAttribute("Home", seat.CFrame) -- (remis là s'il est emporté, voir step)
 	seat.Transparency = 1
 	seat.CanCollide = false
 	seat.Parent = m
@@ -308,6 +309,21 @@ local function step()
 		end
 		updateLabels(plot, data)
 		local seat = setup and setup:FindFirstChild("PracticeSeat")
+		-- Siège emporté loin du canapé (personnage déplacé alors qu'il était assis) : on le lève et on
+		-- remet le siège à sa place, sinon le cercle rassoit le joueur là où le siège est parti
+		local home = seat and seat:GetAttribute("Home")
+		if home and (seat.Position - home.Position).Magnitude > 1 then
+			for _, w in seat:GetChildren() do
+				if w:IsA("JointInstance") then
+					w:Destroy()
+				end
+			end
+			local occ = seat.Occupant
+			if occ then
+				occ.Sit = false
+			end
+			seat.CFrame = home
+		end
 		local char = player and player.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")

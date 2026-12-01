@@ -54,6 +54,7 @@ local function defaultData()
 		upgrades = { ticket = 0, flow = 0 }, -- niveaux du stand Upgrades (remis à zéro au prestige)
 		runEarned = 0, -- argent gagné depuis le dernier prestige (seuil du prestige)
 		tutorial = 0,
+		tour = 0, -- parcours guidé après le prestige 1 (Config.Tour)
 		tutorialV = 6, -- v6 : 10 étapes, « Buy an Upgrade » retirée (v5 : 11 étapes, « Collect Money » en 7 ; v4 : 10 = terminé ; v3 : 8 ; v2 : 7 ; avant : 5)
 		practice = { points = 0, tier = 1 }, -- zone gaming : points de chance gagnés sur le canapé, niveau de l'installation (gardés au prestige)
 		collections = {}, -- ["1"] = true
@@ -64,7 +65,7 @@ local function defaultData()
 		-- visitors/earned : classements ; crates = caisses sorties du sable ; rareGift = caisse Rare garantie reçue
 		stats = { digs = 0, opened = 0, visitors = 0, earned = 0, crates = 0, rareGift = false },
 		likes = 0, -- likes reçus par le musée (classement)
-		magnet = false, -- aimant de récolte acheté en dollars (gardé au prestige)
+		magnet = 0, -- niveau de l'aimant de récolte acheté en dollars (0 à 5, remis à zéro au prestige)
 	}
 end
 
@@ -407,6 +408,11 @@ function Data.Load(player)
 		data = reconcile(migrate(loaded), defaultData())
 		fixDeposits(data)
 		fixPlaced(data)
+		-- Aimant : ancien achat unique (true) = niveau 1 des 5 niveaux
+		if type(data.magnet) ~= "number" then
+			data.magnet = data.magnet == true and 1 or 0
+		end
+		data.magnet = math.clamp(math.floor(data.magnet), 0, #Config.Collect.magnet)
 		if not hadSeen then
 			-- Ancienne partie : tout ce qui est déjà trouvé compte comme vu (pas de pluie de « ! »)
 			for id in data.artifacts do

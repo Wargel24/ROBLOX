@@ -312,6 +312,21 @@ function Progression.CheckTutorial(data)
 	if data.tutorial == Config.TutorialDrill and data.drills["1"] then
 		data.tutorial = Config.TutorialDrill + 1
 	end
+	-- Parcours après le prestige 1 : chaque étape faite (même dans le désordre) passe à la suivante.
+	-- « Go to Floor 1 » avance dans la remote Elevator (MuseumService).
+	local T = Config.Tour
+	if data.tour == T.research and next(data.nodes) ~= nil then
+		data.tour = T.dig
+	end
+	if data.tour == T.dig and next(data.placed) ~= nil then
+		data.tour = T.upgrade
+	end
+	if data.tour == T.upgrade and ((data.upgrades.ticket or 0) + (data.upgrades.flow or 0)) > 0 then
+		data.tour = T.drill
+	end
+	if data.tour == T.drill and data.drills["1"] then
+		data.tour = T.floor
+	end
 end
 
 function Progression.BuildState(player, data)
@@ -360,6 +375,7 @@ function Progression.BuildState(player, data)
 		prestige = data.prestige,
 		workers = data.workers,
 		tutorial = data.tutorial,
+		tour = data.tour,
 		currentRegion = data.currentRegion,
 		regions = data.regions,
 		nodes = data.nodes,
@@ -379,7 +395,7 @@ function Progression.BuildState(player, data)
 		income = Progression.IncomePerSecond(data) * S.Museum.GetBoost(player),
 		boostLeft = S.Museum.GetBoostLeft(player),
 		bank = bank,
-		magnet = data.magnet == true,
+		magnet = data.magnet or 0,
 		giantMagnet = S.Collect.HasGiant(player),
 		daily =(function()
 			local day, ready, left = Progression.DailyStatus(data)
@@ -555,6 +571,7 @@ local function doPrestige(player, data)
 	data.nodes = {}
 	data.research = P.research
 	data.drills = {}
+	data.magnet = 0
 	data.money = 0
 	data.artifacts = {}
 	data.seen = {}
@@ -569,6 +586,9 @@ local function doPrestige(player, data)
 	data.pity = 0
 	data.upgrades = { ticket = 0, flow = 0 }
 	data.runEarned = 0
+	if data.prestige == 1 then
+		data.tour = Config.Tour.research -- 1er prestige : parcours guidé vers ce qui est nouveau ou à refaire
+	end
 	-- conservés : permis, collections, caisses connues du Crate Shop, tutoriel, DAYPASS ; un étage de plus
 end
 

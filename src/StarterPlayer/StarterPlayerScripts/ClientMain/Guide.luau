@@ -463,18 +463,18 @@ local function notices(st)
 			icon = { img = icon }, color = UIKit.Vivid.green, tp = "crates", near = zone and zone.Position,
 		})
 	end
-	-- Foreuse à débloquer ou à améliorer (la première payable)
+	-- Foreuse à débloquer (la première payable ; rareté fixe : la n° i a la rareté n° i, pas d'amélioration)
 	for i = 1, Config.Drills.count do
 		local d = st.drills and st.drills[tostring(i)]
 		local rank = d and d.rank or 0
 		local cost = Config.DrillCost(i, rank)
 		if cost and st.money >= cost then
-			local rar = Config.Rarity[Config.RarityOrder[rank + 1]]
+			local rar = Config.Rarity[Config.RarityOrder[i]]
 			local slot = back and back:FindFirstChild("DrillSlots") and back.DrillSlots:FindFirstChild("D" .. i)
 			table.insert(list, {
-				key = ("drill:%d:%d"):format(i, rank), title = rank == 0 and "NEW DRILL!" or "DRILL UPGRADE!",
-				sub = rank == 0 and "YOU CAN NOW UNLOCK" or "YOU CAN NOW UPGRADE",
-				name = rank == 0 and ("Drill " .. i) or ("Drill %d ▶ %s"):format(i, rar and rar.name or "?"),
+				key = ("drill:%d:%d"):format(i, rank), title = "NEW DRILL!",
+				sub = "YOU CAN NOW UNLOCK",
+				name = ("%s Drill"):format(rar and rar.name or ("#" .. i)),
 				cost = "$" .. Config.Format(cost), icon = { e = "⚙️" }, color = rar and rar.color or UIKit.Vivid.orange,
 				tp = "drill:" .. i, near = slot and slot.Position,
 			})

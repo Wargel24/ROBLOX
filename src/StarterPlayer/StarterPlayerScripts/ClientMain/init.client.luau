@@ -375,7 +375,7 @@ local storeBtn = iconButton("🛒", "Store", shopRow, UIKit.Vivid.gold, { Layout
 
 -- AIMANTS (demande de l'auteur 2026-12-01) : à côté de Store, au-dessus de l'argent.
 -- 🧲 payé en dollars du jeu (prix affiché, « ON » une fois acheté) ; 🧲 géant en Robux (gamepass, « Soon » sans id).
-local magnetBtn = iconButton("🧲", "$" .. Config.Format(Config.Collect.magnetPrice), shopRow, UIKit.Vivid.green, { LayoutOrder = 3, Size = UDim2.fromScale(0.21, 1) })
+local magnetBtn = iconButton("🧲", "$" .. Config.Format(Config.Collect.magnet[1].price), shopRow, UIKit.Vivid.green, { LayoutOrder = 3, Size = UDim2.fromScale(0.21, 1) })
 local giantBtn = iconButton("🧲", Config.Collect.giantGamepassId > 0 and (Config.Collect.giantPrice .. " R$") or "Soon", shopRow, UIKit.Vivid.purple, { LayoutOrder = 4, Size = UDim2.fromScale(0.21, 1) })
 giantBtn.Icon.Size = UDim2.fromScale(0.95, 0.8) -- (aimant plus gros : il couvre tout l'étage)
 
@@ -570,6 +570,21 @@ function C.totalBoxes(st)
 	return t
 end
 
+-- Prix de l'amélioration du stand Upgrades la moins chère (nil avant le prestige qui les ouvre)
+function C.cheapestUpgrade(st)
+	local best
+	for _, id in Config.UpgradeOrder do
+		local level = st.upgrades and st.upgrades[id] or 0
+		if (st.prestige or 0) >= (Config.Upgrades[id].minPrestige or 0) and level < Config.UpgradeMaxLevel then
+			local cost = Config.UpgradeCost(id, level)
+			if not best or cost < best then
+				best = cost
+			end
+		end
+	end
+	return best
+end
+
 -- Un seul signal fort à la fois
 local function nextAction(st)
 	local t = st.tutorial
@@ -602,6 +617,20 @@ local function nextAction(st)
 	end
 	if C.totalBoxes(st) > 0 and st.deposits < (st.depositMax or Config.Deposit.max) then
 		return "box"
+	end
+	-- Parcours après le prestige 1 (Config.Tour) : pas encore de quoi payer → ramasser l'argent des trésors
+	local T, tour = Config.Tour, st.tour or 0
+	if tour == T.research and C.affordableNode(st) then
+		return "research"
+	elseif tour == T.upgrade or tour == T.drill then
+		local cost = tour == T.upgrade and C.cheapestUpgrade(st) or Config.DrillCost(1, 0)
+		if cost and st.money >= cost then
+			return tour == T.upgrade and "upgrade" or "drill"
+		elseif (st.bank or 0) >= 1 then
+			return "collect"
+		end
+	elseif tour == T.floor then
+		return "floor"
 	end
 	local drill1 = st.drills and st.drills["1"]
 	if not drill1 and st.money >= (Config.DrillCost(1, 0) or math.huge) then
@@ -716,6 +745,29 @@ local function tutorialPicto(st)
 		return { { t = "Claim the Gift" }, { e = "🎁" } } -- (textes de l'auteur 2026-12-01)
 	elseif t == Config.TutorialDrill then
 		return { { t = "Buy a Drill" }, { e = "⚙️" } }
+	end
+	-- Parcours après le prestige 1 (textes de l'auteur 2026-12-01) : Do Research → Go Find Treasure (puis
+	-- Open the Crate / Place the Treasure tant qu'il y a une caisse ou un trésor en main) → Buy an Upgrade →
+	-- Buy a Drill → Go to Floor 1
+	local T, tour = Config.Tour, st.tour or 0
+	if t >= Config.TutorialDone and tour >= T.research and tour < T.done then
+		if tour == T.research then
+			return { { t = "Do Research" }, { e = "🔬" } }
+		elseif tour == T.dig then
+			if #st.inventory > 0 then
+				local id = st.inventory[1]
+				return { { t = "Place the Treasure" }, (id and UIKit.icon(id)) and { img = id } or { img = "hud_museum" } }
+			elseif C.totalBoxes(st) > 0 or (st.deposits or 0) > 0 then
+				return { { t = "Open the Crate" }, { img = crateIcon(st) } }
+			end
+			return { { t = "Go Find Treasure" }, { img = CHEST } }
+		elseif tour == T.upgrade then
+			return { { t = "Buy an Upgrade" }, { e = "⬆️" } }
+		elseif tour == T.drill then
+			return { { t = "Buy a Drill" }, { e = "⚙️" } }
+		elseif tour == T.floor then
+			return { { t = "Go to Floor 1" }, { e = "🛗" } }
+		end
 	end
 	return nil
 end
@@ -915,10 +967,12 @@ local function refreshHud(st)
 	showButton(magnetBtn, t >= TUTORIAL_STEPS)
 	-- Aimant géant caché tant que le gamepass n'existe pas (retour de l'auteur 2026-12-01 : pas de bouton « Soon »)
 	showButton(giantBtn, t >= TUTORIAL_STEPS and (Config.Collect.giantGamepassId > 0 or st.giantMagnet == true))
-	magnetBtn.Caption.Text = st.magnet and "ON" or ("$" .. Config.Format(Config.Collect.magnetPrice))
+	-- Aimant à 5 niveaux : prix du niveau suivant, « MAX » au dernier
+	local nextMagnet = Config.Collect.magnet[(st.magnet or 0) + 1]
+	magnetBtn.Caption.Text = nextMagnet and ("$" .. Config.Format(nextMagnet.price)) or "MAX"
 	giantBtn.Caption.Text = st.giantMagnet and "ON" or (Config.Collect.giantGamepassId > 0 and (Config.Collect.giantPrice .. " R$") or "Soon")
-	-- (l'aimant payable bat dès qu'on peut se l'offrir)
-	UIKit.pulse(magnetBtn, not st.magnet and st.money >= Config.Collect.magnetPrice)
+	-- (l'aimant payable bat dès qu'on peut s'offrir le niveau suivant)
+	UIKit.pulse(magnetBtn, nextMagnet ~= nil and st.money >= nextMagnet.price)
 	topBar.Visible = t >= 1
 
 	refreshWorldIcons(st)
@@ -932,7 +986,11 @@ local function refreshHud(st)
 	indexBadge.Visible = unseen > 0
 	indexBadge.Text = tostring(unseen)
 
-	setBanner(tutorialPicto(st), t + 1, TUTORIAL_STEPS)
+	if t >= TUTORIAL_STEPS then
+		setBanner(tutorialPicto(st), st.tour or 0, Config.Tour.done - 1) -- (parcours après le prestige 1)
+	else
+		setBanner(tutorialPicto(st), t + 1, TUTORIAL_STEPS)
+	end
 
 	-- Un seul « Dig » à la fois : le gros bouton n'apparaît que dans le bac de fouille ; ailleurs, le
 	-- « Dig » de la barre y emmène. Au tout début, on apparaît devant le bac avec le tracé jaune.
@@ -1010,6 +1068,15 @@ local function refreshHud(st)
 		local d1 = slots and slots:FindFirstChild("D1")
 		local rig = d1 and d1:FindFirstChild("Rig")
 		setGuide(rig and rig:FindFirstChild("Sign") or d1, { e = "⚙️" }, rig and rig:FindFirstChild("PromptSpot"))
+	elseif act == "upgrade" then
+		-- Buy an Upgrade (parcours après le prestige 1) : la zone devant le stand Upgrades de la place
+		local stall = map and map:FindFirstChild("Stalls") and map.Stalls:FindFirstChild("Upgrades")
+		local zone = stall and stall:FindFirstChild("ShopZone")
+		setGuide(zone and zone.PrimaryPart or (stall and stall:FindFirstChild("Counter")), { e = "⬆️" })
+	elseif plot and act == "floor" then
+		-- Go to Floor 1 (parcours après le prestige 1) : l'ascenseur du rez-de-chaussée
+		local elev = plot:FindFirstChild("Elevator0")
+		setGuide(elev and elev.PrimaryPart, { e = "🛗" })
 	else
 		setGuide(nil)
 	end
@@ -1330,7 +1397,7 @@ storeBtn.Activated:Connect(function()
 	Panels.open(C, "store")
 end)
 magnetBtn.Activated:Connect(function()
-	if not C.state or C.state.magnet then
+	if not C.state or not Config.Collect.magnet[(C.state.magnet or 0) + 1] then
 		UIKit.jump(magnetBtn)
 		return
 	end
@@ -1471,9 +1538,13 @@ end)
 -- AIMANT : le corps du joueur devient l'aimant ; un anneau au sol (seulement pour soi) montre sa portée
 -- quand on est dans son musée. (L'aimant géant prend tout l'étage : pas d'anneau.)
 -- Disque très léger + bord lumineux en 40 segments (un disque seul ne se voyait presque pas sur le sol blanc)
+-- (aimant à 5 niveaux : l'anneau est refait à la taille du niveau ; pas d'anneau au dernier, qui prend tout l'étage)
 local magnetRing = UIKit.new("Model", { Name = "MagnetRing" })
-do
-	local rad, ringColor = Config.Collect.magnetRadius, Color3.fromRGB(80, 200, 255)
+local magnetRingRad = 0
+local function buildMagnetRing(rad)
+	magnetRingRad = rad
+	magnetRing:ClearAllChildren()
+	local ringColor = Color3.fromRGB(80, 200, 255)
 	local function ringPart(props)
 		props.Anchored, props.CanCollide, props.CanQuery, props.CanTouch, props.CastShadow = true, false, false, false, false
 		props.Material, props.Color, props.Parent = Enum.Material.Neon, ringColor, magnetRing
@@ -1490,7 +1561,12 @@ end
 game:GetService("RunService").RenderStepped:Connect(function()
 	local st = C.state
 	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	local plot = st and st.magnet and not st.giantMagnet and myPlot()
+	local lvl = st and Config.Collect.magnet[st.magnet or 0]
+	local rad = lvl and lvl.radius or 0
+	if rad > 0 and rad ~= magnetRingRad then
+		buildMagnetRing(rad)
+	end
+	local plot = rad > 0 and not st.giantMagnet and myPlot()
 	local floor = plot and plot:FindFirstChild("Floor")
 	local inside = false
 	if floor and hrp then
