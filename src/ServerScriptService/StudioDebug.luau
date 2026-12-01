@@ -14,7 +14,8 @@
 		teleport "museum"|"dig"|"shops"  déplace le personnage
 		drill (n)                        débloque / améliore la foreuse n° n (comme son panneau)
 		readyDrills                      les foreuses sortent leur caisse tout de suite
-		selftest                         vérifie les invariants serveur, renvoie un rapport
+		selftest                         vérifie les invariants serveur (fouille comprise), renvoie un rapport
+		digTest                          joue des fouilles sans joueur dans chaque monde → PASS/FAIL + coups par fouille
 		selftestBroken                   vérifie que selftest détecte des défauts injectés exprès
 		saveTest                         rejoue les pannes de sauvegarde sur un faux DataStore (lecture ratée,
 		                                 verrou d'un autre serveur, verrou perdu…) → PASS/FAIL
@@ -318,14 +319,88 @@ local function saveTest(S)
 	return (failed == 0 and "PASS" or "FAIL") .. (" — %d vérifications, %d échec(s)\n  "):format(#results, failed) .. table.concat(results, "\n  ")
 end
 
+-- Fouille « par éclats » : joue des fouilles entières sans joueur (coups au hasard sur des grains pas encore
+-- ouverts) dans chaque monde, avec une pioche faible et forte, avec et sans Lucky Strike, et vérifie les
+-- invariants : éclat dans la zone, couches cassées ≤ couches, compte des grains ouverts juste, toute caisse
+-- finit par sortir et une caisse sortie est entièrement ouverte. Renvoie aussi le nombre moyen de coups.
+local function digTest(S)
+	local fails, lines = {}, {}
+	local function check(cond, label)
+		if not cond and #fails < 20 then
+			table.insert(fails, label)
+		end
+	end
+	local data = { stats = { digs = 10, crates = 0, rareGift = true } }
+	local cases = { { 0, 0 }, { 6, 0 }, { 0, 0.3 } } -- { bonus de dégâts, Lucky Strike }
+	for _, region in Config.Regions do
+		for _, case in cases do
+			local tutorial = region.id == 1 and case[1] == 0 and case[2] == 0
+			local total, runs = 0, tutorial and 2 or 4
+			for run = 1, runs do
+				local e = { damage = case[1], crit = case[2], extraBoxes = 0, luck = 0 }
+				local s = S.Dig.NewSession(data, e, region, tutorial and run == 1)
+				s.test = true
+				local where = ("monde %d dégâts +%g crit %g"):format(region.id, case[1], case[2])
+				local hits = 0
+				while not s.done and hits < 5000 do
+					local cand = {}
+					for g, n in s.gn do
+						if s.gr[g] < n then
+							table.insert(cand, g)
+						end
+					end
+					if #cand == 0 then
+						break
+					end
+					local upd = S.Dig.Hit(nil, s, cand[math.random(1, #cand)], false)
+					hits += 1
+					check(upd ~= nil, where .. " : coup sur un grain fermé sans effet")
+					if upd then
+						check(upd.x0 >= 1 and upd.y0 >= 1 and upd.x1 <= s.W and upd.y1 <= s.H and upd.x0 <= upd.x1 and upd.y0 <= upd.y1, where .. " : éclat hors zone")
+					end
+				end
+				check(s.done, where .. " : fouille jamais finie (" .. hits .. " coups)")
+				local openCount = {}
+				for g, n in s.gn do
+					check(s.gr[g] >= 0 and s.gr[g] <= n, where .. " : couches cassées hors limites")
+					if s.gr[g] == n then
+						openCount[s.gb[g]] = (openCount[s.gb[g]] or 0) + 1
+					end
+				end
+				for bi in s.cells do
+					check((openCount[bi] or 0) == s.blockOpen[bi], where .. " : compte des grains ouverts faux (bloc " .. bi .. ")")
+				end
+				for _, b in s.boxes do
+					check(b.found, where .. " : caisse " .. b.kind .. " pas sortie")
+					for _, bi in b.cells do
+						check(s.blockOpen[bi] == s.G * s.G, where .. " : caisse sortie pas entièrement ouverte")
+					end
+				end
+				total += hits
+			end
+			table.insert(lines, ("monde %d, dégâts +%g, crit %g%s : %.0f coups par fouille"):format(region.id, case[1], case[2], tutorial and " (tutoriel inclus)" or "", total / runs))
+		end
+	end
+	return fails, lines
+end
+
 return function(S)
 	local debug = Instance.new("BindableFunction")
 	debug.Name = "StudioDebug"
 	debug.OnInvoke = function(cmd, value)
 		if cmd == "saveTest" then
 			return saveTest(S)
+		elseif cmd == "digTest" then
+			local fails, lines = digTest(S)
+			return (#fails == 0 and "PASS" or "FAIL") .. "\n  " .. table.concat(fails, "\n  ") .. "\n  " .. table.concat(lines, "\n  ")
 		elseif cmd == "selftest" then
 			local lines, total, failed = {}, 0, 0
+			local digFails = digTest(S)
+			total += 1
+			failed += #digFails
+			for _, f in digFails do
+				table.insert(lines, "  ✗ fouille : " .. f)
+			end
 			for _, player in Players:GetPlayers() do
 				local fails, checks = checkPlayer(S, player)
 				total += checks

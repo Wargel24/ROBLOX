@@ -78,9 +78,15 @@ Config.Dig = {
 	-- s'affiche en carré vide dans Roblox (vérifié dans Studio le 2026-12-01) : pioche.
 	cursorEmoji = "⛏️",
 	baseTime = 15, -- secondes d'une fouille au début (retour de l'auteur 2026-12-01 : plus court)
-	-- Coups « à couches » : avec 2 couches de 2 PV et 1,25 de dégâts, le 1er coup enlève la moitié de
-	-- la 1re couche, le 2e la finit et entame la 2e, il en faut encore 2 pour vider la case (4 coups).
+	-- Coups « par éclats » (dessin de l'auteur 2026-12-01) : chaque bloc est coupé en grains × grains ;
+	-- un coup casse un rectangle d'éclat dans la couche visible à l'endroit tapé et montre la couche
+	-- d'en dessous. Surface d'un éclat ≈ dégâts ÷ PV de la couche × grains² (même travail qu'avant :
+	-- 1,25 de dégâts sur des couches de 2 PV = 10 grains sur les 16 d'un bloc).
 	baseDamage = 1.25,
+	grains = 4, -- grains par côté de bloc
+	maxChunkSide = 10, -- côté maximal d'un éclat, en grains
+	critArea = 2.5, -- Lucky Strike : éclat × 2,5 (au moins un bloc et demi) qui descend jusqu'au fond
+	revealShare = 0.8, -- une caisse sort quand 80 % de sa surface est dégagée (pas de chasse aux derniers grains)
 	maxHitsPerSecond = 14, -- anti-autoclicker
 	looseArtifactChance = 0, -- artefact enterré seul, sans caisse : désactivé (on ne trouve un objet qu'en ouvrant une caisse)
 	-- La 6e caisse sortie du sable est au moins Rare (demande de l'auteur 2026-12-01) : la fouille qui
@@ -388,7 +394,7 @@ Config.TreeSeries = {
 		costs = { 2, 3, 4 }, parent = "shovel_2", start = { 2, 1 }, dir = { 0, 1 } },
 	{ id = "power", tag = "++", branch = "dig", name = "Power Dig", emoji = "💪", desc = "+0.5 shovel damage", effect = { damage = 0.5 },
 		costs = { 2, 3, 3, 4 }, parent = "time_2", start = { 1, -2 }, dir = { 1, 0 } },
-	{ id = "crit", tag = "%", branch = "dig", name = "Lucky Strike", emoji = "⚡", desc = "+8% chance to clear a whole tile in one hit", effect = { crit = 0.08 },
+	{ id = "crit", tag = "%", branch = "dig", name = "Lucky Strike", emoji = "⚡", desc = "+8% chance of a mega hit that digs to the bottom", effect = { crit = 0.08 },
 		costs = { 3, 3, 4, 5 }, parent = "shovel_4", start = { 4, 1 }, dir = { 0, 1 } },
 	{ id = "golden", tag = "+1", branch = "dig", name = "Golden Pickaxe", emoji = "🌟", desc = "+1 shovel damage", effect = { damage = 1 },
 		costs = { 5, 6, 8 }, parent = "power_4", start = { 4, -3 }, dir = { 0, -1 } },

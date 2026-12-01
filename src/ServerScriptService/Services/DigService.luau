@@ -1,6 +1,13 @@
 --[[
 	DigService : génère la grille côté serveur (le client ne sait jamais où sont les box),
-	valide chaque coup de pelle, limite le nombre de coups par seconde, gère les ouvriers.
+	valide chaque coup de pioche, limite le nombre de coups par seconde, gère les ouvriers.
+
+	Fouille « par éclats » (dessin de l'auteur 2026-12-01) : la zone est faite de blocs (la forme du monde,
+	les caisses sont posées sur des blocs) et chaque bloc est coupé en grains (Config.Dig.grains par côté).
+	Un coup casse un rectangle d'éclat dans la couche visible à l'endroit tapé : seuls les grains de cette
+	couche-là perdent une couche, on voit donc la couche d'en dessous par le trou. Un grain dont toutes les
+	couches sont cassées est « ouvert » : on voit ce qu'il y a dessous (caisse ou fond). Une caisse sort
+	quand Config.Dig.revealShare de sa surface est ouverte.
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,8 +29,8 @@ function Dig.IsDigging(player)
 	return sessions[player] ~= nil
 end
 
--- Forme de la zone (Config.Regions[i].shape) → largeur, hauteur et liste des cases (index = (y - 1) × w + x,
--- sur le rectangle qui l'entoure ; les vides n'ont pas de case)
+-- Forme de la zone (Config.Regions[i].shape) → largeur, hauteur et liste des blocs (index = (y - 1) × w + x,
+-- sur le rectangle qui l'entoure ; les vides n'ont pas de bloc)
 local function shapeCells(shape)
 	local h, w = #shape, 0
 	for _, row in shape do
@@ -40,7 +47,7 @@ local function shapeCells(shape)
 	return w, h, list
 end
 
--- Pose une box sur des cases libres de la forme ; essaie toutes les places possibles (dans un ordre au hasard)
+-- Pose une box sur des blocs libres de la forme ; essaie toutes les places possibles (dans un ordre au hasard)
 local function placeBox(s, kind)
 	local def = Config.Boxes[kind]
 	local w, h = def.w, def.h
@@ -82,6 +89,50 @@ local function placeBox(s, kind)
 	return true
 end
 
+-- Coupe chaque bloc en grains. gn[g] = couches du grain (nil = pas de grain), gr[g] = couches cassées,
+-- gb[g] = bloc du grain ; blockOpen[b] = grains ouverts du bloc.
+local function buildGrains(s)
+	local G = Config.Dig.grains
+	s.G, s.W, s.H = G, s.w * G, s.h * G
+	s.gn, s.gr, s.gb, s.blockOpen = {}, {}, {}, {}
+	for bi, c in s.cells do
+		local bx, by = (bi - 1) % s.w, (bi - 1) // s.w
+		for dy = 1, G do
+			for dx = 1, G do
+				local g = (by * G + dy - 1) * s.W + bx * G + dx
+				s.gn[g], s.gr[g], s.gb[g] = c.layers, 0, bi
+			end
+		end
+		s.blockOpen[bi] = 0
+	end
+	-- Surface d'un éclat (en grains) : même quantité de travail que l'ancien coup « à PV »
+	s.chunkArea = s.damage / s.layerHp * G * G
+end
+
+-- Ouvre tout un bloc (caisse dégagée, objet trouvé) ; ajoute les grains ouverts à `out`
+local function openBlock(s, bi, out)
+	local G = s.G
+	local bx, by = (bi - 1) % s.w, (bi - 1) // s.w
+	for dy = 1, G do
+		for dx = 1, G do
+			local g = (by * G + dy - 1) * s.W + bx * G + dx
+			if s.gr[g] < s.gn[g] then
+				s.gr[g] = s.gn[g]
+				s.blockOpen[bi] += 1
+				table.insert(out, g)
+			end
+		end
+	end
+end
+
+local function boxOpenShare(s, box)
+	local n = 0
+	for _, bi in box.cells do
+		n += s.blockOpen[bi]
+	end
+	return n / (#box.cells * s.G * s.G)
+end
+
 function Dig.End(player, s)
 	if s.ended then
 		return
@@ -119,125 +170,173 @@ function Dig.End(player, s)
 		data.tutorial = Config.TutorialDone -- 6 re-creuser : dernière étape du tutoriel
 	end
 	if not s.tutorial and #result.boxes == 0 and #result.artifacts == 0 and data.stats.digs <= 4 then
-		S.Progression.Notify(player, "Tip: dig out a WHOLE crate to keep it!")
+		S.Progression.Notify(player, "Tip: uncover a crate to keep it!")
 	end
 	S.Progression.MarkDirty(player)
 	Remotes.DigEnded:FireClient(player, s.id, result)
 end
 
-function Dig.Hit(player, s, idx, byWorker)
+-- Un coup de pioche sur le grain g. Renvoie la mise à jour envoyée au client (nil si rien n'a cassé) :
+-- x0..x1, y0..y1 = rectangle de l'éclat (grains), l = couche cassée (les grains du rectangle qui en étaient
+-- à cette couche en perdent une), k = coup chanceux (tout le rectangle s'ouvre), o = grains ouverts,
+-- see = caisses aperçues pour la 1re fois, extracted = caisses sorties, artifact = objet trouvé.
+function Dig.Hit(player, s, g, byWorker)
 	if s.ended then
-		return
+		return nil
 	end
-	local c = s.cells[idx]
-	if not c or c.cleared then
-		return
+	local W, H = s.W, s.H
+	if g ~= g or g < 1 or g > W * H then
+		return nil
 	end
-	-- Les dégâts « débordent » : un coup peut finir une couche et entamer la suivante.
-	-- Coup chanceux (compétence Lucky Strike) : la case entière d'un coup.
-	local dmg = s.damage
-	if s.crit > 0 and not byWorker and rng:NextNumber() < s.crit then
-		dmg = c.layers * s.layerHp
+	local gx, gy = (g - 1) % W + 1, (g - 1) // W + 1
+
+	-- Taille de l'éclat : un peu au hasard, plus ou moins large (rectangles du dessin de l'auteur)
+	local crit = s.crit > 0 and not byWorker and rng:NextNumber() < s.crit
+	local area = s.chunkArea * (0.8 + 0.45 * rng:NextNumber())
+	if crit then
+		area = math.max(area * Config.Dig.critArea, s.G * s.G * 1.5)
 	end
-	c.removed = math.min(c.layers * s.layerHp, c.removed + dmg)
-	c.depth = math.min(c.layers, math.floor(c.removed / s.layerHp + 1e-6))
-	c.cleared = c.removed >= c.layers * s.layerHp - 1e-6
-	local frac = c.cleared and 0 or (c.removed - c.depth * s.layerHp) / s.layerHp
-	-- d : couches entièrement enlevées ; f : part enlevée de la couche du dessus (0 à 1)
-	local upd = { i = idx, d = c.depth, f = frac }
-	if c.cleared then
-		upd.c = true
+	local maxSide = Config.Dig.maxChunkSide
+	local cw = math.clamp(math.floor(math.sqrt(area) * (0.75 + 0.55 * rng:NextNumber()) + 0.5), 1, maxSide)
+	local ch = math.clamp(math.floor(area / cw + 0.5), 1, maxSide)
+	local x0 = gx - cw // 2 + ((cw % 2 == 0) and rng:NextInteger(0, 1) or 0)
+	local y0 = gy - ch // 2 + ((ch % 2 == 0) and rng:NextInteger(0, 1) or 0)
+	local x1, y1 = math.min(W, x0 + cw - 1), math.min(H, y0 + ch - 1)
+	x0, y0 = math.max(1, x0), math.max(1, y0)
+
+	-- Couche visible à l'endroit tapé ; sur un trou déjà ouvert : la plus haute couche restante de l'éclat
+	local L
+	if s.gn[g] and s.gr[g] < s.gn[g] then
+		L = s.gr[g]
+	else
+		for y = y0, y1 do
+			for x = x0, x1 do
+				local j = (y - 1) * W + x
+				local nj = s.gn[j]
+				if nj and s.gr[j] < nj and (not L or s.gr[j] < L) then
+					L = s.gr[j]
+				end
+			end
+		end
+	end
+	if not L then
+		return nil
+	end
+
+	local opened, changed = {}, false
+	for y = y0, y1 do
+		for x = x0, x1 do
+			local j = (y - 1) * W + x
+			local nj = s.gn[j]
+			if nj and s.gr[j] < nj and (crit or s.gr[j] == L) then
+				s.gr[j] = crit and nj or s.gr[j] + 1
+				changed = true
+				if s.gr[j] >= nj then
+					table.insert(opened, j)
+					s.blockOpen[s.gb[j]] += 1
+				end
+			end
+		end
+	end
+	if not changed then
+		return nil
+	end
+	local upd = { x0 = x0, y0 = y0, x1 = x1, y1 = y1, l = L, o = opened }
+	if crit then
+		upd.k = true
 	end
 	if byWorker then
 		upd.w = true
 	end
-	local finished = false
-	if c.cleared then
-		local bi = s.occupied[idx]
-		if bi then
-			local box = s.boxes[bi]
-			upd.box = box.kind
-			if not box.found then
-				local all = true
-				for _, ci in box.cells do
-					if not s.cells[ci].cleared then
-						all = false
-						break
-					end
-				end
-				if all then
-					box.found = true
-					upd.extracted = { kind = box.kind, cells = box.cells }
-				end
-			end
-		elseif s.loose[idx] then
-			upd.artifact = s.loose[idx]
-			table.insert(s.found, s.loose[idx])
+
+	-- Caisse aperçue à travers un trou : le client la dessine sous les couches (elle se voit par les trous)
+	for _, j in opened do
+		local bi = s.occupied[s.gb[j]]
+		local box = bi and s.boxes[bi]
+		if box and not box.seen then
+			box.seen = true
+			upd.see = upd.see or {}
+			table.insert(upd.see, { kind = box.kind, cells = box.cells })
 		end
-		local done = true
-		for _, b in s.boxes do
-			if not b.found then
-				done = false
-				break
+	end
+	-- Caisse assez dégagée : elle sort (le reste de sa surface s'ouvre)
+	for _, box in s.boxes do
+		if box.seen and not box.found and boxOpenShare(s, box) >= Config.Dig.revealShare - 1e-6 then
+			box.found = true
+			for _, bi in box.cells do
+				openBlock(s, bi, opened)
 			end
+			upd.extracted = upd.extracted or {}
+			table.insert(upd.extracted, { kind = box.kind, cells = box.cells })
 		end
-		if done then
-			for li in s.loose do
-				if not s.cells[li].cleared then
-					done = false
-					break
-				end
-			end
+	end
+	-- Objet enterré seul (Config.Dig.looseArtifactChance)
+	for bi, id in s.loose do
+		if not s.looseFound[bi] and s.blockOpen[bi] >= Config.Dig.revealShare * s.G * s.G - 1e-6 then
+			s.looseFound[bi] = true
+			openBlock(s, bi, opened)
+			table.insert(s.found, id)
+			upd.artifact, upd.ab = id, bi
 		end
-		finished = done
+	end
+
+	local done = true
+	for _, b in s.boxes do
+		if not b.found then
+			done = false
+			break
+		end
+	end
+	for bi in s.loose do
+		if not s.looseFound[bi] then
+			done = false
+		end
+	end
+	if s.test then
+		s.done = done
+		return upd
 	end
 	Remotes.DigUpdate:FireClient(player, s.id, upd)
-	if finished and not s.finishing then
+	if done and not s.finishing then
 		s.finishing = true
 		task.delay(s.tutorial and 0.9 or 1.3, function()
 			Dig.End(player, s)
 		end)
 	end
+	return upd
 end
 
-function Dig.Begin(player)
-	local data = S.Data.Get(player)
-	if not data or sessions[player] then
-		return nil
-	end
-	-- On creuse dans le bac au centre de la place (tutoriel compris : on y est guidé)
-	if not S.City.InDigZone(player, Config.City.digZoneMargin) then
-		return nil, "Go to the dig site first!"
-	end
-	local e = S.Progression.GetEffects(data)
-	local region = Config.Regions[data.currentRegion] or Config.Regions[1]
+-- Prépare une fouille (sans joueur : sert aussi au test `digTest` de StudioDebug)
+function Dig.NewSession(data, e, region, tutorial)
 	nextId += 1
 	local s = {
-		id = nextId, region = region.id, cells = {}, boxes = {}, occupied = {}, loose = {}, found = {},
+		id = nextId, region = region.id, cells = {}, boxes = {}, occupied = {}, loose = {}, looseFound = {}, found = {},
 		damage = Config.Dig.baseDamage + e.damage, layerHp = region.layerHp, crit = math.min(0.5, e.crit),
 		ended = false, hitWindowStart = os.clock(), hitCount = 0,
-		tutorial = data.tutorial == 0,
+		tutorial = tutorial,
 	}
-	local shape
 	if s.tutorial then
-		-- Première fouille scriptée : 3×3, sol tendre, pas de chrono, une case brille
+		-- Première fouille scriptée : 3×3, sol tendre, pas de chrono, un bloc brille
 		local n = Config.Dig.tutorialSize
-		shape = table.create(n, string.rep("#", n))
+		s.shape = table.create(n, string.rep("#", n))
 		s.w, s.h = n, n
 		s.layerHp = 1
 		for i = 1, n * n do
-			s.cells[i] = { layers = 1, depth = 0, removed = 0 }
+			s.cells[i] = { layers = 1 }
 		end
-		-- Sous la case qui brille : une box basique (le joueur découvre tout de suite la vraie boucle)
+		-- Sous le bloc qui brille : une box basique (le joueur découvre tout de suite la vraie boucle)
 		s.glow = rng:NextInteger(1, n * n)
 		table.insert(s.boxes, { kind = "Basic", cells = { s.glow }, found = false })
 		s.occupied[s.glow] = 1
 	else
-		shape = region.shape
+		s.shape = region.shape
 		local list
-		s.w, s.h, list = shapeCells(shape)
+		s.w, s.h, list = shapeCells(s.shape)
+		-- Même nombre de couches partout (dessin de l'auteur : une couche entière par-dessus la suivante ;
+		-- une profondeur par bloc dessinait des carrés et trahissait les caisses, plus profondes)
+		local depth = rng:NextInteger(region.layers[1], region.layers[2])
 		for _, i in list do
-			s.cells[i] = { layers = rng:NextInteger(region.layers[1], region.layers[2]), depth = 0, removed = 0 }
+			s.cells[i] = { layers = depth }
 		end
 		local count = rng:NextInteger(region.boxCount[1], region.boxCount[2]) + e.extraBoxes
 		local weights = S.Box.ApplyLuck(region.boxWeights, e.luck)
@@ -245,7 +344,7 @@ function Dig.Begin(player)
 		for _ = 1, count do
 			table.insert(kinds, S.Box.WeightedPick(weights) or "Basic")
 		end
-		-- Les premières fouilles contiennent forcément une box basique facile (1 case), comptée dans le
+		-- Les premières fouilles contiennent forcément une box basique facile (1 bloc), comptée dans le
 		-- nombre de box (peu de box par fouille : on creuse plus souvent, retour de l'auteur 2026-12-01)
 		if data.stats.digs <= 2 and #kinds > 0 then
 			kinds[1] = "Basic"
@@ -290,7 +389,30 @@ function Dig.Begin(player)
 				s.loose[free[rng:NextInteger(1, #free)]] = pool[rng:NextInteger(1, #pool)]
 			end
 		end
+		-- Une grosse caisse demande un sol plus profond (Config.Boxes[*].minLayers) : toute la zone l'est
+		for _, c in s.cells do
+			depth = math.max(depth, c.layers)
+		end
+		for _, c in s.cells do
+			c.layers = depth
+		end
 	end
+	buildGrains(s)
+	return s
+end
+
+function Dig.Begin(player)
+	local data = S.Data.Get(player)
+	if not data or sessions[player] then
+		return nil
+	end
+	-- On creuse dans le bac au centre de la place (tutoriel compris : on y est guidé)
+	if not S.City.InDigZone(player, Config.City.digZoneMargin) then
+		return nil, "Go to the dig site first!"
+	end
+	local e = S.Progression.GetEffects(data)
+	local region = Config.Regions[data.currentRegion] or Config.Regions[1]
+	local s = Dig.NewSession(data, e, region, data.tutorial == 0)
 	sessions[player] = s
 
 	local duration = (not s.tutorial) and (Config.Dig.baseTime + e.time) or nil
@@ -316,16 +438,16 @@ function Dig.Begin(player)
 		end)
 	end
 
-	-- Ouvriers : ils creusent à côté du joueur dans la même grille
+	-- Ouvriers : ils creusent à côté du joueur dans la même zone (un éclat sur un grain pas encore ouvert)
 	local workers = (not s.tutorial and e.workers) and data.workers or 0
 	if workers > 0 then
 		task.spawn(function()
 			task.wait(1)
 			while not s.ended do
 				local candidates = {}
-				for i, c in s.cells do
-					if not c.cleared then
-						table.insert(candidates, i)
+				for g, n in s.gn do
+					if s.gr[g] < n then
+						table.insert(candidates, g)
 					end
 				end
 				if #candidates == 0 then
@@ -337,9 +459,9 @@ function Dig.Begin(player)
 		end)
 	end
 
-	-- Le nombre de couches de chaque case n'est pas envoyé : il trahirait les grosses box (plus profondes)
+	-- Le nombre de couches de chaque bloc n'est pas envoyé : il trahirait les grosses box (plus profondes)
 	return {
-		id = s.id, w = s.w, h = s.h, shape = shape, region = region.id, duration = duration, hints = hints,
+		id = s.id, w = s.w, h = s.h, grains = s.G, shape = s.shape, region = region.id, duration = duration, hints = hints,
 		glow = s.glow, tutorial = s.tutorial, workers = workers,
 	}
 end
@@ -349,9 +471,9 @@ function Dig.Start()
 		return Dig.Begin(player)
 	end
 
-	Remotes.DigHit.OnServerEvent:Connect(function(player, id, idx)
+	Remotes.DigHit.OnServerEvent:Connect(function(player, id, g)
 		local s = sessions[player]
-		if not s or s.id ~= id or typeof(idx) ~= "number" then
+		if not s or s.id ~= id or typeof(g) ~= "number" then
 			return
 		end
 		local now = os.clock()
@@ -363,7 +485,7 @@ function Dig.Start()
 		if s.hitCount > Config.Dig.maxHitsPerSecond then
 			return
 		end
-		Dig.Hit(player, s, math.floor(idx), false)
+		Dig.Hit(player, s, math.floor(g), false)
 	end)
 
 	Remotes.EndDig.OnServerEvent:Connect(function(player, id)

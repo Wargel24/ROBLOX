@@ -911,7 +911,7 @@ function C.startDig(fromMap)
 			local def = Config.ArtifactsById[found[1].id]
 			C.bigMessage(("%s %s!"):format(def and def.emoji or "✨", def and def.name or "New item"), "Follow the arrow: place it in your museum!")
 		else
-			C.bigMessage("No whole crate...", "Dig every layer of a crate to get it!", Color3.fromRGB(255, 170, 120))
+			C.bigMessage("No whole crate...", "Uncover a crate to get it!", Color3.fromRGB(255, 170, 120))
 		end
 	end
 end

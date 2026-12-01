@@ -1,8 +1,8 @@
 --[[
 	DigUI : le mini-jeu de fouille en 2D (grille, chrono, coups de pelle, box qui sortent du sol).
 	Le client ne connaît pas l'emplacement des box : il reçoit seulement le résultat de chaque coup.
-	Chaque case a des couches : un coup creuse un trou au milieu de la couche du dessus (qui grandit à
-	chaque coup) ; quand la couche est finie, la case prend la couleur de la couche suivante.
+	Fouille « par éclats » : chaque coup casse un morceau de la couche visible là où l'on tape, on voit la
+	couche d'en dessous par le trou ; sous la dernière couche, la caisse se voit à travers les trous.
 ]]
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -60,7 +60,7 @@ function DigUI.run(C, info)
 	end
 
 	UIKit.text({
-		Text = info.tutorial and "⛏️ Dig the glowing tile: a crate is hiding there!" or (region.emoji .. " " .. region.name .. "  ·  " .. region.soil),
+		Text = info.tutorial and "⛏️ Dig the glowing spot: a crate is hiding there!" or (region.emoji .. " " .. region.name .. "  ·  " .. region.soil),
 		Outline = true, OutlinePx = 3.5, Max = 44, TextColor3 = Color3.fromRGB(0, 240, 255),
 		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.02), Size = UDim2.fromScale(0.62, 0.065), Parent = overlay,
 	})
@@ -84,8 +84,11 @@ function DigUI.run(C, info)
 		foundLabel.Text = ("🧰 0   ·   👷 ×%d"):format(info.workers)
 	end
 
-	-- Grille : la forme du monde (pas forcément carrée). Cases carrées, aussi grandes que la place le permet
-	-- (téléphone en paysage : la hauteur limite, d'où 6 rangées au plus dans Config.Regions)
+	-- Zone : la forme du monde (pas forcément carrée), en blocs carrés aussi grands que la place le permet
+	-- (téléphone en paysage : la hauteur limite, d'où 6 rangées au plus dans Config.Regions). Chaque bloc
+	-- est coupé en G × G grains : un coup casse un éclat de la couche visible (dessin de l'auteur 2026-12-01).
+	local G = info.grains or 4
+	local W, H = gw * G, gh * G
 	local step = math.floor(math.min(vp.Y * 0.72 / gh, vp.X * 0.92 / gw))
 	local pad = math.max(3, math.floor(step * 0.07))
 	local grid = UIKit.new("Frame", {
@@ -96,6 +99,19 @@ function DigUI.run(C, info)
 		local row = shape[y]
 		return row ~= nil and string.sub(row, x, x) == "#"
 	end
+	-- Bord du grain k (0..W) en pixels : les grains se touchent sans trou ni chevauchement
+	local function gp(k)
+		return math.floor(k * step / G + 0.5)
+	end
+	-- Rectangle (en pixels, dans `grid`) des blocs d'une liste
+	local function blockRect(list)
+		local x0, y0, x1, y1 = math.huge, math.huge, 0, 0
+		for _, bi in list do
+			local x, y = (bi - 1) % gw + 1, (bi - 1) // gw + 1
+			x0, y0, x1, y1 = math.min(x0, x), math.min(y0, y), math.max(x1, x), math.max(y1, y)
+		end
+		return UDim2.fromOffset((x0 - 1) * step, (y0 - 1) * step), UDim2.fromOffset((x1 - x0 + 1) * step, (y1 - y0 + 1) * step)
+	end
 
 	local finishBtn = UIKit.button({
 		Text = "Finish", BackgroundColor3 = UIKit.Role.go, AnchorPoint = Vector2.new(1, 0),
@@ -104,10 +120,9 @@ function DigUI.run(C, info)
 	})
 
 	local ended = false
-	local cells = {}
 	local foundCount = 0
 
-	-- Pelle (Config.Dig.cursorEmoji) : avec une souris, elle remplace le curseur au-dessus de l'écran de
+	-- Pioche (Config.Dig.cursorEmoji) : avec une souris, elle remplace le curseur au-dessus de l'écran de
 	-- fouille ; au doigt, elle apparaît là où l'on tape, donne son coup puis s'efface
 	local mouse = UserInputService.MouseEnabled and not UserInputService.TouchEnabled
 	local shovelSize = math.max(40, math.floor(step * 0.85))
@@ -133,32 +148,8 @@ function DigUI.run(C, info)
 		end)
 	end
 
-	local function hit(i, input)
-		if ended then
-			return
-		end
-		local cell = cells[i]
-		if cell.cleared then
-			return
-		end
-		Remotes.DigHit:FireServer(info.id, i)
-		UIKit.sound("dig", 0.85 + math.random() * 0.35, 0.45)
-		UIKit.shake(cell.btn)
-		UIKit.burst(overlay, cell.btn, layerColor(cell.depth), 6)
-		if cursor then
-			swing(cursor)
-		elseif input then
-			local sh = newShovel()
-			sh.Position = UDim2.fromOffset(input.Position.X - overlay.AbsolutePosition.X, input.Position.Y - overlay.AbsolutePosition.Y)
-			swing(sh)
-			TweenService:Create(sh, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.2), { TextTransparency = 1 }):Play()
-			task.delay(0.5, function()
-				sh:Destroy()
-			end)
-		end
-	end
-
-	-- Socle sombre sous chaque bloc (un peu plus grand) : ensemble, ils dessinent le contour de la forme
+	-- Socle sombre sous chaque bloc (un peu plus grand) : ensemble, ils dessinent le contour de la forme ;
+	-- c'est aussi le fond qu'on voit quand toutes les couches d'un endroit sont cassées
 	for y = 1, gh do
 		for x = 1, gw do
 			if isBlock(x, y) then
@@ -167,56 +158,36 @@ function DigUI.run(C, info)
 					Size = UDim2.fromOffset(step + pad, step + pad), BackgroundColor3 = region.hole, ZIndex = 1, Parent = grid,
 				})
 				UIKit.corner(base, 0.16)
+				-- Carré plein sans coins arrondis : bouche les petits trous là où 4 socles se touchent
+				UIKit.new("Frame", {
+					BorderSizePixel = 0, Position = UDim2.fromOffset((x - 1) * step, (y - 1) * step),
+					Size = UDim2.fromOffset(step, step), BackgroundColor3 = region.hole, ZIndex = 1, Parent = grid,
+				})
 			end
 		end
 	end
 
-	for i = 1, gw * gh do
-		local x, y = (i - 1) % gw + 1, (i - 1) // gw + 1
-		if not isBlock(x, y) then
-			continue
-		end
-		local b = UIKit.new("TextButton", {
-			Name = "C" .. i, Text = "", AutoButtonColor = false, ZIndex = 2,
-			Position = UDim2.fromOffset((x - 1) * step + pad / 2, (y - 1) * step + pad / 2), Size = UDim2.fromOffset(step - pad, step - pad),
-			BackgroundColor3 = layerColor(0), Parent = grid,
-		})
-		UIKit.corner(b, 0.12)
-		-- Trou qui grandit dans la couche du dessus (montre la couche suivante)
-		local hole = UIKit.new("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0, 0),
-			BackgroundColor3 = layerColor(1), Visible = false, Parent = b,
-		})
-		UIKit.corner(hole, 0.22)
-		UIKit.new("UIStroke", { Color = Color3.new(0, 0, 0), Transparency = 0.6, Thickness = UIKit.px(2), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = hole })
-		local icon = UIKit.label({ Text = "", Size = UDim2.fromScale(0.8, 0.8), Position = UDim2.fromScale(0.1, 0.1), ZIndex = 3, Parent = b })
-		cells[i] = { btn = b, hole = hole, icon = icon, depth = 0, cleared = false }
-		b.InputBegan:Connect(function(input)
-			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-				hit(i, input)
-			end
-		end)
-	end
-
-	-- Indices : silhouettes de box
-	for _, list in info.hints or {} do
-		for _, ci in list do
-			local c = cells[ci]
-			if c then
-				UIKit.stroke(c.btn, Color3.new(1, 1, 1), 2).Transparency = 0.35
-				c.icon.Text = "?"
-				c.icon.TextTransparency = 0.5
+	-- Couches : un cadre par grain, à la couleur de sa couche visible ; transparent quand il est ouvert.
+	-- cr[g] = couches cassées (copie de l'état du serveur, qui applique la même règle), open[g] = ouvert.
+	local layer = UIKit.new("Frame", { Name = "Layers", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 3, Parent = grid })
+	local grains, cr, open = {}, {}, {}
+	for by = 1, gh do
+		for bx = 1, gw do
+			if isBlock(bx, by) then
+				for dy = 1, G do
+					for dx = 1, G do
+						local gx, gy = (bx - 1) * G + dx, (by - 1) * G + dy
+						local g = (gy - 1) * W + gx
+						grains[g] = UIKit.new("Frame", {
+							BorderSizePixel = 0, BackgroundColor3 = layerColor(0),
+							Position = UDim2.fromOffset(gp(gx - 1), gp(gy - 1)),
+							Size = UDim2.fromOffset(gp(gx) - gp(gx - 1), gp(gy) - gp(gy - 1)), Parent = layer,
+						})
+						cr[g] = 0
+					end
+				end
 			end
 		end
-	end
-
-	-- Tutoriel : la case qui brille
-	if info.glow and cells[info.glow] then
-		local c = cells[info.glow]
-		local st = UIKit.stroke(c.btn, Color3.fromRGB(255, 240, 90), 4)
-		TweenService:Create(st, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Transparency = 0.7 }):Play()
-		c.icon.Text = "✨"
-		UIKit.pulse(c.btn, true)
 	end
 
 	-- Caisse découverte : l'icône 3D de la caisse à la couleur de sa rareté (Config.Icons.box_<type>), avec
@@ -231,87 +202,168 @@ function DigUI.run(C, info)
 		return img
 	end
 
+	-- Au-dessus des couches : indices et bloc qui brille (repérés par le 1er bloc de la caisse)
+	local marks = {}
+	local function mark(list, color, thickness, text)
+		local pos, size = blockRect(list)
+		local f = UIKit.new("Frame", { Position = pos, Size = size, BackgroundTransparency = 1, ZIndex = 4, Parent = grid })
+		UIKit.corner(f, 0.12)
+		local st = UIKit.stroke(f, color, thickness)
+		local l = UIKit.label({ Text = text, Size = UDim2.fromScale(0.6, 0.6), Position = UDim2.fromScale(0.2, 0.2), ZIndex = 4, Parent = f })
+		marks[list[1]] = f
+		return f, st, l
+	end
+	for _, list in info.hints or {} do
+		local _, st, l = mark(list, Color3.new(1, 1, 1), 2, "?")
+		st.Transparency = 0.35
+		l.TextTransparency = 0.5
+	end
+	if info.glow then
+		local _, st = mark({ info.glow }, Color3.fromRGB(255, 240, 90), 4, "✨")
+		TweenService:Create(st, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Transparency = 0.7 }):Play()
+	end
+
+	-- Caisses aperçues : dessinées SOUS les couches, on les voit par les trous (sombres tant qu'elles
+	-- ne sont pas sorties)
+	local under = {}
+	local function showUnder(kind, list)
+		if under[list[1]] then
+			return under[list[1]]
+		end
+		local pos, size = blockRect(list)
+		local rc = Config.Rarity[Config.Boxes[kind].rarity].color
+		local f = UIKit.new("Frame", { Position = pos, Size = size, BackgroundColor3 = rc:Lerp(Color3.new(0, 0, 0), 0.45), ZIndex = 2, Parent = grid })
+		UIKit.corner(f, 0.12)
+		local img = crateImage(kind, f, 0.3)
+		img.SizeConstraint = size.X.Offset > size.Y.Offset and Enum.SizeConstraint.RelativeYY or Enum.SizeConstraint.RelativeXX
+		img.Size = UDim2.fromScale(0.92, 0.92)
+		under[list[1]] = f
+		return f
+	end
+
+	-- Point de l'écran d'où partent les éclats (cadre invisible déplacé sous le coup)
+	local spot = UIKit.new("Frame", { Size = UDim2.fromOffset(2, 2), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Parent = grid })
+
+	-- Toute la zone attrape les coups ; on retrouve le grain sous le doigt
+	local catcher = UIKit.new("TextButton", {
+		Name = "Catcher", Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 8, Parent = grid,
+	})
+	catcher.InputBegan:Connect(function(input)
+		if ended or (input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch) then
+			return
+		end
+		local lx, ly = input.Position.X - grid.AbsolutePosition.X, input.Position.Y - grid.AbsolutePosition.Y
+		local gx, gy = math.floor(lx * G / step) + 1, math.floor(ly * G / step) + 1
+		if gx < 1 or gy < 1 or gx > W or gy > H then
+			return
+		end
+		local g = (gy - 1) * W + gx
+		if not grains[g] then
+			return -- vide de la forme
+		end
+		Remotes.DigHit:FireServer(info.id, g)
+		UIKit.sound("dig", 0.85 + math.random() * 0.35, 0.45)
+		spot.Position = UDim2.fromOffset(lx, ly)
+		UIKit.burst(grid, spot, open[g] and region.hole or layerColor(cr[g]), 5)
+		if cursor then
+			swing(cursor)
+		else
+			local sh = newShovel()
+			sh.Position = UDim2.fromOffset(input.Position.X - overlay.AbsolutePosition.X, input.Position.Y - overlay.AbsolutePosition.Y)
+			swing(sh)
+			TweenService:Create(sh, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.2), { TextTransparency = 1 }):Play()
+			task.delay(0.5, function()
+				sh:Destroy()
+			end)
+		end
+	end)
+
+	-- Éclat qui saute et tombe : un morceau de la couche cassée, à la place des grains enlevés
+	local function flyChunk(x0, y0, x1, y1, color)
+		local f = UIKit.new("Frame", {
+			BorderSizePixel = 0, BackgroundColor3 = color, AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset((gp(x0 - 1) + gp(x1)) / 2, (gp(y0 - 1) + gp(y1)) / 2),
+			Size = UDim2.fromOffset(gp(x1) - gp(x0 - 1), gp(y1) - gp(y0 - 1)), ZIndex = 7, Parent = grid,
+		})
+		UIKit.new("UIStroke", { Color = Color3.new(0, 0, 0), Transparency = 0.5, Thickness = UIKit.px(2), Parent = f })
+		local p = f.Position
+		TweenService:Create(f, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+			Position = p + UDim2.fromOffset(math.random(-20, 20), step * 0.7), Rotation = math.random(-35, 35),
+			Size = UDim2.fromOffset(f.Size.X.Offset * 0.6, f.Size.Y.Offset * 0.6), BackgroundTransparency = 1,
+		}):Play()
+		task.delay(0.42, function()
+			f:Destroy()
+		end)
+	end
+
 	local updConn = Remotes.DigUpdate.OnClientEvent:Connect(function(id, u)
 		if id ~= info.id then
 			return
 		end
-		local cell = cells[u.i]
-		if not cell then
-			return
-		end
-		local layerBroke = u.d ~= cell.depth
-		cell.depth = u.d
-		local frac = u.f or 0
-		if u.w then
-			UIKit.burst(overlay, cell.btn, layerColor(cell.depth), 3)
-			UIKit.shake(cell.btn)
-		end
-		if u.c then
-			cell.cleared = true
-			UIKit.pulse(cell.btn, false)
-			cell.btn.BackgroundColor3 = region.hole
-			cell.hole.Visible = false
-			cell.icon.TextTransparency = 0
-			cell.icon.Text = ""
-			if u.box then
-				local rc = Config.Rarity[Config.Boxes[u.box].rarity].color
-				cell.btn.BackgroundColor3 = rc:Lerp(Color3.new(0, 0, 0), 0.45)
-				if not cell.btn:FindFirstChild("Crate") then
-					crateImage(u.box, cell.btn, 0.45)
+		-- Même règle que le serveur : les grains de l'éclat qui en étaient à la couche `l` en perdent une
+		local bx0, by0, bx1, by1
+		for gy = u.y0, u.y1 do
+			for gx = u.x0, u.x1 do
+				local g = (gy - 1) * W + gx
+				if grains[g] and not open[g] and (u.k or cr[g] == u.l) then
+					cr[g] += 1
+					grains[g].BackgroundColor3 = layerColor(cr[g])
+					bx0, by0 = math.min(bx0 or gx, gx), math.min(by0 or gy, gy)
+					bx1, by1 = math.max(bx1 or gx, gx), math.max(by1 or gy, gy)
 				end
-				UIKit.sound("tick", 1.4, 0.4)
-			elseif u.artifact then
-				local def = Config.ArtifactsById[u.artifact]
-				cell.btn.BackgroundColor3 = Config.Rarity[def.rarity].color
-				cell.icon.Text = def.emoji
-				UIKit.jump(cell.btn)
-				UIKit.sound("reward", 1.2, 0.7)
-				UIKit.floatText(overlay, def.name .. " !", Config.Rarity[def.rarity].color)
 			end
-		else
-			if layerBroke then
-				cell.btn.BackgroundColor3 = layerColor(cell.depth)
-				cell.hole.BackgroundColor3 = layerColor(cell.depth + 1)
-				UIKit.burst(overlay, cell.btn, layerColor(cell.depth - 1), 8)
-			end
-			-- La moitié de la couche enlevée = un trou de la moitié de la case
-			cell.hole.Visible = frac > 0
-			local size = frac > 0 and (0.3 + 0.62 * frac) or 0
-			TweenService:Create(cell.hole, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.fromScale(size, size) }):Play()
 		end
-		if u.extracted then
+		for _, g in u.o or {} do
+			if grains[g] then
+				open[g] = true
+				grains[g].BackgroundTransparency = 1
+			end
+		end
+		if bx0 then
+			flyChunk(bx0, by0, bx1, by1, layerColor(u.l))
+			if u.k then
+				UIKit.floatText(overlay, "⚡ Lucky Strike!", Color3.fromRGB(255, 230, 80))
+				UIKit.sound("reward", 1.5, 0.4)
+			end
+		end
+		for _, b in u.see or {} do
+			showUnder(b.kind, b.cells)
+			UIKit.sound("tick", 1.4, 0.4)
+		end
+		if u.artifact and u.ab then
+			local def = Config.ArtifactsById[u.artifact]
+			local pos, size = blockRect({ u.ab })
+			local f = UIKit.new("Frame", { Position = pos, Size = size, BackgroundColor3 = Config.Rarity[def.rarity].color, ZIndex = 2, Parent = grid })
+			UIKit.corner(f, 0.12)
+			UIKit.label({ Text = def.emoji, Size = UDim2.fromScale(0.8, 0.8), Position = UDim2.fromScale(0.1, 0.1), ZIndex = 2, Parent = f })
+			UIKit.jump(f)
+			UIKit.sound("reward", 1.2, 0.7)
+			UIKit.floatText(overlay, def.name .. " !", Config.Rarity[def.rarity].color)
+		end
+		for _, ex in u.extracted or {} do
 			foundCount += 1
 			foundLabel.Text = "🧰 " .. foundCount .. ((info.workers and info.workers > 0) and ("   ·   👷 ×" .. info.workers) or "")
-			local box = Config.Boxes[u.extracted.kind]
+			local box = Config.Boxes[ex.kind]
 			local rar = Config.Rarity[box.rarity]
-			-- Une seule grande caisse posée sur toutes ses cases
-			local lo, hi
-			for _, ci in u.extracted.cells do
-				local c = cells[ci]
-				if c then
-					c.btn.BackgroundColor3 = rar.color
-					c.icon.Text = ""
-					local old = c.btn:FindFirstChild("Crate")
-					if old then
-						old:Destroy()
-					end
-					local p0, p1 = c.btn.AbsolutePosition, c.btn.AbsolutePosition + c.btn.AbsoluteSize
-					lo = lo and Vector2.new(math.min(lo.X, p0.X), math.min(lo.Y, p0.Y)) or p0
-					hi = hi and Vector2.new(math.max(hi.X, p1.X), math.max(hi.Y, p1.Y)) or p1
-					UIKit.jump(c.btn)
-					UIKit.burst(overlay, c.btn, rar.color, 8)
-				end
+			local old = marks[ex.cells[1]]
+			if old then
+				old:Destroy()
 			end
-			if lo then
-				local holder = UIKit.new("Frame", {
-					Name = "CrateFound", BackgroundTransparency = 1, Position = UDim2.fromOffset(lo.X - overlay.AbsolutePosition.X, lo.Y - overlay.AbsolutePosition.Y),
-					Size = UDim2.fromOffset(hi.X - lo.X, hi.Y - lo.Y), ZIndex = 6, Parent = overlay,
-				})
-				local img = crateImage(u.extracted.kind, holder, 0)
-				img.SizeConstraint = (hi.X - lo.X) > (hi.Y - lo.Y) and Enum.SizeConstraint.RelativeYY or Enum.SizeConstraint.RelativeXX
-				img.Size = UDim2.fromScale(1, 1)
-				UIKit.popIn(img, 0.5)
+			local base = showUnder(ex.kind, ex.cells)
+			base.BackgroundColor3 = rar.color
+			local dim = base:FindFirstChild("Crate")
+			if dim then
+				dim:Destroy()
 			end
+			-- Une seule grande caisse posée sur tous ses blocs, au-dessus des couches
+			local pos, size = blockRect(ex.cells)
+			local holder = UIKit.new("Frame", { Name = "CrateFound", BackgroundTransparency = 1, Position = pos, Size = size, ZIndex = 6, Parent = grid })
+			local img = crateImage(ex.kind, holder, 0)
+			img.SizeConstraint = size.X.Offset > size.Y.Offset and Enum.SizeConstraint.RelativeYY or Enum.SizeConstraint.RelativeXX
+			img.Size = UDim2.fromScale(1, 1)
+			UIKit.popIn(img, 0.5)
+			UIKit.jump(base)
+			UIKit.burst(grid, holder, rar.color, 12)
 			UIKit.sound("reward", 0.8 + rar.rank * 0.15, 0.5 + rar.rank * 0.1)
 			UIKit.floatText(overlay, box.name .. " !", rar.color)
 		end

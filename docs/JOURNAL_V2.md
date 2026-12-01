@@ -789,3 +789,25 @@ la souris, coup qui creuse ✅ ; valeurs en jeu (Common 1, Legendary du monde 2 
 prestige (P1 25 000, P5 2e27) ✅ ; pas d'erreur de script. Non vérifié : vue téléphone (pioche sous le doigt), mondes 2 à 4
 à l'écran, tutoriel non simulé (le joueur réel arrivera un peu plus tard que les temps ci-dessus).
 Constat : avec un prestige à 10 min, le joueur prestige avant d'avoir fini la collection du monde 1.
+
+### 2026-12-01 — Fouille « par éclats » (dessin de l'auteur, codé)
+
+Demande : un coup de pioche casse un morceau de la couche visible et montre la couche d'en dessous, petit à petit ;
+une caisse se voit à travers les trous une fois la dernière couche cassée ; plus besoin de vider chaque case en entier.
+
+| Fait | Détail |
+|---|---|
+| Grains | `DigService` : chaque bloc de la forme est coupé en `Config.Dig.grains` × `grains` (4 × 4). Un coup casse un rectangle (taille un peu au hasard, surface ≈ dégâts ÷ PV de la couche × 16 : même travail qu'avant) ; seuls les grains de la couche visible à l'endroit tapé perdent une couche. Grain ouvert = toutes ses couches cassées |
+| Couches | même nombre de couches sur toute la zone pendant une fouille (au moins `minLayers` de la plus grosse caisse) : une profondeur par bloc dessinait des carrés et trahissait les caisses |
+| Caisses | dessinées sous les couches dès qu'un de leurs grains s'ouvre (visibles par les trous) ; sortent à `revealShare` = 80 % de surface dégagée (le reste s'ouvre) |
+| Lucky Strike | éclat × 2,5 (au moins un bloc et demi) qui descend jusqu'au fond ; texte « +8% chance of a mega hit that digs to the bottom » |
+| Ouvriers | un éclat sur un grain pas encore ouvert |
+| Écran | `DigUI` : un cadre par grain (352 au monde 1, 960 au monde 5), un seul bouton invisible attrape les coups et retrouve le grain sous le doigt ; l'éclat cassé saute et tombe ; indices et bloc qui brille = cadres au-dessus des couches |
+| Protocole | `DigHit(id, grain)` ; `DigUpdate` = rectangle + couche cassée + grains ouverts + caisses aperçues / sorties (le client applique la même règle) |
+| Test | `StudioDebug digTest` (aussi lancé par `selftest`) : fouilles entières sans joueur, 5 mondes × pioche faible / forte / Lucky Strike |
+
+Tests (Play) : `digTest` PASS, `selftest` PASS ✅ ; tutoriel : la caisse se voit par le trou au 1er coup, sort au 2e ✅ ;
+monde 1 : 2 caisses sorties en ~4 s de coups rapides, fin automatique ✅ ; monde 5 : 3 couches visibles, éclats plus petits ✅ ;
+pas d'erreur de script. Non vérifié : téléphone (doigt), mondes 2 à 4 à l'écran, équilibrage (coups au hasard dans
+`digTest` : 98 au monde 1 sans amélioration, ~2 000 au monde 5 ; un vrai joueur vise les indices). Les couleurs des couches
+du volcan sont proches : à éclaircir si on les distingue mal.
