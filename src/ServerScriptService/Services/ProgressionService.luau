@@ -199,7 +199,7 @@ end
 
 -- Prix de vente d'un objet de l'inventaire au stand Sell (Config.Sell)
 function Progression.SellPrice(data, id)
-	return math.max(1, math.floor(Progression.ArtifactValue(data, id) / Progression.VisitorInterval(data) * Config.Sell.seconds))
+	return Config.RoundPrice(Progression.ArtifactValue(data, id) / Progression.VisitorInterval(data) * Config.Sell.seconds)
 end
 
 -- Vend des objets de l'inventaire (ids en double ou absents ignorés). Renvoie le nombre vendu et le total.
@@ -254,7 +254,7 @@ function Progression.CratePrice(data, key)
 		ev += w * Config.Rarity[rarity].baseValue
 	end
 	ev = total > 0 and ev / total or 0
-	return math.max(1, math.floor(ev * reg.valueMult * Progression.IncomeMultiplier(data) * Config.CrateShop.priceFactor))
+	return Config.RoundPrice(ev * reg.valueMult * Progression.IncomeMultiplier(data) * Config.CrateShop.priceFactor)
 end
 
 function Progression.IncomePerSecond(data)

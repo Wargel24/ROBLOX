@@ -49,7 +49,9 @@ end
 function City.ShopsTarget()
 	local teleports = find("Teleports")
 	local point = teleports and teleports:FindFirstChild("Shops")
-	return point and point.CFrame
+	-- Le repère regarde le Crate Shop et tombe dans son anneau : on arrive 8 studs en arrière (vers la
+	-- place), sinon le menu s'ouvrirait à chaque téléportation
+	return point and point.CFrame * CFrame.new(0, 0, 8)
 end
 
 -- Zone d'action au sol devant le comptoir des stands qui ont un menu : disque lumineux + anneau en

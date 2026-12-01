@@ -733,3 +733,19 @@ Retour de l'auteur : les deux améliorations du stand font +10 % par niveau (ava
 
 Tests : `Box.Grant` sur une partie factice, 15 fois le même objet → niv 1 (0,1,2), niv 2 au 4e, niv 3 au 8e, niv 4 au 13e, vendu au 14e et 15e ✅ ; `selftest` PASS ; `check_texts` 0.
 Non vérifié : la carte d'ouverture et l'Index à l'écran (Studio occupé par un test d'une autre session), chargement d'une vraie ancienne partie au niveau 5.
+
+## 2026-12-01 — Stand Crate Shop (demande de l'auteur)
+
+| Demande | Fait |
+|---|---|
+| Activer le Crate Shop : acheter une caisse déjà découverte au moins une fois | Anneau au sol violet + vendeur (`Config.City.stallPanels.BoxShop = "crates"`). `data.crates["Type:monde"] = true` noté à chaque envoi de l'état depuis le sac et les caisses déposées (toutes les sources : fouille, foreuses, DAYPASS, outil de test), gardé au prestige. Menu « 📦 Crate Shop » : argent, une ligne par caisse connue d'un monde débloqué (icône + emoji du monde, nom, monde, **taux de tirage**, bouton prix vert / gris), message « No crates yet! » sinon. Remote `BuyCrate(key)` : serveur seul juge (caisse connue, monde débloqué, tutoriel fini, sac < 25, argent), 5 achats/s max ; la caisse va dans le sac (barre) comme une caisse trouvée |
+| Prix | `Config.CrateShop` : valeur moyenne d'un objet tiré × `valueMult` du monde × multiplicateur de revenu × `priceFactor` 30 → monde 1 : Basic $556, Rare $1.2K, Epic $3.74K, Legendary $14.4K. Payé avec l'argent du jeu uniquement (pas de Robux : garde-fou « pas de box payantes » respecté) |
+| Téléportation « Shops » | Le point d'arrivée tombait dans l'anneau du Crate Shop : on arrive 8 studs plus en arrière (`City.ShopsTarget`) |
+
+Tests (Play) : caisses notées Basic:1 et Epic:1 ✅ ; menu avec taux et prix ✅ ; achats Basic ($556) et Epic ($3 744) → $700, 4 caisses dans la barre ✅ ; Rare:1 jamais trouvée, Epic:2 (monde non débloqué), argent insuffisant, argument invalide → refusés ✅ ; bouton qui passe au gris en direct ✅ ; `selftest` PASS ; `check_texts` 0 ; console : aucune erreur de script. Place sauvegardée (remote BuyCrate).
+Non vérifié : téléphone, prix aux mondes 3-5 et après prestige (formule suivant le revenu, à confirmer en jeu).
+
+## 2026-12-01 — Prix ronds aux stands (retour de l'auteur)
+
+`Config.RoundPrice` : 2 chiffres significatifs, le 2e valant 0 ou 5 (556 → $550, 1 202 → $1K, 3 744 → $3.5K, 14 400 → $15K, 2,3e7 → $25M). Appliqué aux prix du Crate Shop et du stand Sell (le serveur arrondit : affiché = payé). Monde 1 : Basic $550, Rare $1K, Epic $3.5K, Legendary $15K.
+Tests : arrondis vérifiés de 3 à 4,4e15 ✅ ; menu Crate Shop en jeu ($550 / $1K / $3.5K) ✅ ; `selftest` PASS.

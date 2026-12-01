@@ -106,7 +106,17 @@ Config.City = {
 
 -- STAND CRATE SHOP : acheter, avec l'argent du jeu (jamais de Robux), une caisse déjà obtenue au moins une
 -- fois (type + monde, mondes débloqués). Prix = valeur moyenne d'un objet tiré × valueMult du monde ×
--- multiplicateur de revenu × priceFactor (monde 1 : Basic ≈ $550, Rare ≈ $1.2K, Epic ≈ $3.7K, Legendary ≈ $14K).
+-- multiplicateur de revenu × priceFactor (monde 1, arrondi par RoundPrice : Basic $550, Rare $1K, Epic $3.5K, Legendary $15K).
+-- Prix « ronds » des stands (retour de l'auteur 2026-12-01) : 2 chiffres significatifs, le 2e valant 0 ou 5
+-- (556 → 550, 1 202 → 1 000, 3 744 → 3 500, 14 400 → 15 000). En dessous de 10 : entier.
+function Config.RoundPrice(x)
+	if x < 10 then
+		return math.max(1, math.floor(x + 0.5))
+	end
+	local step = 10 ^ math.floor(math.log10(x)) / 2 -- 5 sur le 2e chiffre
+	return math.max(step, math.floor(x / step + 0.5) * step)
+end
+
 Config.CrateShop = {
 	priceFactor = 30,
 	maxBag = 25, -- caisses dans le sac au plus (comme les foreuses)
