@@ -993,3 +993,17 @@ Non vérifié : téléphone (taille de la flèche et des pop-ups, invites tactil
 par la remote, la pop-up avait expiré pendant les captures), position exacte du trou sur l'invite Roblox (la capture ne dessine
 pas les invites ; trou centré sur l'invite d'après sa taille réelle). La fouille du tutoriel n'a pas de projecteur (le bloc
 qui brille et le bandeau ⛏️ ✨ ➡️ restent).
+
+### Suite : plus imposant, horizon fermé, cactus et acacias
+
+Retour de l'auteur : « encore plus imposante », ne plus voir le fond bleu entre les montagnes, ajouter cactus et arbres.
+
+| Fait | Détail |
+|---|---|
+| Hauteurs | avant 55 à 130 studs (r 425-445), arrière 150 à 250 (r 520-545), strates plus épaisses (bandes de 3 à 11 studs) |
+| Rempart | 36 segments à r 650, 230 à 330 studs de haut, chacun 1,7 × l'écart entre deux segments (ils se chevauchent), gradins rares : aucun trou dans l'horizon |
+| Végétation | cactus en blocs (tronc + bras coudés) sur le sable rouge et les sommets avant, acacias (tronc penché, couronne plate) sur les sommets avant et au pied ; `Map.BeachDeco` : 24 cactus sur la plage, seulement entre les terrains |
+| Coût | 4 995 pièces ; rangée arrière et rempart sans ombre portée |
+
+Vérifié en Édition (vue d'en haut et au sol depuis l'arrière-boutique) : vallée fermée, plus de fond bleu.
+Non vérifié : images/s sur téléphone (≈ 5 000 pièces ancrées de plus).
