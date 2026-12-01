@@ -52,13 +52,14 @@ local stats = UIKit.new("Frame", {
 	Name = "Stats", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1),
 	-- Écran tactile : tout en bas à gauche (retour de l'auteur 2026-12-02 sur iPhone : au milieu à gauche, c'était
 	-- mal placé). Les textes ne prennent pas les touchers : le joystick de Roblox marche encore par-dessus.
-	Position = game:GetService("UserInputService").TouchEnabled and UDim2.new(0.015, 0, 1, -4)
+	Position = game:GetService("UserInputService").TouchEnabled and UDim2.new(0.02, 0, 1, -12)
 		or UIKit.compact() and UDim2.fromScale(0.015, 0.79) or UDim2.new(0.012, 0, 1, -10),
 	Size = UDim2.fromScale(0.62 * UIKit.touchScale(), 0.46 * UIKit.touchScale()), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud, -- (agrandi, retour de l'auteur 2026-12-01)
 })
 UIKit.new("UIListLayout", {
 	FillDirection = Enum.FillDirection.Vertical, HorizontalAlignment = Enum.HorizontalAlignment.Left, VerticalAlignment = Enum.VerticalAlignment.Bottom,
-	Padding = UDim.new(0.015, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = stats,
+	-- (lignes un peu plus espacées : elles se touchaient sur iPhone, retour de l'auteur 2026-12-02)
+	Padding = UDim.new(0.035, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = stats,
 })
 local LEFT = Enum.HorizontalAlignment.Left
 -- Case d'icône commune (largeur du coffre de l'argent) : icônes centrées en colonne, textes alignés
@@ -321,7 +322,7 @@ local function layoutTop()
 	end
 	local compact = UIKit.compact()
 	local hudW = vp.Y * 0.42 + vp.X * 0.015
-	local barW = UIKit.clamp(vp.X - 2 * hudW - 20, 240, vp.X * (compact and 0.42 or 0.34))
+	local barW = UIKit.clamp(vp.X - 2 * hudW - 20, 220, vp.X * (compact and 0.37 or 0.34)) -- (téléphone : un peu plus petite, retour de l'auteur 2026-12-02)
 	local bannerW = UIKit.clamp(vp.X - 2 * hudW - 20, 260, vp.X * 0.62)
 	local center = vp.X / 2
 	local chatRight = chatRightEdge()
@@ -332,7 +333,7 @@ local function layoutTop()
 		bannerW = barW
 		center = spaceL + barW / 2
 	end
-	local barH = vp.Y * (compact and 0.13 or 0.085)
+	local barH = vp.Y * (compact and 0.115 or 0.085)
 	local barY = 2
 	-- Téléphone : la barre monte dans la bande de la barre Roblox, à droite de ses boutons (retour de l'auteur
 	-- 2026-12-02 sur iPhone : pas assez haut). GuiService.TopbarInset = la partie libre de cette bande.
@@ -398,7 +399,7 @@ local collectionBtn = sideButton("🏛️", "Collection", 3, UIKit.Vivid.green, 
 local shopRow = UIKit.new("Frame", { Name = "ShopRow", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 0.27), LayoutOrder = 1, Parent = stats })
 UIKit.new("UIListLayout", {
 	FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
-	Padding = UDim.new(0.02, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = shopRow,
+	Padding = UDim.new(0.04, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = shopRow,
 })
 local storeBtn = iconButton("🛒", "Store", shopRow, UIKit.Vivid.gold, { LayoutOrder = 1, Size = UDim2.fromScale(0.21, 1) })
 
@@ -1952,15 +1953,13 @@ function C.spotTarget()
 		end
 	elseif t == 1 or t == 3 then
 		if Build.active() then
-			if t == 1 then
-				local pr = Guide.shownPrompt(function(p)
-					return p.ActionText == "Drop"
-				end)
-				return pr and promptSpot(pr) or nil
-			end
-			-- Place the Treasure : l'objet est en main, juste la flèche sur Place, sans assombrir l'écran
-			-- (retour de l'auteur 2026-12-01)
-			return C.placeBtn.Visible and C.placeBtn or nil, true
+			-- Le cube où poser (plus de bouton Place : on touche le cube, retour de l'auteur 2026-12-02) ;
+			-- Place the Treasure sans assombrir l'écran (retour de l'auteur 2026-12-01)
+			local action = t == 1 and "Drop" or "Place"
+			local pr = Guide.shownPrompt(function(p)
+				return p.ActionText == action
+			end)
+			return pr and promptSpot(pr) or nil, t == 3
 		end
 		-- Pas encore en main : près de l'endroit où la poser, la case de la barre qui la contient
 		local zone = t == 1 and back and back:FindFirstChild("BoxDeposit") or (plot and plot:FindFirstChild("Floor"))

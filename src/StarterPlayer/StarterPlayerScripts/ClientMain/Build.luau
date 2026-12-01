@@ -256,8 +256,17 @@ end
 -- la caisse), cube gris + 🔒 sur ceux pas encore ouverts. Rien sur les emplacements déjà pris.
 local markers, markersKey = nil, ""
 local dropAt -- défini plus bas
+-- Toucher / cliquer un cube pose l'objet (plus de boutons Place et Cancel, retour de l'auteur 2026-12-02) :
+-- spotActions[cube] = ce qui pose l'objet tenu sur ce cube. Au téléphone, l'invite de Roblox n'est plus
+-- dessinée (style Custom : elle cachait l'endroit) ; elle reste pour la touche E sur PC.
+local clickAt -- défini plus bas
+local spotActions = {} -- (pas de table faible : Roblox y efface les Instances encore vivantes)
+local TOUCH = UserInputService.TouchEnabled
 local function clearMarkers()
 	if markers then
+		for _, c in markers:GetChildren() do
+			spotActions[c] = nil
+		end
 		markers:Destroy()
 	end
 	markers, markersKey = nil, ""
@@ -309,10 +318,16 @@ local function updateMarkers()
 				prompt.HoldDuration = 0
 				prompt.MaxActivationDistance = 9
 				prompt.RequiresLineOfSight = false
+				if TOUCH then
+					prompt.Style = Enum.ProximityPromptStyle.Custom
+				end
 				prompt.Parent = p
 				prompt.Triggered:Connect(function()
 					dropAt(s.x, s.z)
 				end)
+				spotActions[p] = function()
+					dropAt(s.x, s.z)
+				end
 			else
 				local bb = Instance.new("BillboardGui")
 				bb.Size = UDim2.fromScale(2.4, 2.4)
@@ -365,6 +380,9 @@ local tMarkers, tMarkersKey = nil, ""
 local placeAt -- défini plus bas
 local function clearTreasureMarkers()
 	if tMarkers then
+		for _, c in tMarkers:GetChildren() do
+			spotActions[c] = nil
+		end
 		tMarkers:Destroy()
 	end
 	tMarkers, tMarkersKey = nil, ""
@@ -421,10 +439,16 @@ local function updateTreasureMarkers()
 			prompt.HoldDuration = 0
 			prompt.MaxActivationDistance = 9
 			prompt.RequiresLineOfSight = false
+			if TOUCH then
+				prompt.Style = Enum.ProximityPromptStyle.Custom
+			end
 			prompt.Parent = p
 			prompt.Triggered:Connect(function()
 				placeAt(f, sl.x, sl.z)
 			end)
+			spotActions[p] = function()
+				placeAt(f, sl.x, sl.z)
+			end
 			p.Parent = tMarkers
 		end
 	end
@@ -804,11 +828,8 @@ function Build.refresh()
 	end
 	actions.Visible = selected ~= nil
 	if C.rotateBtn then
-		-- Box : pas de Rotate, Place et Cancel se recentrent
-		local canRotate = selected ~= nil and parse(refAt(selected)) == "i"
-		C.rotateBtn.Visible = canRotate
-		C.placeBtn.Position = UDim2.fromScale(canRotate and 0.335 or 0.15, 1)
-		C.cancelBtn.Position = UDim2.fromScale(canRotate and 0.7 or 0.52, 1)
+		-- Box : pas de Rotate (seul bouton qui reste : on pose en touchant le cube, on annule en touchant à côté)
+		C.rotateBtn.Visible = selected ~= nil and parse(refAt(selected)) == "i"
 	end
 	if selected then
 		local kind = parse(refAt(selected))
@@ -819,11 +840,84 @@ function Build.refresh()
 			local _, value = parse(refAt(selected))
 			local st = C.state
 			local luck = st and st.effects and st.effects.luck or 0
-			hint("📦 ➡️ ⬜" .. (pc and "  [E]" or "") .. "\n" .. Config.BoxOddsText((Config.ParseBoxKey(value)), luck))
+			hint("📦 ➡️ ⬜" .. (pc and "  [E]" or "  ✋") .. "\n" .. Config.BoxOddsText((Config.ParseBoxKey(value)), luck))
 		else
-			hint("✨ ➡️ ⬜" .. (pc and "  [E]" or ""))
+			hint("✨ ➡️ ⬜" .. (pc and "  [E]" or "  ✋"))
 		end
 	end
+end
+
+-- Cube (place libre) sous le rayon : le plus proche de la caméra parmi ceux que le rayon frôle
+local function spotAt(ray)
+	local dir = ray.Direction.Unit
+	local best, bestT = nil, math.huge
+	for _, folder in { markers, tMarkers } do
+		for _, p in folder and folder:GetChildren() or {} do
+			if spotActions[p] then
+				local v = p.Position - ray.Origin
+				local t = v:Dot(dir)
+				if t > 0 and t < bestT and (v - dir * t).Magnitude < p.Size.X * 0.8 then
+					best, bestT = p, t
+				end
+			end
+		end
+	end
+	return best
+end
+
+-- Clic (PC) ou toucher (téléphone) dans le monde, objet en main : sur un cube = poser (au téléphone, c'est
+-- l'appui long qui pose : HOLD_TIME), à côté = lâcher
+function clickAt(ray)
+	local hit = workspace:Raycast(ray.Origin, ray.Direction * 500)
+	local m = hit and hit.Instance:FindFirstAncestorWhichIsA("Model")
+	if m and m:FindFirstChild("BoxClick") then
+		return -- (clic sur une caisse déposée : c'est pour l'ouvrir)
+	end
+	local spot = spotAt(ray)
+	if spot then
+		if not TOUCH then
+			spotActions[spot]()
+		end
+	else
+		cancelByPlayer()
+	end
+end
+
+-- APPUI LONG AU TÉLÉPHONE (demande de l'auteur 2026-12-02) : rester appuyé HOLD_TIME s sur le cube pour y
+-- poser le trésor ou la caisse ; une barre se remplit au-dessus du cube. Lâcher ou glisser le doigt annule.
+local HOLD_TIME = 1.5
+local hold = nil -- { input, spot, t0, start, bb, fill }
+local function endHold()
+	if hold and hold.bb then
+		hold.bb:Destroy()
+	end
+	hold = nil
+end
+local function startHold(input, spot)
+	endHold()
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "HoldBar"
+	bb.Adornee = spot
+	bb.AlwaysOnTop = true
+	bb.LightInfluence = 0
+	bb.Size = UDim2.fromOffset(110, 22)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, spot.Size.Y / 2 + 1.5, 0)
+	local back = Instance.new("Frame")
+	back.Size = UDim2.fromScale(1, 1)
+	back.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
+	back.BorderSizePixel = 0
+	back.Parent = bb
+	UIKit.corner(back, 0.5)
+	UIKit.stroke(back, Color3.new(1, 1, 1), 2)
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.fromScale(0, 1)
+	fill.BackgroundColor3 = Color3.fromRGB(60, 230, 90)
+	fill.BorderSizePixel = 0
+	fill.Parent = back
+	UIKit.corner(fill, 0.5)
+	bb.Parent = player.PlayerGui
+	hold = { input = input, spot = spot, t0 = os.clock(), start = input.Position, bb = bb, fill = fill }
+	UIKit.sound("tick", 1, 0.3)
 end
 
 function Build.init(ctx)
@@ -831,11 +925,13 @@ function Build.init(ctx)
 	UIKit, Config = C.UIKit, C.Config
 	local compact = UIKit.compact()
 	local n = Config.Hotbar.slots
-	-- Collée au bas de l'écran, au centre (le joystick est à gauche, le saut à droite)
+	-- Collée au bas de l'écran, au centre (le joystick est à gauche, le saut à droite). Téléphone : 20 % plus
+	-- grande (cases dures à toucher sur iPhone, retour de l'auteur 2026-12-02)
+	local k = UIKit.touchScale() * (compact and 1.2 or 1)
 	bar = UIKit.new("Frame", {
 		Name = "Hotbar", BackgroundColor3 = Color3.fromRGB(10, 60, 70), BackgroundTransparency = 0.25,
 		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -2),
-		Size = UDim2.fromScale((n * 0.118 + 0.03) * UIKit.touchScale(), (compact and 0.15 or 0.12) * UIKit.touchScale()), SizeConstraint = Enum.SizeConstraint.RelativeYY,
+		Size = UDim2.fromScale((n * 0.118 + 0.03) * k, (compact and 0.15 or 0.12) * k), SizeConstraint = Enum.SizeConstraint.RelativeYY,
 		Visible = false, Parent = C.hud,
 	})
 	UIKit.corner(bar, 0.22)
@@ -877,15 +973,10 @@ function Build.init(ctx)
 	bar:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeAbove)
 	actions:GetPropertyChangedSignal("Visible"):Connect(placeAbove)
 	placeAbove()
-	local rotateBtn = UIKit.roleButton({ Name = "Rotate", Role = "go", Text = "🔄 Rotate", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.fromScale(0.3, 1), Parent = actions })
-	local placeBtn = UIKit.roleButton({ Name = "Place", Role = "ok", Text = "✔ Place", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0.335, 1), Size = UDim2.fromScale(0.33, 1), Parent = actions })
-	local cancelBtn = UIKit.roleButton({ Name = "Cancel", Role = "danger", Text = "✖ Cancel", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0.7, 1), Size = UDim2.fromScale(0.3, 1), Parent = actions })
-	for _, b in { rotateBtn, placeBtn, cancelBtn } do
-		UIKit.minTouch(b)
-	end
+	local rotateBtn = UIKit.roleButton({ Name = "Rotate", Role = "go", Text = "🔄 Rotate", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromScale(0.3, 1), Parent = actions })
+	UIKit.minTouch(rotateBtn)
 	rotateBtn.Activated:Connect(Build.rotate)
 	C.rotateBtn = rotateBtn
-	C.placeBtn, C.cancelBtn = placeBtn, cancelBtn
 	-- Logo de la touche R (clavier) dans le coin du bouton Rotate
 	if UserInputService.KeyboardEnabled then
 		local key = UIKit.new("Frame", {
@@ -897,8 +988,6 @@ function Build.init(ctx)
 		UIKit.stroke(key, UIKit.Theme.outline, UIKit.px(3))
 		UIKit.text({ Text = "R", Max = 30, TextColor3 = UIKit.Theme.outline, Size = UDim2.fromScale(1, 1), ZIndex = key.ZIndex + 1, Parent = key })
 	end
-	placeBtn.Activated:Connect(Build.confirm)
-	cancelBtn.Activated:Connect(cancelByPlayer)
 	hintLabel = UIKit.text({
 		Text = "", Outline = true, Max = 22, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -6),
 		Size = UDim2.new(1.4, 0, 0.55, 0), Parent = actions,
@@ -921,22 +1010,65 @@ function Build.init(ctx)
 			end
 		elseif input.UserInputType == Enum.UserInputType.MouseButton1 and selected and not UserInputService.TouchEnabled then
 			-- (clic sur une caisse déposée : c'est pour l'ouvrir, pas pour poser ce qu'on tient)
-			local cam = workspace.CurrentCamera
-			local ray = cam:ViewportPointToRay(input.Position.X, input.Position.Y)
-			local hit = workspace:Raycast(ray.Origin, ray.Direction * 500)
-			local m = hit and hit.Instance:FindFirstAncestorWhichIsA("Model")
-			if m and m:FindFirstChild("BoxClick") then
-				return
-			end
-			Build.confirm()
+			clickAt(workspace.CurrentCamera:ScreenPointToRay(input.Position.X, input.Position.Y))
 		end
 	end)
-	-- Téléphone : toucher le sol déplace le fantôme à cet endroit
+	-- Téléphone : appui long sur un cube = poser, toucher ailleurs = lâcher
 	UserInputService.TouchTapInWorld:Connect(function(pos, processed)
-		if not processed and selected then
-			lastTap = pos
+		if not processed and selected and not C.busy then
+			clickAt(workspace.CurrentCamera:ScreenPointToRay(pos.X, pos.Y))
 		end
 	end)
+	UserInputService.TouchStarted:Connect(function(input, processed)
+		if processed or not selected or C.busy or hold then
+			return
+		end
+		local spot = spotAt(workspace.CurrentCamera:ScreenPointToRay(input.Position.X, input.Position.Y))
+		if spot then
+			startHold(input, spot)
+		end
+	end)
+	UserInputService.TouchMoved:Connect(function(input)
+		if hold and input == hold.input and (Vector2.new(input.Position.X, input.Position.Y) - Vector2.new(hold.start.X, hold.start.Y)).Magnitude > 30 then
+			endHold()
+		end
+	end)
+	UserInputService.TouchEnded:Connect(function(input)
+		if hold and input == hold.input then
+			endHold()
+		end
+	end)
+	RunService.RenderStepped:Connect(function()
+		if not hold then
+			return
+		end
+		if not selected or C.busy or not hold.spot.Parent then
+			endHold()
+			return
+		end
+		local k = (os.clock() - hold.t0) / HOLD_TIME
+		hold.fill.Size = UDim2.fromScale(math.min(1, k), 1)
+		if k >= 1 then
+			local action = spotActions[hold.spot]
+			endHold()
+			if action then
+				action()
+			end
+		end
+	end)
+	-- Téléphone : ramasser la pile de caisses d'une foreuse = rester appuyé aussi (invite « Collect » du serveur,
+	-- durée changée seulement chez ce joueur ; la carte arrive par morceaux)
+	if TOUCH then
+		local function holdPickup(d)
+			if d:IsA("ProximityPrompt") and d.Name == "PickupPrompt" then
+				d.HoldDuration = HOLD_TIME
+			end
+		end
+		for _, d in workspace:GetDescendants() do
+			holdPickup(d)
+		end
+		workspace.DescendantAdded:Connect(holdPickup)
+	end
 
 	-- PC : la souris sur la barre ou sur Place / Cancel ne déplace pas le fantôme (sinon cliquer « Place »
 	-- visait l'endroit caché derrière le bouton)

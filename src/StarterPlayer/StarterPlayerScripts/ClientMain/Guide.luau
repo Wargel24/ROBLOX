@@ -623,8 +623,8 @@ local function showPopup(n)
 	-- En haut à droite, plus petite, entre par le bord droit (retour de l'auteur 2026-12-02 sur iPhone : trop grande,
 	-- trop au milieu). Hauteur limitée pour rester au-dessus du bouton INDEX.
 	local compact = UIKit.compact()
-	local h = math.clamp(vp.Y * (compact and 0.26 or 0.22), 76, 190)
-	local w = math.min(h * 2.3, vp.X * 0.4)
+	local h = math.clamp(vp.Y * (compact and 0.28 or 0.22), 80, 190)
+	local w = math.min(h * 2.9, vp.X * 0.46) -- (plus large : le texte passait sous GO, retour de l'auteur 2026-12-02)
 	local margin = math.max(8, vp.X * 0.012)
 	local y = compact and 4 or 10
 	local card = UIKit.new("Frame", {
@@ -652,8 +652,8 @@ local function showPopup(n)
 	end
 	-- Ce que ça dit
 	local x0 = (s + w * 0.07) / w
-	UIKit.text({ Text = n.sub, Max = 18, TextColor3 = Color3.fromRGB(190, 195, 210), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(x0, 0.33), Size = UDim2.fromScale(0.95 - x0, 0.13), ZIndex = 72, Parent = card })
-	UIKit.text({ Text = n.name, Outline = true, OutlinePx = 3, Max = 46, TextColor3 = n.color:Lerp(Color3.new(1, 1, 1), 0.25), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(x0, 0.47), Size = UDim2.fromScale(0.95 - x0, 0.2), ZIndex = 72, Parent = card })
+	UIKit.text({ Text = n.sub, Max = 18, TextColor3 = Color3.fromRGB(190, 195, 210), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(x0, 0.33), Size = UDim2.fromScale(0.66 - x0, 0.13), ZIndex = 72, Parent = card })
+	UIKit.text({ Text = n.name, Outline = true, OutlinePx = 3, Max = 46, TextColor3 = n.color:Lerp(Color3.new(1, 1, 1), 0.25), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(x0, 0.47), Size = UDim2.fromScale(0.66 - x0, 0.2), ZIndex = 72, Parent = card })
 	if n.cost then
 		UIKit.text({ Text = n.cost, Outline = true, Max = 30, TextColor3 = Color3.fromRGB(120, 255, 120), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(x0, 0.7), Size = UDim2.fromScale(0.3, 0.15), ZIndex = 72, Parent = card })
 	end

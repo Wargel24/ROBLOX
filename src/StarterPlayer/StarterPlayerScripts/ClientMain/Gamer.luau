@@ -436,9 +436,9 @@ function Gamer.init(ctx)
 		end
 		if on then
 			updateLevel()
-			local place = C.placeBtn
+			local place = C.rotateBtn
 			if place and place.Visible and place.AbsoluteSize.Y > 0 then
-				-- (objet en main : au-dessus de la rangée Rotate / Place / Cancel)
+				-- (objet en main : au-dessus du bouton Rotate)
 				exitBtn.Position = UDim2.new(0.5, 0, 0, place.AbsolutePosition.Y - C.gui.AbsolutePosition.Y - 12)
 			else
 				local hotbar = C.hud:FindFirstChild("Hotbar")
