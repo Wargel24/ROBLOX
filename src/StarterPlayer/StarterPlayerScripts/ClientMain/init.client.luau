@@ -50,9 +50,9 @@ end
 local T, R = UIKit.Theme, UIKit.Role
 local stats = UIKit.new("Frame", {
 	Name = "Stats", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1),
-	-- Écran tactile : le bas de la colonne s'arrête au-dessus du joystick de Roblox (bas gauche, à partir de
-	-- ~60 % de la hauteur ; test sur Galaxy A06 2026-12-01 : l'argent passait sous le joystick)
-	Position = game:GetService("UserInputService").TouchEnabled and UDim2.fromScale(0.015, 0.6)
+	-- Écran tactile : tout en bas à gauche (retour de l'auteur 2026-12-02 sur iPhone : au milieu à gauche, c'était
+	-- mal placé). Les textes ne prennent pas les touchers : le joystick de Roblox marche encore par-dessus.
+	Position = game:GetService("UserInputService").TouchEnabled and UDim2.new(0.015, 0, 1, -4)
 		or UIKit.compact() and UDim2.fromScale(0.015, 0.79) or UDim2.new(0.012, 0, 1, -10),
 	Size = UDim2.fromScale(0.62 * UIKit.touchScale(), 0.46 * UIKit.touchScale()), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud, -- (agrandi, retour de l'auteur 2026-12-01)
 })
@@ -333,40 +333,55 @@ local function layoutTop()
 		center = spaceL + barW / 2
 	end
 	local barH = vp.Y * (compact and 0.13 or 0.085)
+	local barY = 2
+	-- Téléphone : la barre monte dans la bande de la barre Roblox, à droite de ses boutons (retour de l'auteur
+	-- 2026-12-02 sur iPhone : pas assez haut). GuiService.TopbarInset = la partie libre de cette bande.
+	if compact then
+		local GuiService = game:GetService("GuiService")
+		local free = GuiService.TopbarInset
+		local insetY = GuiService:GetGuiInset().Y
+		if free.Height > 10 and free.Width > barW + 16 then
+			barH = math.min(barH, free.Height - 8)
+			barY = free.Min.Y + (free.Height - barH) / 2 - insetY
+			center = math.max(center, free.Min.X + 8 + barW / 2 - gui.AbsolutePosition.X)
+		end
+	end
 	topBar.Size = UDim2.fromOffset(barW, barH)
-	topBar.Position = UDim2.new(0, center, 0, 2)
+	topBar.Position = UDim2.new(0, center, 0, barY)
 	-- Bandeau juste sous la barre (retour de l'auteur 2026-12-01 : plus haut, il cachait les icônes du monde), largeur = son texte
-	bannerH = vp.Y * (compact and 0.14 or 0.1)
+	bannerH = vp.Y * (compact and 0.12 or 0.1)
 	bannerMaxW = bannerW
 	banner.Size = UDim2.fromOffset(bannerW, bannerH)
-	banner.Position = UDim2.new(0, center, 0, 2 + barH + vp.Y * 0.015)
+	banner.Position = UDim2.new(0, center, 0, barY + barH + vp.Y * 0.015)
 	fitBanner()
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutTop)
+game:GetService("GuiService"):GetPropertyChangedSignal("TopbarInset"):Connect(layoutTop)
 layoutTop()
 task.delay(2, layoutTop) -- la fenêtre de chat se met en place après le HUD
 
 -- MENUS DU JEU (grosses icônes à droite, sous les monnaies, au-dessus du bouton Saut mobile) ---
 local side = UIKit.new("Frame", {
-	Name = "Menus", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(0.985, 0.335),
+	Name = "Menus", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(0.985, UIKit.compact() and 0.31 or 0.335),
 	Size = UDim2.fromScale(0.42 * UIKit.touchScale(), 0.34 * UIKit.touchScale()), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
 })
-UIKit.new("UIGridLayout", {
-	-- Une colonne : Index en haut, My Collection dessous (retour de l'auteur 2026-12-01 : l'un au-dessus de l'autre)
-	CellSize = UDim2.fromScale(0.31, 0.47), CellPadding = UDim2.fromScale(0.035, 0.06), StartCorner = Enum.StartCorner.TopRight, FillDirection = Enum.FillDirection.Vertical, FillDirectionMaxCells = 2,
+UIKit.new("UIListLayout", {
+	-- Une colonne : Index en haut, Collection dessous et plus grande (retours de l'auteur 2026-12-01 / 2026-12-02)
+	FillDirection = Enum.FillDirection.Vertical, Padding = UDim.new(0.04, 0),
 	HorizontalAlignment = Enum.HorizontalAlignment.Right, SortOrder = Enum.SortOrder.LayoutOrder, Parent = side,
 })
 
 -- Tuile de menu « jouet » : carré coloré, icône centrée dans la tuile, libellé à contour dessous
 local function iconButton(emoji, text, parent, color, props)
-	local b = UIKit.chunky({ Name = text, Color = color, Round = 0.22, StrokePx = 3.5, Size = props.Size, LayoutOrder = props.LayoutOrder, Parent = parent })
+	local b = UIKit.chunky({ Name = text, Color = color, Round = 0.22, StrokePx = props.StrokePx or 3.5, Size = props.Size, LayoutOrder = props.LayoutOrder, Parent = parent })
 	UIKit.label({ Name = "Icon", Text = emoji, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), Size = UDim2.fromScale(0.74, 0.62), ZIndex = 2, Parent = b })
-	UIKit.text({ Name = "Caption", Text = text, Outline = true, OutlinePx = 2.5, Max = 22, Position = UDim2.fromScale(0.04, 0.62), Size = UDim2.fromScale(0.92, 0.34), ZIndex = 2, Parent = b })
+	UIKit.text({ Name = "Caption", Text = text, Outline = true, OutlinePx = props.OutlinePx or 2.5, Max = 22, Position = UDim2.fromScale(0.04, 0.62), Size = UDim2.fromScale(0.92, 0.34), ZIndex = 2, Parent = b })
 	return b
 end
 
-local function sideButton(emoji, text, order, color)
-	local b = iconButton(emoji, text, side, color, { LayoutOrder = order })
+-- (contour plus fin que les autres tuiles : « trop de contour noir », retour de l'auteur 2026-12-02)
+local function sideButton(emoji, text, order, color, size)
+	local b = iconButton(emoji, text, side, color, { LayoutOrder = order, Size = size, StrokePx = 2.5, OutlinePx = 1.5 })
 	local badge = UIKit.badge(b)
 	badge.Size = UDim2.fromScale(0.36, 0.36)
 	badge.Position = UDim2.fromScale(0.92, 0.04)
@@ -375,8 +390,8 @@ end
 
 -- Flanc droit : Index et My Collection (la carte s'ouvre au moment de creuser, le panneau du musée depuis
 -- l'entrée de son musée ; Research = le labo et Prestige = l'icône qui flotte, à gauche du musée)
-local indexBtn, indexBadge = sideButton("📖", "INDEX", 2, UIKit.Vivid.blue)
-local collectionBtn = sideButton("🏛️", "My Collection", 3, UIKit.Vivid.green)
+local indexBtn, indexBadge = sideButton("📖", "INDEX", 2, UIKit.Vivid.blue, UDim2.fromScale(0.31, 0.44))
+local collectionBtn = sideButton("🏛️", "Collection", 3, UIKit.Vivid.green, UDim2.fromScale(0.37, 0.52))
 
 -- BOUTIQUE : juste au-dessus de l'argent (les récompenses quotidiennes sont au cadeau géant de la place,
 -- plus de bouton DAYPASS : écran épuré, retour de l'auteur 2026-12-01) ---------------------------------
@@ -1997,7 +2012,9 @@ local sprintBtn = UIKit.chunky({
 	Name = "Sprint", Color = UIKit.Vivid.blue, AnchorPoint = Vector2.new(1, 1), Round = 0.5, StrokePx = 3,
 	Position = UDim2.new(1, -20, 1, -20), Size = UDim2.fromScale(0.13, 0.13), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
 })
-UIKit.label({ Text = "🏃", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.7, 0.7), ZIndex = 3, Parent = sprintBtn })
+UIKit.label({ Text = "🏃", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), Size = UDim2.fromScale(0.56, 0.56), ZIndex = 3, Parent = sprintBtn })
+-- « RUN » blanc à contour noir sous le bonhomme (retour de l'auteur 2026-12-02 : on ne comprenait pas le bouton)
+UIKit.text({ Text = "RUN", Outline = true, OutlinePx = 2.5, Max = 30, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.74), Size = UDim2.fromScale(0.8, 0.32), ZIndex = 4, Parent = sprintBtn })
 UIKit.minTouch(sprintBtn)
 local function applySprint()
 	local on = sprintKey or sprintToggle

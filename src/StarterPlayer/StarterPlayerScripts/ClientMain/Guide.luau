@@ -589,9 +589,9 @@ local function closePopup()
 	local card = pop.card
 	pop.card, pop.key = nil, nil
 	if card then
-		local sc = UIKit.getScale(card)
-		TweenService:Create(sc, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0 }):Play()
-		task.delay(0.22, function()
+		-- Repart par le bord droit
+		TweenService:Create(card, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.new(1, 20, card.Position.Y.Scale, card.Position.Y.Offset) }):Play()
+		task.delay(0.24, function()
 			card:Destroy()
 		end)
 	end
@@ -620,18 +620,19 @@ end
 local function showPopup(n)
 	closePopup()
 	local vp = C.gui.AbsoluteSize
-	local h = math.clamp(vp.Y * (UIKit.compact() and 0.3 or 0.24), 120, 230)
-	local w = math.min(h * 2.3, vp.X * 0.62)
+	-- En haut à droite, plus petite, entre par le bord droit (retour de l'auteur 2026-12-02 sur iPhone : trop grande,
+	-- trop au milieu). Hauteur limitée pour rester au-dessus du bouton INDEX.
+	local compact = UIKit.compact()
+	local h = math.clamp(vp.Y * (compact and 0.26 or 0.22), 76, 190)
+	local w = math.min(h * 2.3, vp.X * 0.4)
+	local margin = math.max(8, vp.X * 0.012)
+	local y = compact and 4 or 10
 	local card = UIKit.new("Frame", {
-		Name = "Notice", BackgroundColor3 = Color3.fromRGB(22, 24, 34), AnchorPoint = Vector2.new(0.5, 0),
-		Size = UDim2.fromOffset(w, h), ZIndex = 70, Parent = C.gui,
+		Name = "Notice", BackgroundColor3 = Color3.fromRGB(22, 24, 34), AnchorPoint = Vector2.new(1, 0),
+		Size = UDim2.fromOffset(w, h), ZIndex = 70, Position = UDim2.new(1, w + 20, 0, y), Parent = C.gui,
 	})
 	UIKit.corner(card, 0.12)
-	UIKit.stroke(card, Color3.fromRGB(10, 10, 16), UIKit.px(4))
-	-- Sous la barre de téléportation
-	local bar = C.hud:FindFirstChild("TeleportBar")
-	local y = bar and (bar.AbsolutePosition.Y + bar.AbsoluteSize.Y + vp.Y * 0.02) or vp.Y * 0.14
-	card.Position = UDim2.new(0.5, 0, 0, y)
+	UIKit.stroke(card, Color3.fromRGB(10, 10, 16), UIKit.px(3))
 	-- Bandeau du titre, à la couleur de la notification, avec ✕
 	local head = UIKit.new("Frame", { Name = "Head", BackgroundColor3 = n.color, Size = UDim2.fromScale(1, 0.27), ZIndex = 71, Parent = card })
 	UIKit.corner(head, 0.35)
@@ -666,7 +667,7 @@ local function showPopup(n)
 	local fill = UIKit.new("Frame", { BackgroundColor3 = n.color, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ZIndex = 73, Parent = barBg })
 	UIKit.corner(fill, 0.5)
 	TweenService:Create(fill, TweenInfo.new(POPUP_TIME, Enum.EasingStyle.Linear), { Size = UDim2.fromScale(0, 1) }):Play()
-	UIKit.popIn(card, 0.2)
+	TweenService:Create(card, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.new(1, -margin, 0, y) }):Play()
 	UIKit.sound("notify", 1, 0.5)
 	pop.card, pop.key = card, n.key
 	pop.last[n.key] = os.clock()

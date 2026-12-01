@@ -807,8 +807,8 @@ function Build.refresh()
 		-- Box : pas de Rotate, Place et Cancel se recentrent
 		local canRotate = selected ~= nil and parse(refAt(selected)) == "i"
 		C.rotateBtn.Visible = canRotate
-		C.placeBtn.Position = UDim2.fromScale(canRotate and 0.335 or 0.15, 0)
-		C.cancelBtn.Position = UDim2.fromScale(canRotate and 0.7 or 0.52, 0)
+		C.placeBtn.Position = UDim2.fromScale(canRotate and 0.335 or 0.15, 1)
+		C.cancelBtn.Position = UDim2.fromScale(canRotate and 0.7 or 0.52, 1)
 	end
 	if selected then
 		local kind = parse(refAt(selected))
@@ -869,14 +869,17 @@ function Build.init(ctx)
 		Name = "PlaceActions", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, 0),
 		Size = UDim2.fromScale(0.9, compact and 0.12 or 0.09), SizeConstraint = Enum.SizeConstraint.RelativeYY, Visible = false, Parent = C.hud,
 	})
+	-- (les boutons gardent 44 px au moins et grandissent vers le haut : ils ne couvrent plus la barre,
+	-- retour de l'auteur 2026-12-02 sur iPhone)
 	local function placeAbove()
-		actions.Position = UDim2.new(0.5, 0, 1, -(bar.AbsoluteSize.Y + 10))
+		actions.Position = UDim2.new(0.5, 0, 1, -(bar.AbsoluteSize.Y + 2 + 12))
 	end
 	bar:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeAbove)
+	actions:GetPropertyChangedSignal("Visible"):Connect(placeAbove)
 	placeAbove()
-	local rotateBtn = UIKit.roleButton({ Name = "Rotate", Role = "go", Text = "🔄 Rotate", Position = UDim2.fromScale(0, 0), Size = UDim2.fromScale(0.3, 1), Parent = actions })
-	local placeBtn = UIKit.roleButton({ Name = "Place", Role = "ok", Text = "✔ Place", Position = UDim2.fromScale(0.335, 0), Size = UDim2.fromScale(0.33, 1), Parent = actions })
-	local cancelBtn = UIKit.roleButton({ Name = "Cancel", Role = "danger", Text = "✖ Cancel", Position = UDim2.fromScale(0.7, 0), Size = UDim2.fromScale(0.3, 1), Parent = actions })
+	local rotateBtn = UIKit.roleButton({ Name = "Rotate", Role = "go", Text = "🔄 Rotate", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.fromScale(0.3, 1), Parent = actions })
+	local placeBtn = UIKit.roleButton({ Name = "Place", Role = "ok", Text = "✔ Place", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0.335, 1), Size = UDim2.fromScale(0.33, 1), Parent = actions })
+	local cancelBtn = UIKit.roleButton({ Name = "Cancel", Role = "danger", Text = "✖ Cancel", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0.7, 1), Size = UDim2.fromScale(0.3, 1), Parent = actions })
 	for _, b in { rotateBtn, placeBtn, cancelBtn } do
 		UIKit.minTouch(b)
 	end
