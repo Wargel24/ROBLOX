@@ -1273,8 +1273,11 @@ local function renderUpgrades(C, content)
 		label(C, { Text = u.emoji, Position = UDim2.fromScale(0.01, 0.12), Size = UDim2.fromScale(0.1, 0.76), Parent = f })
 		label(C, { Text = ("%s  Lv %d"):format(u.name, level), TextXAlignment = Enum.TextXAlignment.Left,
 			Position = UDim2.fromScale(0.12, 0.1), Size = UDim2.fromScale(0.52, 0.45), Parent = f })
-		-- Bonus total : « +21% » tant qu'il est petit, « x12 » ensuite
-		local now = total < 10 and ("+%d%%"):format(math.floor((total - 1) * 100 + 0.5)) or ("x" .. Config.Format(total))
+		-- Bonus total : « +2.5% » au début (petits paliers de 0,5 %), « +21% », puis « x12 »
+		local pct = (total - 1) * 100
+		local now = total >= 10 and ("x" .. Config.Format(total))
+			or pct < 10 and ("+%.1f%%"):format(pct)
+			or ("+%d%%"):format(math.floor(pct + 0.5))
 		smallLabel(C, { Text = ("%s  ·  now %s"):format(u.desc, now), TextXAlignment = Enum.TextXAlignment.Left,
 			TextColor3 = colors.muted, Position = UDim2.fromScale(0.12, 0.56), Size = UDim2.fromScale(0.52, 0.34), Parent = f })
 		-- Amélioration réservée aux joueurs qui ont fait un prestige (Config.Upgrades[id].minPrestige)

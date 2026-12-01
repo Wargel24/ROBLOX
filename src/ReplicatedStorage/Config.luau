@@ -393,13 +393,15 @@ Config.Prestige = {
 -- Remis à zéro au prestige. `value` multiplie la valeur des objets, `visitors` le nombre de visiteurs.
 Config.UpgradeOrder = { "ticket", "flow" }
 Config.Upgrades = {
-	-- +10 % par niveau (retour de l'auteur 2026-12-01, après la simulation v4 : à +5 % la fin de partie était 3 fois
-	-- trop lente) ; « ticket » = id gardé (sauvegardes). `minPrestige` : l'amélioration n'apparaît qu'après ce nombre
-	-- de prestiges (les deux : après le 1er, décision de l'auteur 2026-12-01)
-	ticket = { name = "Money per Visitor", emoji = "💵", desc = "+10% money per visitor", value = 1.10, base = 12, growth = 5.5, minPrestige = 1 },
-	flow = { name = "More Visitors", emoji = "🚶", desc = "+10% visitors", visitors = 1.10, base = 50, growth = 7, minPrestige = 1 },
+	-- +0,5 % par niveau, mais beaucoup plus de niveaux (décision de l'auteur 2026-12-01 : on achète souvent, ça
+	-- monte tout le temps). Même rythme que l'ancien réglage de la simulation v4 (+10 %, prix × 5,5 et × 7 par
+	-- niveau) : 19,1 niveaux à +0,5 % = +10 %, donc growth = 5,5^(1/19,1) et 7^(1/19,1), base calée pour que le coût
+	-- cumulé de +100 %, x10, x100 reste celui d'avant (à 20 % près). « ticket » = id gardé (sauvegardes). `minPrestige` : l'amélioration
+	-- n'apparaît qu'après ce nombre de prestiges (les deux : après le 1er, décision de l'auteur 2026-12-01)
+	ticket = { name = "Money per Visitor", emoji = "💵", desc = "+0.5% money per visitor", value = 1.005, base = 0.85, growth = 1.0934, minPrestige = 1 },
+	flow = { name = "More Visitors", emoji = "🚶", desc = "+0.5% visitors", visitors = 1.005, base = 3.7, growth = 1.1071, minPrestige = 1 },
 }
-Config.UpgradeMaxLevel = 200 -- garde-fou (le prix est astronomique bien avant)
+Config.UpgradeMaxLevel = 5000 -- garde-fou (le prix est astronomique bien avant)
 
 -- BOUTIQUE (gamepasses) : gamepassId = 0 → affiché « Bientôt ». Effets à coder côté serveur.
 -- Jamais de box payantes (garde-fou public jeune).
@@ -902,7 +904,7 @@ end
 -- Prix du prochain niveau d'une amélioration du stand Upgrades
 function Config.UpgradeCost(id, level)
 	local u = Config.Upgrades[id]
-	return u and math.floor(u.base * u.growth ^ (level or 0)) or math.huge
+	return u and math.max(1, math.floor(u.base * u.growth ^ (level or 0) + 0.5)) or math.huge
 end
 
 -- Prix du prestige n° (prestiges + 1) : le joueur doit avoir cette somme et la paie (décision de l'auteur 2026-12-01)

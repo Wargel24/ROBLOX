@@ -1328,3 +1328,11 @@ Prestige (demande de l'auteur) : il faut AVOIR le prix en poche (`data.money`) e
 partie (`runEarned`, gardé pour les stats). Menu Prestige : la barre montre l'argent en poche / le prix ; My Museum : « Price: $X ».
 Tests (Play, Studio) : avec 66 nœuds de recherche, « 🍀 +110% » sur les 6 caisses ; prestige refusé à $19 990 / $20K même avec
 $40K gagnés dans la partie (« You need $20K »), accepté à $20K (prestige 1, argent 0) ; selftest PASS ; check_texts 0.
+
+### 2026-12-01 — Stand Upgrades : petits paliers de +0,5 %
+
+Décision de l'auteur : +0,5 % par niveau au lieu de +10 %, mais beaucoup plus de niveaux (on achète souvent). Même rythme que
+la simulation v4 : 19,1 niveaux = +10 %, prix × 1,0934 (Money per Visitor) et × 1,1071 (More Visitors) par niveau, bases 0,85
+et 3,7 → coût cumulé de x2 / x10 / x100 à ±20 % de l'ancien réglage. Prix arrondis, au moins $1 ; `UpgradeMaxLevel` 5000.
+Menu : bonus total avec une décimale sous 10 % (« now +2.5% »). Prix vérifiés en Édition (niveau 0 : $1 / $4 ; 100 : $6.42K /
+$97K ; 200 : $48.4M / $2.54B). Pas testé en Play : la sauvegarde DataStore est active dans Studio (voir la réponse à l'auteur).
