@@ -215,7 +215,11 @@ end
 -- au moins une fois. Toutes les sources (fouille, foreuses, DAYPASS…) passent par data.boxes puis
 -- data.deposits : on les note ici, à chaque construction de l'état.
 function Progression.NoteCrates(data)
-	for _, list in { data.boxes, data.deposits } do
+	local lists = { data.boxes, data.deposits }
+	for _, d in data.drills do
+		table.insert(lists, d.crates or {})
+	end
+	for _, list in lists do
 		for _, b in list do
 			if Config.Boxes[b.k] then
 				data.crates[Config.BoxKey(b.k, b.r)] = true

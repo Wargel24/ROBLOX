@@ -111,6 +111,11 @@ local function checkPlayer(S, player, override)
 		check(type(d) == "table" and isNumber(d.rank) and d.rank >= 1 and d.rank <= #Config.RarityOrder and d.rank == math.floor(d.rank),
 			"rareté de foreuse invalide : " .. tostring(key))
 		check(type(d) == "table" and isNumber(d.at), "minuteur de foreuse invalide : " .. tostring(key))
+		local stock = type(d) == "table" and d.crates
+		check(stock == nil or (type(stock) == "table" and #stock <= Config.Drills.stock), "pile de foreuse invalide : " .. tostring(key))
+		for _, b in type(stock) == "table" and stock or {} do
+			check(type(b) == "table" and Config.Boxes[b.k] ~= nil and Config.Regions[b.r] ~= nil, "caisse de foreuse invalide : " .. tostring(key))
+		end
 	end
 
 	count()

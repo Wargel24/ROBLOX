@@ -1,21 +1,25 @@
 --[[
 	DrillService : les 4 foreuses de l'arrière-boutique (Backroom.DrillSlots.D1..D4).
 	Une foreuse se débloque avec de l'argent, commence Common (verte) et s'améliore rareté par rareté
-	jusqu'à Legendary. Elle sort régulièrement une caisse de sa rareté, rangée dans les box du joueur.
+	jusqu'à Legendary. Elle sort régulièrement une caisse de sa rareté et l'empile devant elle (au plus
+	Config.Drills.stock) : elle tourne même quand le joueur est AFK ou hors ligne (rattrapage à l'arrivée).
+	Le joueur ramasse la pile en passant devant (vers son sac, au plus Config.Drills.maxBag).
 	Rendu : un portique, la foreuse (modèle ReplicatedStorage.ItemModels.drill) pointée dans un trou et
 	tournée par un moteur (HingeConstraint, rien à animer côté client), de la terre qui gicle, et un panneau
 	devant (rareté, production, prix) avec un ProximityPrompt sur le côté pour débloquer / améliorer, et un
 	minuteur 3D (BillboardGui) devant la foreuse : temps avant la prochaine caisse.
-	Données : data.drills["1".."4"] = { rank, at } (Config.Drills), gardées au prestige.
+	Données : data.drills["1".."4"] = { rank, at, crates = { {k, r}… } } (Config.Drills), remises à zéro au prestige.
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local Visuals = require(ReplicatedStorage:WaitForChild("Visuals"))
 
 local Drill = {}
 local S
 local lastBuy = {}
+local lastFullNote = {}
 
 local LOCKED_COLOR = Color3.fromRGB(150, 150, 155)
 local FRAME_COLOR = Color3.fromRGB(70, 74, 84)
@@ -23,6 +27,8 @@ local DIRT_COLOR = Color3.fromRGB(110, 78, 48)
 local DRILL_HEIGHT = 11 -- studs, de la pointe au haut du manche
 local HOUSING_Y = 13 -- bas du carter du moteur, au-dessus du sol de l'emplacement
 local TIP_DEPTH = 1.2 -- la pointe s'enfonce dans le trou
+local PILE_Z = -5 -- pile de caisses devant la foreuse (côté musée), entre le trou et le pupitre
+local PILE_CRATE = 2.1 -- taille d'une caisse de la pile (studs)
 
 function Drill.Init(services)
 	S = services
@@ -249,6 +255,38 @@ local function slotsOf(plot)
 	return folder and folder:GetChildren() or {}
 end
 
+-- Caisses empilées devant la foreuse : 3 au sol, 3 par-dessus (rendu refait seulement si la pile change)
+local function renderPile(slot, rig, crates)
+	local sig = {}
+	for _, b in crates do
+		table.insert(sig, b.k .. ":" .. b.r)
+	end
+	sig = table.concat(sig, ",")
+	if rig:GetAttribute("PileSig") == sig then
+		return
+	end
+	rig:SetAttribute("PileSig", sig)
+	local pile = rig:FindFirstChild("Pile")
+	if pile then
+		pile:Destroy()
+	end
+	pile = Instance.new("Model")
+	pile.Name = "Pile"
+	local top = slot.CFrame * CFrame.new(0, slot.Size.Y / 2, 0)
+	for n, b in crates do
+		if n > Config.Drills.stock then
+			break
+		end
+		local col, row = (n - 1) % 3, (n - 1) // 3
+		local box = Visuals.box(b.k, b.r)
+		local h = box:GetAttribute("Height") or 3
+		box:ScaleTo(box:GetScale() * PILE_CRATE / math.max(h, 0.01))
+		box:PivotTo(top * CFrame.new((col - 1) * 2.5, row * PILE_CRATE, PILE_Z) * CFrame.Angles(0, math.rad((n * 37) % 20 - 10), 0))
+		box.Parent = pile
+	end
+	pile.Parent = rig
+end
+
 -- Met une foreuse dans l'état voulu (rang 0 = verrouillée) et remplit le panneau
 local function renderSlot(slot, data)
 	local i = slot:GetAttribute("DrillIndex")
@@ -292,18 +330,21 @@ local function renderSlot(slot, data)
 		return
 	end
 	local crate = rarity and Config.Boxes[Config.Drills.crate[rarity.name]]
+	local stored = d and d.crates or {}
+	local full = #stored >= Config.Drills.stock
+	renderPile(slot, rig, stored)
 	timer.Enabled = crate ~= nil
 	if crate then
-		local full = #data.boxes >= Config.Drills.maxBag
+		-- pile pleine : « FULL » + caisse ➡️ (le joueur vient la ramasser)
 		timer.Time.Text = full and "FULL" or fmtTime(d.at - os.time())
 		timer.Time.TextColor3 = full and Color3.fromRGB(255, 90, 80) or color:Lerp(Color3.new(1, 1, 1), 0.35)
-		timer.Crate.Text = full and "Open your crates!" or crate.name
+		timer.Crate.Text = full and ("📦 %d/%d"):format(#stored, Config.Drills.stock) or crate.name
 	end
 	if not crate then
 		local first = Config.Boxes[Config.Drills.crate.Common]
 		sg.Info.Text = ("Finds a %s every %s"):format(first.name, fmtTime(Config.Drills.interval[1]))
-	elseif #data.boxes >= Config.Drills.maxBag then
-		sg.Info.Text = "Too many crates! Open some"
+	elseif full then
+		sg.Info.Text = ("📦 %d/%d FULL"):format(#stored, Config.Drills.stock)
 	else
 		sg.Info.Text = ("%s in %s"):format(crate.name, fmtTime(d.at - os.time()))
 	end
@@ -361,7 +402,7 @@ function Drill.Buy(player, i, slot)
 	if d then
 		d.rank = rank
 	else
-		data.drills[key] = { rank = rank, at = os.time() + Config.Drills.interval[rank] }
+		data.drills[key] = { rank = rank, at = os.time() + Config.Drills.interval[rank], crates = {} }
 	end
 	local name = Config.RarityOrder[rank]
 	S.Progression.Notify(player, rank == 1 and "⚙️ Drill unlocked! It will find crates for you" or ("⚙️ Drill upgraded: %s!"):format(name), "big")
@@ -370,25 +411,62 @@ function Drill.Buy(player, i, slot)
 	return true
 end
 
--- Sort les caisses des foreuses dont le minuteur est fini
+-- Empile les caisses des foreuses dont le minuteur est fini. Rattrape le temps passé hors ligne
+-- (plusieurs caisses d'un coup) ; pile pleine : la foreuse attend et repart d'un minuteur entier.
 function Drill.Tick(player, data)
 	local now = os.time()
 	local found = 0
 	for key, d in data.drills do
-		if now >= d.at and #data.boxes < Config.Drills.maxBag then
-			local kind = Config.Drills.crate[Config.RarityOrder[d.rank]]
-			if kind then
-				table.insert(data.boxes, { k = kind, r = data.currentRegion })
-				S.Progression.HotbarAdd(data, "b:" .. Config.BoxKey(kind, data.currentRegion))
-				found += 1
-				S.Progression.Notify(player, ("⚙️ Drill %s found a %s!"):format(key, Config.Boxes[kind].name))
-			end
-			d.at = now + Config.Drills.interval[d.rank]
+		d.crates = d.crates or {}
+		local kind = Config.Drills.crate[Config.RarityOrder[d.rank]]
+		local interval = Config.Drills.interval[d.rank]
+		while kind and now >= d.at and #d.crates < Config.Drills.stock do
+			table.insert(d.crates, { k = kind, r = data.currentRegion })
+			d.at += interval
+			found += 1
+		end
+		if now >= d.at then -- pile pleine
+			d.at = now + interval
 		end
 	end
 	if found > 0 then
 		S.Progression.MarkDirty(player)
 	end
+	return found
+end
+
+-- Le joueur passe devant une foreuse : sa pile va dans son sac (au plus maxBag caisses)
+function Drill.Pickup(player, data, plot)
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return 0
+	end
+	local got = 0
+	for _, slot in slotsOf(plot) do
+		local i = slot:GetAttribute("DrillIndex")
+		local d = i and data.drills[tostring(i)]
+		if d and d.crates and #d.crates > 0 then
+			local spot = (slot.CFrame * CFrame.new(0, 0, PILE_Z)).Position
+			local off = root.Position - spot
+			if Vector3.new(off.X, 0, off.Z).Magnitude <= Config.Drills.pickupRadius and math.abs(off.Y) < 12 then
+				while #d.crates > 0 and #data.boxes < Config.Drills.maxBag do
+					local b = table.remove(d.crates, 1)
+					table.insert(data.boxes, b)
+					S.Progression.HotbarAdd(data, "b:" .. Config.BoxKey(b.k, b.r))
+					got += 1
+				end
+				if #d.crates > 0 and (not lastFullNote[player] or os.clock() - lastFullNote[player] > 8) then
+					lastFullNote[player] = os.clock()
+					S.Progression.Notify(player, ("🎒 %d/%d FULL"):format(#data.boxes, Config.Drills.maxBag))
+				end
+			end
+		end
+	end
+	if got > 0 then
+		S.Progression.Notify(player, got == 1 and "📦 +1 CRATE" or ("📦 +%d CRATES"):format(got))
+		S.Progression.MarkDirty(player)
+	end
+	return got
 end
 
 function Drill.Start()
@@ -400,6 +478,7 @@ function Drill.Start()
 				local plot = data and S.Museum.GetPlot(player)
 				if plot and data.drills then
 					Drill.Tick(player, data)
+					Drill.Pickup(player, data, plot)
 					Drill.Render(plot, data)
 				end
 			end
@@ -412,6 +491,7 @@ function Drill.Start()
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		lastBuy[player] = nil
+		lastFullNote[player] = nil
 	end)
 end
 
