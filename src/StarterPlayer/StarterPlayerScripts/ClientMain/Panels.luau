@@ -6,6 +6,10 @@ local TweenService = game:GetService("TweenService")
 
 local Panels = {}
 local current = nil -- { name, dim, content, render, keyFn, key, live }
+-- math.clamp plante si le max passe sous le min (petit écran) : le min gagne
+local function safeClamp(x, lo, hi)
+	return math.clamp(x, lo, math.max(lo, hi))
+end
 
 local function clear(frame)
 	for _, c in frame:GetChildren() do
@@ -157,8 +161,8 @@ local function renderResearch(C, frame)
 		local half = frame.AbsoluteSize / 2
 		local z = tree.zoom
 		-- On garde toujours un bout de l'arbre à l'écran
-		local px = math.clamp(tree.pan.X, -maxX * CELL * z - half.X * 0.8, -minX * CELL * z + half.X * 0.8)
-		local py = math.clamp(tree.pan.Y, -maxY * CELL * z - half.Y * 0.8, -minY * CELL * z + half.Y * 0.8)
+		local px = safeClamp(tree.pan.X, -maxX * CELL * z - half.X * 0.8, -minX * CELL * z + half.X * 0.8)
+		local py = safeClamp(tree.pan.Y, -maxY * CELL * z - half.Y * 0.8, -minY * CELL * z + half.Y * 0.8)
 		tree.pan = Vector2.new(px, py)
 		canvas.Position = UDim2.new(0.5, px, 0.5, py)
 		scale.Scale = z

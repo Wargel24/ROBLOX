@@ -232,7 +232,7 @@ local function fitBanner()
 		w.TextSize = math.floor(h * 0.72 * 0.62)
 	end
 	local contentW = bannerRowLayout.AbsoluteContentSize.X
-	banner.Size = UDim2.fromOffset(math.clamp(contentW + h * 0.7, h * 2.2, bannerMaxW), h)
+	banner.Size = UDim2.fromOffset(UIKit.clamp(contentW + h * 0.7, h * 2.2, bannerMaxW), h)
 end
 bannerRowLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(fitBanner)
 
@@ -321,14 +321,14 @@ local function layoutTop()
 	end
 	local compact = UIKit.compact()
 	local hudW = vp.Y * 0.42 + vp.X * 0.015
-	local barW = math.clamp(vp.X - 2 * hudW - 20, 240, vp.X * (compact and 0.42 or 0.34))
-	local bannerW = math.clamp(vp.X - 2 * hudW - 20, 260, vp.X * 0.62)
+	local barW = UIKit.clamp(vp.X - 2 * hudW - 20, 240, vp.X * (compact and 0.42 or 0.34))
+	local bannerW = UIKit.clamp(vp.X - 2 * hudW - 20, 260, vp.X * 0.62)
 	local center = vp.X / 2
 	local chatRight = chatRightEdge()
 	if chatRight > 0 and center - math.max(barW, bannerW) / 2 < chatRight + 12 then
 		-- Décale vers la droite, dans l'espace libre entre le chat et les monnaies
 		local spaceL, spaceR = chatRight + 12, vp.X - hudW - 12
-		barW = math.clamp(spaceR - spaceL, 200, barW)
+		barW = UIKit.clamp(spaceR - spaceL, 200, barW)
 		bannerW = barW
 		center = spaceL + barW / 2
 	end

@@ -18,6 +18,10 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
+-- math.clamp plante si le max passe sous le min (petit écran) : le min gagne
+local function safeClamp(x, lo, hi)
+	return math.clamp(x, lo, math.max(lo, hi))
+end
 
 local Guide = {}
 local C, UIKit, Config
@@ -399,7 +403,7 @@ local function updateSpot(dt)
 	-- Flèche : au-dessus de la cible (pointe vers le bas), en dessous si la cible est tout en haut
 	local size = math.max(54, vp.Y * 0.11)
 	local bob = math.sin(os.clock() * 7) * size * 0.14
-	local cx = math.clamp((lo.X + hi.X) / 2, size / 2, vp.X - size / 2)
+	local cx = safeClamp((lo.X + hi.X) / 2, size / 2, vp.X - size / 2)
 	local above = lo.Y > size * 1.4
 	spot.arrow.Size = UDim2.fromOffset(size, size)
 	spot.arrow.TextTransparency = 1 - spot.alpha

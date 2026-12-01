@@ -94,6 +94,16 @@ function UIKit.image(props)
 	return UIKit.new("ImageLabel", p)
 end
 
+-- math.clamp qui ne plante jamais : si le max passe sous le min (petit écran, téléphone encore en portrait
+-- au démarrage), le min gagne. math.clamp lève une erreur dans ce cas et arrêtait tout le client
+-- (iPhone 2026-12-02 : plus de HUD).
+function UIKit.clamp(x, lo, hi)
+	if hi < lo then
+		hi = lo
+	end
+	return math.clamp(x, lo, hi)
+end
+
 -- Épaisseur de contour proportionnelle à l'écran (fin sur téléphone, épais sur PC)
 function UIKit.px(n)
 	local cam = workspace.CurrentCamera
