@@ -256,9 +256,9 @@ Config.Prestige = {
 -- Remis à zéro au prestige. `value` multiplie la valeur des objets, `visitors` le nombre de visiteurs.
 Config.UpgradeOrder = { "ticket", "flow" }
 Config.Upgrades = {
-	-- +10 % par niveau pour les deux au départ (retour de l'auteur 2026-12-01) ; « ticket » = id gardé (sauvegardes)
-	ticket = { name = "Money per Visitor", emoji = "💵", desc = "+10% money per visitor", value = 1.10, base = 12, growth = 5.5 },
-	flow = { name = "More Visitors", emoji = "🚶", desc = "+10% visitors", visitors = 1.10, base = 50, growth = 7 },
+	-- +5 % par niveau pour les deux (retour de l'auteur 2026-12-01 : +10 % montait trop vite) ; « ticket » = id gardé (sauvegardes)
+	ticket = { name = "Money per Visitor", emoji = "💵", desc = "+5% money per visitor", value = 1.05, base = 12, growth = 5.5 },
+	flow = { name = "More Visitors", emoji = "🚶", desc = "+5% visitors", visitors = 1.05, base = 50, growth = 7 },
 }
 Config.UpgradeMaxLevel = 200 -- garde-fou (le prix est astronomique bien avant)
 

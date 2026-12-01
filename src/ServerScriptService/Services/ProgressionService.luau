@@ -299,11 +299,16 @@ function Progression.BuildState(player, data)
 		sellPrices[id] = Progression.SellPrice(data, id)
 	end
 	Progression.NoteCrates(data)
-	local crateShop = {} -- stand Crate Shop : caisses déjà obtenues (mondes débloqués) et leur prix
-	for key in data.crates do
-		local price = Progression.CratePrice(data, key)
-		if price then
-			table.insert(crateShop, { key = key, price = price })
+	-- Stand Crate Shop : toutes les caisses des mondes débloqués ; celles déjà obtenues ont un prix, les
+	-- autres sont affichées verrouillées (locked) pour montrer ce qu'on peut encore trouver.
+	local crateShop = {}
+	for r in Config.Regions do
+		if Progression.HasRegion(data, r) then
+			for _, kind in Config.BoxOrder do
+				local key = Config.BoxKey(kind, r)
+				local price = Progression.CratePrice(data, key)
+				table.insert(crateShop, price and { key = key, price = price } or { key = key, locked = true })
+			end
 		end
 	end
 	local depositCount, depositReady = 0, 0
