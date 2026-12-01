@@ -571,6 +571,23 @@ def hud_elevator():
     prism([(-0.5, 0), (0, 0.6), (0.5, 0), (0.2, 0), (0.2, -0.6), (-0.2, -0.6), (-0.2, 0)], 0.1, (0, -0.52, 1.2), GOLD, "M", rot=(90, 0, 0), bevel=0.02)
 
 
+def hud_safe():
+    # Coffre-fort : caisse d'acier, porte en façade (-Y), molette, poignée, charnières et pieds dorés
+    box((2.2, 1.9, 2.2), (0, 0, 1.25), (95, 105, 125), "M", bevel=0.14)
+    box((1.75, 0.12, 1.75), (0, -0.98, 1.25), (130, 140, 160), "M", bevel=0.06)
+    cyl(0.42, 0.16, (-0.2, -1.08, 1.35), GOLD, "M", rot=(90, 0, 0), verts=32)
+    cyl(0.16, 0.2, (-0.2, -1.14, 1.35), DARK, rot=(90, 0, 0), verts=24)
+    for a in range(0, 360, 45):
+        r = math.radians(a)
+        box((0.07, 0.06, 0.14), (-0.2 + math.cos(r) * 0.42, -1.16, 1.35 + math.sin(r) * 0.42), DARK, bevel=0, rot=(0, -a + 90, 0))
+    box((0.16, 0.2, 0.75), (0.55, -1.12, 1.25), GOLD, "M", bevel=0.05)
+    for z in (0.65, 1.85):
+        cyl(0.11, 0.35, (-0.92, -1.04, z), GOLD, "M", verts=16)
+    for x in (-0.85, 0.85):
+        for y in (-0.7, 0.7):
+            box((0.3, 0.3, 0.18), (x, y, 0.09), DARK, bevel=0.04)
+
+
 def _crate(color):
     def f():
         box((2.0, 2.0, 1.8), (0, 0, 0.9), color, bevel=0.1)
@@ -586,7 +603,7 @@ ICONS = {
     "hud_dig": hud_dig, "hud_museum": hud_museum, "hud_research": hud_research, "hud_index": hud_index,
     "hud_map": hud_map, "hud_store": hud_store, "hud_friends": hud_friends, "hud_bag": hud_bag,
     "hud_money": hud_money, "hud_flask": hud_flask, "hud_permit": hud_permit, "hud_box": hud_box,
-    "hud_gift": hud_gift, "hud_elevator": hud_elevator,
+    "hud_gift": hud_gift, "hud_elevator": hud_elevator, "hud_safe": hud_safe,
     "box_Basic": _crate((70, 200, 70)), "box_Rare": _crate((30, 140, 255)), "box_Epic": _crate((170, 70, 255)), "box_Legendary": _crate((255, 180, 0)),
 }
 

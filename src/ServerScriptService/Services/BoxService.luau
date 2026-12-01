@@ -165,7 +165,7 @@ function Box.Drop(player, key, x, z)
 		return false
 	end
 	if not Config.DepositCellOk(x, z) then
-		return false, "You can't put a box here"
+		return false, "You can't put a crate here"
 	end
 	local plot = S.Museum.GetPlot(player)
 	local zone = plot and plot:FindFirstChild("Backroom") and plot.Backroom:FindFirstChild("BoxDeposit")
@@ -175,17 +175,17 @@ function Box.Drop(player, key, x, z)
 	end
 	local d = (hrp.Position - zone.Position) * Vector3.new(1, 0, 1)
 	if d.Magnitude > Config.Deposit.range then
-		return false, "Go behind your museum to drop boxes!"
+		return false, "Go behind your museum to drop crates!"
 	end
 	local count = 0
 	for _, dep in data.deposits do
 		count += 1
 		if dep.x == x and dep.z == z then
-			return false, "There's already a box here"
+			return false, "There's already a crate here"
 		end
 	end
 	if count >= Config.Deposit.max + S.Progression.GetEffects(data).depositSlots then
-		return false, "The drop zone is full: open your boxes first!"
+		return false, "The drop zone is full: open your crates first!"
 	end
 	local index
 	for i, b in data.boxes do
@@ -195,7 +195,7 @@ function Box.Drop(player, key, x, z)
 		end
 	end
 	if not index then
-		return false, "You don't have this box"
+		return false, "You don't have this crate"
 	end
 	local b = table.remove(data.boxes, index)
 	local uid = tostring(data.nextUid)
@@ -217,7 +217,7 @@ function Box.OpenDeposit(player, uid)
 	end
 	local d = data.deposits[uid]
 	if not d then
-		return nil, "This box isn't yours"
+		return nil, "This crate isn't yours"
 	end
 	if os.time() < d.at then
 		return nil, ("Ready in %ds"):format(d.at - os.time())

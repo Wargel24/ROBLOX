@@ -84,7 +84,7 @@ function Dig.End(player, s)
 	if s.tutorial and data.tutorial == 0 and #result.boxes > 0 then
 		data.tutorial = 1
 	elseif not s.tutorial and #result.boxes == 0 and #result.artifacts == 0 and data.stats.digs <= 4 then
-		S.Progression.Notify(player, "Tip: dig out a WHOLE box to keep it!")
+		S.Progression.Notify(player, "Tip: dig out a WHOLE crate to keep it!")
 	end
 	S.Progression.MarkDirty(player)
 	Remotes.DigEnded:FireClient(player, s.id, result)
@@ -204,9 +204,11 @@ function Dig.Begin(player)
 		end
 		local count = rng:NextInteger(region.boxCount[1], region.boxCount[2]) + e.extraBoxes
 		local weights = S.Box.ApplyLuck(region.boxWeights, e.luck)
-		-- Les premières fouilles contiennent forcément une box basique facile (1 case)
+		-- Les premières fouilles contiennent forcément une box basique facile (1 case), comptée dans le
+		-- nombre de box (peu de box par fouille : on creuse plus souvent, retour de l'auteur 2026-12-01)
 		if data.stats.digs <= 2 then
 			placeBox(s, "Basic")
+			count -= 1
 		end
 		for _ = 1, count do
 			placeBox(s, S.Box.WeightedPick(weights) or "Basic")

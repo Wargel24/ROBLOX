@@ -35,13 +35,13 @@ function Config.ParseBoxKey(key)
 	return k, tonumber(r)
 end
 Config.Boxes = {
-	Basic = { name = "Basic Box", rarity = "Common", w = 1, h = 1, minLayers = 1, openTime = 10,
+	Basic = { name = "Basic Crate", rarity = "Common", w = 1, h = 1, minLayers = 1, openTime = 10,
 		weights = { Common = 82, Rare = 15, Epic = 3, Legendary = 0 } },
-	Rare = { name = "Rare Box", rarity = "Rare", w = 2, h = 1, minLayers = 1, openTime = 30,
+	Rare = { name = "Rare Crate", rarity = "Rare", w = 2, h = 1, minLayers = 1, openTime = 30,
 		weights = { Common = 66, Rare = 27, Epic = 6, Legendary = 1 } }, -- rare ou mieux 1 fois sur 3
-	Epic = { name = "Epic Box", rarity = "Epic", w = 2, h = 2, minLayers = 2, openTime = 60,
+	Epic = { name = "Epic Crate", rarity = "Epic", w = 2, h = 2, minLayers = 2, openTime = 60,
 		weights = { Common = 0, Rare = 72, Epic = 24, Legendary = 4 } }, -- rare minimum
-	Legendary = { name = "Legendary Box", rarity = "Legendary", w = 3, h = 2, minLayers = 3, openTime = 120,
+	Legendary = { name = "Legendary Crate", rarity = "Legendary", w = 3, h = 2, minLayers = 3, openTime = 120,
 		weights = { Common = 0, Rare = 0, Epic = 72, Legendary = 28 } }, -- épique minimum
 }
 
@@ -61,6 +61,9 @@ Config.Dig = {
 	maxHitsPerSecond = 14, -- anti-autoclicker
 	looseArtifactChance = 0.5, -- artefact enterré seul, sans box
 }
+
+-- DÉPLACEMENT : sprint (Maj sur PC, bouton 🏃 sur téléphone), retour de l'auteur 2026-12-01
+Config.Move = { walkSpeed = 16, sprintSpeed = 30 }
 
 -- VILLE (la carte elle-même est dans tools/BuildMap.luau) ----------------------
 Config.City = {
@@ -124,6 +127,7 @@ Config.Textures = {
 	studsChecker = "rbxassetid://109038063493704", -- damier de tenons (une image = 16 × 16 studs)
 	studs = "rbxassetid://91849705962209", -- tenons seuls (une image = 8 × 8 studs)
 	chevron = "rbxassetid://75145172583608", -- flèche du tapis roulant (le bas de l'image = sens de la marche)
+	smoke = "rbxassetid://116763937076232", -- bouffée de fumée blanche floue (brouillard de l'arbre de recherche)
 }
 
 Config.Workers = { max = 3, baseCost = 250, costGrowth = 4, hitInterval = 1 } -- prix × valueMult du meilleur monde débloqué
@@ -160,23 +164,23 @@ Config.Store = {
 local rgb = Color3.fromRGB
 Config.Regions = {
 	{ id = 1, name = "Pixel Beach", theme = "Retro Games", emoji = "🏖️", soil = "Sand",
-		layers = { 1, 2 }, layerHp = 1.5, unlockCost = 0, valueMult = 1, boxCount = { 2, 3 },
+		layers = { 1, 2 }, layerHp = 1.5, unlockCost = 0, valueMult = 1, boxCount = { 2, 2 },
 		boxWeights = { Basic = 78, Rare = 20, Epic = 2, Legendary = 0 },
 		layerColors = { rgb(244, 224, 160), rgb(214, 178, 104), rgb(176, 136, 76) }, hole = rgb(120, 95, 60) },
 	{ id = 2, name = "Console Forest", theme = "Consoles", emoji = "🌲", soil = "Dirt",
-		layers = { 2, 2 }, layerHp = 2.5, unlockCost = 5e4, valueMult = 2, boxCount = { 2, 4 },
+		layers = { 2, 2 }, layerHp = 2.5, unlockCost = 5e4, valueMult = 2, boxCount = { 2, 3 },
 		boxWeights = { Basic = 62, Rare = 28, Epic = 9, Legendary = 1 },
 		layerColors = { rgb(166, 120, 80), rgb(122, 84, 52), rgb(86, 58, 36) }, hole = rgb(50, 34, 22) },
 	{ id = 3, name = "Tech Quarry", theme = "Phones & Computers", emoji = "⛰️", soil = "Gravel", minPrestige = 1,
-		layers = { 2, 3 }, layerHp = 3, unlockCost = 1e12, valueMult = 2e2, boxCount = { 3, 4 },
+		layers = { 2, 3 }, layerHp = 3, unlockCost = 1e12, valueMult = 2e2, boxCount = { 2, 4 },
 		boxWeights = { Basic = 48, Rare = 33, Epic = 15, Legendary = 4 },
 		layerColors = { rgb(180, 180, 175), rgb(135, 135, 132), rgb(95, 95, 96) }, hole = rgb(45, 45, 48) },
 	{ id = 4, name = "Gamer Town", theme = "Gaming Setup", emoji = "🏙️", soil = "Cobblestone", minPrestige = 1,
-		layers = { 3, 3 }, layerHp = 3.5, unlockCost = 1e15, valueMult = 2e4, boxCount = { 3, 5 },
+		layers = { 3, 3 }, layerHp = 3.5, unlockCost = 1e15, valueMult = 2e4, boxCount = { 3, 4 },
 		boxWeights = { Basic = 36, Rare = 35, Epic = 21, Legendary = 8 },
 		layerColors = { rgb(190, 110, 90), rgb(160, 88, 72), rgb(120, 66, 56) }, hole = rgb(48, 30, 28) },
 	{ id = 5, name = "Legend Volcano", theme = "Legendary Tech", emoji = "🌋", soil = "Rock", minPrestige = 1,
-		layers = { 3, 4 }, layerHp = 4, unlockCost = 1e18, valueMult = 2e6, boxCount = { 3, 5 },
+		layers = { 3, 4 }, layerHp = 4, unlockCost = 1e18, valueMult = 2e6, boxCount = { 3, 4 },
 		boxWeights = { Basic = 0, Rare = 40, Epic = 35, Legendary = 25 }, -- pas de Common dans ce monde
 		layerColors = { rgb(95, 80, 80), rgb(70, 55, 58), rgb(50, 36, 40) }, hole = rgb(140, 40, 20) },
 }
@@ -246,7 +250,7 @@ Config.Branches = {
 	{ id = "dig", name = "Digging", color = rgb(255, 150, 20) },
 	{ id = "museum", name = "Museum", color = rgb(0, 200, 185) },
 	{ id = "luck", name = "Luck", color = rgb(70, 215, 60) },
-	{ id = "box", name = "Boxes", color = rgb(170, 80, 255) },
+	{ id = "box", name = "Crates", color = rgb(170, 80, 255) },
 	{ id = "permit", name = "Permits", color = rgb(235, 60, 70) },
 }
 Config.BranchesById = {}
@@ -262,59 +266,60 @@ Config.Research = { perNewItem = 1, perLevelUp = 1 }
 -- Suites d'améliorations : une suite de N niveaux donne N points `<id>_1` .. `<id>_N`, alignés à partir de
 -- `start` dans la direction `dir`. Le 1er point dépend de `parent` (nil = le Camp), les suivants du précédent.
 -- `costs[i]` = prix du niveau i ; `effect` = effet d'UN point. Une suite à 1 niveau garde son id tel quel.
+-- `tag` = petit symbole dans la bulle de l'arbre (« + », « x2 », « +20% »…) ; pas de tag = déblocage.
 Config.TreeSeries = {
 	-- FOUILLE (visible dès le départ)
-	{ id = "shovel", branch = "dig", name = "Stronger Shovel", emoji = "⛏️", desc = "+0.25 shovel damage", effect = { damage = 0.25 },
+	{ id = "shovel", tag = "+", branch = "dig", name = "Stronger Shovel", emoji = "⛏️", desc = "+0.25 shovel damage", effect = { damage = 0.25 },
 		costs = { 1, 1, 2, 2, 3 }, start = { 1, 0 }, dir = { 1, 0 } },
-	{ id = "time", branch = "dig", name = "Longer Digs", emoji = "⏱️", desc = "+3 seconds per dig", effect = { time = 3 },
+	{ id = "time", tag = "+3s", branch = "dig", name = "Longer Digs", emoji = "⏱️", desc = "+3 seconds per dig", effect = { time = 3 },
 		costs = { 1, 2, 2, 3, 3 }, start = { 0, -1 }, dir = { 0, -1 } },
-	{ id = "hint", branch = "dig", name = "Treasure Sense", emoji = "👁️", desc = "Shows 1 more box outline", effect = { hints = 1 },
+	{ id = "hint", tag = "+1", branch = "dig", name = "Treasure Sense", emoji = "👁️", desc = "Shows 1 more crate outline", effect = { hints = 1 },
 		costs = { 2, 3, 4 }, parent = "shovel_2", start = { 2, 1 }, dir = { 0, 1 } },
-	{ id = "power", branch = "dig", name = "Power Dig", emoji = "💪", desc = "+0.5 shovel damage", effect = { damage = 0.5 },
+	{ id = "power", tag = "++", branch = "dig", name = "Power Dig", emoji = "💪", desc = "+0.5 shovel damage", effect = { damage = 0.5 },
 		costs = { 2, 3, 3, 4 }, parent = "time_2", start = { 1, -2 }, dir = { 1, 0 } },
-	{ id = "crit", branch = "dig", name = "Lucky Strike", emoji = "⚡", desc = "+8% chance to clear a whole tile in one hit", effect = { crit = 0.08 },
+	{ id = "crit", tag = "%", branch = "dig", name = "Lucky Strike", emoji = "⚡", desc = "+8% chance to clear a whole tile in one hit", effect = { crit = 0.08 },
 		costs = { 3, 3, 4, 5 }, parent = "shovel_4", start = { 4, 1 }, dir = { 0, 1 } },
-	{ id = "golden", branch = "dig", name = "Golden Pickaxe", emoji = "🌟", desc = "+1 shovel damage", effect = { damage = 1 },
+	{ id = "golden", tag = "+1", branch = "dig", name = "Golden Pickaxe", emoji = "🌟", desc = "+1 shovel damage", effect = { damage = 1 },
 		costs = { 5, 6, 8 }, parent = "power_4", start = { 4, -3 }, dir = { 0, -1 } },
 	{ id = "workers", branch = "permit", name = "Workers", emoji = "👷", desc = "Unlocks workers who dig with you", effect = { workers = true },
 		costs = { 1 }, currency = "permits", parent = "power_2", start = { 2, -3 } },
 
 	-- MUSÉE : la porte se montre après Longer Digs II
-	{ id = "museum", branch = "museum", gate = true, name = "Museum Wing", emoji = "🏛️", desc = "Opens museum research. +10% visitors", effect = { visitorMult = 0.1 },
+	{ id = "museum", tag = "+10%", branch = "museum", gate = true, name = "Museum Wing", emoji = "🏛️", desc = "Opens museum research. +10% visitors", effect = { visitorMult = 0.1 },
 		costs = { 2 }, parent = "time_2", start = { -2, -2 } },
-	{ id = "visit", branch = "museum", name = "Posters", emoji = "📢", desc = "+20% visitors", effect = { visitorMult = 0.2 },
+	{ id = "visit", tag = "+20%", branch = "museum", name = "Posters", emoji = "📢", desc = "+20% visitors", effect = { visitorMult = 0.2 },
 		costs = { 1, 2, 2, 3, 3 }, parent = "museum", start = { -3, -2 }, dir = { -1, 0 } },
-	{ id = "value", branch = "museum", name = "Pro Lighting", emoji = "💡", desc = "+20% item value", effect = { valueMult = 0.2 },
+	{ id = "value", tag = "+20%", branch = "museum", name = "Pro Lighting", emoji = "💡", desc = "+20% item value", effect = { valueMult = 0.2 },
 		costs = { 1, 2, 2, 3, 3 }, parent = "museum", start = { -2, -1 }, dir = { 0, 1 } },
-	{ id = "wish", branch = "museum", name = "Friendly Guide", emoji = "💬", desc = "+50% wish rewards", effect = { wishMult = 0.5 },
+	{ id = "wish", tag = "+50%", branch = "museum", name = "Friendly Guide", emoji = "💬", desc = "+50% wish rewards", effect = { wishMult = 0.5 },
 		costs = { 2, 3, 3, 4 }, parent = "visit_2", start = { -4, -3 }, dir = { 0, -1 } },
-	{ id = "benches", branch = "museum", name = "Comfy Benches", emoji = "🪑", desc = "+10% visitors", effect = { visitorMult = 0.1 },
+	{ id = "benches", tag = "+10%", branch = "museum", name = "Comfy Benches", emoji = "🪑", desc = "+10% visitors", effect = { visitorMult = 0.1 },
 		costs = { 2, 2, 3 }, parent = "value_3", start = { -3, 1 }, dir = { -1, 0 } },
-	{ id = "gift", branch = "museum", name = "Gift Shop", emoji = "🛍️", desc = "+10% item value", effect = { valueMult = 0.1 },
+	{ id = "gift", tag = "+10%", branch = "museum", name = "Gift Shop", emoji = "🛍️", desc = "+10% item value", effect = { valueMult = 0.1 },
 		costs = { 2, 3, 3 }, parent = "visit_5", start = { -7, -1 }, dir = { 0, 1 } },
 	{ id = "keeper", branch = "permit", name = "Keeper", emoji = "💂", desc = "Places new items in your museum for you", effect = { keeper = true },
 		costs = { 1 }, currency = "permits", parent = "value_5", start = { -3, 3 } },
 
 	-- CHANCE : la porte se montre après Treasure Sense III
-	{ id = "lucky", branch = "luck", gate = true, name = "Lucky Charm", emoji = "🧿", desc = "Opens luck research. Rarer boxes and items", effect = { luck = 0.05 },
+	{ id = "lucky", tag = "+5%", branch = "luck", gate = true, name = "Lucky Charm", emoji = "🧿", desc = "Opens luck research. Rarer crates and items", effect = { luck = 0.05 },
 		costs = { 3 }, parent = "hint_3", start = { 2, 5 } },
-	{ id = "luck", branch = "luck", name = "Luck", emoji = "🍀", desc = "Rarer boxes and items", effect = { luck = 0.15 },
+	{ id = "luck", tag = "+15%", branch = "luck", name = "Luck", emoji = "🍀", desc = "Rarer crates and items", effect = { luck = 0.15 },
 		costs = { 2, 3, 3, 4, 5 }, parent = "lucky", start = { 1, 5 }, dir = { -1, 0 } },
-	{ id = "nose", branch = "luck", name = "Treasure Nose", emoji = "👃", desc = "Rarer boxes in the ground", effect = { luck = 0.1 },
+	{ id = "nose", tag = "+10%", branch = "luck", name = "Treasure Nose", emoji = "👃", desc = "Rarer crates in the ground", effect = { luck = 0.1 },
 		costs = { 3, 4, 5 }, parent = "lucky", start = { 2, 6 }, dir = { 0, 1 } },
-	{ id = "double", branch = "luck", name = "Double Find", emoji = "✌️", desc = "+5% chance to get a 2nd item from a box", effect = { doubleFind = 0.05 },
+	{ id = "double", tag = "x2", branch = "luck", name = "Double Find", emoji = "✌️", desc = "+5% chance to get a 2nd item from a crate", effect = { doubleFind = 0.05 },
 		costs = { 3, 4, 4, 5 }, parent = "luck_3", start = { -1, 6 }, dir = { 0, 1 } },
-	{ id = "pity", branch = "luck", name = "Better Pity", emoji = "🎯", desc = "Epic guaranteed 4 boxes sooner", effect = { pityReduce = 4 },
+	{ id = "pity", tag = "-4", branch = "luck", name = "Better Pity", emoji = "🎯", desc = "Epic guaranteed 4 crates sooner", effect = { pityReduce = 4 },
 		costs = { 3, 4, 4, 5 }, parent = "luck_5", start = { -4, 5 }, dir = { -1, 0 } },
 
 	-- BOX : la porte se montre après Stronger Shovel V
-	{ id = "boxes", branch = "box", gate = true, name = "Box Workshop", emoji = "🧰", desc = "Opens box research. Boxes open 5% faster", effect = { openSpeed = 0.05 },
+	{ id = "boxes", tag = "+5%", branch = "box", gate = true, name = "Crate Workshop", emoji = "🧰", desc = "Opens crate research. Crates open 5% faster", effect = { openSpeed = 0.05 },
 		costs = { 3 }, parent = "shovel_5", start = { 7, 0 } },
-	{ id = "quick", branch = "box", name = "Quick Unboxing", emoji = "⏩", desc = "Boxes open 15% faster", effect = { openSpeed = 0.15 },
+	{ id = "quick", tag = "+15%", branch = "box", name = "Quick Unboxing", emoji = "⏩", desc = "Crates open 15% faster", effect = { openSpeed = 0.15 },
 		costs = { 2, 3, 3, 4 }, parent = "boxes", start = { 8, 0 }, dir = { 1, 0 } },
-	{ id = "extra", branch = "box", name = "Rich Deposit", emoji = "📦", desc = "+1 box per dig", effect = { extraBoxes = 1 },
+	{ id = "extra", tag = "+1", branch = "box", name = "Rich Deposit", emoji = "📦", desc = "+1 crate per dig", effect = { extraBoxes = 1 },
 		costs = { 4, 5, 6 }, parent = "boxes", start = { 7, 1 }, dir = { 0, 1 } },
-	{ id = "slots", branch = "box", name = "Bigger Drop Zone", emoji = "🧱", desc = "+2 box spots behind your museum", effect = { depositSlots = 2 },
+	{ id = "slots", tag = "+2", branch = "box", name = "Bigger Drop Zone", emoji = "🧱", desc = "+2 crate spots behind your museum", effect = { depositSlots = 2 },
 		costs = { 2, 3, 4 }, parent = "boxes", start = { 7, -1 }, dir = { 0, -1 } },
 }
 
@@ -334,6 +339,7 @@ for _, s in Config.TreeSeries do
 			gate = s.gate,
 			name = n == 1 and s.name or (s.name .. " " .. ROMAN[i]),
 			emoji = s.emoji,
+			tag = s.tag,
 			desc = s.desc,
 			effect = s.effect,
 			cost = s.costs[i],
@@ -363,6 +369,7 @@ Config.Icons = {
 	hud_money = "rbxassetid://138992471984683",
 	hud_museum = "rbxassetid://79957032270190",
 	hud_permit = "rbxassetid://98297627134734",
+	hud_safe = "rbxassetid://111272865716639",
 	hud_research = "rbxassetid://110956947117246",
 	hud_store = "rbxassetid://78670453006118",
 	r1_blanche = "rbxassetid://108939483568854",

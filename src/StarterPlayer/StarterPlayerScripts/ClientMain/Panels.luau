@@ -144,6 +144,70 @@ local function renderResearch(C, frame)
 		end
 	end
 
+	-- BROUILLARD (retour de l'auteur, 2026-12-01) : le reste de l'arbre est dessiné en silhouettes très
+	-- sombres, sous un écran de fumée noire qui ondule (bouffées de différents noirs) : on devine des formes
+	-- sans pouvoir les lire, pour donner envie d'avancer.
+	local shown = {}
+	for _, n in visible do
+		shown[n.id] = true
+	end
+	local SIL = Color3.fromRGB(34, 34, 44)
+	for _, n in Config.Nodes do
+		if not shown[n.id] then
+			local from = #n.requires == 0 and camp.pos or Config.NodesById[n.requires[1]].pos
+			link(from, n.pos, Color3.fromRGB(24, 24, 32))
+		end
+	end
+	local NODE0 = math.floor(CELL * 0.62)
+	for _, n in Config.Nodes do
+		if not shown[n.id] then
+			local sz = n.gate and math.floor(NODE0 * 1.2) or NODE0
+			local ghost = UIKit.new("Frame", {
+				Name = "Ghost", AnchorPoint = Vector2.new(0.5, 0.5), Position = at(n.pos), Size = UDim2.fromOffset(sz, sz),
+				BackgroundColor3 = SIL, BorderSizePixel = 0, ZIndex = 2, Parent = canvas,
+			})
+			UIKit.corner(ghost, 0.5)
+			UIKit.stroke(ghost, Config.BranchesById[n.branch].color:Lerp(Color3.new(0, 0, 0), 0.72), UIKit.px(2))
+			UIKit.label({ Text = n.emoji, TextTransparency = 0.9, Size = UDim2.fromScale(0.62, 0.62), Position = UDim2.fromScale(0.19, 0.19), ZIndex = 2, Parent = ghost })
+		end
+	end
+	-- Bouffées de fumée : sur tout l'arbre, plus denses loin de ce qu'on a déjà découvert
+	local rng = Random.new(1234)
+	local all = { minX = 0, maxX = 0, minY = 0, maxY = 0 }
+	for _, n in Config.Nodes do
+		all.minX, all.maxX = math.min(all.minX, n.pos[1]), math.max(all.maxX, n.pos[1])
+		all.minY, all.maxY = math.min(all.minY, n.pos[2]), math.max(all.maxY, n.pos[2])
+	end
+	local SHADES = { Color3.fromRGB(0, 0, 0), Color3.fromRGB(10, 10, 14), Color3.fromRGB(20, 18, 28), Color3.fromRGB(6, 6, 6), Color3.fromRGB(16, 14, 22) }
+	local TweenService = game:GetService("TweenService")
+	for gx = all.minX - 1, all.maxX + 1, 1.5 do
+		for gy = all.minY - 1, all.maxY + 1, 1.5 do
+			-- Distance au point découvert le plus proche : près de ce qu'on voit, la fumée s'éclaircit
+			local near = math.huge
+			for _, n in visible do
+				near = math.min(near, math.abs(n.pos[1] - gx) + math.abs(n.pos[2] - gy))
+			end
+			near = math.min(near, math.abs(gx) + math.abs(gy))
+			if near > 0.9 then
+				local cx, cy = gx + rng:NextNumber(-0.6, 0.6), gy + rng:NextNumber(-0.6, 0.6)
+				local sz = CELL * rng:NextNumber(2.2, 3.6)
+				local dense = math.clamp((near - 0.9) / 2.5, 0, 1)
+				local puff = UIKit.new("ImageLabel", {
+					Name = "Smoke", BackgroundTransparency = 1, Image = Config.Textures.smoke, ImageColor3 = SHADES[rng:NextInteger(1, #SHADES)],
+					ImageTransparency = 0.58 - dense * 0.5 + rng:NextNumber(-0.08, 0.08), AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromOffset(cx * CELL, cy * CELL), Size = UDim2.fromOffset(sz, sz), Rotation = rng:NextNumber(0, 360), ZIndex = 3, Parent = canvas,
+				})
+				-- Ondulation lente : chaque bouffée dérive, tourne et respire à son rythme
+				local drift = Vector2.new(rng:NextNumber(-0.35, 0.35), rng:NextNumber(-0.35, 0.35)) * CELL
+				TweenService:Create(puff, TweenInfo.new(rng:NextNumber(5, 9), Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+					Position = UDim2.fromOffset(cx * CELL + drift.X, cy * CELL + drift.Y), Rotation = puff.Rotation + rng:NextNumber(-25, 25),
+					Size = UDim2.fromOffset(sz * rng:NextNumber(0.85, 1.15), sz * rng:NextNumber(0.85, 1.15)),
+					ImageTransparency = math.clamp(puff.ImageTransparency + rng:NextNumber(-0.12, 0.12), 0.05, 0.9),
+				}):Play()
+			end
+		end
+	end
+
 	-- Fiche du point choisi (en bas du cadre)
 	local card
 	local select
@@ -196,7 +260,7 @@ local function renderResearch(C, frame)
 				return
 			end
 			if not can then
-				C.toast(node.currency == "permits" and "Not enough permits 📜" or "Open boxes to get research points 🔬", "error")
+				C.toast(node.currency == "permits" and "Not enough permits 📜" or "Open crates to get research points 🔬", "error")
 				return
 			end
 			local ok, msg = C.Remotes.BuyNode:InvokeServer(node.id)
@@ -219,6 +283,20 @@ local function renderResearch(C, frame)
 		UIKit.corner(b, 0.5)
 		UIKit.stroke(b, edge, edgePx)
 		UIKit.label({ Text = node.emoji, TextTransparency = alpha or 0, Size = UDim2.fromScale(0.62, 0.62), Position = UDim2.fromScale(0.19, 0.19), ZIndex = 5, Parent = b })
+		-- Symbole de l'effet (« + », « x2 », « +20% ») : pastille en bas à droite de la bulle
+		if node.tag then
+			local pill = UIKit.new("Frame", {
+				Name = "Tag", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.86, 0.84),
+				Size = UDim2.fromScale(#node.tag <= 2 and 0.5 or 0.78, 0.4), BackgroundColor3 = Color3.fromRGB(20, 20, 26), ZIndex = 6, Parent = b,
+			})
+			UIKit.corner(pill, 0.5)
+			UIKit.stroke(pill, edge, math.max(1, math.floor(edgePx * 0.7)))
+			local tl = UIKit.new("TextLabel", {
+				BackgroundTransparency = 1, Font = Enum.Font.FredokaOne, Text = node.tag, TextScaled = true, TextColor3 = Color3.fromRGB(120, 255, 110),
+				TextTransparency = alpha and alpha * 0.5 or 0, Position = UDim2.fromScale(0.08, 0.08), Size = UDim2.fromScale(0.84, 0.84), ZIndex = 7, Parent = pill,
+			})
+			UIKit.outlineText(tl, UIKit.px(2), UIKit.Theme.outline)
+		end
 		b.Activated:Connect(function()
 			if not tree.moved then
 				select(node, b)
@@ -449,7 +527,7 @@ local function renderMap(C, content)
 
 		local text, color, action
 		if owned then
-			text, color, action = "⛏️ Dig here!", isCurrent and UIKit.Role.dig or colors.blue, "dig"
+			text, color, action = "⛏️ Find treasure here!", isCurrent and UIKit.Role.dig or colors.blue, "dig"
 		elseif isNext and r.minPrestige and (st.prestige or 0) < r.minPrestige then
 			text, color = "🔒 After the Buyout 📜", colors.panel
 		elseif isNext then
@@ -522,7 +600,7 @@ local function openContract(C)
 	current = { name = "contract", dim = dim, content = content, render = function() end }
 	local lines = {
 		{ "🧐 The Collector buys your whole museum.", colors.text },
-		{ "❌ You lose: money, items, boxes, regions, workers, upgrades.", colors.bad },
+		{ "❌ You lose: money, items, crates, regions, workers, upgrades.", colors.bad },
 		{ "✅ You keep: skill tree, permits, collections.", colors.good },
 		{ ("🎁 You get: a new floor, x%s money forever, +1 permit."):format(C.Config.Format(C.Config.Prestige.incomeMult)), colors.accent },
 	}
@@ -827,7 +905,7 @@ local function renderStore(C, content)
 		end)
 	end
 	smallLabel(C, {
-		Text = "Boxes can only be earned by playing: nothing here gives boxes.",
+		Text = "Crates can only be earned by playing: nothing here gives crates.",
 		Position = UDim2.fromScale(0, 0.89), Size = UDim2.fromScale(1, 0.08), TextColor3 = colors.muted, Parent = content,
 	})
 end

@@ -241,15 +241,15 @@ local function computeTarget(kind)
 		end
 		local why = nil
 		if math.abs(loc.Z) > zone.Size.Z / 2 or math.abs(loc.X) > zone.Size.X / 2 then
-			why = "Put it on the blue BOX DROP zone!"
+			why = "Put it on the blue CRATE DROP zone!"
 		elseif (st.deposits or 0) >= (st.depositMax or D.max) then
-			why = "Your drop zone is full: open a box first!"
+			why = "Your drop zone is full: open a crate first!"
 		end
 		local folder = plot.Backroom:FindFirstChild("Deposits")
 		for _, m in folder and folder:GetChildren() or {} do
 			local p = zone.CFrame:PointToObjectSpace(m:GetPivot().Position)
 			if math.abs(p.X - x) < 0.5 and math.abs(p.Z - z) < 0.5 then
-				why = why or "A box is already here!"
+				why = why or "A crate is already here!"
 			end
 		end
 		return { kind = "b", ok = why == nil, why = why, x = x, z = z, cf = zone.CFrame * CFrame.new(x, zone.Size.Y / 2, z) }
@@ -356,11 +356,11 @@ function Build.confirm()
 		return
 	end
 	if not target then
-		C.toast(kind == "b" and "Put it on the blue BOX DROP zone!" or "Put it on your museum floor!", "error")
+		C.toast(kind == "b" and "Put it on the blue CRATE DROP zone!" or "Put it on your museum floor!", "error")
 		return
 	end
 	if not target.ok then
-		C.toast(target.why or (kind == "b" and "You can't drop a box here" or "You can't place it here"), "error")
+		C.toast(target.why or (kind == "b" and "You can't drop a crate here" or "You can't place it here"), "error")
 		return
 	end
 	local ok, msg

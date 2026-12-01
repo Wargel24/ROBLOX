@@ -34,11 +34,13 @@ local function part(props)
 	return p
 end
 
-local function levelTag(parent, level, offset)
+-- Étiquette au-dessus d'un objet posé : « Nom  Lv 3 » sur une ligne (nom à la couleur de sa rareté, à gauche
+-- du niveau, retour de l'auteur 2026-12-01), « +$X/s » dessous
+local function levelTag(parent, level, offset, def)
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "Level"
-	bb.Size = UDim2.new(3.4, 0, 1.9, 0)
-	bb.StudsOffset = Vector3.new(0, offset + 0.45, 0)
+	bb.Size = UDim2.new(9, 0, 2, 0)
+	bb.StudsOffset = Vector3.new(0, offset + 0.5, 0)
 	bb.LightInfluence = 0
 	bb.MaxDistance = 70
 	bb.Parent = parent
@@ -48,14 +50,23 @@ local function levelTag(parent, level, offset)
 	t.BackgroundTransparency = 1
 	t.Font = Enum.Font.FredokaOne
 	t.TextScaled = true
+	t.RichText = true
 	t.TextColor3 = Color3.fromRGB(255, 225, 70)
 	t.TextStrokeTransparency = 0
-	t.Text = ("Lv %d"):format(level or 1)
+	local lv = ("Lv %d"):format(level or 1)
+	if def then
+		local rar = Config.Rarity[def.rarity]
+		local c = (rar and rar.color or Color3.new(1, 1, 1)):Lerp(Color3.new(1, 1, 1), 0.35)
+		local name = def.name:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")
+		t.Text = ('<font color="#%s">%s</font>  %s'):format(c:ToHex(), name, lv)
+	else
+		t.Text = lv
+	end
 	t.Parent = bb
 	local r = Instance.new("TextLabel")
 	r.Name = "Rate"
-	r.Position = UDim2.fromScale(0, 0.56)
-	r.Size = UDim2.fromScale(1, 0.44)
+	r.Position = UDim2.fromScale(0, 0.58)
+	r.Size = UDim2.fromScale(1, 0.42)
 	r.BackgroundTransparency = 1
 	r.Font = Enum.Font.FredokaOne
 	r.TextScaled = true
@@ -169,7 +180,7 @@ function Visuals.item(id, level, opts)
 	local _, all = m:GetBoundingBox()
 	m.PrimaryPart = body
 	body.PivotOffset = body.CFrame:Inverse() -- pivot du modèle = centre du bas du socle
-	levelTag(body, level, all.Y - body.Position.Y + 1.2)
+	levelTag(body, level, all.Y - body.Position.Y + 1.2, def)
 	if rar.rank >= P.glowFromRank then
 		local light = Instance.new("PointLight")
 		light.Color = rar.color

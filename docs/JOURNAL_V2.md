@@ -623,3 +623,21 @@ Demande de l'auteur : remplacer les 5 modèles CC-BY-NC (pas d'usage commercial)
 
 Tests (Play) : `selftest` ✅ PASS ; les 16 objets posés sur socle (`Visuals.item`) : textures et couleurs de rareté OK ✅ ; console : aucune erreur de script.
 Reste : il manque toujours 1 Legendary au monde 4, 1 Epic et 1 Legendary au monde 5. La One S (r1_media) a des grilles d'aération en relief qui se simplifient mal (taches sombres irrégulières). Le logo DJI du drone n'a pas été cherché dans sa texture (scan photo). Non commité : en attente de validation.
+
+## 2026-12-01 — Retours de l'auteur : sprint, Crate, FIND TREASURE, HUD argent, arbre en fumée
+
+| Demande | Fait |
+|---|---|
+| Sprint | `Config.Move` (marche 16, sprint 30) ; Maj gauche maintenue sur PC (sans test « processed » : le verrouillage Maj de Roblox capte la touche) ; bouton rond 🏃 (bascule) en bas à droite, collé à gauche du bouton Saut sur téléphone |
+| Box → Crate | Tous les textes joueur (noms des 4 crates, arbre, notifications, tutoriel, panneaux de la carte « CRATE SHOP / CRATE DROP »). Les noms internes (`Box*`, `boxes`, remotes) ne changent pas : sauvegardes intactes |
+| DIG → FIND TREASURE | Gros bouton (élargi), bouton de la barre « Find Treasure », tutoriel, bouton de la carte « Find treasure here! », panneau du bac « ⛏️ FIND TREASURE ». Les verbes « dig » dans les phrases restent |
+| Moins de crates | Monde 1 : 2 par fouille (la crate facile des 2 premières fouilles compte dedans, avant elle s'ajoutait) ; mondes 2-5 : un peu moins (`boxCount`) |
+| Nom de l'objet | Étiquette 3D au-dessus de l'objet posé : « Nom  Lv 3 » sur une ligne, nom à la couleur (éclaircie) de sa rareté (`Visuals.levelTag`) |
+| Visiteurs / min | `visitorsPerMin` dans l'état (0 sans objet exposé) ; « 🚶 30/min » sur la ligne de l'argent par seconde |
+| Solde total | Icône coffre-fort `hud_safe` (Blender, envoyée) à la place de 💰 |
+| Argent qui rentre | Colonne à droite du bloc des monnaies : chaque gain glisse depuis le coffre en « +$X », monte et s'efface ; le total fait un bond + petit tintement (gros gain en or, plus grand) |
+| Arbre : symboles | `tag` par suite dans `Config.TreeSeries` (« + », « +3s », « +20% », « x2 », « -4 »…) : pastille en bas à droite de chaque bulle |
+| Arbre : fumée | Tout l'arbre caché est dessiné en silhouettes sombres sous des bouffées de fumée (texture `Config.Textures.smoke`, 5 noirs différents) qui dérivent, tournent et respirent ; plus épaisses loin de ce qu'on a découvert |
+
+Tests (Play) : `selftest` ✅ PASS ; HUD (coffre, +$X qui défile, 30/min, Find Treasure, 🏃) ✅ ; étiquette « INT ENDO Controller  Lv 1 » ✅ ; arbre (pastilles, fumée, silhouettes) ✅ ; Maj → vitesse 30, bouton → bascule ✅ ; `check_texts` 0 chaîne française ; console : aucune erreur de script.
+Non vérifié : téléphone (position du 🏃 près du bouton Saut), une vraie fouille avec 2 crates. Panneaux de la carte modifiés dans la place ouverte (à sauvegarder). Non commité : en attente de validation.

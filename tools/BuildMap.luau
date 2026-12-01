@@ -86,7 +86,7 @@ local function tint(c, amount)
 	return Color3.new(math.clamp(c.R * k, 0, 1), math.clamp(c.G * k, 0, 1), math.clamp(c.B * k, 0, 1))
 end
 local STALLS = {
-	{ id = "BoxShop", text = "📦 BOX SHOP", color = Color3.fromRGB(170, 70, 255), angle = -60 },
+	{ id = "BoxShop", text = "📦 CRATE SHOP", color = Color3.fromRGB(170, 70, 255), angle = -60 },
 	{ id = "Sell", text = "💰 SELL", color = Color3.fromRGB(0, 200, 255), angle = 60 },
 	{ id = "Upgrades", text = "⬆️ UPGRADES", color = Color3.fromRGB(50, 200, 60), angle = 180 },
 }
@@ -443,7 +443,7 @@ task.wait()
 disc("DigRim", CITY.digRadius + 2, 1, GROUND + 0.3, COL.rim, Enum.Material.Wood, map)
 local digSite = disc("DigSite", CITY.digRadius, 1, GROUND + 0.4, COL.sand, Enum.Material.Sand, map)
 digSite:SetAttribute("Radius", CITY.digRadius)
-billboard(digSite, "⛏️ DIG SITE", 16, 4, 8, Color3.fromRGB(255, 220, 90), 300)
+billboard(digSite, "⛏️ FIND TREASURE", 16, 4, 8, Color3.fromRGB(255, 220, 90), 300)
 local title = marker("Title", CFrame.new(0, 32, 0), map)
 billboard(title, "DIG IT! TREASURE MUSEUM", 44, 10, 0, Color3.fromRGB(255, 205, 0), 700)
 
@@ -770,7 +770,7 @@ for idx = 1, 6 do
 	studs(P({ Name = "BackFloor", Size = Vector3.new(CITY.hallW, 1, CITY.backD), CFrame = L(0, GROUND - 0.5, backZ), Color = COL.backFloor, Parent = back }), TOP, true)
 	local depZ = hallBack + 1 + CITY.depositD / 2
 	local deposit = studs(P({ Name = "BoxDeposit", Size = Vector3.new(CITY.hallW - 2, 0.2, CITY.depositD), CFrame = L(0, GROUND + 0.1, depZ), Color = Color3.fromRGB(0, 215, 255), Parent = back }), TOP, false)
-	billboard(marker("DropLabel", L(0, GROUND + 4, depZ - 10), back), "📦 BOX DROP", 14, 3.2, 0, Color3.fromRGB(0, 240, 255), 160)
+	billboard(marker("DropLabel", L(0, GROUND + 4, depZ - 10), back), "📦 CRATE DROP", 14, 3.2, 0, Color3.fromRGB(0, 240, 255), 160)
 	local deposits = Instance.new("Folder")
 	deposits.Name = "Deposits"
 	deposits.Parent = back

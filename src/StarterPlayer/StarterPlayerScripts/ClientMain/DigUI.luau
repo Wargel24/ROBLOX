@@ -43,7 +43,7 @@ function DigUI.run(C, info)
 	setChatVisible(false)
 
 	UIKit.text({
-		Text = info.tutorial and "⛏️ Dig the glowing tile: a box is hiding there!" or (region.emoji .. " " .. region.name .. "  ·  " .. region.soil),
+		Text = info.tutorial and "⛏️ Dig the glowing tile: a crate is hiding there!" or (region.emoji .. " " .. region.name .. "  ·  " .. region.soil),
 		Outline = true, OutlinePx = 3.5, Max = 44, TextColor3 = Color3.fromRGB(0, 240, 255),
 		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.02), Size = UDim2.fromScale(0.62, 0.065), Parent = overlay,
 	})

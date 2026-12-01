@@ -266,6 +266,8 @@ function Progression.BuildState(player, data)
 		effects = e,
 		income = Progression.IncomePerSecond(data) * S.Museum.GetBoost(player),
 		boostLeft = S.Museum.GetBoostLeft(player),
+		-- Visiteurs par minute (il n'en vient que s'il y a des objets exposés)
+		visitorsPerMin = next(data.placed) ~= nil and 60 / Progression.VisitorInterval(data) or 0,
 		multiplier = Progression.IncomeMultiplier(data),
 		plotIndex = plot and plot:GetAttribute("PlotIndex") or 0,
 		nextWorkerCost = Config.WorkerCost(data.workers, Progression.BestRegion(data)),

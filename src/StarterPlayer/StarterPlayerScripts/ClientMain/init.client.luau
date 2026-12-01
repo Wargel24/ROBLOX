@@ -56,8 +56,16 @@ UIKit.new("UIListLayout", {
 	Padding = UDim.new(0.015, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = stats,
 })
 local LEFT = Enum.HorizontalAlignment.Left
-local moneyPill, moneyLabel = UIKit.counter({ Name = "Money", Icon = "💰", Text = "$0", Color = T.money, Height = 0.2, Max = 50, OutlinePx = 4, Align = LEFT, LayoutOrder = 2, Parent = stats })
+local moneyPill, moneyLabel = UIKit.counter({ Name = "Money", Image = Config.Icons.hud_safe, Text = "$0", Color = T.money, Height = 0.2, Max = 50, OutlinePx = 4, Align = LEFT, LayoutOrder = 2, Parent = stats })
 local incomePill, incomeLabel = UIKit.counter({ Name = "Income", Icon = "💵", Text = "+$0/s", Color = T.money, Height = 0.13, Max = 28, Align = LEFT, LayoutOrder = 3, Parent = stats })
+-- Visiteurs par minute, sur la même ligne que l'argent par seconde
+UIKit.new("Frame", { Name = "Gap", BackgroundTransparency = 1, Size = UDim2.fromScale(0.25, 1), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = 3, Parent = incomePill })
+UIKit.label({ Name = "VisitorIcon", Text = "🚶", Size = UDim2.fromScale(1, 1), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = 4, Parent = incomePill })
+local visitorLabel = UIKit.new("TextLabel", {
+	Name = "Visitors", BackgroundTransparency = 1, Font = Enum.Font.FredokaOne, Text = "0/min", TextColor3 = Color3.fromRGB(255, 160, 220),
+	TextSize = UIKit.textPx(28), AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), LayoutOrder = 5, Parent = incomePill,
+})
+UIKit.outlineText(visitorLabel, UIKit.px(3), UIKit.Theme.outline)
 local researchPill, researchLabel = UIKit.counter({ Name = "Research", Icon = "🧪", Text = "0", Color = Color3.fromRGB(80, 230, 255), Height = 0.13, Max = 28, Align = LEFT, LayoutOrder = 4, Parent = stats })
 local permitPill, permitLabel = UIKit.counter({ Name = "Permits", Icon = "📜", Text = "0", Color = Color3.fromRGB(255, 200, 90), Height = 0.13, Max = 28, Align = LEFT, LayoutOrder = 5, Parent = stats })
 
@@ -65,6 +73,62 @@ local moneyValue = Instance.new("NumberValue")
 moneyValue.Changed:Connect(function(v)
 	moneyLabel.Text = "$" .. Config.Format(v)
 end)
+-- DÉFILEMENT DE L'ARGENT QUI RENTRE (retour de l'auteur, 2026-12-01) : à droite du bloc des monnaies,
+-- chaque gain monte en « +$X » et s'efface ; le montant total fait un petit bond.
+local feed = UIKit.new("Frame", { Name = "MoneyFeed", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), ClipsDescendants = false, Parent = hud })
+local moneyScale = UIKit.new("UIScale", { Parent = moneyLabel })
+local feedCount = 0
+local function placeFeed()
+	-- Juste à droite de la plus large des deux lignes (argent, revenu) ; le bas du défilement = bas du montant total
+	local right = moneyLabel.AbsolutePosition.X + moneyLabel.AbsoluteSize.X
+	for _, c in incomePill:GetChildren() do
+		if c:IsA("GuiObject") and c.Visible then
+			right = math.max(right, c.AbsolutePosition.X + c.AbsoluteSize.X)
+		end
+	end
+	local bottom = moneyLabel.AbsolutePosition.Y + moneyLabel.AbsoluteSize.Y
+	local h = math.max(moneyLabel.AbsoluteSize.Y * 3, 90)
+	feed.Position = UDim2.fromOffset(right + UIKit.px(14), bottom)
+	feed.Size = UDim2.fromOffset(math.max(160, moneyLabel.AbsoluteSize.Y * 4), h)
+end
+local function feedMoney(amount)
+	if amount < 0.01 or not moneyPill.Visible then
+		return
+	end
+	placeFeed()
+	feedCount += 1
+	local h = feed.AbsoluteSize.Y
+	local rowH = math.max(22, math.floor(h * 0.22))
+	local big = amount >= math.max(10, (C.state and C.state.income or 0) * 5) -- gros gain (vœu, vente…)
+	local t = UIKit.new("TextLabel", {
+		Name = "Gain", BackgroundTransparency = 1, Font = Enum.Font.FredokaOne, Text = "+$" .. Config.Format(amount),
+		TextColor3 = big and UIKit.Theme.gold or T.money, TextSize = big and rowH * 1.25 or rowH, TextXAlignment = Enum.TextXAlignment.Left,
+		AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, -UIKit.px(10), 1, 0), Size = UDim2.new(1, 0, 0, rowH),
+		TextTransparency = 1, LayoutOrder = feedCount, Parent = feed,
+	})
+	UIKit.outlineText(t, UIKit.px(3), UIKit.Theme.outline)
+	-- Entre en glissant de la gauche (depuis le coffre), monte, puis s'efface en haut
+	TweenService:Create(t, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.new(0, 0, 1, 0), TextTransparency = 0 }):Play()
+	TweenService:Create(t, TweenInfo.new(1.8, Enum.EasingStyle.Linear), { Position = UDim2.new(0, 0, 0, rowH) }):Play()
+	task.delay(1.2, function()
+		if t.Parent then
+			TweenService:Create(t, TweenInfo.new(0.6), { TextTransparency = 1 }):Play()
+			for _, s in t:GetChildren() do
+				if s:IsA("UIStroke") then
+					TweenService:Create(s, TweenInfo.new(0.6), { Transparency = 1 }):Play()
+				end
+			end
+		end
+	end)
+	task.delay(1.85, function()
+		t:Destroy()
+	end)
+	-- Le total fait un petit bond, un tintement discret
+	moneyScale.Scale = big and 1.22 or 1.1
+	TweenService:Create(moneyScale, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	UIKit.sound("tick", big and 1.6 or 2.2, big and 0.4 or 0.12)
+end
+
 local moneyTween
 local function rollMoney(target)
 	if math.abs(target - moneyValue.Value) < 0.01 then
@@ -84,7 +148,7 @@ UIKit.new("UIListLayout", {
 	Padding = UDim.new(0.025, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = topBar,
 })
 local teleportButtons = {}
-for order, d in { { "dig", "dig", "Dig", 0.45, "⛏️" }, { "museum", "go", "My Museum", 0.52, "🏛️" } } do
+for order, d in { { "dig", "dig", "Find Treasure", 0.56, "⛏️" }, { "museum", "go", "My Museum", 0.48, "🏛️" } } do
 	local b, lbl = UIKit.roleButton({ Name = d[1], Role = d[2], Text = d[3], Size = UDim2.fromScale(d[4], 1), LayoutOrder = order, Parent = topBar })
 	-- Icône à gauche, dans le bouton et centrée en hauteur ; texte décalé à droite
 	UIKit.label({ Text = d[5], AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.04, 0.5), Size = UDim2.fromScale(0.9, 0.9), SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = b.ZIndex + 2, Parent = b })
@@ -195,10 +259,10 @@ local storeBtn = iconButton("🛒", "Store", stats, UIKit.Vivid.gold, { LayoutOr
 -- BOUTON CREUSER ----------------------------------------------------------
 local digBtn = UIKit.chunky({
 	Name = "Dig", Color = R.dig, AnchorPoint = Vector2.new(0.5, 1), Round = 0.35, StrokePx = 4,
-	Position = UDim2.new(0.5, 0, 1, -8), Size = UDim2.fromScale(0.56, 0.14), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
+	Position = UDim2.new(0.5, 0, 1, -8), Size = UDim2.fromScale(0.78, 0.14), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
 })
-UIKit.label({ Text = "⛏️", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.06, 0.5), Size = UDim2.fromScale(0.85, 0.85), SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = 3, Parent = digBtn })
-UIKit.text({ Text = "DIG", Outline = true, OutlinePx = 3.5, Max = 54, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.58, 0.5), Size = UDim2.fromScale(0.6, 0.7), Parent = digBtn })
+UIKit.label({ Text = "⛏️", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.04, 0.5), Size = UDim2.fromScale(0.85, 0.85), SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = 3, Parent = digBtn })
+UIKit.text({ Text = "FIND TREASURE", Outline = true, OutlinePx = 3.5, Max = 44, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.58, 0.5), Size = UDim2.fromScale(0.7, 0.62), Parent = digBtn })
 -- Petit bouton carte collé à droite du DIG : changer de monde ou en débloquer un (DIG relance le dernier monde)
 local mapBtn = UIKit.chunky({
 	Name = "DigMap", Color = R.go, AnchorPoint = Vector2.new(0, 0.5), Round = 0.3, StrokePx = 3,
@@ -458,9 +522,9 @@ end
 -- Tutoriel = la boucle du jeu : creuser une box → la poser derrière le musée → l'ouvrir → poser
 -- l'objet trouvé → acheter une compétence. (Étape 5 = terminé.)
 local TUTORIAL_TEXT = {
-	[0] = "Walk to the sand and tap DIG!",
-	[1] = "Put your box on the blue zone!",
-	[2] = "Tap your box to open it!",
+	[0] = "Walk to the sand and tap FIND TREASURE!",
+	[1] = "Put your crate on the blue zone!",
+	[2] = "Tap your crate to open it!",
 	[3] = "Put your item in your museum!",
 	[4] = "Buy a skill in Research!",
 }
@@ -484,6 +548,8 @@ end
 local function refreshHud(st)
 	local t = st.tutorial
 	rollMoney(st.money)
+	local vpm = st.visitorsPerMin or 0
+	visitorLabel.Text = (vpm >= 10 and Config.Format(math.floor(vpm)) or ("%.1f"):format(vpm):gsub("%.0$", "")) .. "/min"
 	researchLabel.Text = tostring(st.research)
 	permitLabel.Text = tostring(st.permits)
 	moneyPill.Visible = t >= 3
@@ -514,7 +580,7 @@ local function refreshHud(st)
 
 	local txt = TUTORIAL_TEXT[t]
 	if t == 2 and st.depositsReady == 0 then
-		txt = "Wait for your box to open!"
+		txt = "Wait for your crate to open!"
 	end
 	banner.Visible = txt ~= nil
 	bannerText.Text = txt or ""
@@ -595,6 +661,9 @@ end
 
 Remotes.State.OnClientEvent:Connect(function(st)
 	local first = C.state == nil
+	if not first and type(st.money) == "number" and st.money > C.state.money then
+		feedMoney(st.money - C.state.money)
+	end
 	C.state = st
 	if first then
 		moneyValue.Value = st.money
@@ -686,12 +755,12 @@ function C.startDig(fromMap)
 	if ok and type(result) == "table" then
 		local boxes, found = #(result.boxes or {}), result.artifacts or {}
 		if boxes > 0 then
-			C.bigMessage(boxes == 1 and "📦 +1 BOX!" or ("📦 +%d BOXES!"):format(boxes), "Follow the arrow: drop it behind your museum!")
+			C.bigMessage(boxes == 1 and "📦 +1 CRATE!" or ("📦 +%d CRATES!"):format(boxes), "Follow the arrow: drop it behind your museum!")
 		elseif #found > 0 then
 			local def = Config.ArtifactsById[found[1].id]
 			C.bigMessage(("%s %s!"):format(def and def.emoji or "✨", def and def.name or "New item"), "Follow the arrow: place it in your museum!")
 		else
-			C.bigMessage("No whole box...", "Dig every layer of a box to get it!", Color3.fromRGB(255, 170, 120))
+			C.bigMessage("No whole crate...", "Dig every layer of a crate to get it!", Color3.fromRGB(255, 170, 120))
 		end
 	end
 end
@@ -703,7 +772,7 @@ function C.openDeposit(model)
 	end
 	local st = C.state
 	if not st or model:GetAttribute("PlotIndex") ~= st.plotIndex then
-		C.toast("This box belongs to another player")
+		C.toast("This crate belongs to another player")
 		return
 	end
 	if Build.active() then
@@ -713,7 +782,7 @@ function C.openDeposit(model)
 	local res, msg = Remotes.OpenDeposit:InvokeServer(model:GetAttribute("Uid"))
 	if not res then
 		C.busy = false
-		C.toast(msg or "You can't open this box", "error")
+		C.toast(msg or "You can't open this crate", "error")
 		return
 	end
 	Panels.close()
@@ -935,4 +1004,62 @@ end
 hotbar:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeDig)
 placeDig()
 
--- Caméra et déplacements : ceux de Roblox par défaut (décision de l'auteur, 2026-11-30)
+-- Caméra et déplacements : ceux de Roblox par défaut (décision de l'auteur, 2026-11-30), plus un SPRINT
+-- (2026-12-01) : Maj gauche maintenue sur PC ; bouton rond 🏃 (bascule) à gauche du bouton Saut sur téléphone.
+local UserInputService = game:GetService("UserInputService")
+local sprintKey, sprintToggle = false, false
+local sprintBtn = UIKit.chunky({
+	Name = "Sprint", Color = UIKit.Vivid.blue, AnchorPoint = Vector2.new(1, 1), Round = 0.5, StrokePx = 3,
+	Position = UDim2.new(1, -20, 1, -20), Size = UDim2.fromScale(0.13, 0.13), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
+})
+UIKit.label({ Text = "🏃", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.7, 0.7), ZIndex = 3, Parent = sprintBtn })
+UIKit.minTouch(sprintBtn)
+local function applySprint()
+	local on = sprintKey or sprintToggle
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.WalkSpeed = on and Config.Move.sprintSpeed or Config.Move.walkSpeed
+	end
+	UIKit.recolor(sprintBtn, on and UIKit.Role.ok or UIKit.Vivid.blue)
+end
+sprintBtn.Activated:Connect(function()
+	sprintToggle = not sprintToggle
+	applySprint()
+end)
+-- (pas de test « processed » : le verrouillage Maj de Roblox marque la touche comme utilisée ; on ignore
+-- seulement la frappe dans une zone de texte, comme le chat)
+UserInputService.InputBegan:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.LeftShift and not UserInputService:GetFocusedTextBox() then
+		sprintKey = true
+		applySprint()
+	end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.LeftShift then
+		sprintKey = false
+		applySprint()
+	end
+end)
+player.CharacterAdded:Connect(function(char)
+	char:WaitForChild("Humanoid", 5)
+	applySprint()
+end)
+applySprint()
+-- Sur téléphone : juste à gauche du bouton Saut de Roblox (créé après nous, et déplacé quand l'écran tourne)
+local function placeSprint()
+	local touch = player.PlayerGui:FindFirstChild("TouchGui")
+	local jump = touch and touch:FindFirstChild("JumpButton", true)
+	if jump and jump.Visible and jump.AbsoluteSize.X > 0 then
+		local s = jump.AbsoluteSize.X * 0.8
+		sprintBtn.SizeConstraint = Enum.SizeConstraint.RelativeXY
+		sprintBtn.Size = UDim2.fromOffset(s, s)
+		local inset = gui.AbsolutePosition
+		sprintBtn.Position = UDim2.fromOffset(jump.AbsolutePosition.X - inset.X - 10, jump.AbsolutePosition.Y - inset.Y + jump.AbsoluteSize.Y)
+	end
+end
+task.spawn(function()
+	while true do
+		placeSprint()
+		task.wait(2)
+	end
+end)

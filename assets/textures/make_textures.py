@@ -1,6 +1,7 @@
 """Génère les textures du jeu (tenons façon briques, flèche du tapis). Usage : python make_textures.py <dossier>
 Les images sont ensuite envoyées sur Roblox ; leurs ids sont dans Config.Textures."""
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
+import random
 import sys
 out = sys.argv[1]
 S = 4  # supersampling
@@ -41,6 +42,24 @@ def chevrons(size):
         d.line(pts, fill=(255, 255, 255, 235), width=t, joint="curve")
     return img.resize((size, size), Image.LANCZOS)
 
+def smoke(size, seed=7):
+    """Bouffée de fumée blanche à bords très doux (teintée en noir/gris dans le jeu) : arbre de recherche."""
+    rnd = random.Random(seed)
+    img = Image.new("L", (size, size), 0)
+    d = ImageDraw.Draw(img)
+    c = size / 2
+    for _ in range(70):  # amas de disques flous = nuage irrégulier
+        a = rnd.uniform(0, 6.283)
+        dist = rnd.uniform(0, size * 0.22)
+        r = rnd.uniform(size * 0.08, size * 0.2)
+        x, y = c + dist * __import__("math").cos(a), c + dist * __import__("math").sin(a)
+        d.ellipse([x - r, y - r, x + r, y + r], fill=min(255, rnd.randint(40, 90) + int(img.getpixel((int(x), int(y))) * 0.6)))
+    img = img.filter(ImageFilter.GaussianBlur(size * 0.06))
+    out_img = Image.new("RGBA", (size, size), (255, 255, 255, 0))
+    out_img.putalpha(img)
+    return out_img
+
+smoke(256).save(out + "/smoke.png")
 studs(512, 8, True).save(out + "/studs_checker.png")
 studs(256, 4, False).save(out + "/studs.png")
 # Sur la face du dessus d'un segment du tapis, le bas de l'image = sens de la marche : on retourne
