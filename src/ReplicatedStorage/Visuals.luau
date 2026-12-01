@@ -238,6 +238,18 @@ function Visuals.item(id, level, opts)
 	m.PrimaryPart = body
 	body.PivotOffset = body.CFrame:Inverse() -- pivot du modèle = centre du bas du socle
 	levelTag(body, level, all.Y - body.Position.Y + 1.2, def)
+	-- Bloc invisible au-dessus du socle, jusqu'à JUMP_BLOCK_TOP studs du sol : on ne peut plus sauter dessus
+	-- (au téléphone, le saut automatique de Roblox faisait grimper sur le socle en s'approchant ; retour de
+	-- l'auteur 2026-12-02). Posé après le calcul de l'étiquette pour ne pas la remonter. Objets posés non cliquables.
+	if base > 0 then
+		local JUMP_BLOCK_TOP = 11 -- (plus haut qu'un saut, ~7 studs ; plus bas qu'un étage, 16)
+		local blockH = JUMP_BLOCK_TOP - P.height
+		local block = part({
+			Name = "JumpBlock", Size = Vector3.new(P.size, blockH, P.size),
+			CFrame = CFrame.new(0, P.height + blockH / 2, 0), Transparency = 1, CanCollide = true, CastShadow = false,
+		})
+		block.Parent = m
+	end
 	if rar.rank >= P.glowFromRank then
 		local light = Instance.new("PointLight")
 		light.Color = rar.color

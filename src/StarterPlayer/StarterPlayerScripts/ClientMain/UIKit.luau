@@ -275,7 +275,7 @@ function UIKit.counter(props)
 	elseif props.Coin then
 		UIKit.coin({ Kind = props.Coin, Size = UDim2.fromScale(0.9, 0.9), AnchorPoint = iconAnchor, Position = iconPos, LayoutOrder = 1, Parent = iconParent })
 	elseif props.Icon then
-		UIKit.label({ Text = props.Icon, Size = UDim2.fromScale(1.05, 1.05), SizeConstraint = Enum.SizeConstraint.RelativeYY, AnchorPoint = iconAnchor, Position = iconPos, LayoutOrder = 1, Parent = iconParent })
+		UIKit.label({ Text = props.Icon, Size = UDim2.fromScale(props.IconScale or 1.05, props.IconScale or 1.05), SizeConstraint = Enum.SizeConstraint.RelativeYY, AnchorPoint = iconAnchor, Position = iconPos, LayoutOrder = 1, Parent = iconParent })
 	end
 	local value = UIKit.new("TextLabel", {
 		Name = "Value", BackgroundTransparency = 1, Font = Enum.Font.FredokaOne, Text = props.Text or "0",

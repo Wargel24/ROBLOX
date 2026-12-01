@@ -145,7 +145,9 @@ local function makeGhost(ref)
 	end
 	ghostParts, ghostOk = {}, nil
 	for _, d in m:GetDescendants() do
-		if d:IsA("BasePart") then
+		if d.Name == "JumpBlock" then
+			d:Destroy() -- (bloc invisible anti-saut des objets posés : rien à montrer dans le fantôme)
+		elseif d:IsA("BasePart") then
 			d.Transparency = math.max(d.Transparency, 0.35)
 			d.CanCollide = false
 			d.CanQuery = false
