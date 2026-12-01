@@ -2042,8 +2042,21 @@ UserInputService.InputEnded:Connect(function(input)
 		applySprint()
 	end
 end)
+-- Pas de saut automatique au téléphone (retour de l'auteur 2026-12-02) : en s'approchant d'une caisse ou d'un
+-- socle, Roblox faisait sauter le personnage dessus. Comme dans Minecraft : on y monte en sautant (bouton
+-- Saut), pas en marchant contre.
+player.AutoJumpEnabled = false
+local function noAutoJump(char)
+	local hum = char:WaitForChild("Humanoid", 5)
+	if hum then
+		hum.AutoJumpEnabled = false
+	end
+end
+if player.Character then
+	task.spawn(noAutoJump, player.Character)
+end
 player.CharacterAdded:Connect(function(char)
-	char:WaitForChild("Humanoid", 5)
+	noAutoJump(char)
 	applySprint()
 end)
 applySprint()
