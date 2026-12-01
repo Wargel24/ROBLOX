@@ -825,3 +825,34 @@ Retour de l'auteur : les Common affichaient « +$0.5/s ». Cause : $1 par visite
 
 Tests (Play) : `selftest` PASS ✅ ; Common posé → étiquette « +$1/s » et HUD « +$1/s » ✅ ; argent +10 en 10 s ✅ ;
 pas d'erreur de script. Rojo n'avait pas recopié `Config` : recopié avec `multi_edit` (tailles vérifiées identiques).
+
+### 2026-12-01 — Montrer plutôt qu'écrire : tutoriel en pictogrammes (principe de l'auteur)
+
+Principe posé par l'auteur : il vaut mieux montrer qu'écrire, pour faire réfléchir le joueur. Le début du jeu passe des
+phrases aux pictogrammes (mêmes images que dans le monde et dans la barre d'objets).
+
+| Avant | Après |
+|---|---|
+| Bandeau « 📜 STEP 1/7 · Walk to the sand and tap FIND TREASURE! » | « GO DIG » + coffre ; 7 points d'avancement (or = fait, blanc = en cours) au lieu de « STEP n/7 » |
+| « Put your crate on the blue zone! » | caisse de la vraie couleur (celle de la barre) ➡️ carré cyan (= la zone CRATE DROP) |
+| « Wait for your crate to open! » / « Tap your crate to open it! » | caisse ⏳ / 👆 caisse « OPEN! » |
+| « Put your item in your museum! » | l'objet trouvé (son icône) ➡️ musée |
+| « Buy a skill in Research! » | 🔬 « BUY! » (le 🔬 du bouton Research, qui clignote) |
+| « Earn $12, then follow the line to UPGRADES! » / « …and buy one! » | 💵 $12 ➡️ ⬆️ / ⬆️ « UPGRADE! » (le ⬆️ de l'enseigne du stand) |
+| « Dig again: find more crates! » | « DIG AGAIN » + coffre |
+| Fouille du tutoriel : « ⛏️ Dig the glowing spot: a crate is hiding there! » | ⛏️ ✨ ➡️ coffre (le ✨ est celui de la case qui brille) |
+| Gros bouton « ⛏️ FIND TREASURE », bouton du haut « ⛏️ Find Treasure » | « ⛏️ DIG! » + coffre ; « GO DIG » avec l'icône coffre |
+| Panneau du bac « ⛏️ FIND TREASURE » | « ⛏️ DIG » + coffre (`BuildMap`, `DigSign`) ; caché quand on est dans le bac (énorme vu de près) |
+| Flèche au sol : ⬇️ seul au-dessus de la cible | icône de ce qui attend là-bas au-dessus du ⬇️ (caisse sur le dépôt, 👆 sur la caisse prête, objet sur la salle, ⬆️ sur le stand) |
+
+Code : `setBanner` / `tutorialPicto` / `crateIcon` / `setGuide(target, icon)` dans `ClientMain`, `DigUI` (rangée du tutoriel),
+`tools/BuildMap.luau` (panneau du bac, aussi modifié dans la place ouverte).
+Tests (Play, partie neuve) : bandeau de chaque étape regardé à l'écran (1 à 6) ✅ ; écran de fouille du tutoriel ✅ ; caisse +
+⬇️ au-dessus du dépôt ✅ ; panneau du bac caché dans le bac ✅ ; `selftest` PASS ; `check_texts` 0 ; pas d'erreur de script.
+Non vérifié : téléphone (taille du bandeau en vue compacte), un vrai enfant qui découvre le jeu (mise en situation à faire).
+
+### 2026-12-01 — Zones des mondes 1 et 2 réduites (trop dures)
+
+Demande de l'auteur. `Config.Regions[1].shape` : crique 22 → 14 blocs (`.##.` + 3 × `####`) ;
+`Config.Regions[2].shape` : manette 30 → 26 blocs (`.####.`, 3 × `######`, `##..##`). Couches, PV et caisses inchangés.
+Tests (Play) : `selftest` PASS ✅ ; `digTest` PASS ✅ (monde 1 : 16 à 32 coups par fouille ; monde 2 : 45 à 282 selon dégâts/critique, un seul tirage par cas).

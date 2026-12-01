@@ -273,17 +273,17 @@ Config.Store = {
 -- RÉGIONS ------------------------------------------------------------------
 local rgb = Color3.fromRGB
 -- Zones de fouille (décision de l'auteur 2026-12-01) : pas forcément carrées, 6 rangées au plus (téléphone en
--- paysage : on grandit en largeur), 22 / 30 / 40 / 50 / 60 blocs. `shape` : une ligne par rangée, « # » = bloc,
+-- paysage : on grandit en largeur), 14 / 26 / 40 / 50 / 60 blocs (mondes 1 et 2 réduits le 2026-12-01 : trop durs). `shape` : une ligne par rangée, « # » = bloc,
 -- « . » = vide. Sol plus dur (couches, PV). Prix des mondes : voir Config.Prestige (même simulation).
 Config.Regions = {
 	{ id = 1, name = "Pixel Beach", theme = "Retro Games", emoji = "🏖️", soil = "Sand",
 		layers = { 1, 3 }, layerHp = 2, unlockCost = 0, valueMult = 1, boxCount = { 2, 2 },
-		shape = { ".####.", "######", "######", "######" }, -- crique, 22 blocs
+		shape = { ".##.", "####", "####", "####" }, -- crique, 14 blocs
 		boxWeights = { Basic = 78, Rare = 20, Epic = 2, Legendary = 0 },
 		layerColors = { rgb(244, 224, 160), rgb(214, 178, 104), rgb(176, 136, 76) }, hole = rgb(120, 95, 60) },
 	{ id = 2, name = "Console Forest", theme = "Consoles", emoji = "🌲", soil = "Dirt",
 		layers = { 2, 3 }, layerHp = 3, unlockCost = 2e3, valueMult = 2, boxCount = { 2, 3 },
-		shape = { ".#####.", "#######", "#######", "#######", "##...##" }, -- manette, 30 blocs
+		shape = { ".####.", "######", "######", "######", "##..##" }, -- manette, 26 blocs
 		boxWeights = { Basic = 62, Rare = 28, Epic = 9, Legendary = 1 },
 		layerColors = { rgb(166, 120, 80), rgb(122, 84, 52), rgb(86, 58, 36) }, hole = rgb(50, 34, 22) },
 	{ id = 3, name = "Tech Quarry", theme = "Phones & Computers", emoji = "⛰️", soil = "Gravel", minPrestige = 1,
