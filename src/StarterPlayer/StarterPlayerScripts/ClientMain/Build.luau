@@ -872,6 +872,14 @@ function Build.init(ctx)
 				cancelByPlayer()
 			end
 		elseif input.UserInputType == Enum.UserInputType.MouseButton1 and selected and not UserInputService.TouchEnabled then
+			-- (clic sur une caisse déposée : c'est pour l'ouvrir, pas pour poser ce qu'on tient)
+			local cam = workspace.CurrentCamera
+			local ray = cam:ViewportPointToRay(input.Position.X, input.Position.Y)
+			local hit = workspace:Raycast(ray.Origin, ray.Direction * 500)
+			local m = hit and hit.Instance:FindFirstAncestorWhichIsA("Model")
+			if m and m:FindFirstChild("BoxClick") then
+				return
+			end
 			Build.confirm()
 		end
 	end)

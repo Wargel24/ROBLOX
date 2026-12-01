@@ -568,7 +568,7 @@ local function renderMap(C, content)
 			emo.TextTransparency = 0.55
 		end
 		label(C, { Text = r.name, Outline = true, Max = 26, Position = UDim2.fromScale(0.05, 0.27), Size = UDim2.fromScale(0.9, 0.11), TextColor3 = owned and Color3.new(1, 1, 1) or Color3.fromRGB(215, 220, 235), Parent = f })
-		smallLabel(C, { Text = r.theme .. " · " .. r.soil, Outline = true, Max = 18, Position = UDim2.fromScale(0.05, 0.39), Size = UDim2.fromScale(0.9, 0.07), TextColor3 = Color3.new(1, 1, 1), Parent = f })
+		smallLabel(C, { Text = r.theme, Outline = true, Max = 18, Position = UDim2.fromScale(0.05, 0.39), Size = UDim2.fromScale(0.9, 0.07), TextColor3 = Color3.new(1, 1, 1), Parent = f })
 		local have, total = 0, #Config.ArtifactsByRegion[i].all
 		for _, id in Config.ArtifactsByRegion[i].all do
 			if st.artifacts[id] then
