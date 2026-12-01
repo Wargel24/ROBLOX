@@ -143,106 +143,176 @@ function BoxUI.roulette(C, res)
 	overlay:Destroy()
 end
 
--- Carte « Nouvel objet ! » ; renvoie "next" ou "close"
+-- Fond « rayons » qui tourne lentement derrière la carte (faisceaux qui s'effacent vers l'extérieur)
+local function rays(C, parent, center, radius, color)
+	local UIKit = C.UIKit
+	local holder = UIKit.new("Frame", {
+		BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(center.X, center.Y),
+		Size = UDim2.fromOffset(radius * 2, radius * 2), Parent = parent,
+	})
+	local tint = color:Lerp(Color3.new(1, 1, 1), 0.55)
+	for i = 0, 7 do
+		local beam = UIKit.new("Frame", {
+			BorderSizePixel = 0, BackgroundColor3 = tint, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.new(1, 0, 0, radius * 0.22), Rotation = i * 22.5, Parent = holder,
+		})
+		UIKit.new("UIGradient", {
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.35), NumberSequenceKeypoint.new(1, 1),
+			}),
+			Parent = beam,
+		})
+	end
+	TweenService:Create(holder, TweenInfo.new(14, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1), { Rotation = 360 }):Play()
+	return holder
+end
+
+-- Fond à la couleur de la rareté, plus clair au centre (même style que les cartes de la roue)
+local function rarityFill(C, frame, color)
+	C.UIKit.new("UIGradient", {
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, color),
+			ColorSequenceKeypoint.new(0.5, color:Lerp(Color3.new(1, 1, 1), 0.28)),
+			ColorSequenceKeypoint.new(1, color),
+		}),
+		Rotation = 90, Parent = frame,
+	})
+end
+
+-- Carte de l'objet obtenu (retour de l'auteur, 2026-12-01) : juste la vignette de l'objet comme dans
+-- la roue (nom, image, rareté, revenu par seconde) et, dessous, un encadré du niveau. Pas de bouton :
+-- au bout de 3 secondes, ou au toucher, la carte s'envole vers sa case de la barre d'objets.
+-- Renvoie "next" ou "close".
 function BoxUI.showCard(C, res, sequence)
 	local UIKit, Config = C.UIKit, C.Config
-	local colors = UIKit.Colors
 	local def = Config.ArtifactsById[res.id]
 	local rar = Config.Rarity[def.rarity]
 	local vp = C.gui.AbsoluteSize
 	local overlay = overlayFrame(C, 32)
 	BoxUI.flash(C, overlay, rar.color)
+	local outline = UIKit.Theme.outline
 
-	local h = vp.Y * 0.84
+	local S = math.min(vp.Y * 0.5, vp.X * 0.8) -- côté de la carte
+	local center = Vector2.new(vp.X / 2, vp.Y * 0.42)
+	local beams = rays(C, overlay, center, S * 1.15, rar.color)
+	UIKit.popIn(beams, 0.3)
+
 	local card = UIKit.new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromOffset(math.min(h * 0.72, vp.X * 0.9), h),
-		BackgroundColor3 = UIKit.Theme.body, Parent = overlay,
+		Name = "ItemCard", BackgroundColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(center.X, center.Y), Size = UDim2.fromOffset(S, S * 0.96), ZIndex = 2, Parent = overlay,
 	})
-	UIKit.corner(card, 0.07)
-	UIKit.stroke(card, rar.color, UIKit.px(7))
+	UIKit.corner(card, 0.1)
+	rarityFill(C, card, rar.color)
+	UIKit.new("UIStroke", { Color = outline, Thickness = UIKit.px(6), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = card })
 	UIKit.popIn(card, 0.4)
 
-	local title
-	if res.isNew then
-		title = "NEW ITEM!"
-	elseif res.back then
-		title = "IT'S BACK!"
-	elseif res.sold then
-		title = "ALREADY MAXED: SOLD!"
-	elseif res.maxed then
-		title = "MAX LEVEL!"
-	elseif res.levelUp then
-		title = ("LEVEL UP! LEVEL %d"):format(res.level)
-	else
-		title = ("DUPLICATE! %d / %d"):format(res.copies or 0, res.need or 0)
-	end
-	UIKit.text({ Text = title, Outline = true, OutlinePx = 3.5, Max = 44, TextColor3 = UIKit.Role.special, Position = UDim2.fromScale(0.05, 0.03), Size = UDim2.fromScale(0.9, 0.09), Parent = card })
+	local img = UIKit.image({ Image = UIKit.icon(def.id), Position = UDim2.fromScale(0.07, 0.15), Size = UDim2.fromScale(0.86, 0.68), ZIndex = 2, Parent = card })
+	TweenService:Create(img, TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Rotation = 5 }):Play()
+	UIKit.text({
+		Text = def.name, Outline = true, OutlinePx = 3.5, Max = 46, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+		TextWrapped = true, Position = UDim2.fromScale(0.07, 0.05), Size = UDim2.fromScale(0.8, 0.26), ZIndex = 3, Parent = card,
+	})
+	-- Rareté en bas à gauche, revenu en bas à droite
+	UIKit.text({
+		Text = string.upper(rar.name), Outline = true, OutlinePx = 3, Max = 30, TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromScale(0.07, 0.8), Size = UDim2.fromScale(0.42, 0.14), ZIndex = 3, Parent = card,
+	})
+	local money = res.sold and ("+$" .. Config.Format(res.sold)) or ("$" .. Config.Format(res.income or 0) .. "/s")
+	UIKit.text({
+		Text = money, Outline = true, OutlinePx = 3.5, Max = 50, TextColor3 = UIKit.Theme.money, TextXAlignment = Enum.TextXAlignment.Right,
+		Position = UDim2.fromScale(0.45, 0.76), Size = UDim2.fromScale(0.49, 0.19), ZIndex = 3, Parent = card,
+	})
 
-	local emoji = UIKit.image({ Image = UIKit.icon(def.id), Position = UDim2.fromScale(0.12, 0.1), Size = UDim2.fromScale(0.76, 0.36), Parent = card })
-	UIKit.popIn(emoji, 0.2)
-	TweenService:Create(emoji, TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Rotation = 6 }):Play()
-
-	UIKit.text({ Text = def.name, Max = 40, Position = UDim2.fromScale(0.05, 0.46), Size = UDim2.fromScale(0.9, 0.08), Parent = card })
-	UIKit.text({ Text = rar.name, Outline = true, Max = 30, TextColor3 = rar.color, Position = UDim2.fromScale(0.05, 0.54), Size = UDim2.fromScale(0.9, 0.06), Parent = card })
-
-	-- Barre de niveau
-	local barF = UIKit.new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromScale(0.1, 0.62), Size = UDim2.fromScale(0.8, 0.055), Parent = card })
-	UIKit.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0.02, 0), Parent = barF })
-	for i = 1, Config.MaxLevel do
-		local seg = UIKit.new("Frame", {
-			Size = UDim2.new(1 / Config.MaxLevel, -4, 1, 0), BorderSizePixel = 0,
-			BackgroundColor3 = i <= res.level and rar.color or UIKit.Light.panel, LayoutOrder = i, Parent = barF,
+	-- Pastille « NEW! », « LEVEL UP! »… penchée sur le coin de la carte (rien pour un simple double)
+	local tag = res.isNew and "NEW!" or res.back and "BACK!" or res.sold and "SOLD!" or res.maxed and "MAX!" or res.levelUp and "LEVEL UP!" or nil
+	if tag then
+		local sticker = UIKit.text({
+			Text = tag, Outline = true, OutlinePx = 3, Max = 30, BackgroundTransparency = 0, BackgroundColor3 = UIKit.Role.special,
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.92, 0.04), Size = UDim2.fromScale(#tag > 5 and 0.46 or 0.3, 0.13),
+			Rotation = 12, ZIndex = 4, Parent = card,
 		})
-		UIKit.corner(seg, 0.4)
-		if i == res.level then
-			UIKit.popIn(seg, 0.2)
-		end
+		UIKit.corner(sticker, 0.4)
+		UIKit.new("UIStroke", { Color = outline, Thickness = UIKit.px(3.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = sticker })
+		UIKit.new("UIPadding", { PaddingTop = UDim.new(0.12, 0), PaddingBottom = UDim.new(0.12, 0), PaddingLeft = UDim.new(0.06, 0), PaddingRight = UDim.new(0.06, 0), Parent = sticker })
+		UIKit.popIn(sticker, 0.2)
 	end
-	-- Niveaux par doubles : combien il en manque pour le niveau suivant
-	local levelText = ("Level %d / %d"):format(res.level, Config.MaxLevel)
-	local need = Config.LevelCopies[res.level]
-	if need then
-		levelText ..= ("   ·   %d / %d duplicates to Level %d"):format(res.copies or 0, need, res.level + 1)
-	end
-	UIKit.text({ Text = levelText, Max = 24, TextColor3 = UIKit.Light.muted, Position = UDim2.fromScale(0.05, 0.68), Size = UDim2.fromScale(0.9, 0.05), Parent = card })
 
+	-- Encadré du niveau, de la même couleur, sous la carte : « Lv 1 » + « 0/3 before Lv 2 »
+	local need = Config.LevelCopies[res.level]
+	local levelBox = UIKit.new("Frame", {
+		BackgroundColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromOffset(center.X, center.Y + S * 0.48 + UIKit.px(14)), Size = UDim2.fromOffset(S * 0.82, S * 0.2), ZIndex = 2, Parent = overlay,
+	})
+	UIKit.corner(levelBox, 0.3)
+	rarityFill(C, levelBox, rar.color)
+	UIKit.new("UIStroke", { Color = outline, Thickness = UIKit.px(4.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = levelBox })
+	UIKit.popIn(levelBox, 0.5)
+	UIKit.text({
+		Text = "Lv " .. tostring(res.level or 1), Outline = true, OutlinePx = 3.5, Max = 44,
+		Position = UDim2.fromScale(0.05, 0.1), Size = UDim2.fromScale(0.3, 0.8), ZIndex = 3, Parent = levelBox,
+	})
+	UIKit.text({
+		Text = need and ("%d/%d before Lv %d"):format(res.copies or 0, need, res.level + 1) or "MAX LEVEL",
+		Outline = true, OutlinePx = 3, Max = 30, TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromScale(0.38, 0.2), Size = UDim2.fromScale(0.58, 0.6), ZIndex = 3, Parent = levelBox,
+	})
+
+	-- Bonus en texte qui monte (point de recherche, permis, pity)
 	local extras = {}
 	if res.research then
-		table.insert(extras, ("+%d 🔬 research point%s"):format(res.research, res.research == 1 and "" or "s"))
+		table.insert(extras, ("+%d 🔬"):format(res.research))
 	end
 	if res.permit then
-		table.insert(extras, "+1 📜 permit")
-	end
-	if res.sold then
-		table.insert(extras, "+$" .. Config.Format(res.sold))
+		table.insert(extras, "+1 📜")
 	end
 	if res.pity then
-		table.insert(extras, "🎯 Guaranteed Epic (pity)!")
+		table.insert(extras, "🎯 Pity Epic!")
 	end
-	UIKit.text({ Text = table.concat(extras, "   ·   "), Max = 24, TextColor3 = UIKit.Light.good, Position = UDim2.fromScale(0.05, 0.74), Size = UDim2.fromScale(0.9, 0.06), Parent = card })
+	if #extras > 0 then
+		task.delay(0.35, function()
+			if overlay.Parent then
+				UIKit.floatText(overlay, table.concat(extras, "   "), UIKit.Light.good, UDim2.fromScale(0.5, (center.Y + S * 0.48 + S * 0.32 + UIKit.px(30)) / vp.Y))
+			end
+		end)
+	end
 
-	local choice
-	if sequence and (res.remaining or 0) > 0 then
-		local nextBtn = UIKit.button({ Text = ("Next (%d) ▶"):format(res.remaining), BackgroundColor3 = colors.green, Position = UDim2.fromScale(0.06, 0.84), Size = UDim2.fromScale(0.5, 0.12), Parent = card })
-		UIKit.pulse(nextBtn, true)
-		nextBtn.Activated:Connect(function()
-			choice = "next"
-		end)
-		local closeBtn = UIKit.button({ Text = "Close", BackgroundColor3 = UIKit.Role.off, Position = UDim2.fromScale(0.64, 0.84), Size = UDim2.fromScale(0.3, 0.12), Parent = card })
-		closeBtn.Activated:Connect(function()
-			choice = "close"
-		end)
-	else
-		local okBtn = UIKit.button({ Text = "Awesome!", BackgroundColor3 = UIKit.Role.ok, Max = 40, Position = UDim2.fromScale(0.25, 0.84), Size = UDim2.fromScale(0.5, 0.12), Parent = card })
-		okBtn.Activated:Connect(function()
-			choice = "close"
-		end)
-	end
-	while not choice do
+	-- Départ : après 3 s, ou au toucher (on ignore le tout premier instant pour ne pas fermer par erreur)
+	local t0 = os.clock()
+	local leaving = false
+	overlay.Activated:Connect(function()
+		if os.clock() - t0 > 0.3 then
+			leaving = true
+		end
+	end)
+	while not leaving and os.clock() - t0 < 3 do
 		task.wait()
 	end
+
+	-- La carte file vers sa case de la barre d'objets ; le reste s'efface
+	C.hud.Visible = true
+	local target = not res.sold and C.Build and C.Build.slotFor("i:" .. res.id)
+	local fade = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	TweenService:Create(overlay, fade, { BackgroundTransparency = 1 }):Play()
+	beams:Destroy()
+	levelBox:Destroy()
+	if target and target.AbsoluteSize.X > 0 then
+		local dest = target.AbsolutePosition + target.AbsoluteSize / 2 - overlay.AbsolutePosition
+		local side = math.min(target.AbsoluteSize.X, target.AbsoluteSize.Y)
+		local fly = TweenService:Create(card, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
+			Position = UDim2.fromOffset(dest.X, dest.Y), Size = UDim2.fromOffset(side, side), Rotation = -8,
+		})
+		fly:Play()
+		fly.Completed:Wait()
+		UIKit.jump(target)
+		UIKit.burst(C.gui, target, rar.color, 8)
+		UIKit.sound("ui", 1.4, 0.45)
+	else
+		local sc = UIKit.getScale(card)
+		TweenService:Create(sc, fade, { Scale = 0 }):Play()
+		task.wait(0.3)
+	end
 	overlay:Destroy()
-	return choice
+	return (sequence and (res.remaining or 0) > 0) and "next" or "close"
 end
 
 

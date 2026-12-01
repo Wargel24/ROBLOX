@@ -159,6 +159,10 @@ function Box.Grant(player, data, id)
 		res.level = owned.level
 		res.sold = value
 	end
+	if not res.sold then
+		-- Revenu par seconde de l'objet une fois exposé (affiché sur la carte, comme dans My Collection)
+		res.income = S.Progression.ArtifactValue(data, id) / S.Progression.VisitorInterval(data)
+	end
 	S.Museum.Refresh(player)
 	S.Progression.MarkDirty(player)
 	return res

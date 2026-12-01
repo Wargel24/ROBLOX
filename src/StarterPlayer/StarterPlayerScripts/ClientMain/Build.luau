@@ -49,6 +49,17 @@ function Build.selectedRef()
 	return selected and refAt(selected)
 end
 
+-- Case de la barre qui tient cette référence (« i:<id> »), sinon la barre elle-même si elle est visible
+-- (carte d'objet qui s'envole vers la barre à l'ouverture d'une box)
+function Build.slotFor(ref)
+	for i, s in slots do
+		if refAt(i) == ref then
+			return s.btn
+		end
+	end
+	return bar and bar.Visible and bar or nil
+end
+
 -- FANTÔME ---------------------------------------------------------------------------------
 -- Objet tenu à la main : une petite copie soudée à la main droite tant que la case est choisie
 local held

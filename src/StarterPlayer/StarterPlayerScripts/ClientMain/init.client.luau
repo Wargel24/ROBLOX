@@ -1140,6 +1140,7 @@ player.CharacterAdded:Connect(function()
 	end
 end)
 
+C.Build = Build
 Build.init(C)
 
 -- Icônes 3D : on les charge dès l'arrivée (sinon la roue et les cartes s'affichent d'abord vides)
