@@ -978,6 +978,116 @@ local function keySell(C)
 	return table.concat(parts, ",")
 end
 
+-- STAND CRATE SHOP : les caisses déjà obtenues (type + monde), avec leurs taux de tirage, achetées avec
+-- l'argent du jeu. Prix et liste viennent du serveur (st.crateShop).
+local function crateOrder(C, key)
+	local kind, region = C.Config.ParseBoxKey(key)
+	return region * 10 + (table.find(C.Config.BoxOrder, kind) or 9)
+end
+
+local function renderCrates(C, content)
+	local UIKit, Config = C.UIKit, C.Config
+	local st = C.state
+	clear(content)
+	local list = table.clone(st.crateShop or {})
+	table.sort(list, function(a, b)
+		return crateOrder(C, a.key) < crateOrder(C, b.key)
+	end)
+	local buttons = {}
+	local moneyLabel
+	if current then
+		current.live = function(s)
+			moneyLabel.Text = "💰 $" .. Config.Format(s.money)
+			for _, e in buttons do
+				UIKit.recolor(e.b, s.money >= e.price and UIKit.Role.ok or UIKit.Role.off)
+			end
+		end
+	end
+	moneyLabel = label(C, {
+		Text = "💰 $" .. Config.Format(st.money), Outline = true, OutlinePx = 3, Max = 28, TextColor3 = UIKit.Theme.money,
+		Size = UDim2.fromScale(1, 0.08), Parent = content,
+	})
+	if #list == 0 then
+		label(C, {
+			Text = "No crates yet!", Max = 30, Position = UDim2.fromScale(0.05, 0.3), Size = UDim2.fromScale(0.9, 0.14), Parent = content,
+		})
+		smallLabel(C, {
+			Text = "Dig up a crate once and you can buy it here.", TextWrapped = true, TextColor3 = UIKit.Light.muted,
+			Position = UDim2.fromScale(0.05, 0.46), Size = UDim2.fromScale(0.9, 0.1), Parent = content,
+		})
+		return
+	end
+	local scroll = UIKit.new("ScrollingFrame", {
+		BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromScale(0, 0.1), Size = UDim2.fromScale(1, 0.82),
+		CanvasSize = UDim2.fromScale(1, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y,
+		ScrollBarThickness = UIKit.px(10), ScrollBarImageColor3 = UIKit.Theme.goldDark, Parent = content,
+	})
+	UIKit.new("UIPadding", { PaddingTop = UDim.new(0, UIKit.px(6)), PaddingBottom = UDim.new(0, UIKit.px(6)), PaddingLeft = UDim.new(0, UIKit.px(6)), PaddingRight = UDim.new(0, UIKit.px(16)), Parent = scroll })
+	UIKit.new("UIListLayout", { Padding = UDim.new(0, UIKit.px(8)), SortOrder = Enum.SortOrder.LayoutOrder, Parent = scroll })
+	for i, e in list do
+		local kind, region = Config.ParseBoxKey(e.key)
+		local box, reg = Config.Boxes[kind], Config.Regions[region]
+		if box and reg then
+			local rar = Config.Rarity[box.rarity]
+			local row = UIKit.tile({ LayoutOrder = i, Size = UDim2.fromScale(1, 0), Round = 0.14, Parent = scroll })
+			UIKit.new("UIAspectRatioConstraint", { AspectRatio = 4.2, AspectType = Enum.AspectType.ScaleWithParentSize, DominantAxis = Enum.DominantAxis.Width, Parent = row })
+			local thumb = UIKit.new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.015, 0.1), Size = UDim2.fromScale(0.8, 0.8), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = row })
+			UIKit.corner(thumb, 0.14)
+			UIKit.gradient(thumb, rar.color:Lerp(Color3.new(1, 1, 1), 0.3), rar.color:Lerp(Color3.new(0, 0, 0), 0.15))
+			UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(3), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = thumb })
+			UIKit.image({ Image = UIKit.icon("box_" .. kind) or "", Position = UDim2.fromScale(0.08, 0.08), Size = UDim2.fromScale(0.84, 0.84), Parent = thumb })
+			label(C, { Text = reg.emoji, Max = 22, AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1.05, 1.05), Size = UDim2.fromScale(0.4, 0.4), Parent = thumb })
+			label(C, {
+				Text = box.name, Outline = true, OutlinePx = 2.5, Max = 24, TextColor3 = rar.color:Lerp(Color3.new(1, 1, 1), 0.2),
+				TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.23, 0.06), Size = UDim2.fromScale(0.5, 0.3), Parent = row,
+			})
+			smallLabel(C, {
+				Text = reg.name, Max = 15, TextColor3 = UIKit.Light.muted,
+				TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.23, 0.36), Size = UDim2.fromScale(0.5, 0.22), Parent = row,
+			})
+			-- Taux de tirage affichés (garde-fou public jeune)
+			local odds = {}
+			for _, r in Config.RarityOrder do
+				local w = box.weights[r] or 0
+				if w > 0 then
+					table.insert(odds, ("%s %d%%"):format(Config.Rarity[r].name, w))
+				end
+			end
+			smallLabel(C, {
+				Text = table.concat(odds, " · "), Max = 13, TextColor3 = UIKit.Light.muted,
+				TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.23, 0.62), Size = UDim2.fromScale(0.5, 0.26), Parent = row,
+			})
+			local b = UIKit.roleButton({
+				Role = st.money >= e.price and "ok" or "off", Text = "$" .. Config.Format(e.price), Max = 24,
+				AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.98, 0.5), Size = UDim2.fromScale(0.25, 0.66), Parent = row,
+			})
+			table.insert(buttons, { b = b, price = e.price })
+			b.Activated:Connect(function()
+				local ok, msg = C.Remotes.BuyCrate:InvokeServer(e.key)
+				if ok then
+					UIKit.sound("reward", 1.1, 0.6)
+					C.toast(("📦 %s bought! Drop it behind your museum."):format(box.name), "big")
+				else
+					C.toast(msg or "You can't buy that", "error")
+				end
+			end)
+		end
+	end
+	smallLabel(C, {
+		Text = "💡 Only crates you already found. Paid with game money only.", Max = 16, TextColor3 = UIKit.Light.muted,
+		Position = UDim2.fromScale(0, 0.93), Size = UDim2.fromScale(1, 0.07), Parent = content,
+	})
+end
+
+local function keyCrates(C)
+	local parts = {}
+	for _, e in C.state.crateShop or {} do
+		table.insert(parts, e.key .. ":" .. e.price)
+	end
+	table.sort(parts)
+	return table.concat(parts, ",")
+end
+
 -- MUSÉE (boutique) ----------------------------------------------------------------
 local function renderShop(C, content)
 	local UIKit, Config = C.UIKit, C.Config
@@ -1493,6 +1603,7 @@ local RENDER = {
 	shop = { title = "🏛️ My Museum", render = renderShop, key = keyShop, w = 1.3, h = 0.8 },
 	upgrades = { title = "⬆️ Upgrades", render = renderUpgrades, key = keyUpgrades, w = 1.2, h = 0.6 },
 	sell = { title = "💰 Sell", render = renderSell, key = keySell, w = 1.2, h = 0.72 },
+	crates = { title = "📦 Crate Shop", render = renderCrates, key = keyCrates, w = 1.2, h = 0.72 },
 	index = { title = "📖 INDEX", render = renderIndex, key = keyIndex, w = 1.6, h = 0.88 },
 	store = { title = "⭐ Store", render = renderStore, w = 1.3, h = 0.75 },
 	daily = { title = "🎁 Daily Rewards", render = renderDaily, key = keyDaily, w = 1.5, h = 0.86 },

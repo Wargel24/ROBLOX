@@ -224,6 +224,39 @@ function Progression.SellItems(player, data, ids)
 	return count, total
 end
 
+-- STAND CRATE SHOP : on n'achète (avec l'argent du jeu, jamais de Robux) que les caisses déjà obtenues
+-- au moins une fois. Toutes les sources (fouille, foreuses, DAYPASS…) passent par data.boxes puis
+-- data.deposits : on les note ici, à chaque construction de l'état.
+function Progression.NoteCrates(data)
+	for _, list in { data.boxes, data.deposits } do
+		for _, b in list do
+			if Config.Boxes[b.k] then
+				data.crates[Config.BoxKey(b.k, b.r)] = true
+			end
+		end
+	end
+end
+
+-- Prix d'une caisse "type:monde" : valeur moyenne d'un objet tiré × multiplicateur de revenu × facteur.
+-- nil si la caisse n'est pas en vente pour ce joueur (jamais obtenue, monde pas débloqué).
+function Progression.CratePrice(data, key)
+	if type(key) ~= "string" or not data.crates[key] then
+		return nil
+	end
+	local kind, region = Config.ParseBoxKey(key)
+	local box, reg = Config.Boxes[kind], Config.Regions[region]
+	if not box or not reg or not Progression.HasRegion(data, region) then
+		return nil
+	end
+	local total, ev = 0, 0
+	for rarity, w in box.weights do
+		total += w
+		ev += w * Config.Rarity[rarity].baseValue
+	end
+	ev = total > 0 and ev / total or 0
+	return math.max(1, math.floor(ev * reg.valueMult * Progression.IncomeMultiplier(data) * Config.CrateShop.priceFactor))
+end
+
 function Progression.IncomePerSecond(data)
 	local total = 0
 	for _, p in data.placed do
@@ -264,6 +297,14 @@ function Progression.BuildState(player, data)
 	local sellPrices = {} -- prix de vente des objets de l'inventaire (stand Sell : affiché = payé)
 	for _, id in data.inventory do
 		sellPrices[id] = Progression.SellPrice(data, id)
+	end
+	Progression.NoteCrates(data)
+	local crateShop = {} -- stand Crate Shop : caisses déjà obtenues (mondes débloqués) et leur prix
+	for key in data.crates do
+		local price = Progression.CratePrice(data, key)
+		if price then
+			table.insert(crateShop, { key = key, price = price })
+		end
 	end
 	local depositCount, depositReady = 0, 0
 	local now = os.time()
@@ -315,6 +356,7 @@ function Progression.BuildState(player, data)
 		nextWorkerCost = Config.WorkerCost(data.workers, Progression.BestRegion(data)),
 		upgrades = data.upgrades,
 		sellPrices = sellPrices,
+		crateShop = crateShop,
 		runEarned = data.runEarned or 0,
 		prestigeNeed = Progression.PrestigeNeed(data),
 		canPrestige = Progression.CanPrestige(data),
@@ -591,6 +633,42 @@ function Progression.Start()
 		end
 		return Progression.ClaimDaily(player, data)
 	end
+
+	-- Stand Crate Shop : key = "type:monde" d'une caisse déjà obtenue ; elle va dans le sac (barre)
+	local lastCrate = {}
+	Remotes.BuyCrate.OnServerInvoke = function(player, key)
+		local now = os.clock()
+		if lastCrate[player] and now - lastCrate[player] < 0.2 then
+			return false
+		end
+		lastCrate[player] = now
+		local data = S.Data.Get(player)
+		if not data or type(key) ~= "string" then
+			return false
+		end
+		if data.tutorial < Config.CrateShop.minTutorial then
+			return false, "Finish the tutorial first!"
+		end
+		local price = Progression.CratePrice(data, key)
+		if not price then
+			return false, "Find this crate by digging first!"
+		end
+		if #data.boxes >= Config.CrateShop.maxBag then
+			return false, "Your bag is full: drop crates behind your museum first!"
+		end
+		if data.money < price then
+			return false, "Not enough money"
+		end
+		local kind, region = Config.ParseBoxKey(key)
+		data.money -= price
+		table.insert(data.boxes, { k = kind, r = region })
+		Progression.HotbarAdd(data, "b:" .. Config.BoxKey(kind, region))
+		Progression.MarkDirty(player)
+		return true, price
+	end
+	game:GetService("Players").PlayerRemoving:Connect(function(player)
+		lastCrate[player] = nil
+	end)
 
 	-- Stand Sell : ids = liste d'objets de l'inventaire (au plus la taille de l'inventaire)
 	Remotes.SellItems.OnServerInvoke = function(player, ids)

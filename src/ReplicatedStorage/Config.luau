@@ -101,7 +101,16 @@ Config.City = {
 	-- Teintes de peau des vendeurs des stands (CityService)
 	keeperSkins = { Color3.fromRGB(245, 205, 48), Color3.fromRGB(160, 110, 75), Color3.fromRGB(255, 210, 175) },
 	keeperScale = 1.4, -- le buste dépasse du comptoir (4 studs)
-	stallPanels = { Upgrades = "upgrades", Sell = "sell" }, -- id du stand → menu du client (Crate Shop n'a pas encore de menu)
+	stallPanels = { Upgrades = "upgrades", Sell = "sell", BoxShop = "crates" }, -- id du stand → menu du client
+}
+
+-- STAND CRATE SHOP : acheter, avec l'argent du jeu (jamais de Robux), une caisse déjà obtenue au moins une
+-- fois (type + monde, mondes débloqués). Prix = valeur moyenne d'un objet tiré × valueMult du monde ×
+-- multiplicateur de revenu × priceFactor (monde 1 : Basic ≈ $550, Rare ≈ $1.2K, Epic ≈ $3.7K, Legendary ≈ $14K).
+Config.CrateShop = {
+	priceFactor = 30,
+	maxBag = 25, -- caisses dans le sac au plus (comme les foreuses)
+	minTutorial = Config.TutorialDone,
 }
 
 -- STAND SELL : vendre un objet de l'inventaire (pas posé). Il reste « trouvé » dans l'Index ; s'il ressort

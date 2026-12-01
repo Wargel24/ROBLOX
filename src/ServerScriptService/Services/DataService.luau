@@ -47,6 +47,7 @@ local function defaultData()
 		regions = { 1 },
 		currentRegion = 1,
 		boxes = {}, -- { {k = kind, r = region} }
+		crates = {}, -- ["Basic:1"] = true : caisses déjà obtenues (stand Crate Shop), gardées au prestige
 		pity = 0,
 		workers = 0,
 		drills = {}, -- ["1".."4"] = { rank = 1..4 (Common..Legendary), at = heure de la prochaine caisse } (gardées au prestige)

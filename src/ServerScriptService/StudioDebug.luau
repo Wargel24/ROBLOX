@@ -156,6 +156,10 @@ local function checkPlayer(S, player, override)
 	for id, owned in data.artifacts do
 		check(not (owned.out and seen[id]), "objet vendu encore posé : " .. tostring(id))
 	end
+	for key, v in data.crates or {} do
+		local k, r = Config.ParseBoxKey(key)
+		check(v == true and Config.Boxes[k] ~= nil and Config.Regions[r] ~= nil, "caisse connue invalide : " .. tostring(key))
+	end
 
 	count()
 	for slot, ref in data.hotbar do
