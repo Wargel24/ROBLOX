@@ -1336,3 +1336,14 @@ la simulation v4 : 19,1 niveaux = +10 %, prix × 1,0934 (Money per Visitor) et �
 et 3,7 → coût cumulé de x2 / x10 / x100 à ±20 % de l'ancien réglage. Prix arrondis, au moins $1 ; `UpgradeMaxLevel` 5000.
 Menu : bonus total avec une décimale sous 10 % (« now +2.5% »). Prix vérifiés en Édition (niveau 0 : $1 / $4 ; 100 : $6.42K /
 $97K ; 200 : $48.4M / $2.54B). Pas testé en Play : la sauvegarde DataStore est active dans Studio (voir la réponse à l'auteur).
+
+### 2026-12-01 — Zone gaming : niveaux d'entraînement
+
+Demande de l'auteur : chance de l'entraînement trop forte, il faut s'entraîner longtemps et monter beaucoup en niveau, avec une
+barre de progression. Assis : +20 points/s (Old TV) → 60 / 200 / 600 / 2 000 / 6 000 avec les installations suivantes ;
+60 points pour le niveau 1, puis ×1,15 par niveau ; +0,5 % de chance par niveau (`Config.PracticeLevel`, `PracticeLuck`).
+Repères : Old TV 5 min = Lv 19 (+9,5 %), 2 h = Lv 42 (+21 %) ; Golden Setup 2 h = Lv 82 (+41 %) ; l'ancien calcul donnait 2 à
+3 fois plus. Télé : « 🎮 Lv n », barre, « 🍀 +x% » ; HUD (assis) : même barre au-dessus du EXIT ; « LEVEL n! » en jaune au-dessus
+de la tête au passage d'un niveau. Anciennes sauvegardes : points gardés tels quels (gagnés à l'ancien rythme, donc moins de niveaux).
+Tests : PracticeLevel cohérent de 0 à 200 000 points (niveau croissant, barre jamais pleine) ; Play : assis, Lv 8, barre et chance
+sur la télé et dans le HUD (capture), selftest PASS, pas d'erreur.

@@ -3,8 +3,9 @@
 	2026-12-01, style « poste d'entraînement » de sa vidéo).
 	- canapé + télé construits ici, à l'apparence du niveau de l'installation du propriétaire
 	  (Config.Practice.tiers) ; entrer dans le cercle en pointillés assoit le propriétaire sur son canapé ;
-	- assis, il « joue à la console » : chaque seconde, + gain points de chance (« +3 🍀 » qui monte) ;
-	  la chance des caisses et des objets monte avec (Config.PracticeLuck, ajoutée dans GetEffects) ;
+	- assis, il « joue à la console » : chaque seconde, + gain points d'entraînement (« +20 🍀 » qui monte) ;
+	  ils font monter son niveau d'entraînement (Config.PracticeLevel ; télé : niveau, barre, chance) et
+	  chaque niveau ajoute de la chance aux caisses et aux objets (Config.PracticeLuck, ajoutée dans GetEffects) ;
 	- la pastille jaune : ProximityPrompt « Upgrade », prix et gain du niveau suivant au-dessus ;
 	- tutoriel : étape 6 (Go Practice) → 7 (Collect Money) au premier point gagné.
 	Le serveur décide de tout : l'assise est lue sur le Humanoid (SeatPart), jamais envoyée par le client.
@@ -113,21 +114,45 @@ local function buildSetup(plot, t)
 	grad.Color = ColorSequence.new(Color3.fromRGB(60, 140, 255), tier.neon)
 	grad.Rotation = 90
 	grad.Parent = bg
-	local luck = Instance.new("TextLabel")
-	luck.Name = "Luck"
-	luck.BackgroundTransparency = 1
-	luck.AnchorPoint = Vector2.new(0.5, 0.5)
-	luck.Position = UDim2.fromScale(0.5, 0.5)
-	luck.Size = UDim2.fromScale(0.9, 0.5)
-	luck.Font = Enum.Font.FredokaOne
-	luck.TextScaled = true
-	luck.TextColor3 = Color3.new(1, 1, 1)
-	luck.Text = "🍀 +0%"
-	local st = Instance.new("UIStroke")
-	st.Thickness = 4
-	st.Color = Color3.fromRGB(10, 20, 40)
-	st.Parent = luck
-	luck.Parent = bg
+	-- Écran : niveau d'entraînement, barre de progression du niveau, chance gagnée
+	local function screenText(name, y, h, color)
+		local t = Instance.new("TextLabel")
+		t.Name = name
+		t.BackgroundTransparency = 1
+		t.AnchorPoint = Vector2.new(0.5, 0)
+		t.Position = UDim2.fromScale(0.5, y)
+		t.Size = UDim2.fromScale(0.9, h)
+		t.Font = Enum.Font.FredokaOne
+		t.TextScaled = true
+		t.TextColor3 = color
+		t.Text = ""
+		local st = Instance.new("UIStroke")
+		st.Thickness = 4
+		st.Color = Color3.fromRGB(10, 20, 40)
+		st.Parent = t
+		t.Parent = bg
+		return t
+	end
+	screenText("Level", 0.06, 0.3, Color3.fromRGB(255, 225, 80))
+	local bar = Instance.new("Frame")
+	bar.Name = "Bar"
+	bar.AnchorPoint = Vector2.new(0.5, 0)
+	bar.Position = UDim2.fromScale(0.5, 0.42)
+	bar.Size = UDim2.fromScale(0.86, 0.17)
+	bar.BackgroundColor3 = Color3.fromRGB(15, 20, 40)
+	bar.Parent = bg
+	Instance.new("UICorner", bar).CornerRadius = UDim.new(0.5, 0)
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 3
+	stroke.Color = Color3.new(1, 1, 1)
+	stroke.Parent = bar
+	local fill = Instance.new("Frame")
+	fill.Name = "Fill"
+	fill.Size = UDim2.fromScale(0, 1)
+	fill.BackgroundColor3 = Color3.fromRGB(110, 255, 120)
+	fill.Parent = bar
+	Instance.new("UICorner", fill).CornerRadius = UDim.new(0.5, 0)
+	screenText("Luck", 0.64, 0.3, Color3.new(1, 1, 1))
 	-- Console sous la télé, voyant à la couleur du niveau
 	part({ Name = "Console", Size = Vector3.new(2.4, 0.6, 1.6), CFrame = tv * CFrame.new(0, 2.3, 1.2), Color = Color3.fromRGB(235, 235, 240) }, m)
 	part({ Name = "ConsoleLight", Size = Vector3.new(1.6, 0.15, 0.1), CFrame = tv * CFrame.new(0, 2.3, 0.38), Color = tier.neon, Material = Enum.Material.Neon, CanCollide = false, CanQuery = false }, m)
@@ -204,8 +229,12 @@ local function updateLabels(plot, data)
 	local setup = gaming:FindFirstChild("Setup")
 	local luck = setup and setup:FindFirstChild("Screen") and setup.Screen:FindFirstChild("Screen")
 	if luck then
-		local pct = Config.PracticeLuck(data and data.practice.points or 0) * 100
-		luck.Bg.Luck.Text = ("🍀 +%d%%"):format(math.floor(pct + 0.5))
+		local points = data and data.practice.points or 0
+		local level, into, need = Config.PracticeLevel(points)
+		local pct = Config.PracticeLuck(points) * 100
+		luck.Bg.Level.Text = ("🎮 Lv %d"):format(level)
+		luck.Bg.Bar.Fill.Size = UDim2.fromScale(math.clamp(into / need, 0, 1), 1)
+		luck.Bg.Luck.Text = ("🍀 +%s%%"):format(pct % 1 == 0 and ("%d"):format(pct) or ("%.1f"):format(pct))
 	end
 	local bb = padLabel(plot)
 	if not bb then
@@ -264,8 +293,8 @@ function Practice.Upgrade(player, plot)
 	return true
 end
 
--- « +3 🍀 » qui monte au-dessus de la tête
-local function popLuck(character, amount)
+-- « +20 🍀 » qui monte au-dessus de la tête (« LEVEL 13! » en jaune, plus gros, au passage d'un niveau)
+local function popLuck(character, amount, newLevel)
 	local head = character:FindFirstChild("Head")
 	if not head then
 		return
@@ -283,6 +312,11 @@ local function popLuck(character, amount)
 	t.TextColor3 = Color3.fromRGB(110, 255, 120)
 	t.TextStrokeTransparency = 0
 	t.Text = ("+%s 🍀"):format(Config.Format(amount))
+	if newLevel then
+		bb.Size = UDim2.new(7, 0, 2.2, 0)
+		t.TextColor3 = Color3.fromRGB(255, 225, 80)
+		t.Text = ("LEVEL %d!"):format(newLevel)
+	end
 	t.Parent = bb
 	bb.Parent = head
 	TweenService:Create(bb, TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { StudsOffset = bb.StudsOffset + Vector3.new(0, 3, 0) }):Play()
@@ -336,11 +370,13 @@ local function step()
 			if now - (lastTick[player] or 0) >= P.tick then
 				lastTick[player] = now
 				local gain = P.tiers[t].gain
+				local before = Config.PracticeLevel(data.practice.points)
 				data.practice.points = (tonumber(data.practice.points) or 0) + gain
 				if data.tutorial == Config.TutorialPractice then
 					data.tutorial = Config.TutorialCollect -- Go Practice fait : étape suivante, ramasser l'argent des trésors
 				end
-				popLuck(char, gain)
+				local after = Config.PracticeLevel(data.practice.points)
+				popLuck(char, gain, after > before and after or nil)
 				S.Progression.MarkDirty(player)
 			end
 		else

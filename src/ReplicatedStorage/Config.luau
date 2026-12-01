@@ -279,29 +279,48 @@ function Config.QueueSlot(i)
 end
 
 -- ZONE GAMING (à gauche du musée vu de la place, demande de l'auteur 2026-12-01, style « poste
--- d'entraînement » de sa vidéo) : on s'assoit sur le canapé et on joue à la console ; chaque seconde
--- donne des points de chance (« +3 🍀 »). Le bonus de chance = luckPerDouble × log2(1 + points / base) :
--- 100 points = +8 %, 1 000 = +28 %, 100 000 = +80 %. La pastille jaune à côté améliore l'installation
--- (argent du jeu) : chaque niveau donne plus de points par seconde. Points et installation sont gardés au prestige.
+-- d'entraînement » de sa vidéo) : on s'assoit sur le canapé et on joue à la console ; chaque seconde donne des
+-- points d'entraînement (« +20 🍀 »). NIVEAUX (décision de l'auteur 2026-12-01 : chance trop forte, il faut
+-- s'entraîner longtemps et monter beaucoup en niveau) : 60 points pour passer le niveau 1, puis × levelGrowth à
+-- chaque niveau ; chaque niveau = +luckPerLevel de chance. Barre de progression du niveau sur la télé et dans le HUD
+-- (assis). Repères (0,5 %/niveau) : Old TV 5 min = Lv 19 (+9,5 %), 2 h = Lv 42 (+21 %) ; Golden Setup 2 h = Lv 82
+-- (+41 %) ; l'ancien calcul donnait 2 à 3 fois plus. La pastille jaune à côté améliore l'installation (argent du
+-- jeu) : plus de points par seconde. Points et installation sont gardés au prestige.
 -- Prix étalés jusqu'au prestige 3 (demande de l'auteur 2026-12-01 ; simulation v4, joueur moyen : au max vers 6 h 20).
 Config.Practice = {
 	tick = 1,
-	luckPerDouble = 0.08,
-	base = 100,
+	levelBase = 60, -- points pour passer du niveau 0 au niveau 1
+	levelGrowth = 1.15, -- chaque niveau demande 15 % de points de plus que le précédent
+	luckPerLevel = 0.005, -- +0,5 % de chance par niveau
 	ringRadius = 7, -- entrer dans le cercle en pointillés assoit le joueur sur son canapé
 	seatCooldown = 3, -- secondes après avoir sauté du canapé avant d'y être rassis
 	tiers = {
-		{ name = "Old TV", gain = 1, price = 0, couch = Color3.fromRGB(150, 96, 70), neon = Color3.fromRGB(255, 200, 120), screen = 5 },
-		{ name = "Flat Screen", gain = 3, price = 1e3, couch = Color3.fromRGB(70, 110, 200), neon = Color3.fromRGB(80, 200, 255), screen = 6 },
-		{ name = "Gamer Couch", gain = 10, price = 1e7, couch = Color3.fromRGB(120, 60, 200), neon = Color3.fromRGB(200, 90, 255), screen = 7 },
-		{ name = "RGB Setup", gain = 30, price = 1e12, couch = Color3.fromRGB(30, 30, 40), neon = Color3.fromRGB(80, 255, 120), screen = 8 },
-		{ name = "Mega Screen", gain = 100, price = 1e17, couch = Color3.fromRGB(200, 40, 70), neon = Color3.fromRGB(255, 70, 110), screen = 10 },
-		{ name = "Golden Setup", gain = 300, price = 3e21, couch = Color3.fromRGB(235, 180, 40), neon = Color3.fromRGB(255, 230, 90), screen = 11 },
+		{ name = "Old TV", gain = 20, price = 0, couch = Color3.fromRGB(150, 96, 70), neon = Color3.fromRGB(255, 200, 120), screen = 5 },
+		{ name = "Flat Screen", gain = 60, price = 1e3, couch = Color3.fromRGB(70, 110, 200), neon = Color3.fromRGB(80, 200, 255), screen = 6 },
+		{ name = "Gamer Couch", gain = 200, price = 1e7, couch = Color3.fromRGB(120, 60, 200), neon = Color3.fromRGB(200, 90, 255), screen = 7 },
+		{ name = "RGB Setup", gain = 600, price = 1e12, couch = Color3.fromRGB(30, 30, 40), neon = Color3.fromRGB(80, 255, 120), screen = 8 },
+		{ name = "Mega Screen", gain = 2000, price = 1e17, couch = Color3.fromRGB(200, 40, 70), neon = Color3.fromRGB(255, 70, 110), screen = 10 },
+		{ name = "Golden Setup", gain = 6000, price = 3e21, couch = Color3.fromRGB(235, 180, 40), neon = Color3.fromRGB(255, 230, 90), screen = 11 },
 	},
 }
-function Config.PracticeLuck(points)
+-- Niveau d'entraînement atteint avec `points` points cumulés, points faits dans le niveau en cours et points
+-- demandés pour le finir (barre de progression)
+function Config.PracticeLevel(points)
 	local P = Config.Practice
-	return P.luckPerDouble * math.log(1 + math.max(0, points or 0) / P.base, 2)
+	local g, b = P.levelGrowth, P.levelBase
+	points = math.max(0, tonumber(points) or 0)
+	local level = math.floor(math.log(1 + points * (g - 1) / b) / math.log(g) + 1e-9)
+	local start = b * (g ^ level - 1) / (g - 1)
+	local need = b * g ^ level
+	if points - start >= need then -- (arrondi du logarithme)
+		level += 1
+		start += need
+		need *= g
+	end
+	return level, math.max(0, points - start), need
+end
+function Config.PracticeLuck(points)
+	return Config.Practice.luckPerLevel * (Config.PracticeLevel(points))
 end
 
 -- BARRE D'OBJETS (touches 1 à 5 sur PC)

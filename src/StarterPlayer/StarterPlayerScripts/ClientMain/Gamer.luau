@@ -12,6 +12,7 @@
 ]]
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 
 local Gamer = {}
 local player = Players.LocalPlayer
@@ -381,6 +382,44 @@ function Gamer.init(ctx)
 	UIKit.minTouch(exitBtn)
 	exitBtn.Activated:Connect(leave)
 
+	-- Barre du niveau d'entraînement, au-dessus du EXIT tant qu'on est assis (demande de l'auteur 2026-12-01) :
+	-- « 🎮 Lv 12 » à gauche, barre qui se remplit, « 🍀 +6% » à droite
+	local lvlBar = UIKit.new("Frame", {
+		Name = "PracticeLevel", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1),
+		Size = UDim2.fromScale(1.15, 0.075), SizeConstraint = Enum.SizeConstraint.RelativeYY, Visible = false, Parent = C.hud,
+	})
+	local lvlText = UIKit.text({ Text = "", Outline = true, OutlinePx = 3, Max = 40, TextColor3 = Color3.fromRGB(255, 225, 80),
+		TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.fromScale(0, 0), Size = UDim2.fromScale(0.22, 1), Parent = lvlBar })
+	local track = UIKit.new("Frame", { BackgroundColor3 = Color3.fromRGB(25, 30, 45), Position = UDim2.fromScale(0.25, 0.15),
+		Size = UDim2.fromScale(0.5, 0.7), Parent = lvlBar })
+	UIKit.corner(track, 0.5)
+	UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(3), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = track })
+	local fill = UIKit.new("Frame", { BackgroundColor3 = Color3.fromRGB(110, 255, 120), Size = UDim2.fromScale(0, 1), Parent = track })
+	UIKit.corner(fill, 0.5)
+	local luckText = UIKit.text({ Text = "", Outline = true, OutlinePx = 3, Max = 40, TextColor3 = Color3.fromRGB(120, 255, 110),
+		TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.78, 0), Size = UDim2.fromScale(0.22, 1), Parent = lvlBar })
+	local shownLevel, shownRatio
+	local function updateLevel()
+		local pr = C.state and C.state.practice
+		local points = pr and tonumber(pr.points) or 0
+		local level, into, need = C.Config.PracticeLevel(points)
+		local ratio = math.clamp(into / need, 0, 1)
+		if level ~= shownLevel then
+			if shownLevel then
+				fill.Size = UDim2.fromScale(0, 1) -- niveau passé : la barre repart de zéro
+				UIKit.popIn(lvlText, 0.2)
+			end
+			shownLevel = level
+			lvlText.Text = ("🎮 Lv %d"):format(level)
+			local pct = C.Config.PracticeLuck(points) * 100
+			luckText.Text = ("🍀 +%s%%"):format(pct % 1 == 0 and ("%d"):format(pct) or ("%.1f"):format(pct))
+		end
+		if ratio ~= shownRatio then
+			shownRatio = ratio
+			TweenService:Create(fill, TweenInfo.new(0.3, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(ratio, 1) }):Play()
+		end
+	end
+
 	RunService.RenderStepped:Connect(function()
 		local ok, err = pcall(animate, os.clock())
 		if not ok then
@@ -390,11 +429,13 @@ function Gamer.init(ctx)
 		local on = mySeat() ~= nil and not C.busy
 		if on ~= exitBtn.Visible then
 			exitBtn.Visible = on
+			lvlBar.Visible = on
 			if on then
 				UIKit.popIn(exitBtn, 0.2)
 			end
 		end
 		if on then
+			updateLevel()
 			local place = C.placeBtn
 			if place and place.Visible and place.AbsoluteSize.Y > 0 then
 				-- (objet en main : au-dessus de la rangée Rotate / Place / Cancel)
@@ -404,6 +445,9 @@ function Gamer.init(ctx)
 				local h = hotbar and hotbar.Visible and hotbar.AbsoluteSize.Y or 0
 				exitBtn.Position = UDim2.new(0.5, 0, 1, -(h + 14 + C.gui.AbsoluteSize.Y * 0.05))
 			end
+			-- barre du niveau juste au-dessus du EXIT
+			local p = exitBtn.Position
+			lvlBar.Position = UDim2.new(p.X.Scale, p.X.Offset, p.Y.Scale, p.Y.Offset - exitBtn.AbsoluteSize.Y - 8)
 		end
 	end)
 end
