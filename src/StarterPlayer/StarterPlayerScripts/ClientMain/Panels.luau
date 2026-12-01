@@ -1150,7 +1150,7 @@ local function renderCrates(C, content)
 		end
 	end
 	smallLabel(C, {
-		Text = "💡 Dig up a crate once to unlock it here. Game money only.", Max = 16, TextColor3 = UIKit.Light.muted,
+		Text = "💡 Dig up a crate once to unlock it. Price goes up each time you buy.", Max = 16, TextColor3 = UIKit.Light.muted,
 		Position = UDim2.fromScale(0, 0.93), Size = UDim2.fromScale(1, 0.07), Parent = content,
 	})
 end

@@ -177,7 +177,8 @@ Config.City = {
 
 -- STAND CRATE SHOP : acheter, avec l'argent du jeu (jamais de Robux), une caisse déjà obtenue au moins une
 -- fois (type + monde, mondes débloqués). Prix = valeur moyenne d'un objet tiré × valueMult du monde ×
--- multiplicateur de revenu × priceFactor (monde 1, arrondi par RoundPrice : Basic $150, Rare $300, Epic $950, Legendary $3.5K).
+-- multiplicateur de revenu × priceFactor de la caisse × growth^achats (monde 1, sans bonus, 1er achat :
+-- Basic $150, Rare $600, Epic $4K, Legendary $55K).
 -- Prix « ronds » des stands (retour de l'auteur 2026-12-01) : 2 chiffres significatifs, le 2e valant 0 ou 5
 -- (556 → 550, 1 202 → 1 000, 3 744 → 3 500, 14 400 → 15 000). En dessous de 10 : entier.
 function Config.RoundPrice(x)
@@ -189,7 +190,13 @@ function Config.RoundPrice(x)
 end
 
 Config.CrateShop = {
-	priceFactor = 60, -- × 2 depuis le passage à un visiteur par seconde
+	-- Secondes de revenu de l'objet moyen tiré : une caisse se rembourse en `priceFactor` secondes d'exposition.
+	-- Plus la caisse est rare, plus c'est long (retour de l'auteur 2026-12-01 : la Legendary était bien trop
+	-- bon marché, une place du musée vaut plus avec un objet rare) : 1 min, 2 min, 5 min, 15 min.
+	priceFactor = { Basic = 60, Rare = 120, Epic = 300, Legendary = 900 },
+	-- Prix × growth^n, n = caisses de ce type et de ce monde déjà achetées dans la partie (data.crateBuys,
+	-- remis à zéro au prestige) : 10 achats ≈ ×4, 20 achats ≈ ×16.
+	growth = 1.15,
 	maxBag = 25, -- caisses dans le sac au plus (comme les foreuses)
 	minTutorial = Config.TutorialDone,
 }
@@ -487,10 +494,10 @@ Config.Upgrades = {
 	-- PRIX (retour de l'auteur 2026-12-01 : « Lv 34 à $18, ça ne coûte rien ») : +0,25 % par niveau, prix en
 	-- SECONDES DE REVENU (Config.UpgradeCost) : `seconds` × growth ^ niveau × meilleur revenu/s de la partie
 	-- (data.peakIncome, ne baisse jamais : ranger ses trésors ne fait pas baisser les prix). Les 2 montent au même
-	-- rythme. Repères : Lv 0 = 1 s de revenu, Lv 50 = 3,4 s, Lv 100 = 12 s, Lv 150 = 41 s ; Lv 0 → 100 = 7 min de
-	-- revenu pour chacune (beaucoup d'achats sur une session de 20-30 min).
-	ticket = { name = "Money per Visitor", emoji = "💵", desc = "+0.25% money per visitor", value = 1.0025, seconds = 1, growth = 1.025, minPrestige = 1 },
-	flow = { name = "More Visitors", emoji = "🚶", desc = "+0.25% visitors", visitors = 1.0025, seconds = 1, growth = 1.025, minPrestige = 1 },
+	-- rythme. Repères (growth 1,04, « ça ne monte pas assez vite », auteur 2026-12-01) : Lv 0 = 1 s de revenu,
+	-- Lv 25 = 2,7 s, Lv 50 = 7 s, Lv 100 = 50 s ; Lv 0 → 50 = 2 min 30 de revenu, Lv 0 → 100 = 20 min.
+	ticket = { name = "Money per Visitor", emoji = "💵", desc = "+0.25% money per visitor", value = 1.0025, seconds = 1, growth = 1.04, minPrestige = 1 },
+	flow = { name = "More Visitors", emoji = "🚶", desc = "+0.25% visitors", visitors = 1.0025, seconds = 1, growth = 1.04, minPrestige = 1 },
 }
 Config.UpgradeMaxLevel = 5000 -- garde-fou (le prix est astronomique bien avant)
 Config.UpgradeMinRef = 10 -- revenu/s de référence au plus bas (rien d'exposé encore : prix jamais à $0)

@@ -285,7 +285,9 @@ function Progression.CratePrice(data, key)
 		ev += w * Config.Rarity[rarity].baseValue
 	end
 	ev = total > 0 and ev / total or 0
-	return Config.RoundPrice(ev * reg.valueMult * Progression.IncomeMultiplier(data) * Config.CrateShop.priceFactor)
+	local CS = Config.CrateShop
+	local bought = data.crateBuys and tonumber(data.crateBuys[key]) or 0
+	return Config.RoundPrice(ev * reg.valueMult * Progression.IncomeMultiplier(data) * (CS.priceFactor[kind] or 60) * CS.growth ^ bought)
 end
 
 function Progression.IncomePerSecond(data)
@@ -640,6 +642,7 @@ local function doPrestige(player, data)
 	data.research = P.research
 	data.drills = {}
 	data.magnet = 0
+	data.crateBuys = {}
 	data.money = 0
 	data.artifacts = {}
 	data.seen = {}
@@ -859,6 +862,8 @@ function Progression.Start()
 		end
 		local kind, region = Config.ParseBoxKey(key)
 		Progression.Spend(data, price, "crate")
+		data.crateBuys = data.crateBuys or {}
+		data.crateBuys[key] = (tonumber(data.crateBuys[key]) or 0) + 1 -- la prochaine coûte × growth
 		table.insert(data.boxes, { k = kind, r = region })
 		Progression.HotbarAdd(data, "b:" .. Config.BoxKey(kind, region))
 		Progression.MarkDirty(player)

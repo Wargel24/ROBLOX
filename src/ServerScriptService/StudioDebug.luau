@@ -170,6 +170,9 @@ local function checkPlayer(S, player, override)
 		local k, r = Config.ParseBoxKey(key)
 		check(v == true and Config.Boxes[k] ~= nil and Config.Regions[r] ~= nil, "caisse connue invalide : " .. tostring(key))
 	end
+	for key, n in data.crateBuys or {} do
+		check(type(key) == "string" and isNumber(n) and n >= 0 and n % 1 == 0, "achats de caisse invalides : " .. tostring(key))
+	end
 
 	count()
 	for slot, ref in data.hotbar do
