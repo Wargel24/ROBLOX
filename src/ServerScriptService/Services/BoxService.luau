@@ -188,8 +188,12 @@ function Box.Drop(player, key, x, z)
 	if not Config.Boxes[kind] then
 		return false
 	end
-	if not Config.DepositCellOk(x, z) then
+	local slot = Config.DepositSlotIndex(x, z)
+	if not slot then
 		return false, "You can't put a crate here"
+	end
+	if slot > Config.Deposit.max + S.Progression.GetEffects(data).depositSlots then
+		return false, "🔒 Bigger Drop Zone"
 	end
 	local plot = S.Museum.GetPlot(player)
 	local zone = plot and plot:FindFirstChild("Backroom") and plot.Backroom:FindFirstChild("BoxDeposit")

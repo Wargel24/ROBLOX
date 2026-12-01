@@ -65,7 +65,8 @@ local function addShopZones()
 	local r = Config.City.shopZoneRadius
 	for id, panel in Config.City.stallPanels do
 		local stall = stalls:FindFirstChild(id)
-		local counter = stall and stall:FindFirstChild("Counter")
+		-- (le cadeau des récompenses quotidiennes n'a pas de comptoir : l'anneau se pose devant le cadeau)
+		local counter = stall and (stall:FindFirstChild("Counter") or stall:FindFirstChild("Gift"))
 		if counter and not stall:FindFirstChild("ShopZone") then
 			local color = counter.Color
 			-- Le comptoir regarde vers la place (-Z) ; le bas du comptoir est le sol
@@ -103,14 +104,16 @@ end
 
 -- Un vendeur derrière le comptoir de chaque stand : avatar Roblox par défaut (style blocs), haut à la
 -- couleur du stand, casquette assortie, animation de repos. Le client le fait saluer quand on entre
--- dans l'anneau. Teintes de peau : Config.City.keeperSkins (dans l'ordre des stands).
+-- dans l'anneau. Teintes de peau : Config.City.keeperSkins (dans l'ordre des stands). Sur le cadeau des
+-- récompenses quotidiennes (pas de comptoir), il se tient debout sur le couvercle, haut bleu (KeeperColor).
 local IDLE_ANIM = "rbxassetid://507766388" -- repos R15 (animation fournie par Roblox)
 local function makeKeeper(stall, skin)
 	local counter = stall:FindFirstChild("Counter")
-	if not counter or stall:FindFirstChild("Keeper") then
+	local lid = stall:FindFirstChild("Lid")
+	if not (counter or lid) or stall:FindFirstChild("Keeper") then
 		return
 	end
-	local color = counter.Color
+	local color = stall:GetAttribute("KeeperColor") or (counter or lid).Color
 	local desc = Instance.new("HumanoidDescription")
 	desc.HeadColor, desc.LeftArmColor, desc.RightArmColor = skin, skin, skin
 	desc.TorsoColor = color
@@ -157,7 +160,11 @@ local function makeKeeper(stall, skin)
 	-- face à la place (le comptoir regarde vers -Z)
 	npc:ScaleTo(Config.City.keeperScale)
 	local height = hum.HipHeight + root.Size.Y / 2
-	npc:PivotTo(counter.CFrame * CFrame.new(0, -counter.Size.Y / 2 + height, counter.Size.Z / 2 + 2))
+	if counter then
+		npc:PivotTo(counter.CFrame * CFrame.new(0, -counter.Size.Y / 2 + height, counter.Size.Z / 2 + 2))
+	else
+		npc:PivotTo(lid.CFrame * CFrame.new(0, lid.Size.Y / 2 + height, 0))
+	end
 	npc.Parent = stall
 	local animator = hum:FindFirstChildOfClass("Animator") or Instance.new("Animator", hum)
 	local anim = Instance.new("Animation")

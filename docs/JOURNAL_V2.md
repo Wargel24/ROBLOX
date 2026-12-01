@@ -857,6 +857,12 @@ Demande de l'auteur. `Config.Regions[1].shape` : crique 22 → 14 blocs (`.##.` 
 `Config.Regions[2].shape` : manette 30 → 26 blocs (`.####.`, 3 × `######`, `##..##`). Couches, PV et caisses inchangés.
 Tests (Play) : `selftest` PASS ✅ ; `digTest` PASS ✅ (monde 1 : 16 à 32 coups par fouille ; monde 2 : 45 à 282 selon dégâts/critique, un seul tirage par cas).
 
+Retour de l'auteur (même jour) : les textes du bandeau, c'est lui qui les donne. Bandeau = son texte + une icône :
+Go Find Treasure (coffre) → Open the Crate (caisse, étapes « poser » et « ouvrir ») → Place the Treasure (l'objet trouvé) →
+Do Research (🔬) → Buy an Upgrade (⬆️) → Go Find Treasure (coffre). Les rangées « caisse ➡️ zone », « 🔬 BUY! », etc. sont retirées.
+Largeur calculée (TextService) : tout tient, y compris petit téléphone 667 × 375 (« Place the Treasure » 266 px / 311).
+Non regardé à l'écran : Studio était en test chez une autre session.
+
 ### 2026-12-01 — Prestige v2 (prix seul, tout remis à zéro, bonus définitifs) et listes qui défilent
 
 Demande de l'auteur : le menu My Collection doit défiler (PC et téléphone) ; le menu Prestige ne montre que ce
@@ -876,3 +882,114 @@ Tests (Play) : `selftest` PASS avant et après un prestige ✅ ; My Collection �
 descend de 500 px ✅ ; menu Prestige regardé à l'écran ✅ ; prestige par le bouton (2 appuis) → arbre vide, recherche 5,
 foreuses 0, objets 0, argent 0, permis 2 ✅ ; un Common après P1 : 78 visiteurs/min et +$780/s (× 600 × 1,3) ✅ ;
 pas d'erreur de script. Non vérifié : défilement au doigt sur téléphone, rendu des permis rendus (aucun point à permis acheté pendant le test).
+
+## 2026-12-01 — Décor : montagnes « mesa » autour de l'île
+
+Demande de l'auteur : un décor de montagnes autour de la carte pour un sentiment de vallée fermée, roches à
+strates colorées comme le biome mesa de Minecraft.
+
+| Fait | Détail |
+|---|---|
+| `Map.Mountains` | construit par `tools/BuildMap.luau` (bloc `MONTAGNES`) : 22 massifs en rangée avant (r 420-440, 35 à 95 studs de haut, en gradins, pied de sable rouge côté île) + 20 massifs en rangée arrière (r 510-540, 100 à 190 studs) qui bouchent les trous ; mer gardée entre la plage (r 322) et les montagnes |
+| Strates | 10 bandes (orange, crème, rouge, ocre, terre cuite, brun, rose, gris mauve), Sandstone, fonction de l'altitude seule : les bandes se suivent d'un massif à l'autre ; sommets plats d'herbe sèche + buissons |
+| Coût | 2 183 pièces ancrées ; chaque massif est un Model `Atomic` + `LevelOfDetail = StreamingMesh` (silhouette gardée de loin quand le téléphone décharge) |
+
+Vérifié en Édition (captures au sol et vue d'en haut) : horizon fermé dans toutes les directions. Non vérifié :
+performance sur téléphone, collision au bord (on peut marcher sur la mer jusqu'aux montagnes, qui bloquent).
+
+## 2026-12-01 — Récolte : l'argent s'empile sur les trésors, aimants
+
+Demande de l'auteur : les trésors empilent leur argent (on voit l'argent accumulé et l'argent par seconde), le joueur
+doit s'approcher pour le récupérer ; deux boutons au-dessus de l'argent : un aimant payé en dollars du jeu (le corps
+du joueur devient l'aimant, récolte automatique) et, choix de l'auteur, un aimant géant en Robux. Aimant en dollars :
+un seul achat (choix de l'auteur).
+
+| Fait | Détail |
+|---|---|
+| Argent empilé | les visiteurs paient le trésor (`data.placed[uid].bank`) au lieu du joueur ; le hors-ligne aussi (« Go grab it! ») ; ranger un objet (`StoreItem`) paie son argent empilé |
+| Étiquette | « 💰 $X » doré au-dessus de « Nom Lv » et « +$X/s » (`Visuals.setBank`, mis à jour 2 fois/s), vide à 0 |
+| Récolte | `CollectService` (nouveau) : toutes les 0,15 s, ramasse ce qui est à moins de 7 studs (`Config.Collect.radius`), même étage de son musée → `Collected` : pièces dorées qui jaillissent et filent vers le joueur, « +$X » au-dessus du trésor |
+| Aimant 🧲 (vert) | `BuyMagnet`, $5K (`magnetPrice`), un seul achat, gardé au prestige (`data.magnet`) : rayon 22 studs ; anneau bleu au sol autour du joueur (vu par lui seul) dans son musée ; bouton « $5K » puis « ON », bat quand on peut se l'offrir |
+| Aimant géant 🧲 (violet) | gamepass `giantGamepassId` (0 = « Soon », toast « Coming soon! ») : tout l'étage où l'on est, dans la salle seulement |
+| Tutoriel | étape « Buy an Upgrade » : sans assez d'argent mais avec de l'argent empilé, le tracé mène d'abord au trésor le plus riche (💰) |
+| Outils | `StudioDebug` : `magnet`, `giantMagnet`, `bank` ; selftest vérifie `bank` (nombre ≥ 0) |
+
+Tests (Play) : loin des trésors, l'argent du joueur reste à 0 et les tirelires montent ✅ ; à 15 studs rien, à 5 studs
+seul le trésor proche est ramassé ✅ ; aimant : achat OK, 2e achat refusé, rayon 22 (coin du musée : rien ; à 16 studs
+d'un trésor : seulement lui) ✅ ; aimant géant : tout l'étage depuis un coin, rien hors du musée ✅ ; selftest PASS ✅ ;
+aucune erreur de script ✅. Corrigé en route : le défilement « +$X » passait sur les nouveaux boutons ; l'anneau
+(disque trop pâle, puis debout à cause du pivot) → bord lumineux à plat. Captures : `docs/captures/recolte/`.
+Non vérifié : téléphone (taille des 4 boutons côte à côte), deux joueurs, vrai gamepass (id à créer).
+
+## 2026-12-01 — Caisses plus rapides, Sell en deux appuis, « To Dig » dans l'Index, cadeau DAYPASS
+
+Demandes de l'auteur : raccourcir l'apparition du nouvel objet à l'ouverture des caisses ; double validation au
+stand Sell ; montrer dans l'Index quelques objets à trouver par rareté et par monde avec « To Dig » au lieu du « ? » ;
+un PNJ sur un cadeau à la place du dinosaure, qui remplace le bouton DAYPASS (écran épuré).
+
+| Fait | Détail |
+|---|---|
+| Ouverture de caisse | roue 1,9 s + 0,1 s par rang de rareté (avant 2,6 + 0,15) ; pause après l'arrêt 0,35 s (avant 0,6) ; carte de l'objet 1,5 s (avant 3 s) ; envol vers la barre 0,35 s (avant 0,45) |
+| Sell | chaque SELL en deux appuis comme SELL ALL : 1er appui = « Sure? » en rouge, 2e dans les 4 s = vente |
+| Index | par monde et par rareté, les `Config.IndexTeaser` (= 1) premiers objets pas trouvés : image + nom + tampon « ⛏️ TO DIG » ; les autres restent « ? » ; trouvé → le suivant de la même rareté est montré |
+| Cadeau | `BuildMap` : `giftStand` (cadeau rouge, rubans dorés, nœud, panneau « 🎁 DAYPASS ») dans `Map.Stalls.Daily` à la place du `DinoSkeleton` ; `CityService` pose l'anneau devant (menu `daily`, `Config.City.stallPanels`) et le PNJ debout sur le couvercle (haut bleu, attribut `KeeperColor`) ; le client montre un gros « ! » qui sautille au-dessus quand une récompense est prête (après le tutoriel) |
+| Bouton DAYPASS | retiré du HUD ; fin du tutoriel : tant que la 1re foreuse n'est pas achetée et qu'une récompense est prête, prochaine action = `daily` (tracé bleu vers l'anneau du cadeau, icône 🎁) |
+
+Tests (Play) : cadeau, PNJ, « ! » et tracé visibles ✅ ; entrer dans l'anneau ouvre « Daily Rewards » ✅ ; Index
+monde 1 avec 2 objets : #003 (Common) et #006 (Rare) en « TO DIG », les autres « ? » ✅ ; Sell : 1 appui → « Sure? »,
+rien vendu ; 2 appuis → vendu (+$60) ✅ ; selftest PASS ✅ ; pas d'erreur de script. La place Studio a été modifiée en
+Édition (dinosaure retiré, cadeau posé) : à sauvegarder. Non vérifié en jeu : la nouvelle durée de l'ouverture des
+caisses (changement de valeurs seulement), téléphone.
+
+### 2026-12-01 — File d'attente devant le musée, partie gauche (zone gaming + labo), Prestige et Research hors de l'écran
+
+Demande de l'auteur (+ vidéo de référence : poste d'entraînement en plein air, cercle en pointillés, « +X » qui montent,
+pastille jaune d'amélioration avec le prix qui flotte, l'équipement change d'aspect à chaque niveau).
+Réponses de l'auteur aux questions : on s'assoit sur le canapé et on joue à la console, **ça améliore la chance** ;
+le « % » du panneau = bonus d'argent par visiteur ; on retire la ligne « +$/s · 🚶/min » ; tutoriel : étape « Go Practice ».
+
+| Fait | Détail |
+|---|---|
+| File d'attente | `Config.Queue` / `QueueLength` / `QueueSlot` : serpentin de 2 × 9 places à droite de l'allée (vu de la place), poteaux + cordons (`BuildMap`, dossier `Plot.Queue`). Longueur = affluence : 60/min = 5 personnes, +3 à chaque doublement, max 18 (`MuseumService.updateQueue`, toutes les 0,3 s). Les visiteurs affichés sortent de la tête, entrent par la porte (`Queue.door`, case réservée « Keep the door free for visitors! »), visitent, puis repartent par la trappe du toit |
+| Panneau | `Plot.Queue.QueueSign`, juste derrière la file côté place : 🚶 visiteurs/min · 💵 bonus par visiteur (« +35% », « x600 » au-delà de × 10, ⚡ pendant un boost) · = $/s. Mis à jour chaque seconde par le serveur |
+| HUD | ligne « 💵 +$/s 🚶 /min » retirée ; boutons Research et Prestige retirés (restent Index et My Collection) |
+| Partie gauche | `Plot.Wing` (côté +X du terrain, pelouse prolongée de 26 studs) : `Gaming` (tapis, cercle `SeatRing`, `CouchSpot`, `TvSpot`, `UpgradePad`, `PrestigeSpot`) et `Lab` (paillasse, fioles, microscope, tableau, anneau `ShopZone` Panel = research, `LabIcon`). Décor entre les terrains décalé (il tombait dedans) |
+| Zone gaming | nouveau `PracticeService` : canapé + télé + console à l'aspect du niveau (`Config.Practice.tiers` : Old TV, Flat Screen $1K, Gamer Couch $100K, RGB Setup $50M, Mega Screen $20B, Golden Setup $10T). Entrer dans le cercle assoit le propriétaire (3 s de répit après un saut) ; assis : + gain 🍀 par seconde (« +3 🍀 » qui monte), chance = 0,08 × log2(1 + points/100) ajoutée à `GetEffects().luck` (100 pts = +8 %, 1 000 = +28 %). Télé : « 🍀 +X% ». Pastille : prix (vert/rouge), « +N 🍀/s », ▼, invite E « Upgrade ». Points et installation gardés au prestige. Données : `data.practice = { points, tier }` |
+| Prestige | icône 🔄 qui flotte devant la zone gaming (côté place), barre vers le prix, « ! » + pulsation quand c'est possible ; la toucher ouvre le menu Prestige (ClickDetector, chez soi seulement) |
+| Labo | entrer dans l'anneau ouvre Research (même règle que les stands) ; 🔬 flotte au-dessus avec « ! » quand une recherche est payable |
+| Tutoriel | 8 étapes (`TutorialDone` = 8) : … Buy an Upgrade → **Go Practice** (🎮, tracé vers le cercle du canapé, fini au premier point gagné) → Go Find Treasure. « Do Research » : le tracé mène au labo. Anciennes parties : `tutorialV` 3 (v2 avec 7 = fini → 8) |
+
+Tests (Play, Studio) : `selftest` PASS (avant et après) ✅ ; 2 objets posés → file de 5, 6 visiteurs dedans, panneau « 60/min · +0% · $2/s » ✅ ;
+visiteurs qui sortent de la file, passent la porte et entrent ✅ ; labo : entrer dans l'anneau ouvre Research ✅ ; étape 6 :
+cercle → assis automatiquement, points +1/s, tutoriel 6 → 7 ✅ ; pastille : $1.5K → Flat Screen (niveau 2) ✅ ; clic sur l'icône
+Prestige → menu Prestige ✅ ; `check_texts` 0 ✅ ; pas d'erreur de script. Captures : `docs/captures/zone-gauche/`.
+Non vérifié : téléphone (taille des icônes qui flottent, invite E au doigt), plusieurs joueurs (un autre joueur peut s'asseoir
+sur mon canapé sans rien gagner), départ par le toit quand la salle est pleine d'objets, équilibrage de la chance.
+Rojo n'a pas recopié la toute dernière version de `BuildMap` (modifiée en même temps par une autre session) : le décor
+déplacé a été recopié à la main dans la place ouverte.
+
+### 2026-12-01 — Flèches au sol, projecteur du tutoriel, étapes Gift + Drill, pop-ups cliquables
+
+Demandes de l'auteur : flèches au sol pour montrer où aller ; écran assombri sauf l'icône à toucher, avec une flèche,
+à chaque clic du parcours (onglets compris) ; ajouter le cadeau DAYPASS et l'achat de la foreuse au tutoriel ; pop-ups
+cliquables (foreuse payable, caisse prête) qui téléportent sur place, jamais pendant une fouille.
+Réponses de l'auteur : l'achat = la 1re foreuse ; nouvelles étapes après Go Practice ; pop-ups courtes ; les flèches
+au sol remplacent le trait bleu à mi-corps.
+
+| Fait | Détail |
+|---|---|
+| Flèches au sol | nouveau module client `Guide` : chemin de gros chevrons bleu clair à bord sombre (texture `Config.Textures.guideArrow`, générée par `make_textures.py`) sur une bande sombre translucide, qui défilent vers la cible ; PathfindingService (ligne droite posée au sol si pas de chemin ou grand détour), recalculé quand on bouge ; caché tout près de la cible. L'icône + ⬇️ au-dessus de la cible restent |
+| Projecteur | tutoriel seulement : voile noir (4 bandes autour d'un trou, `Active = false` : on peut toujours marcher et toucher ailleurs), anneau doré qui pulse, ⬇️ (ou ⬆️ si la cible est en haut) qui sautille. Cibles : DIG (0, 9), GO DIG loin du bac (9), case de la caisse puis invite « Drop » (1), caisse prête (2), case de l'objet puis Place (3), dans Research la recherche puis Buy (4), l'amélioration (5), Claim (7), invite de la foreuse 1 (8) |
+| Tutoriel | 10 étapes : … Go Practice (6) → **Claim the Gift** 🎁 (7) → **Buy a Drill** ⚙️ (8) → Go Find Treasure (9) → fini (10). Le cadeau est prêt dès l'étape 7 ; une étape impossible est sautée (cadeau déjà pris, foreuse déjà là : `Progression.CheckTutorial`). Anciennes parties : `tutorialV` 4 (v3 avec 8 = fini → 10) |
+| Pop-ups | après le tutoriel, en haut au centre, 8 s avec barre de temps : « New Drill! » ⚙️ (prochaine foreuse payable) et « Crate Ready! » + icône de la caisse ; rappel toutes les 3 min si toujours vrai ; pas si on est déjà sur place ; jamais pendant une fouille / ouverture (`C.busy`). La toucher : `Teleport("drill")` (à côté du pupitre) ou `Teleport("crates")` (devant la caisse), caméra replacée derrière le joueur |
+
+Tests (Play, Studio) : flèches visibles du musée au bac ✅ ; projecteur sur DIG, clic qui passe à travers le voile et lance la
+fouille ✅ ; étape 1 : case de la caisse puis invite Drop ✅ ; 2 : caisse prête ✅ ; 3 : Place ✅ ; 4 : recherche puis Buy ✅ ;
+5 : amélioration ✅ ; 7 : Claim → étape 8 (+$120) ✅ ; 8 : invite de la foreuse, achat → étape 9 ✅ ; 9 : GO DIG ✅ ; pop-ups
+« New Drill! » et « Crate Ready! » (icône Rare) ✅, téléportations drill / crates ✅ ; selftest, saveTest, selftestBroken PASS ✅ ;
+`check_texts` 0 ✅ ; pas d'erreur de script. Corrigés en route : point d'arrivée (bac couché, clamp), flèches trop fines,
+fentes claires entre les bandes du voile, `popupNear` sur un dossier.
+Non vérifié : téléphone (taille de la flèche et des pop-ups, invites tactiles), clic sur la pop-up dans une vraie partie (testé
+par la remote, la pop-up avait expiré pendant les captures), position exacte du trou sur l'invite Roblox (la capture ne dessine
+pas les invites ; trou centré sur l'invite d'après sa taille réelle). La fouille du tutoriel n'a pas de projecteur (le bloc
+qui brille et le bandeau ⛏️ ✨ ➡️ restent).

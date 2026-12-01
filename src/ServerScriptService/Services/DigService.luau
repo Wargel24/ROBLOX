@@ -163,11 +163,11 @@ function Dig.End(player, s)
 	data.stats.digs += 1
 	-- Tutoriel (même boucle que le jeu) : 0 creuser une box → 1 la poser derrière le musée → 2 l'ouvrir
 	-- → 3 poser l'objet trouvé → 4 acheter une compétence → 5 une amélioration au stand Upgrades
-	-- → 6 re-creuser → 7 terminé (Config.TutorialDone)
+	-- → 6 jouer sur le canapé (zone gaming) → 7 cadeau DAYPASS → 8 1re foreuse → 9 re-creuser → 10 terminé
 	if s.tutorial and data.tutorial == 0 and #result.boxes > 0 then
 		data.tutorial = 1
-	elseif data.tutorial == 6 then
-		data.tutorial = Config.TutorialDone -- 6 re-creuser : dernière étape du tutoriel
+	elseif data.tutorial == Config.TutorialDone - 1 then
+		data.tutorial = Config.TutorialDone -- 9 re-creuser : dernière étape du tutoriel
 	end
 	if not s.tutorial and #result.boxes == 0 and #result.artifacts == 0 and data.stats.digs <= 4 then
 		S.Progression.Notify(player, "Tip: uncover a crate to keep it!")

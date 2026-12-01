@@ -34,6 +34,10 @@ function Progression.GetEffects(data)
 			end
 		end
 	end
+	-- Chance gagnée en jouant sur le canapé de la zone gaming (PracticeService)
+	local pr = type(data.practice) == "table" and data.practice or nil
+	e.practiceLuck = pr and Config.PracticeLuck(tonumber(pr.points) or 0) or 0
+	e.luck += e.practiceLuck
 	return e
 end
 
@@ -276,7 +280,22 @@ function Progression.MarkDirty(player)
 	dirty[player] = true
 end
 
+-- Tutoriel : saute « Claim the Gift » si le cadeau n'est pas prêt (déjà pris) et « Buy a Drill » si la
+-- foreuse 1 est déjà là (le joueur ne reste jamais bloqué sur une étape impossible)
+function Progression.CheckTutorial(data)
+	if data.tutorial == Config.TutorialGift then
+		local _, ready = Progression.DailyStatus(data)
+		if not ready then
+			data.tutorial = Config.TutorialDrill
+		end
+	end
+	if data.tutorial == Config.TutorialDrill and data.drills["1"] then
+		data.tutorial = Config.TutorialDrill + 1
+	end
+end
+
 function Progression.BuildState(player, data)
+	Progression.CheckTutorial(data)
 	local boxes = {} -- nombre de box du sac par clé "type:monde"
 	for _, b in data.boxes do
 		local key = Config.BoxKey(b.k, b.r)
@@ -301,6 +320,10 @@ function Progression.BuildState(player, data)
 				table.insert(crateShop, price and { key = key, price = price } or { key = key, locked = true })
 			end
 		end
+	end
+	local bank = 0 -- argent empilé sur les trésors, pas encore ramassé
+	for _, p in data.placed do
+		bank += p.bank or 0
 	end
 	local depositCount, depositReady = 0, 0
 	local now = os.time()
@@ -335,7 +358,10 @@ function Progression.BuildState(player, data)
 		effects = e,
 		income = Progression.IncomePerSecond(data) * S.Museum.GetBoost(player),
 		boostLeft = S.Museum.GetBoostLeft(player),
-		daily = (function()
+		bank = bank,
+		magnet = data.magnet == true,
+		giantMagnet = S.Collect.HasGiant(player),
+		daily =(function()
 			local day, ready, left = Progression.DailyStatus(data)
 			local money = {}
 			for i, r in Config.Daily.rewards do
@@ -343,7 +369,7 @@ function Progression.BuildState(player, data)
 					money[tostring(i)] = Progression.DailyMoney(data, r)
 				end
 			end
-			return { day = day, ready = ready and data.tutorial >= Config.TutorialDone, left = left, money = money }
+			return { day = day, ready = ready and data.tutorial >= Config.TutorialGift, left = left, money = money }
 		end)(),
 		-- Visiteurs par minute (il n'en vient que s'il y a des objets exposés)
 		visitorsPerMin = next(data.placed) ~= nil and 60 / Progression.VisitorInterval(data) or 0,
@@ -357,6 +383,7 @@ function Progression.BuildState(player, data)
 		runEarned = data.runEarned or 0,
 		prestigeNeed = Progression.PrestigeNeed(data),
 		canPrestige = Progression.CanPrestige(data),
+		practice = data.practice, -- { points, tier } (zone gaming)
 	}
 end
 
@@ -403,7 +430,7 @@ function Progression.DailyMoney(data, reward)
 end
 
 function Progression.ClaimDaily(player, data)
-	if data.tutorial < Config.TutorialDone then
+	if data.tutorial < Config.TutorialGift then
 		return false, "Finish the tutorial first!"
 	end
 	local day, ready, _, nextStreak = Progression.DailyStatus(data)
@@ -430,6 +457,9 @@ function Progression.ClaimDaily(player, data)
 		text = ("+%d permit 📜"):format(r.amount)
 	end
 	Progression.Notify(player, ("🎁 Day %d: %s!"):format(day, text), "big")
+	if data.tutorial == Config.TutorialGift then
+		data.tutorial = Config.TutorialDrill -- étape suivante : acheter la 1re foreuse (le cadeau du jour 1 la paie)
+	end
 	Progression.MarkDirty(player)
 	return true, day
 end
@@ -439,25 +469,24 @@ function Progression.ApplyOffline(player, data)
 	if elapsed < 60 then
 		return
 	end
-	local gain = Progression.IncomePerSecond(data) * elapsed * Config.Museum.offlineRate
+	-- Hors ligne aussi, l'argent s'empile sur les trésors : le joueur vient le ramasser
+	local interval = Progression.VisitorInterval(data)
+	local gain = 0
+	for _, p in data.placed do
+		local add = Progression.ArtifactValue(data, p.id) / interval * elapsed * Config.Museum.offlineRate
+		p.bank = (p.bank or 0) + add
+		gain += add
+	end
 	if gain >= 1 then
-		Progression.Earn(data, gain)
-		Progression.Notify(player, ("🏛️ While you were away, your museum earned $%s!"):format(Config.Format(gain)), "big")
+		Progression.Notify(player, ("🏛️ While you were away, your treasures made $%s! Go grab it!"):format(Config.Format(gain)), "big")
 	end
 end
 
-local function doPrestige(player, data)
-	data.prestige += 1
-	data.permits += refund + P.permits
-	data.nodes = {}
-	data.research = P.research
-	data.drills = {}
-	data.money = 0
 -- Prestige v2 (décision de l'auteur 2026-12-01) : tout repart de zéro, arbre de compétences, recherche et
 -- foreuses compris. Bonus définitifs (Config.Prestige) : argent par visiteur × incomeMult, visiteurs
 -- × visitorMult, un étage de plus, `research` points de recherche et `permits` permis tout de suite.
 -- Les permis dépensés dans l'arbre sont rendus (ils ne se gagnent qu'une fois : collections, 1re Legendary).
-	data.artifacts = {}
+local function doPrestige(player, data)
 	local P = Config.Prestige
 	local refund = 0
 	for id in data.nodes do
@@ -466,6 +495,13 @@ local function doPrestige(player, data)
 			refund += Config.NodeCost(node)
 		end
 	end
+	data.prestige += 1
+	data.permits += refund + P.permits
+	data.nodes = {}
+	data.research = P.research
+	data.drills = {}
+	data.money = 0
+	data.artifacts = {}
 	data.seen = {}
 	data.inventory = {}
 	data.placed = {}
@@ -595,7 +631,7 @@ function Progression.Start()
 		data.money -= cost
 		data.upgrades[id] = level + 1
 		if data.tutorial == 5 then
-			data.tutorial = 6 -- dernière étape : re-creuser
+			data.tutorial = 6 -- étape suivante : jouer sur le canapé (Go Practice), puis re-creuser
 		end
 		S.Museum.Refresh(player) -- les étiquettes « +$X/s » des objets changent
 		Progression.MarkDirty(player)

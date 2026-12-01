@@ -21,6 +21,9 @@
 		                                 verrou d'un autre serveur, verrou perdu…) → PASS/FAIL
 		readyBoxes                       termine le minuteur de toutes les box déposées
 		item "<id>"                      donne un objet (comme s'il sortait d'une box)
+		magnet (false)                   donne (retire) l'aimant payé en dollars
+		giantMagnet (false)              donne (retire) l'aimant géant sans gamepass
+		bank [n]                         ajoute n dollars à ramasser sur chaque trésor posé
 ]]
 local Players = game:GetService("Players")
 local HttpService = game:GetService("HttpService")
@@ -152,6 +155,7 @@ local function checkPlayer(S, player, override)
 			check(not cells[cell], "deux objets sur la même case : " .. cell)
 			cells[cell] = true
 			check(tonumber(uid) ~= nil and tonumber(uid) < data.nextUid, "identifiant d'objet posé invalide : " .. tostring(uid))
+			check(p.bank == nil or (isNumber(p.bank) and p.bank >= 0), "argent empilé invalide : " .. tostring(uid))
 		end
 	end
 	for _, id in data.inventory do
@@ -180,6 +184,8 @@ local function checkPlayer(S, player, override)
 		depCount += 1
 		check(BOX_KINDS[d.k] == true and Config.Regions[d.r] ~= nil, "box déposée invalide : " .. tostring(uid))
 		check(Config.DepositCellOk(d.x, d.z), "box déposée hors zone : " .. tostring(uid))
+		check((Config.DepositSlotIndex(d.x, d.z) or 99) <= Config.Deposit.max + S.Progression.GetEffects(data).depositSlots,
+			"box déposée sur un emplacement fermé : " .. tostring(uid))
 		check(isNumber(d.at), "minuteur de box invalide : " .. tostring(uid))
 		local cell = tostring(d.x) .. ":" .. tostring(d.z)
 		check(not depCells[cell], "deux box au même endroit : " .. cell)
@@ -504,6 +510,15 @@ return function(S)
 				table.insert(data.regions, i)
 			end
 			data.currentRegion = n
+		elseif cmd == "magnet" then
+			data.magnet = value ~= false -- (false : le retire)
+		elseif cmd == "giantMagnet" then
+			S.Collect.SetGiant(player, value ~= false)
+		elseif cmd == "bank" then
+			-- ajoute n dollars à ramasser sur chaque trésor posé
+			for _, p in data.placed do
+				p.bank = (p.bank or 0) + (tonumber(value) or 100)
+			end
 		elseif cmd == "teleport" then
 			local cf = S.Museum.TeleportTarget(player, value)
 			local char = player.Character

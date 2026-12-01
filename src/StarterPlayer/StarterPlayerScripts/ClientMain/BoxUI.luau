@@ -38,7 +38,7 @@ function BoxUI.flash(C, parent, color)
 	game:GetService("Debris"):AddItem(f, 0.7)
 end
 
--- Roulette de 2 à 3 secondes, son qui monte, arrêt sur le résultat du serveur
+-- Roulette d'environ 2 secondes (raccourcie, retour de l'auteur 2026-12-01), son qui monte, arrêt sur le résultat du serveur
 function BoxUI.roulette(C, res)
 	local UIKit, Config = C.UIKit, C.Config
 	local colors = UIKit.Colors
@@ -104,7 +104,7 @@ function BoxUI.roulette(C, res)
 
 	local step = slot + gap
 	local targetX = -((winIndex - 1) * step + slot / 2) + winW / 2 + (math.random() - 0.5) * slot * 0.6
-	local duration = 2.6 + Config.Rarity[res.rarity].rank * 0.15
+	local duration = 1.9 + Config.Rarity[res.rarity].rank * 0.1
 	UIKit.sound("open", 1, 0.6)
 	local tween = TweenService:Create(strip, TweenInfo.new(duration, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(targetX, 0) })
 	tween:Play()
@@ -139,7 +139,7 @@ function BoxUI.roulette(C, res)
 		UIKit.jump(winSlot)
 	end
 	UIKit.sound("reward", 0.7 + rar.rank * 0.2, 0.4 + rar.rank * 0.15)
-	task.wait(0.6)
+	task.wait(0.35)
 	overlay:Destroy()
 end
 
@@ -181,7 +181,8 @@ end
 
 -- Carte de l'objet obtenu (retour de l'auteur, 2026-12-01) : juste la vignette de l'objet comme dans
 -- la roue (nom, image, rareté, revenu par seconde) et, dessous, un encadré du niveau. Pas de bouton :
--- au bout de 3 secondes, ou au toucher, la carte s'envole vers sa case de la barre d'objets.
+-- au bout de 1,5 seconde (raccourci, retour de l'auteur 2026-12-01), ou au toucher, la carte s'envole
+-- vers sa case de la barre d'objets.
 -- Renvoie "next" ou "close".
 function BoxUI.showCard(C, res, sequence)
 	local UIKit, Config = C.UIKit, C.Config
@@ -276,7 +277,7 @@ function BoxUI.showCard(C, res, sequence)
 		end)
 	end
 
-	-- Départ : après 3 s, ou au toucher (on ignore le tout premier instant pour ne pas fermer par erreur)
+	-- Départ : après 1,5 s, ou au toucher (on ignore le tout premier instant pour ne pas fermer par erreur)
 	local t0 = os.clock()
 	local leaving = false
 	overlay.Activated:Connect(function()
@@ -284,7 +285,7 @@ function BoxUI.showCard(C, res, sequence)
 			leaving = true
 		end
 	end)
-	while not leaving and os.clock() - t0 < 3 do
+	while not leaving and os.clock() - t0 < 1.5 do
 		task.wait()
 	end
 
@@ -298,7 +299,7 @@ function BoxUI.showCard(C, res, sequence)
 	if target and target.AbsoluteSize.X > 0 then
 		local dest = target.AbsolutePosition + target.AbsoluteSize / 2 - overlay.AbsolutePosition
 		local side = math.min(target.AbsoluteSize.X, target.AbsoluteSize.Y)
-		local fly = TweenService:Create(card, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
+		local fly = TweenService:Create(card, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
 			Position = UDim2.fromOffset(dest.X, dest.Y), Size = UDim2.fromOffset(side, side), Rotation = -8,
 		})
 		fly:Play()

@@ -16,6 +16,8 @@ local S = {
 	City = require(Services:WaitForChild("CityService")),
 	Leaderboard = require(Services:WaitForChild("LeaderboardService")),
 	Drill = require(Services:WaitForChild("DrillService")),
+	Collect = require(Services:WaitForChild("CollectService")),
+	Practice = require(Services:WaitForChild("PracticeService")),
 }
 
 for _, service in S do

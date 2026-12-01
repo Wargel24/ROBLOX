@@ -52,7 +52,7 @@ Config.Boxes = {
 Config.MaxLevel = 4
 Config.LevelCopies = { 3, 4, 5 } -- [niveau actuel] = doubles à réunir pour passer au suivant
 Config.Pity = 30 -- Épique garantie toutes les 30 box sans Épique
--- RÉCOMPENSES QUOTIDIENNES (bouton DAYPASS, fenêtre des 7 jours) : on réclame une fois par jour (après
+-- RÉCOMPENSES QUOTIDIENNES (cadeau géant de la place, Map.Stalls.Daily ; fenêtre des 7 jours) : on réclame une fois par jour (après
 -- `cooldownHours`) ; manquer plus de `streakHours` depuis la dernière réclamation remet au jour 1.
 -- kind : "money" (`minutes` de revenus du musée, au moins `min`), "crate" (type de caisse, monde actuel),
 -- "research" / "permits" (`amount`). Jour 7 = gros lot, caché (« ??? ») tant qu'on n'y est pas.
@@ -61,7 +61,7 @@ Config.Daily = {
 	streakHours = 48,
 	rewards = {
 		-- jour 1 : tant que la foreuse 1 n'est pas débloquée, juste ce qu'il manque pour la payer (retour de l'auteur
-		-- 2026-12-01 : le DAYPASS apparaît à la fin du tutoriel avec de quoi s'offrir la première foreuse)
+		-- 2026-12-01 : à la fin du tutoriel, le tracé mène au cadeau, qui donne de quoi s'offrir la première foreuse)
 		{ kind = "money", minutes = 10, min = 120, drill = 1, title = "Money" },
 		{ kind = "crate", crate = "Rare", title = "Rare Crate" },
 		{ kind = "research", amount = 3, title = "+3 Research" },
@@ -72,6 +72,9 @@ Config.Daily = {
 	},
 }
 Config.CollectionBonus = 0.10 -- +10 % de revenus par collection complète
+-- INDEX : par monde et par rareté, les N premiers objets pas encore trouvés sont montrés (image + nom +
+-- « To Dig ») au lieu d'un « ? », pour donner envie (retour de l'auteur 2026-12-01)
+Config.IndexTeaser = 1
 
 -- FOUILLE -------------------------------------------------------------------
 Config.Dig = {
@@ -99,8 +102,12 @@ Config.Dig = {
 
 -- TUTORIEL (la boucle du jeu) : 0 creuser → 1 poser la caisse → 2 l'ouvrir → 3 poser l'objet →
 -- 4 acheter une compétence (Research) → 5 retourner au centre, stand Upgrades, acheter une amélioration →
--- 6 re-creuser → 7 terminé
-Config.TutorialDone = 7
+-- 6 aller jouer sur le canapé de la zone gaming (Go Practice, ajouté par l'auteur le 2026-12-01) →
+-- 7 prendre le cadeau DAYPASS de la place (Claim the Gift, ajouté par l'auteur le 2026-12-01 : le jour 1 donne
+-- de quoi payer la foreuse) → 8 acheter la 1re foreuse (Buy a Drill) → 9 re-creuser → 10 terminé
+Config.TutorialGift = 7
+Config.TutorialDrill = 8
+Config.TutorialDone = 10
 
 -- DÉPLACEMENT : sprint (Maj sur PC, bouton 🏃 sur téléphone), retour de l'auteur 2026-12-01
 Config.Move = { walkSpeed = 16, sprintSpeed = 30 }
@@ -114,7 +121,8 @@ Config.City = {
 	-- Teintes de peau des vendeurs des stands (CityService)
 	keeperSkins = { Color3.fromRGB(245, 205, 48), Color3.fromRGB(160, 110, 75), Color3.fromRGB(255, 210, 175) },
 	keeperScale = 1.4, -- le buste dépasse du comptoir (4 studs)
-	stallPanels = { Upgrades = "upgrades", Sell = "sell", BoxShop = "crates" }, -- id du stand → menu du client
+	-- id du stand → menu du client (Daily = le cadeau géant des récompenses quotidiennes, qui remplace le bouton DAYPASS)
+	stallPanels = { Upgrades = "upgrades", Sell = "sell", BoxShop = "crates", Daily = "daily" },
 }
 
 -- STAND CRATE SHOP : acheter, avec l'argent du jeu (jamais de Robux), une caisse déjà obtenue au moins une
@@ -158,6 +166,19 @@ Config.Museum = {
 	offlineRate = 0.5,
 }
 
+-- RÉCOLTE (demande de l'auteur 2026-12-01) : l'argent des visiteurs s'empile sur chaque trésor posé (étiquette
+-- « 💰 $X » au-dessus, « +$X/s » dessous) ; le joueur le ramasse en passant à moins de `radius` studs du trésor
+-- (même étage). Aimant (payé en dollars du jeu, un seul achat, gardé au prestige) : le corps du joueur attire
+-- l'argent de tous les trésors à moins de `magnetRadius` studs. Aimant géant (gamepass Robux, `giantGamepassId`,
+-- 0 = « Soon ») : tout l'étage du musée où se trouve le joueur.
+Config.Collect = {
+	radius = 7,
+	tick = 0.15, -- secondes entre deux vérifications côté serveur
+	magnetPrice = 5000,
+	magnetRadius = 22,
+	giantGamepassId = 0,
+}
+
 -- OBJETS POSÉS « échelle musée » : les proportions réelles sont gardées (un fauteuil reste plus grand qu'un téléphone),
 -- mais tout est agrandi (studsPerMeter) et chaque objet a une taille minimale selon sa rareté (index = rang 1..4),
 -- pour qu'on le reconnaisse depuis l'entrée du musée. maxSize : plus grande dimension maximale.
@@ -175,21 +196,81 @@ Config.Place = {
 	-- `why` : raison montrée au joueur quand il vise une de ces cases
 	reserved = {
 		{ x0 = -4, x1 = 4, z0 = -4, z1 = 4, why = "Keep the center free for visitors!" },
+		-- Entrée : la file d'attente entre par là (Config.Queue.door)
+		{ x0 = -4, x1 = 4, z0 = -32, z1 = -24, why = "Keep the door free for visitors!" },
 		{ x0 = -36, x1 = -24, z0 = 20, z1 = 32, why = "That's the elevator spot!" },
 	},
 	cooldown = 0.12, -- secondes entre deux poses
 }
 Config.Elevator = { x = -30, z = 26, size = 8, useRange = 14 }
 
+-- FILE D'ATTENTE devant le musée (demande de l'auteur 2026-12-01) : elle montre l'affluence. Les visiteurs
+-- entrent par la porte (`door`, case de la grille), visitent, puis repartent par la trappe du toit.
+-- Repère local du sol du musée (z < -30 = l'allée devant l'entrée). Serpentin de `lanes` rangées de `perLane`
+-- places, à droite de l'allée vu de la place ; la tête est à (headX, z0). Panneau des chiffres juste derrière.
+Config.Queue = {
+	maxPeople = 18,
+	perLane = 9,
+	spacing = 2.2,
+	headX = -10,
+	z0 = -33,
+	laneGap = 3.5,
+	door = { x = 0, z = -28 },
+	refill = 0.6, -- secondes entre deux arrivées dans la file
+}
+-- Longueur de la file pour `vpm` visiteurs par minute : 60/min = 5 personnes, +3 à chaque doublement
+function Config.QueueLength(vpm)
+	if not vpm or vpm <= 0 then
+		return 0
+	end
+	return math.clamp(math.floor(2 + 3 * math.log(vpm / 30, 2)), 1, Config.Queue.maxPeople)
+end
+-- Place n° i de la file (1 = tête) : x, z dans le repère du sol du musée
+function Config.QueueSlot(i)
+	local Q = Config.Queue
+	local lane, k = (i - 1) // Q.perLane, (i - 1) % Q.perLane
+	if lane % 2 == 1 then
+		k = Q.perLane - 1 - k
+	end
+	return Q.headX - k * Q.spacing, Q.z0 - lane * Q.laneGap
+end
+
+-- ZONE GAMING (à gauche du musée vu de la place, demande de l'auteur 2026-12-01, style « poste
+-- d'entraînement » de sa vidéo) : on s'assoit sur le canapé et on joue à la console ; chaque seconde
+-- donne des points de chance (« +3 🍀 »). Le bonus de chance = luckPerDouble × log2(1 + points / base) :
+-- 100 points = +8 %, 1 000 = +28 %, 100 000 = +80 %. La pastille jaune à côté améliore l'installation
+-- (argent du jeu) : chaque niveau donne plus de points par seconde. Points et installation sont gardés au prestige.
+Config.Practice = {
+	tick = 1,
+	luckPerDouble = 0.08,
+	base = 100,
+	ringRadius = 7, -- entrer dans le cercle en pointillés assoit le joueur sur son canapé
+	seatCooldown = 3, -- secondes après avoir sauté du canapé avant d'y être rassis
+	tiers = {
+		{ name = "Old TV", gain = 1, price = 0, couch = Color3.fromRGB(150, 96, 70), neon = Color3.fromRGB(255, 200, 120), screen = 5 },
+		{ name = "Flat Screen", gain = 3, price = 1000, couch = Color3.fromRGB(70, 110, 200), neon = Color3.fromRGB(80, 200, 255), screen = 6 },
+		{ name = "Gamer Couch", gain = 10, price = 1e5, couch = Color3.fromRGB(120, 60, 200), neon = Color3.fromRGB(200, 90, 255), screen = 7 },
+		{ name = "RGB Setup", gain = 30, price = 5e7, couch = Color3.fromRGB(30, 30, 40), neon = Color3.fromRGB(80, 255, 120), screen = 8 },
+		{ name = "Mega Screen", gain = 100, price = 2e10, couch = Color3.fromRGB(200, 40, 70), neon = Color3.fromRGB(255, 70, 110), screen = 10 },
+		{ name = "Golden Setup", gain = 300, price = 1e13, couch = Color3.fromRGB(235, 180, 40), neon = Color3.fromRGB(255, 230, 90), screen = 11 },
+	},
+}
+function Config.PracticeLuck(points)
+	local P = Config.Practice
+	return P.luckPerDouble * math.log(1 + math.max(0, points or 0) / P.base, 2)
+end
+
 -- BARRE D'OBJETS (touches 1 à 5 sur PC)
 Config.Hotbar = { slots = 5 }
 
 -- DÉPÔT DES BOX à l'arrière du musée (repère local de la zone BoxDeposit, en studs)
+-- 15 emplacements fixes (demande de l'auteur 2026-12-01) : 5 colonnes × 3 rangées. Quand le joueur tient
+-- une caisse, les emplacements libres s'affichent (cube blanc + invite E) ; la caisse se pose uniquement là.
+-- Les `max` premiers sont ouverts, Bigger Drop Zone ouvre les suivants (+2 par niveau, 3 niveaux → 15).
 Config.Deposit = {
-	grid = 6,
-	halfX = 30,
-	zRows = { -9, -3, 3, 9 },
-	max = 10, -- box posées en même temps
+	cols = { -24, -12, 0, 12, 24 },
+	zRows = { -8, 0, 8 },
+	max = 9, -- emplacements ouverts au départ (+ effet depositSlots)
 	range = 45, -- il faut être à moins de 45 studs de la zone pour y poser une box
 	tutorialTime = 3, -- la toute première box s'ouvre vite
 }
@@ -201,6 +282,7 @@ Config.Textures = {
 	floorTiles = "rbxassetid://82029956388365",
 	studs = "rbxassetid://91849705962209", -- tenons seuls (une image = 8 × 8 studs)
 	chevron = "rbxassetid://75145172583608", -- flèche du tapis roulant (le bas de l'image = sens de la marche)
+	guideArrow = "rbxassetid://120741704966536", -- chemin de guidage au sol (client, Guide) : gros chevron bleu clair à bord sombre
 	smoke = "rbxassetid://116763937076232", -- bouffée de fumée blanche floue (brouillard de l'arbre de recherche)
 	-- Fond de l'écran de fouille, par monde (id de Config.Regions) : sol des illustrations de l'auteur,
 	-- recadré par assets/textures/dig_bg/make_dig_bg.py
@@ -256,14 +338,14 @@ Config.Prestige = {
 	need = { 5e4, 2e12, 2e21, 2e24 },
 	needStep = 2e3,
 	incomeMult = 600,
+	visitorMult = 1.3, -- +30 % de visiteurs par prestige
+	research = 5,
+	permits = 1,
 }
 
 -- STAND UPGRADES (payé en argent) : effet multiplié à chaque niveau, prix = base × growth ^ niveau.
 -- Remis à zéro au prestige. `value` multiplie la valeur des objets, `visitors` le nombre de visiteurs.
 Config.UpgradeOrder = { "ticket", "flow" }
-	visitorMult = 1.3, -- +30 % de visiteurs par prestige
-	research = 5,
-	permits = 1,
 Config.Upgrades = {
 	-- +5 % par niveau pour les deux (retour de l'auteur 2026-12-01 : +10 % montait trop vite) ; « ticket » = id gardé (sauvegardes)
 	ticket = { name = "Money per Visitor", emoji = "💵", desc = "+5% money per visitor", value = 1.05, base = 12, growth = 5.5 },
@@ -446,7 +528,7 @@ Config.TreeSeries = {
 		costs = { 2, 3, 3, 4 }, parent = "boxes", start = { 8, 0 }, dir = { 1, 0 } },
 	{ id = "extra", tag = "+1", branch = "box", name = "Rich Deposit", emoji = "📦", desc = "+1 crate per dig", effect = { extraBoxes = 1 },
 		costs = { 4, 5, 6 }, parent = "boxes", start = { 7, 1 }, dir = { 0, 1 } },
-	{ id = "slots", tag = "+2", branch = "box", name = "Bigger Drop Zone", emoji = "🧱", desc = "+2 crate spots behind your museum", effect = { depositSlots = 2 },
+	{ id = "slots", tag = "+2", branch = "box", name = "Bigger Drop Zone", emoji = "🧱", desc = "+2 crate spots behind your museum (15 max)", effect = { depositSlots = 2 },
 		costs = { 2, 3, 4 }, parent = "boxes", start = { 7, -1 }, dir = { 0, -1 } },
 }
 
@@ -599,13 +681,51 @@ function Config.PlaceCellOk(x, z)
 	return Config.PlaceCellWhy(x, z) == nil
 end
 
--- Vrai si (x, z) est un emplacement de dépôt de box valide (repère local de BoxDeposit)
-function Config.DepositCellOk(x, z)
+-- Emplacements de dépôt des box, dans l'ordre où ils s'ouvrent : rangée du milieu d'abord, du centre
+-- vers les bords (repère local de BoxDeposit). Liste de { x, z }.
+function Config.DepositSlots()
 	local D = Config.Deposit
-	if type(x) ~= "number" or type(z) ~= "number" or x ~= x or z ~= z then
-		return false
+	if not D._slots then
+		local list = {}
+		for _, z in D.zRows do
+			for _, x in D.cols do
+				table.insert(list, { x = x, z = z })
+			end
+		end
+		table.sort(list, function(a, b)
+			local ra, rb = math.abs(a.z), math.abs(b.z)
+			if ra ~= rb then
+				return ra < rb
+			end
+			if math.abs(a.x) ~= math.abs(b.x) then
+				return math.abs(a.x) < math.abs(b.x)
+			end
+			if a.z ~= b.z then
+				return a.z < b.z
+			end
+			return a.x > b.x
+		end)
+		D._slots = list
 	end
-	return x % D.grid == 0 and math.abs(x) <= D.halfX and table.find(D.zRows, z) ~= nil
+	return D._slots
+end
+
+-- Numéro (1..15) de l'emplacement (x, z), sinon nil
+function Config.DepositSlotIndex(x, z)
+	if type(x) ~= "number" or type(z) ~= "number" or x ~= x or z ~= z then
+		return nil
+	end
+	for i, s in Config.DepositSlots() do
+		if s.x == x and s.z == z then
+			return i
+		end
+	end
+	return nil
+end
+
+-- Vrai si (x, z) est un emplacement de dépôt de box (ouvert ou non)
+function Config.DepositCellOk(x, z)
+	return Config.DepositSlotIndex(x, z) ~= nil
 end
 
 -- Prix du prochain ouvrier : `owned` ouvriers déjà achetés, `bestRegion` = meilleur monde débloqué

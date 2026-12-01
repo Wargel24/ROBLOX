@@ -42,6 +42,18 @@ def chevrons(size):
         d.line(pts, fill=(255, 255, 255, 235), width=t, joint="curve")
     return img.resize((size, size), Image.LANCZOS)
 
+def guide_arrow(size):
+    """Flèche du chemin de guidage au sol (client, module Guide) : gros chevron bleu clair à bord sombre,
+    lisible sur le sable comme sur l'herbe ; pointe vers le haut de l'image, retournée à l'enregistrement
+    (même convention que la flèche du tapis : le bas de l'image = sens de la marche)."""
+    W = size * S
+    img = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    pts = [(W * 0.1, W * 0.72), (W * 0.5, W * 0.3), (W * 0.9, W * 0.72)]
+    d.line(pts, fill=(10, 40, 70, 255), width=int(W * 0.3), joint="curve")
+    d.line(pts, fill=(80, 230, 255, 255), width=int(W * 0.19), joint="curve")
+    return img.resize((size, size), Image.LANCZOS)
+
 def smoke(size, seed=7):
     """Bouffée de fumée blanche à bords très doux (teintée en noir/gris dans le jeu) : arbre de recherche."""
     rnd = random.Random(seed)
@@ -105,3 +117,4 @@ studs(512, 8, True).save(out + "/studs_checker.png")
 studs(256, 4, False).save(out + "/studs.png")
 # Sur la face du dessus d'un segment du tapis, le bas de l'image = sens de la marche : on retourne
 chevrons(256).transpose(Image.FLIP_TOP_BOTTOM).save(out + "/chevron.png")
+guide_arrow(256).transpose(Image.FLIP_TOP_BOTTOM).save(out + "/guide_arrow.png")

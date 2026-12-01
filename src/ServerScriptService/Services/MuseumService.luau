@@ -3,7 +3,8 @@
 	- objets posés librement au sol (pas de socle), à chaque étage, tournés par quarts de tour ;
 	- étages gagnés par la renaissance + ascenseur dans le coin arrière gauche ;
 	- box déposées à l'arrière du musée (minuteur affiché au-dessus) ;
-	- petits visiteurs qui sortent du bloc central, paient devant chaque objet puis y retournent ;
+	- petits visiteurs qui sortent du bloc central, paient devant chaque objet (l'argent s'empile sur
+	  l'objet, CollectService le fait ramasser) puis y retournent ;
 	- bulles d'envie, likes, barre de téléportation.
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,6 +23,9 @@ local plotsFolder = workspace:WaitForChild("Plots")
 local playerPlot = {}
 local boosts = {}
 local visitorsByPlot = {}
+local queues = {} -- [plot] = { modèles de la file d'attente, [1] = tête }
+local queueLast = {} -- [plot] = os.clock() de la dernière arrivée dans la file
+local clearQueue, updateQueueSign -- (définies avec la file d'attente, plus bas)
 local accum = {}
 local liked = {}
 local lastTeleport = {}
@@ -338,6 +342,7 @@ local function renderDeposits(plot, data)
 			m:SetAttribute("Uid", uid)
 			m:SetAttribute("PlotIndex", plot:GetAttribute("PlotIndex"))
 			m:SetAttribute("ReadyAt", d.at)
+			m:SetAttribute("Kind", d.k) -- (icône de la caisse dans la pop-up « Crate Ready! » du client)
 			m:PivotTo(zone.CFrame * CFrame.new(d.x, zone.Size.Y / 2, d.z))
 			local body = m.PrimaryPart
 			local cd = Instance.new("ClickDetector")
@@ -425,6 +430,7 @@ function Museum.Assign(player)
 			plot.Sign.SurfaceGui.Title.Text = player.DisplayName .. "'s"
 			playerPlot[player] = plot
 			visitorsByPlot[plot] = {}
+			queues[plot] = {}
 			accum[player] = 0
 			return plot
 		end
@@ -466,6 +472,53 @@ function Museum.TeleportTarget(player, where)
 		return S.City.DigTarget()
 	elseif where == "shops" then
 		return S.City.ShopsTarget()
+	elseif where == "drill" or where == "crates" then
+		-- Pop-ups « New Drill! » / « Crate Ready! » (client) : à côté de la foreuse à débloquer ou devant
+		-- la première caisse prête, à l'arrière de SON musée. Le serveur choisit l'endroit.
+		local plot = playerPlot[player]
+		local data = S.Data.Get(player)
+		local back = plot and plot:FindFirstChild("Backroom")
+		local floor = plot and plot:FindFirstChild("Floor")
+		if not (back and floor and data) then
+			return nil
+		end
+		local spot, look
+		if where == "drill" then
+			local slots = back:FindFirstChild("DrillSlots")
+			for i = 1, Config.Drills.count do
+				if not data.drills[tostring(i)] then
+					local slot = slots and slots:FindFirstChild("D" .. i)
+					local rig = slot and slot:FindFirstChild("Rig")
+					local ps = rig and rig:FindFirstChild("PromptSpot")
+					local sign = rig and rig:FindFirstChild("Sign")
+					if ps and sign then
+						spot = Vector3.new(ps.Position.X, slot.Position.Y + slot.Size.Y / 2, ps.Position.Z)
+						look = sign.Position
+					end
+					break
+				end
+			end
+		else
+			local deps = back:FindFirstChild("Deposits")
+			local zone = back:FindFirstChild("BoxDeposit")
+			local best
+			for _, m in deps and deps:GetChildren() or {} do
+				if m:IsA("Model") and (best == nil or (m:GetAttribute("Ready") and not best:GetAttribute("Ready"))) then
+					best = m
+				end
+			end
+			if best and zone then
+				local p = best:GetPivot().Position
+				local dir = (floor.Position - p) * Vector3.new(1, 0, 1)
+				dir = dir.Magnitude > 0 and dir.Unit or Vector3.new(0, 0, -1)
+				spot = Vector3.new(p.X, zone.Position.Y + zone.Size.Y / 2, p.Z) + dir * 6
+				look = p
+			end
+		end
+		if not spot then
+			return nil
+		end
+		return CFrame.lookAt(spot, Vector3.new(look.X, spot.Y, look.Z))
 	end
 	return nil
 end
@@ -478,6 +531,8 @@ function Museum.Release(player)
 		end
 		visitorsByPlot[plot] = nil
 		plot.Visitors:ClearAllChildren()
+		clearQueue(plot)
+		updateQueueSign(player, plot, nil)
 		plot:SetAttribute("OwnerUserId", 0)
 		plot:SetAttribute("OwnerName", "")
 		plot:SetAttribute("Likes", 0)
@@ -571,6 +626,8 @@ local function popMoney(part, amount)
 	Debris:AddItem(bb, 1.3)
 end
 
+-- Le visiteur paie le trésor : l'argent s'empile dessus (p.bank) jusqu'à ce que le joueur vienne le
+-- ramasser (CollectService)
 local function payAt(player, uid)
 	local data = S.Data.Get(player)
 	local p = data and data.placed[uid]
@@ -578,8 +635,8 @@ local function payAt(player, uid)
 		return 0
 	end
 	local amount = S.Progression.ArtifactValue(data, p.id) * Museum.GetBoost(player)
-	S.Progression.Earn(data, amount)
-	S.Progression.MarkDirty(player)
+	p.bank = (p.bank or 0) + amount
+	S.Progression.MarkDirty(player) -- (total à ramasser dans l'état : tracé du tutoriel)
 	return amount
 end
 
@@ -796,8 +853,139 @@ local function setWish(visitor, id)
 	bb.Parent = visitor.Body
 end
 
--- Un visiteur tombe du plafond (rez-de-chaussée), regarde jusqu'à 4 objets du rez-de-chaussée,
--- revient à son point de chute et remonte d'un bond. Les objets des étages paient aussi, sans visite affichée.
+-- FILE D'ATTENTE devant le musée (Config.Queue, demande de l'auteur 2026-12-01) : sa longueur montre
+-- l'affluence (Config.QueueLength des visiteurs/min). Les visiteurs affichés sortent de la tête de la file.
+local QUEUE_SPEED = 6
+
+local function floorPoint(plot, x, z)
+	return Museum.FloorCFrame(plot, 0, x, z).Position + Vector3.new(0, BODY_HALF, 0)
+end
+
+-- Place n° i de la file, tournée vers la place de devant (la tête regarde la porte)
+local function queueCFrame(plot, i)
+	local x, z = Config.QueueSlot(i)
+	local here = floorPoint(plot, x, z)
+	local ax, az
+	if i > 1 then
+		ax, az = Config.QueueSlot(i - 1)
+	else
+		ax, az = Config.Queue.door.x, Config.Queue.door.z
+	end
+	local ahead = floorPoint(plot, ax, az)
+	return CFrame.lookAt(here, Vector3.new(ahead.X, here.Y, ahead.Z))
+end
+
+-- Déplacement sans attendre (la file avance pendant que le reste continue)
+local function glideTo(body, cf, speed)
+	local dist = (cf.Position - body.Position).Magnitude
+	if dist < 0.05 then
+		body.CFrame = cf
+		return
+	end
+	local dir = (cf.Position - body.Position) * Vector3.new(1, 0, 1)
+	if dir.Magnitude > 0.05 then
+		body.CFrame = CFrame.lookAt(body.Position, body.Position + dir.Unit)
+	end
+	TweenService:Create(body, TweenInfo.new(dist / speed, Enum.EasingStyle.Linear), { CFrame = cf }):Play()
+end
+
+-- Tout le monde avance d'une place
+local function shiftQueue(plot)
+	for i, m in queues[plot] or {} do
+		if m.Parent then
+			glideTo(m.Body, queueCFrame(plot, i), QUEUE_SPEED)
+		end
+	end
+end
+
+-- Ajoute / retire une personne au bout de la file pour coller à l'affluence voulue
+local function updateQueue(player, plot, data)
+	local q = queues[plot]
+	local folder = plot:FindFirstChild("Queue")
+	if not q or not folder then
+		return
+	end
+	local vpm = next(data.placed) ~= nil and 60 / S.Progression.VisitorInterval(data) or 0
+	local want = Config.QueueLength(vpm)
+	local now = os.clock()
+	if #q < want and now - (queueLast[plot] or 0) >= Config.Queue.refill then
+		queueLast[plot] = now
+		-- arrive de la place (bord du terrain), passe devant la file et prend la dernière place
+		local i = #q + 1
+		local slot = queueCFrame(plot, i)
+		local sx = Config.Queue.headX + 3
+		local v = makeVisitor()
+		local click = v.Body:FindFirstChild("VisitorClick")
+		if click then
+			click:Destroy() -- (dans la file, il n'a pas encore d'envie)
+		end
+		local start = floorPoint(plot, sx, -45)
+		v.Body.CFrame = CFrame.new(start)
+		v.Head.CFrame = v.Body.CFrame * CFrame.new(0, BODY_HALF + 0.38, 0)
+		v.Name = "Waiting"
+		v.Parent = folder
+		table.insert(q, v)
+		task.spawn(function()
+			local _, z = Config.QueueSlot(i)
+			walkTo(v.Body, floorPoint(plot, sx, z), QUEUE_SPEED)
+			if v.Parent and v.Parent == folder then
+				local pos = table.find(q, v)
+				if pos then
+					glideTo(v.Body, queueCFrame(plot, pos), QUEUE_SPEED)
+				end
+			end
+		end)
+	elseif #q > want then
+		-- moins d'affluence : le dernier s'en va vers la place
+		local v = table.remove(q)
+		v.Name = "Leaving"
+		task.spawn(function()
+			walkTo(v.Body, floorPoint(plot, Config.Queue.headX + 3, -45), QUEUE_SPEED)
+			v:Destroy()
+		end)
+	end
+end
+
+function clearQueue(plot)
+	for _, m in queues[plot] or {} do
+		m:Destroy()
+	end
+	queues[plot] = nil
+	queueLast[plot] = nil
+	local folder = plot:FindFirstChild("Queue")
+	for _, m in folder and folder:GetChildren() or {} do
+		if m:IsA("Model") then
+			m:Destroy()
+		end
+	end
+end
+
+-- Panneau derrière la file : visiteurs/min, argent en plus par visiteur, argent par seconde
+function updateQueueSign(player, plot, data)
+	local board = plot:FindFirstChild("Queue") and plot.Queue:FindFirstChild("QueueSign")
+	local rows = board and board:FindFirstChild("SurfaceGui") and board.SurfaceGui:FindFirstChild("Rows")
+	if not rows then
+		return
+	end
+	local vpm, bonus, income = 0, "+0%", 0
+	if data then
+		vpm = next(data.placed) ~= nil and 60 / S.Progression.VisitorInterval(data) or 0
+		local boost = Museum.GetBoost(player)
+		local mult = S.Progression.IncomeMultiplier(data) * boost
+		-- « +35% » ; au-delà de × 10 (prestiges), « x600 » se lit mieux qu'un pourcentage géant
+		bonus = mult < 10 and ("+%d%%"):format(math.floor((mult - 1) * 100 + 0.5)) or ("x" .. Config.Format(mult))
+		if boost > 1 then
+			bonus ..= " ⚡"
+		end
+		income = S.Progression.IncomePerSecond(data) * boost
+	end
+	rows.Visitors.Value.Text = (vpm >= 10 and Config.Format(math.floor(vpm)) or (("%.1f"):format(vpm):gsub("%.0$", ""))) .. "/min"
+	rows.Bonus.Value.Text = bonus
+	rows.Income.Value.Text = "$" .. Config.Format(income) .. "/s"
+end
+
+-- Un visiteur sort de la tête de la file, entre par la porte, regarde jusqu'à 4 objets du rez-de-chaussée,
+-- puis va sous la trappe du plafond et repart par le toit. Les objets des étages paient aussi, sans visite affichée.
 local function spawnVisitor(player, plot)
 	local data = S.Data.Get(player)
 	if not data then
@@ -829,25 +1017,42 @@ local function spawnVisitor(player, plot)
 		local j = rng:NextInteger(1, i)
 		ground[i], ground[j] = ground[j], ground[i]
 	end
-	-- Le visiteur tombe de la trappe du plafond, visite, puis revient sous la trappe et y remonte
+	-- Le visiteur sort de la tête de la file (ou de l'allée si elle est vide), entre par la porte, visite,
+	-- puis va sous la trappe et remonte par le toit
 	local top = Museum.FloorCFrame(plot, 0, 0, 0)
 	local ceiling = (plot:GetAttribute("StoryHeight") or 16) - 1.5
-	local drop = Museum.FloorCFrame(plot, 0, HATCH_X, HATCH_Z) * CFrame.new(0, BODY_HALF, 0)
-	local center = drop.Position
-	local v = makeVisitor()
-	local facing = rng:NextNumber(0, math.pi * 2)
-	v.Body.CFrame = CFrame.new(center + Vector3.new(0, ceiling, 0)) * CFrame.Angles(0, facing, 0)
-	v.Head.CFrame = v.Body.CFrame * CFrame.new(0, BODY_HALF + 0.38, 0)
+	local center = (Museum.FloorCFrame(plot, 0, HATCH_X, HATCH_Z) * CFrame.new(0, BODY_HALF, 0)).Position
+	local q = queues[plot]
+	local v
+	if q and #q > 0 then
+		v = table.remove(q, 1)
+		shiftQueue(plot)
+		if not v.Body:FindFirstChild("VisitorClick") then
+			local cd = Instance.new("ClickDetector")
+			cd.Name = "VisitorClick"
+			cd.MaxActivationDistance = 400
+			cd.Parent = v.Body
+		end
+	else
+		v = makeVisitor()
+		v.Body.CFrame = queueCFrame(plot, 1)
+		v.Head.CFrame = v.Body.CFrame * CFrame.new(0, BODY_HALF + 0.38, 0)
+	end
+	v.Name = "Visitor"
 	v.Parent = plot.Visitors
 	table.insert(list, v)
 
 	task.spawn(function()
-		-- Chute avec rebond
-		tweenTo(v.Body, CFrame.new(center) * CFrame.Angles(0, facing, 0), 0.9, Enum.EasingStyle.Bounce)
 		local y = top.Position.Y + BODY_HALF
 		local speed = Config.Museum.visitorSpeed
+		local door = Config.Queue.door
+		-- devant la porte, puis la case de la porte
+		walkTo(v.Body, floorPoint(plot, door.x, door.z - 4), speed)
+		if v.Parent then
+			walkTo(v.Body, floorPoint(plot, door.x, door.z), speed)
+		end
 		local hatch = Vector2.new(HATCH_X, HATCH_Z)
-		local here = hatch
+		local here = Vector2.new(door.x, door.z)
 		-- suit un chemin de cases (repère local du sol), un peu au hasard au milieu du trajet
 		local function walkPath(path)
 			for n = 2, #path do
@@ -938,6 +1143,22 @@ function Museum.Start()
 		end
 	end)
 
+	-- File d'attente : elle grandit ou raccourcit avec l'affluence
+	task.spawn(function()
+		while true do
+			task.wait(0.3)
+			for player, plot in playerPlot do
+				local data = S.Data.Get(player)
+				if data then
+					local ok, err = pcall(updateQueue, player, plot, data)
+					if not ok then
+						warn("[MuseumService] file d'attente : " .. tostring(err))
+					end
+				end
+			end
+		end
+	end)
+
 	-- Minuteurs des box déposées (texte au-dessus de chaque box)
 	task.spawn(function()
 		while true do
@@ -945,6 +1166,7 @@ function Museum.Start()
 			for player, plot in playerPlot do
 				local data = S.Data.Get(player)
 				updateRates(plot, data) -- recherche, collections, prestige changent le revenu
+				updateQueueSign(player, plot, data)
 				local folder = plot.Backroom:FindFirstChild("Deposits")
 				if data and folder then
 					for _, m in folder:GetChildren() do
@@ -1098,6 +1320,9 @@ function Museum.Start()
 			return false
 		end
 		data.placed[uid] = nil
+		if (p.bank or 0) > 0 then
+			S.Progression.Earn(data, p.bank) -- l'argent empilé sur le trésor n'est pas perdu
+		end
 		table.insert(data.inventory, p.id)
 		S.Progression.HotbarAdd(data, "i:" .. p.id)
 		Museum.Refresh(player)

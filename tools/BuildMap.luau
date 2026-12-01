@@ -117,13 +117,13 @@ remotes.Name = "Remotes"
 for _, n in {
 	"StartDig", "BuyNode", "BuyWorker", "UnlockRegion", "SelectRegion", "Prestige", "ServeVisitor", "Teleport",
 	"PlaceItem", "StoreItem", "SetHotbar", "DropBox", "OpenDeposit", "Elevator", "BuyUpgrade", "ClaimDaily",
-	"SellItems", "BuyCrate",
+	"SellItems", "BuyCrate", "BuyMagnet",
 } do
 	local r = Instance.new("RemoteFunction")
 	r.Name = n
 	r.Parent = remotes
 end
-for _, n in { "DigHit", "EndDig", "DigUpdate", "DigEnded", "State", "Notify", "MarkSeen" } do
+for _, n in { "DigHit", "EndDig", "DigUpdate", "DigEnded", "State", "Notify", "MarkSeen", "Collected" } do
 	local r = Instance.new("RemoteEvent")
 	r.Name = n
 	r.Parent = remotes
@@ -235,57 +235,31 @@ local function model(name, parent)
 	return m
 end
 
--- Squelette de dinosaure géant sur son socle (os en blocs)
-local function dino(cf, parent)
-	local m = model("DinoSkeleton", parent)
-	local function L(x, y, z)
-		return cf * CFrame.new(x, y, z)
+-- Cadeau géant (récompenses quotidiennes) : remplace le dinosaure et le bouton DAYPASS (retour de
+-- l'auteur 2026-12-01). Rangé dans Map.Stalls comme un stand : CityService pose l'anneau au sol devant
+-- (menu « daily ») et le vendeur debout sur le cadeau ; le client montre un « ! » quand c'est prêt.
+-- Repère : -Z = vers le centre de la place.
+local function giftStand(cf, parent)
+	local m = model("Daily", parent)
+	m:SetAttribute("Stall", "Daily")
+	m:SetAttribute("KeeperColor", Color3.fromRGB(40, 140, 255)) -- haut bleu : ressort sur le rouge et l'or du cadeau
+	local RED, GOLD = Color3.fromRGB(225, 45, 60), Color3.fromRGB(255, 200, 30)
+	local S, H = 11, 7
+	local box = brick({ Name = "Gift", Size = Vector3.new(S, H, S), CFrame = cf * CFrame.new(0, GROUND + H / 2, 0), Color = RED, Parent = m })
+	-- Couvercle qui déborde un peu
+	brick({ Name = "Lid", Size = Vector3.new(S + 1, 1.4, S + 1), CFrame = cf * CFrame.new(0, GROUND + H + 0.7, 0), Color = RED:Lerp(Color3.new(1, 1, 1), 0.08), Parent = m })
+	-- Rubans en croix (sur les 4 faces et le couvercle)
+	for _, rot in { 0, 90 } do
+		local r = cf * CFrame.Angles(0, math.rad(rot), 0)
+		P({ Name = "Ribbon", Size = Vector3.new(2, H + 1.5, S + 1.3), CFrame = r * CFrame.new(0, GROUND + (H + 1.5) / 2, 0), Color = GOLD, CanCollide = false, Parent = m })
 	end
-	brick({ Name = "Plinth", Size = Vector3.new(30, 1.5, 12), CFrame = L(0, GROUND + 0.75, 0), Color = COL.stoneDark, Parent = m })
-	local function bone(name, size, c)
-		P({ Name = name, Size = size, CFrame = c, Color = COL.bone, Parent = m })
+	-- Nœud derrière le vendeur : deux boucles penchées + le centre
+	for _, side in { -1, 1 } do
+		P({ Name = "Bow", Size = Vector3.new(3.2, 2.2, 1), CFrame = cf * CFrame.new(side * 1.7, GROUND + H + 2.4, 3.6) * CFrame.Angles(0, 0, math.rad(side * -25)), Color = GOLD, Parent = m })
 	end
-	-- Pattes
-	for _, z in { -2.2, 2.2 } do
-		bone("Leg", Vector3.new(1.4, 7, 1.4), L(-2, GROUND + 5, z) * CFrame.Angles(0, 0, math.rad(-12)))
-		bone("Shin", Vector3.new(1.2, 6, 1.2), L(-1.2, GROUND + 4.5, z) * CFrame.Angles(0, 0, math.rad(20)))
-		bone("Foot", Vector3.new(3, 0.8, 1.6), L(0, GROUND + 1.9, z))
-	end
-	-- Colonne vertébrale (du cou à la queue) + côtes
-	local spine = { { 7, 13.5, 0.9 }, { 5, 12.6, 1.1 }, { 3, 11.6, 1.3 }, { 1, 11, 1.4 }, { -1, 10.8, 1.4 }, { -3, 10.6, 1.3 },
-		{ -5, 10, 1.2 }, { -7, 9.2, 1.1 }, { -9, 8.2, 1 }, { -11, 7, 0.9 }, { -13, 5.8, 0.8 }, { -14.5, 4.8, 0.7 } }
-	for i, s in spine do
-		bone("Vertebra" .. i, Vector3.new(1.8, s[3] + 0.4, s[3] + 0.4), L(s[1], GROUND + s[2], 0))
-	end
-	for i, x in { 3, 1, -1, -3, -5 } do
-		for _, z in { -1, 1 } do
-			bone("Rib" .. i, Vector3.new(0.6, 4.2 - i * 0.3, 0.6), L(x, GROUND + 9 - i * 0.1, z * 1.6) * CFrame.Angles(math.rad(-z * 18), 0, 0))
-		end
-	end
-	-- Crâne + mâchoire + dents
-	bone("Skull", Vector3.new(5, 3, 3), L(10, GROUND + 15, 0))
-	bone("Jaw", Vector3.new(4.4, 1, 2.6), L(10.4, GROUND + 13, 0) * CFrame.Angles(0, 0, math.rad(-12)))
-	for i = 0, 3 do
-		bone("Tooth", Vector3.new(0.4, 0.7, 0.4), L(9 + i, GROUND + 13.4, 1))
-	end
-	P({ Name = "Eye", Size = Vector3.new(1.1, 1.1, 3.1), CFrame = L(10.8, GROUND + 15.4, 0), Color = Color3.fromRGB(40, 40, 50), Parent = m })
-	-- Petits bras
-	for _, z in { -1.6, 1.6 } do
-		bone("Arm", Vector3.new(0.5, 2.4, 0.5), L(5.5, GROUND + 10.8, z) * CFrame.Angles(0, 0, math.rad(40)))
-	end
-	local plate = P({ Name = "Plate", Size = Vector3.new(8, 2, 0.4), CFrame = L(0, GROUND + 1.5, -6.2), Color = COL.sign, Parent = m })
-	local sg = Instance.new("SurfaceGui")
-	sg.Face = Enum.NormalId.Front
-	sg.LightInfluence = 0
-	sg.Parent = plate
-	local t = Instance.new("TextLabel")
-	t.Size = UDim2.fromScale(1, 1)
-	t.BackgroundTransparency = 1
-	t.Font = Enum.Font.FredokaOne
-	t.TextScaled = true
-	t.TextColor3 = Color3.fromRGB(255, 220, 90)
-	t.Text = "T-REX · 66 million years"
-	t.Parent = sg
+	P({ Name = "Knot", Size = Vector3.new(1.4, 1.4, 1.4), CFrame = cf * CFrame.new(0, GROUND + H + 1.9, 3.6), Color = GOLD, Parent = m })
+	billboard(marker("SignAnchor", cf * CFrame.new(0, GROUND + H + 13, 0), m), "🎁 DAYPASS", 16, 4, 0, GOLD, 300)
+	m.PrimaryPart = box
 	return m
 end
 
@@ -397,6 +371,11 @@ do
 			if along > CITY.sidewalkRadius - size and along < CITY.sidewalkRadius + CITY.plotD + size and side < CITY.plotW / 2 + size then
 				return true
 			end
+			-- partie gauche (zone gaming + labo) : côté +X du terrain, jusqu'à plotW / 2 + 26
+			local sx = r * math.sin(-d)
+			if along > CITY.sidewalkRadius + 8 - size and along < CITY.sidewalkRadius + CITY.yardD + CITY.hallD + 6 + size and sx > 0 and sx < CITY.plotW / 2 + 26 + size then
+				return true
+			end
 		end
 		return false
 	end
@@ -422,6 +401,213 @@ do
 end
 task.wait()
 
+-- MONTAGNES : anneau de plateaux rocheux à strates colorées (style « mesa »), sortis de la mer
+-- autour de l'île, pour un sentiment de vallée fermée (demandes de l'auteur, 2026-12-01 : « encore plus
+-- imposant », on ne doit pas voir le fond bleu entre les montagnes, cactus et arbres).
+-- Les strates dépendent de l'altitude seule : les bandes se suivent d'une montagne à l'autre.
+-- 3 rangées : avant (r ≈ 430, en gradins, pied de sable rouge à cactus), arrière (r ≈ 530, haute),
+-- et un rempart continu (r ≈ 640, segments qui se chevauchent) qui ferme tout l'horizon.
+do
+	local mountains = Instance.new("Folder")
+	mountains.Name = "Mountains"
+	mountains.Parent = map
+	local STRATA = {
+		Color3.fromRGB(214, 112, 52), -- orange
+		Color3.fromRGB(236, 212, 178), -- crème
+		Color3.fromRGB(184, 64, 46), -- rouge
+		Color3.fromRGB(230, 168, 56), -- ocre jaune
+		Color3.fromRGB(204, 138, 106), -- terre cuite claire
+		Color3.fromRGB(126, 78, 52), -- brun
+		Color3.fromRGB(236, 212, 178), -- crème
+		Color3.fromRGB(214, 112, 52), -- orange
+		Color3.fromRGB(222, 150, 140), -- rose
+		Color3.fromRGB(164, 126, 120), -- gris mauve
+	}
+	local STRATA_H = { 10, 4, 8, 3, 7, 6, 3, 11, 4, 7 }
+	local BASE_Y = GROUND - 5 -- sous la surface de la mer
+	-- Bandes [bas, haut, couleur] jusqu'à 400 studs, communes à toutes les montagnes
+	local bands = {}
+	do
+		local y, i = BASE_Y, 0
+		while y < 400 do
+			local k = i % #STRATA + 1
+			bands[#bands + 1] = { y, y + STRATA_H[k], STRATA[k] }
+			y += STRATA_H[k]
+			i += 1
+		end
+	end
+	local DRY_GRASS = Color3.fromRGB(128, 150, 64)
+	local SHRUB = Color3.fromRGB(70, 118, 44)
+	local RED_SAND = Color3.fromRGB(198, 108, 62)
+	local CACTUS = Color3.fromRGB(78, 150, 62)
+	local BARK = Color3.fromRGB(112, 96, 86)
+	local CANOPY = Color3.fromRGB(104, 150, 46)
+	local rng = Random.new(2026)
+
+	-- Cactus en blocs : tronc + 0 à 2 bras coudés (cf = pied du cactus)
+	local function cactus(cf, h, parent)
+		local m = Instance.new("Model")
+		m.Name = "Cactus"
+		local c = tint(CACTUS, 0.08)
+		P({ Name = "Trunk", Size = Vector3.new(2.6, h, 2.6), CFrame = cf * CFrame.new(0, h / 2, 0), Color = c, Material = Enum.Material.Grass, Parent = m })
+		P({ Name = "Tip", Size = Vector3.new(1.8, 0.8, 1.8), CFrame = cf * CFrame.new(0, h + 0.4, 0), Color = c, Material = Enum.Material.Grass, Parent = m })
+		for _, side in { -1, 1 } do
+			if rng:NextNumber() < 0.7 then
+				local y = rng:NextNumber(h * 0.35, h * 0.6)
+				local up = rng:NextNumber(3, h * 0.45)
+				P({ Name = "Arm", Size = Vector3.new(3, 1.8, 1.8), CFrame = cf * CFrame.new(side * 2.6, y, 0), Color = c, Material = Enum.Material.Grass, Parent = m })
+				P({ Name = "Arm", Size = Vector3.new(1.8, up, 1.8), CFrame = cf * CFrame.new(side * 3.6, y + up / 2 - 0.9, 0), Color = c, Material = Enum.Material.Grass, Parent = m })
+			end
+		end
+		m.Parent = parent
+	end
+
+	-- Arbre de savane (acacia) : tronc penché, branche, couronne plate à deux étages
+	local function acacia(cf, s, parent)
+		local m = Instance.new("Model")
+		m.Name = "Acacia"
+		local lean = rng:NextNumber(-1, 1) * 2.5 * s
+		P({ Name = "Trunk", Size = Vector3.new(1.6 * s, 6 * s, 1.6 * s), CFrame = cf * CFrame.new(lean / 2, 3 * s, 0) * CFrame.Angles(0, 0, math.atan2(-lean, 6 * s)), Color = BARK, Material = Enum.Material.Wood, Parent = m })
+		P({ Name = "Trunk", Size = Vector3.new(1.4 * s, 3 * s, 1.4 * s), CFrame = cf * CFrame.new(lean, 7.2 * s, 0), Color = BARK, Material = Enum.Material.Wood, Parent = m })
+		local c = tint(CANOPY, 0.08)
+		P({ Name = "Canopy", Size = Vector3.new(14 * s, 2 * s, 12 * s), CFrame = cf * CFrame.new(lean, 9.4 * s, 0), Color = c, Material = Enum.Material.Grass, Parent = m })
+		P({ Name = "Canopy", Size = Vector3.new(8 * s, 1.6 * s, 7 * s), CFrame = cf * CFrame.new(lean + rng:NextNumber(-2, 2) * s, 11.2 * s, rng:NextNumber(-1.5, 1.5) * s), Color = tint(c, 0.06), Material = Enum.Material.Grass, Parent = m })
+		m.Parent = parent
+	end
+
+	-- Une butte : bandes empilées, qui rentrent par endroits (gradins décalés d'un côté à l'autre).
+	-- `far` : sans ombre (rangées lointaines) ; `trees` : acacias et cactus sur le sommet
+	local function butte(cf, w, d, h, stepChance, parent, far, trees)
+		local x0, x1, z0, z1 = -w / 2, w / 2, -d / 2, d / 2
+		local top = BASE_Y + h
+		for _, b in bands do
+			if b[1] >= top then
+				break
+			end
+			local y1 = math.min(b[2], top)
+			if b[1] > BASE_Y + 6 and rng:NextNumber() < stepChance then
+				x0 += rng:NextNumber(0, 7)
+				x1 -= rng:NextNumber(0, 7)
+				z0 += rng:NextNumber(0, 7)
+				z1 -= rng:NextNumber(0, 7)
+				if x1 - x0 < 16 or z1 - z0 < 16 then
+					top = b[1] -- trop étroit : le sommet s'arrête là
+					break
+				end
+			end
+			P({
+				Name = "Strata", Size = Vector3.new(x1 - x0, y1 - b[1], z1 - z0),
+				CFrame = cf * CFrame.new((x0 + x1) / 2, (b[1] + y1) / 2, (z0 + z1) / 2),
+				Color = tint(b[3], 0.04), Material = Enum.Material.Sandstone, CastShadow = not far, Parent = parent,
+			})
+		end
+		-- Sommet plat d'herbe sèche avec buissons, et acacias / cactus sur les rangées proches
+		P({
+			Name = "Top", Size = Vector3.new(x1 - x0, 1, z1 - z0), CFrame = cf * CFrame.new((x0 + x1) / 2, top + 0.5, (z0 + z1) / 2),
+			Color = tint(DRY_GRASS, 0.06), Material = Enum.Material.Grass, CastShadow = not far, Parent = parent,
+		})
+		local function spot(margin)
+			return cf * CFrame.new(rng:NextNumber(x0 + margin, x1 - margin), top + 1, rng:NextNumber(z0 + margin, z1 - margin)) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0)
+		end
+		for _ = 1, rng:NextInteger(far and 0 or 1, 3) do
+			local s = rng:NextNumber(3, 6)
+			P({
+				Name = "Shrub", Size = Vector3.new(s, s * 0.7, s), CFrame = spot(s) * CFrame.new(0, s * 0.35, 0),
+				Color = tint(SHRUB, 0.1), Material = Enum.Material.Grass, CanCollide = false, CastShadow = not far, Parent = parent,
+			})
+		end
+		if trees then
+			for _ = 1, rng:NextInteger(1, 3) do
+				local s = rng:NextNumber(1.1, 1.6)
+				if (x1 - x0) > 16 * s and (z1 - z0) > 14 * s then
+					acacia(spot(8 * s), s, parent)
+				end
+			end
+			for _ = 1, rng:NextInteger(0, 2) do
+				cactus(spot(4), rng:NextNumber(7, 13), parent)
+			end
+		end
+	end
+
+	-- Massif : plusieurs buttes serrées, face au centre (repère local : -Z = vers l'île)
+	local function massif(name, deg, r, hMin, hMax, count, stepChance, opts)
+		local m = Instance.new("Model")
+		m.Name = name
+		m.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+		m.LevelOfDetail = Enum.ModelLevelOfDetail.StreamingMesh -- silhouette gardée de loin sur mobile
+		local cf = CFrame.lookAt(polar(deg, r, 0), Vector3.new(0, 0, 0)) * CFrame.Angles(0, math.rad(rng:NextNumber(-8, 8)), 0)
+		for k = 1, count do
+			local w, d = rng:NextNumber(60, 105), rng:NextNumber(55, 95)
+			local off = CFrame.new(rng:NextNumber(-45, 45), 0, rng:NextNumber(-20, 25)) * CFrame.Angles(0, math.rad(rng:NextNumber(-12, 12)), 0)
+			butte(cf * off, w, d, rng:NextNumber(hMin, hMax) * (k == 1 and 1 or 0.8), stepChance, m, opts.far, opts.trees)
+		end
+		if opts.skirt then
+			-- Pied de sable rouge côté île (la montagne ne sort pas de l'eau comme un mur), avec cactus
+			P({
+				Name = "RedSand", Size = Vector3.new(170, 3, 50), CFrame = cf * CFrame.new(0, BASE_Y + 3.8, -62),
+				Color = tint(RED_SAND, 0.05), Material = Enum.Material.Sand, Parent = m,
+			})
+			for _ = 1, rng:NextInteger(2, 4) do
+				cactus(cf * CFrame.new(rng:NextNumber(-75, 75), BASE_Y + 5.3, rng:NextNumber(-85, -77)) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0), rng:NextNumber(6, 12), m)
+			end
+			if rng:NextNumber() < 0.5 then
+				acacia(cf * CFrame.new(rng:NextNumber(-60, 60), BASE_Y + 5.3, -80), rng:NextNumber(1, 1.4), m)
+			end
+		end
+		m.Parent = mountains
+		task.wait()
+	end
+
+	local FRONT, BACK, WALL = 22, 20, 36
+	for i = 1, FRONT do
+		massif("Front" .. i, (i - 1) * 360 / FRONT + rng:NextNumber(-3, 3), rng:NextNumber(425, 445), 55, 130, rng:NextInteger(2, 4), 0.45, { skirt = true, trees = true })
+	end
+	for i = 1, BACK do
+		massif("Back" .. i, (i - 0.5) * 360 / BACK + rng:NextNumber(-4, 4), rng:NextNumber(520, 545), 150, 250, rng:NextInteger(2, 3), 0.3, { far = true })
+	end
+	-- Rempart : un segment large par pas d'angle, assez large pour chevaucher ses voisins → aucun
+	-- trou jusqu'à 200 studs de haut au moins (gradins rares)
+	for i = 1, WALL do
+		local m = Instance.new("Model")
+		m.Name = "Wall" .. i
+		m.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+		m.LevelOfDetail = Enum.ModelLevelOfDetail.StreamingMesh
+		local r = 650
+		local cf = CFrame.lookAt(polar((i - 1) * 360 / WALL, r, 0), Vector3.new(0, 0, 0))
+		local arc = 2 * math.pi * r / WALL
+		butte(cf, arc * 1.7, 110, rng:NextNumber(230, 330), 0.12, m, true, false)
+		m.Parent = mountains
+		task.wait()
+	end
+end
+
+-- Cactus et acacias sur la plage, entre les terrains (jamais devant un musée)
+do
+	local beachDeco = Instance.new("Folder")
+	beachDeco.Name = "BeachDeco"
+	local rng = Random.new(77)
+	local CACTUS = Color3.fromRGB(78, 150, 62)
+	local function cactus(cf, h)
+		local c = tint(CACTUS, 0.08)
+		P({ Name = "Cactus", Size = Vector3.new(2.4, h, 2.4), CFrame = cf * CFrame.new(0, h / 2, 0), Color = c, Material = Enum.Material.Grass, Parent = beachDeco })
+		for _, side in { -1, 1 } do
+			if rng:NextNumber() < 0.7 then
+				local y, up = rng:NextNumber(h * 0.35, h * 0.6), rng:NextNumber(2.5, h * 0.4)
+				P({ Name = "Arm", Size = Vector3.new(2.8, 1.6, 1.6), CFrame = cf * CFrame.new(side * 2.4, y, 0), Color = c, Material = Enum.Material.Grass, Parent = beachDeco })
+				P({ Name = "Arm", Size = Vector3.new(1.6, up, 1.6), CFrame = cf * CFrame.new(side * 3.4, y + up / 2 - 0.8, 0), Color = c, Material = Enum.Material.Grass, Parent = beachDeco })
+			end
+		end
+	end
+	for k = 0, 5 do
+		local mid = -90 + k * 60 + 30 -- milieu entre deux terrains
+		for _ = 1, 4 do
+			local deg = mid + rng:NextNumber(-14, 14)
+			cactus(CFrame.new(polar(deg, rng:NextNumber(292, 316), GROUND - 0.8)) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0), rng:NextNumber(5, 10))
+		end
+	end
+	beachDeco.Parent = map
+end
+
 disc("Sidewalk", CITY.sidewalkRadius, 1, GROUND - 0.05, COL.sidewalk, nil, map)
 disc("Plaza", CITY.plazaRadius, 1, GROUND, COL.plaza, nil, map)
 studDisc("PlazaStuds", CITY.plazaRadius - 1, GROUND + 0.02, COL.plaza, map, CITY.digRadius + 2)
@@ -445,7 +631,20 @@ task.wait()
 disc("DigRim", CITY.digRadius + 2, 1, GROUND + 0.3, COL.rim, Enum.Material.Wood, map)
 local digSite = disc("DigSite", CITY.digRadius, 1, GROUND + 0.4, COL.sand, Enum.Material.Sand, map)
 digSite:SetAttribute("Radius", CITY.digRadius)
-billboard(digSite, "⛏️ FIND TREASURE", 16, 4, 8, Color3.fromRGB(255, 220, 90), 300)
+do -- Panneau du bac : « ⛏️ DIG » + coffre (montrer plutôt qu'écrire, comme le bouton et le bandeau)
+	local sign = billboard(digSite, "⛏️ DIG", 13, 4, 8, Color3.fromRGB(255, 220, 90), 300)
+	sign.Name = "DigSign"
+	sign.TextLabel.Size = UDim2.fromScale(0.68, 1)
+	local chest = Instance.new("ImageLabel")
+	chest.Name = "Chest"
+	chest.BackgroundTransparency = 1
+	chest.Image = Config.Icons.hud_box
+	chest.ScaleType = Enum.ScaleType.Fit
+	chest.AnchorPoint = Vector2.new(1, 0.5)
+	chest.Position = UDim2.fromScale(1, 0.5)
+	chest.Size = UDim2.fromScale(0.27, 0.85)
+	chest.Parent = sign
+end
 local title = marker("Title", CFrame.new(0, 32, 0), map)
 billboard(title, "DIG IT! TREASURE MUSEUM", 44, 10, 0, Color3.fromRGB(255, 205, 0), 700)
 
@@ -539,7 +738,7 @@ decor.Parent = map
 local function facingCenter(deg, r)
 	return CFrame.lookAt(polar(deg, r), Vector3.zero)
 end
-dino(facingCenter(0, 70), decor) -- de profil vers le centre, cartel lisible depuis la place
+giftStand(facingCenter(0, 68), map:FindFirstChild("Stalls")) -- à la place de l'ancien dinosaure
 pyramid(facingCenter(-120, 72), decor)
 stoneHead(facingCenter(165, 72), decor)
 for _, deg in { -60, 60, 180 } do
@@ -632,9 +831,10 @@ task.wait()
 -- Entre les terrains : arbres, caisses, ruines, buissons (le monde ne doit plus paraître vide)
 for k = 0, 5 do
 	local deg = -60 + k * 60
-	tree(facingCenter(deg, 150), decor, 1.1)
-	crate(facingCenter(deg + 4, 172) * CFrame.Angles(0, math.rad(20), 0), decor, 4)
-	crate(facingCenter(deg + 6, 176) * CFrame.Angles(0, math.rad(-10), 0), decor, 3)
+	-- (décalés vers le terrain suivant : la partie gauche de chaque musée, zone gaming + labo, occupe l'autre côté)
+	tree(facingCenter(deg - 6, 150), decor, 1.1)
+	crate(facingCenter(deg - 4, 172) * CFrame.Angles(0, math.rad(20), 0), decor, 4)
+	crate(facingCenter(deg - 8, 176) * CFrame.Angles(0, math.rad(-10), 0), decor, 3)
 	bush(facingCenter(deg - 5, 165), decor)
 	if k % 2 == 0 then
 		ruins(facingCenter(deg, 205), decor)
@@ -760,11 +960,180 @@ for idx = 1, 6 do
 	lp.KeyboardKeyCode = Enum.KeyCode.F
 	lp.Parent = likePart
 
-	-- Arbres et buissons sur la pelouse, de chaque côté de l'entrée
+	-- Arbres et buissons sur la pelouse (côté +X : la partie gauche, zone gaming + labo, prend la place)
+	tree(L(-42, 0, front + 8), plot, 0.8)
+	bush(L(-44, 0, hallZ), plot)
 	for _, x in { -1, 1 } do
-		tree(L(x * 42, 0, front + 8), plot, 0.8)
-		bush(L(x * 44, 0, hallZ), plot)
 		bush(L(x * 44, 0, hallBack + 20), plot)
+	end
+
+	-- FILE D'ATTENTE devant le musée (Config.Queue, repère du sol du musée : z + hallZ = repère du terrain).
+	-- Poteaux et cordons à la taille des petits visiteurs ; MuseumService fait avancer la file.
+	do
+		local Q = Config.Queue
+		local queue = Instance.new("Folder")
+		queue.Name = "Queue"
+		queue.Parent = plot
+		local xHead = Q.headX + 1.6
+		local xEnd = Q.headX - (Q.perLane - 1) * Q.spacing - 1.8
+		local function post(x, z)
+			P({ Name = "Post", Shape = Enum.PartType.Cylinder, Size = Vector3.new(2, 0.35, 0.35), CFrame = L(x, GROUND + 1, z) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(230, 180, 40), Material = Enum.Material.Metal, CanCollide = false, CanQuery = false, Parent = queue })
+			P({ Name = "PostFoot", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, 1.1, 1.1), CFrame = L(x, GROUND + 0.1, z) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(200, 150, 30), Material = Enum.Material.Metal, CanCollide = false, CanQuery = false, Parent = queue })
+		end
+		local function rope(x0, z0, x1, z1)
+			local a, b = L(x0, GROUND + 1.7, z0).Position, L(x1, GROUND + 1.7, z1).Position
+			P({ Name = "Rope", Size = Vector3.new(0.18, 0.18, (b - a).Magnitude), CFrame = CFrame.lookAt((a + b) / 2, b), Color = Color3.fromRGB(220, 30, 60), Material = Enum.Material.Neon, CanCollide = false, CanQuery = false, Parent = queue })
+			post(x0, z0)
+			post(x1, z1)
+		end
+		local lanes = math.ceil(Q.maxPeople / Q.perLane)
+		for lane = 0, lanes do
+			local z = Q.z0 - (lane - 0.5) * Q.laneGap + hallZ
+			-- cordon avant (côté musée) ouvert à la tête ; entre deux rangées, le virage reste ouvert
+			-- (au bout de la rangée pour un virage côté fond, côté tête sinon)
+			local open = (lane == 0 and "head") or (lane == lanes and "none") or (lane % 2 == 1 and "end" or "head")
+			rope(open == "head" and xHead - 2.4 or xHead, z, open == "end" and xEnd + 3 or xEnd, z)
+		end
+		rope(xEnd, Q.z0 + Q.laneGap / 2 + hallZ, xEnd, Q.z0 - (lanes - 0.5) * Q.laneGap + hallZ)
+
+		-- Panneau juste derrière la file (côté place) : visiteurs/min, bonus d'argent par visiteur, argent/s.
+		-- Les chiffres sont écrits par MuseumService (QueueSign.SurfaceGui.Rows.<Visitors|Bonus|Income>.Value)
+		local midX = (xHead + xEnd) / 2
+		local sz = Q.z0 - (lanes - 0.5) * Q.laneGap + hallZ - 3
+		for _, dx in { -5.5, 5.5 } do
+			P({ Name = "SignPost", Size = Vector3.new(0.8, 9, 0.8), CFrame = L(midX + dx, GROUND + 4.5, sz + 0.2), Color = COL.steel, Material = Enum.Material.Metal, CanCollide = false, CanQuery = false, Parent = queue })
+		end
+		local board = P({ Name = "QueueSign", Size = Vector3.new(13, 6.4, 0.6), CFrame = L(midX, GROUND + 9.4, sz), Color = Color3.fromRGB(28, 32, 70), CanCollide = false, CanQuery = false, Parent = queue })
+		for _, f in { { 0, 3.2, 13.8, 0.6 }, { 0, -3.2, 13.8, 0.6 }, { -6.6, 0, 0.6, 7 }, { 6.6, 0, 0.6, 7 } } do
+			P({ Name = "SignFrame", Size = Vector3.new(f[3], f[4], 0.9), CFrame = L(midX + f[1], GROUND + 9.4 + f[2], sz - 0.1), Color = Color3.fromRGB(255, 190, 20), CanCollide = false, CanQuery = false, Parent = queue })
+		end
+		local qg = Instance.new("SurfaceGui")
+		qg.Name = "SurfaceGui"
+		qg.Face = Enum.NormalId.Front
+		qg.LightInfluence = 0
+		qg.PixelsPerStud = 40
+		qg.Parent = board
+		local rows = Instance.new("Frame")
+		rows.Name = "Rows"
+		rows.BackgroundTransparency = 1
+		rows.Position = UDim2.fromScale(0.05, 0.06)
+		rows.Size = UDim2.fromScale(0.9, 0.88)
+		rows.Parent = qg
+		local ROWS = {
+			{ "Visitors", "🚶", "0/min", Color3.fromRGB(255, 160, 220) },
+			{ "Bonus", "💵", "+0%", Color3.fromRGB(120, 255, 120) },
+			{ "Income", "=", "$0/s", Color3.fromRGB(255, 225, 70) },
+		}
+		for i, r in ROWS do
+			local row = Instance.new("Frame")
+			row.Name = r[1]
+			row.BackgroundTransparency = 1
+			row.Position = UDim2.fromScale(0, (i - 1) / 3)
+			row.Size = UDim2.fromScale(1, 1 / 3)
+			row.Parent = rows
+			for j, t in { { "Icon", r[2], 0, 0.22 }, { "Value", r[3], 0.25, 0.75 } } do
+				local lbl = Instance.new("TextLabel")
+				lbl.Name = t[1]
+				lbl.BackgroundTransparency = 1
+				lbl.Position = UDim2.fromScale(t[3], 0.05)
+				lbl.Size = UDim2.fromScale(t[4], 0.9)
+				lbl.Font = Enum.Font.FredokaOne
+				lbl.TextScaled = true
+				lbl.Text = t[2]
+				lbl.TextColor3 = j == 1 and Color3.new(1, 1, 1) or r[4]
+				lbl.TextXAlignment = j == 1 and Enum.TextXAlignment.Center or Enum.TextXAlignment.Left
+				local st = Instance.new("UIStroke")
+				st.Color = Color3.fromRGB(10, 10, 30)
+				st.Thickness = 4
+				st.Parent = lbl
+				lbl.Parent = row
+			end
+		end
+	end
+
+	-- PARTIE GAUCHE (vue de la place) : zone gaming (canapé + télé, pastille d'amélioration, icône Prestige
+	-- qui flotte) et labo de recherche, en plein air comme les postes d'entraînement de la vidéo de l'auteur.
+	-- Le canapé, la télé et les étiquettes sont posés par PracticeService (ils changent avec l'installation).
+	do
+		local wing = Instance.new("Folder")
+		wing.Name = "Wing"
+		wing.Parent = plot
+		local x0, x1 = hw + 2, CITY.plotW / 2 + 26
+		studs(P({ Name = "WingLawn", Size = Vector3.new(x1 - CITY.plotW / 2, 1, CITY.hallD + 8), CFrame = L((CITY.plotW / 2 + x1) / 2, GROUND - 0.55, hallZ - 4), Color = tint(COL.lawn, 0.05), Parent = wing }), TOP, true)
+		local function ring(name, cx, cz, r, color, parent)
+			local m = Instance.new("Model")
+			m.Name = name
+			local disc0 = P({ Name = "Disc", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, r * 2, r * 2), CFrame = L(cx, GROUND + 0.05, cz) * CFrame.Angles(0, 0, math.rad(90)), Color = color, Material = Enum.Material.Neon, Transparency = 0.85, CanCollide = false, CanQuery = false, CanTouch = false, Parent = m })
+			local n = 16
+			for i = 1, n do
+				local a = (i - 0.5) / n * math.pi * 2
+				local pos = L(cx + math.cos(a) * r, GROUND + 0.12, cz + math.sin(a) * r)
+				P({ Name = "Dash", Size = Vector3.new(0.9, 0.25, 2 * math.pi * r / n * 0.55), CFrame = pos * CFrame.Angles(0, -a, 0), Color = Color3.new(1, 1, 1), Material = Enum.Material.SmoothPlastic, CanCollide = false, CanQuery = false, CanTouch = false, Parent = m })
+			end
+			m.PrimaryPart = disc0
+			m:SetAttribute("Radius", r)
+			m.Parent = parent
+			return m
+		end
+
+		-- Zone gaming : la télé (x0 + 4) regarde le canapé (+X), le canapé regarde la télé
+		local gaming = Instance.new("Folder")
+		gaming.Name = "Gaming"
+		gaming.Parent = wing
+		local gz = hallFront + 16
+		studs(P({ Name = "Rug", Size = Vector3.new(22, 0.2, 16), CFrame = L(x0 + 13, GROUND + 0.02, gz), Color = Color3.fromRGB(90, 60, 160), CanCollide = false, CanQuery = false, Parent = gaming }), TOP, false)
+		marker("TvSpot", L(x0 + 4, GROUND, gz) * CFrame.Angles(0, -math.pi / 2, 0), gaming)
+		marker("CouchSpot", L(x0 + 17, GROUND, gz) * CFrame.Angles(0, math.pi / 2, 0), gaming)
+		ring("SeatRing", x0 + 15, gz, Config.Practice.ringRadius, Color3.fromRGB(200, 90, 255), gaming)
+		-- Pastille jaune d'amélioration (prix et gain au-dessus, posés par PracticeService)
+		local padCf = L(x1 - 6, GROUND, gz - 9)
+		P({ Name = "UpgradePad", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 6, 6), CFrame = padCf * CFrame.new(0, 0.3, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(255, 205, 70), Parent = gaming })
+		P({ Name = "UpgradePadRim", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, 6.8, 6.8), CFrame = padCf * CFrame.new(0, 0.2, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(110, 120, 150), CanCollide = false, CanQuery = false, Parent = gaming })
+		-- Icône Prestige : flotte devant la zone gaming, côté place (cliquable, gérée par le client)
+		local ps = marker("PrestigeSpot", L(x0 + 6, GROUND + 7, hallFront + 2), gaming)
+		ps.Size = Vector3.new(5, 5, 5)
+		ps.CanQuery = true
+		local cd = Instance.new("ClickDetector")
+		cd.Name = "Click"
+		cd.MaxActivationDistance = 80
+		cd.Parent = ps
+		P({ Name = "PrestigeBase", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 5, 5), CFrame = L(x0 + 6, GROUND + 0.3, hallFront + 2) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(255, 140, 0), Material = Enum.Material.Neon, Transparency = 0.3, CanCollide = false, CanQuery = false, Parent = gaming })
+
+		-- Labo de recherche : paillasse, fioles, microscope, tableau ; entrer dans l'anneau ouvre Research
+		local lab = Instance.new("Folder")
+		lab.Name = "Lab"
+		lab.Parent = wing
+		local lz = hallBack - 14
+		local lx = x0 + 14
+		studs(P({ Name = "LabFloor", Size = Vector3.new(26, 0.2, 20), CFrame = L(lx, GROUND + 0.02, lz), Color = Color3.fromRGB(225, 235, 240), CanCollide = false, CanQuery = false, Parent = lab }), TOP, "tiles")
+		brick({ Name = "Bench", Size = Vector3.new(16, 3.4, 4), CFrame = L(lx, GROUND + 1.7, lz + 5), Color = Color3.fromRGB(110, 120, 150), Parent = lab })
+		P({ Name = "BenchTop", Size = Vector3.new(16.6, 0.4, 4.6), CFrame = L(lx, GROUND + 3.6, lz + 5), Color = Color3.fromRGB(245, 245, 250), Parent = lab })
+		local FLASKS = { Color3.fromRGB(80, 255, 120), Color3.fromRGB(80, 200, 255), Color3.fromRGB(255, 90, 200), Color3.fromRGB(255, 220, 60) }
+		for i, c in FLASKS do
+			local bx = lx - 7 + i * 2.2
+			P({ Name = "Flask", Shape = Enum.PartType.Ball, Size = Vector3.one * 1.4, CFrame = L(bx, GROUND + 4.5, lz + 4.4), Color = c, Material = Enum.Material.Neon, Transparency = 0.15, CanCollide = false, Parent = lab })
+			P({ Name = "FlaskNeck", Size = Vector3.new(0.5, 1, 0.5), CFrame = L(bx, GROUND + 5.5, lz + 4.4), Color = Color3.fromRGB(220, 240, 255), Material = Enum.Material.Glass, Transparency = 0.3, CanCollide = false, Parent = lab })
+		end
+		-- Microscope
+		local mx = lx + 5
+		P({ Name = "ScopeBase", Size = Vector3.new(1.8, 0.4, 1.4), CFrame = L(mx, GROUND + 4, lz + 5), Color = Color3.fromRGB(40, 44, 60), CanCollide = false, Parent = lab })
+		P({ Name = "ScopeArm", Size = Vector3.new(0.5, 2.4, 0.5), CFrame = L(mx, GROUND + 5.2, lz + 5.5), Color = Color3.fromRGB(40, 44, 60), CanCollide = false, Parent = lab })
+		P({ Name = "ScopeTube", Shape = Enum.PartType.Cylinder, Size = Vector3.new(2, 0.7, 0.7), CFrame = L(mx, GROUND + 5.4, lz + 5) * CFrame.Angles(math.rad(-20), 0, math.rad(90)), Color = Color3.fromRGB(240, 240, 245), CanCollide = false, Parent = lab })
+		-- Tableau derrière la paillasse (arbre de recherche dessiné en bulles de couleur)
+		local boardCf = L(lx, GROUND + 7.5, lz + 8.5)
+		P({ Name = "Board", Size = Vector3.new(14, 6, 0.4), CFrame = boardCf, Color = Color3.fromRGB(40, 70, 60), CanCollide = false, Parent = lab })
+		local DOTS = { { -4, 1, FLASKS[1] }, { 0, 2, FLASKS[2] }, { 4, 1, FLASKS[3] }, { -2, -1.5, FLASKS[4] }, { 2, -1.5, Color3.fromRGB(200, 90, 255) } }
+		for _, o in DOTS do
+			P({ Name = "Dot", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, 1.4, 1.4), CFrame = boardCf * CFrame.new(o[1], o[2], -0.25) * CFrame.Angles(0, math.rad(90), 0), Color = o[3], Material = Enum.Material.Neon, CanCollide = false, CanQuery = false, Parent = lab })
+		end
+		for _, x in { -6, 6 } do
+			P({ Name = "BoardLeg", Size = Vector3.new(0.5, 7.5, 0.5), CFrame = L(lx + x, GROUND + 3.75, lz + 8.7), Color = COL.steel, Material = Enum.Material.Metal, CanCollide = false, Parent = lab })
+		end
+		-- Anneau du labo : y entrer ouvre le menu Research (même règle que les stands : attributs Panel et Radius)
+		local zone = ring("ShopZone", lx, lz - 3, Config.City.shopZoneRadius - 1.5, Color3.fromRGB(170, 80, 255), lab)
+		zone:SetAttribute("Panel", "research")
+		-- Icône 🔬 au-dessus de la paillasse (pastille « ! » gérée par le client)
+		marker("LabIcon", L(lx, GROUND + 12, lz + 5), lab)
 	end
 
 	-- Arrière-boutique : grande zone ouverte (sans murs), dépôt des box sur toute la largeur de la maison

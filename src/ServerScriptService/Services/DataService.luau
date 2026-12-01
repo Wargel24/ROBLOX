@@ -39,7 +39,7 @@ local function defaultData()
 		prestige = 0,
 		artifacts = {}, -- [id] = { level, copies (doubles vers le niveau suivant), sold, out (vendu au stand Sell : ni posé ni en inventaire) }
 		inventory = {}, -- ids des objets possédés pas encore posés
-		placed = {}, -- ["<uid>"] = { id, f (étage), x, z, r (quart de tour 0..3) } : objets posés au sol
+		placed = {}, -- ["<uid>"] = { id, f (étage), x, z, r (quart de tour 0..3), bank (argent empilé à ramasser) } : objets posés au sol
 		hotbar = {}, -- ["1".."5"] = "i:<id>" (objet) ou "b:<type>" (box)
 		deposits = {}, -- ["<uid>"] = { k, r (région), x, z, at (heure d'ouverture, os.time) } : box posées à l'arrière
 		nextUid = 1,
@@ -54,7 +54,8 @@ local function defaultData()
 		upgrades = { ticket = 0, flow = 0 }, -- niveaux du stand Upgrades (remis à zéro au prestige)
 		runEarned = 0, -- argent gagné depuis le dernier prestige (seuil du prestige)
 		tutorial = 0,
-		tutorialV = 2, -- v2 : 7 étapes (avant : 5 = terminé)
+		tutorialV = 4, -- v4 : 10 étapes, « Claim the Gift » et « Buy a Drill » en 7 et 8 (v3 : 8 = terminé ; v2 : 7 ; avant : 5)
+		practice = { points = 0, tier = 1 }, -- zone gaming : points de chance gagnés sur le canapé, niveau de l'installation (gardés au prestige)
 		collections = {}, -- ["1"] = true
 		firstLegendary = false,
 		daily = { last = 0, streak = 0 }, -- last = heure de la dernière récompense réclamée (fenêtre DAYPASS)
@@ -63,6 +64,7 @@ local function defaultData()
 		-- visitors/earned : classements ; crates = caisses sorties du sable ; rareGift = caisse Rare garantie reçue
 		stats = { digs = 0, opened = 0, visitors = 0, earned = 0, crates = 0, rareGift = false },
 		likes = 0, -- likes reçus par le musée (classement)
+		magnet = false, -- aimant de récolte acheté en dollars (gardé au prestige)
 	}
 end
 
@@ -128,11 +130,47 @@ local function migrate(data)
 	return data
 end
 
+-- Box posées sur l'ancienne grille libre (avant les 15 emplacements fixes) : rangées sur les emplacements
+-- libres, dans l'ordre ; s'il n'y a plus de place, elles retournent dans le sac
+local function fixDeposits(data)
+	if type(data.deposits) ~= "table" then
+		return
+	end
+	local used, moved = {}, {}
+	for uid, d in data.deposits do
+		local i = Config.DepositSlotIndex(d.x, d.z)
+		if i and not used[i] then
+			used[i] = true
+		else
+			table.insert(moved, uid)
+		end
+	end
+	table.sort(moved)
+	for _, uid in moved do
+		local d = data.deposits[uid]
+		local free
+		for i in Config.DepositSlots() do
+			if not used[i] then
+				free = i
+				break
+			end
+		end
+		if free then
+			local s = Config.DepositSlots()[free]
+			used[free] = true
+			d.x, d.z = s.x, s.z
+		else
+			data.deposits[uid] = nil
+			table.insert(data.boxes, { k = d.k, r = d.r })
+		end
+	end
+end
+
 local function reconcile(data, template)
 	for k, v in template do
 		if data[k] == nil then
 			data[k] = v
-		elseif type(v) == "table" and type(data[k]) == "table" and (k == "daily" or k == "stats" or k == "upgrades") then
+		elseif type(v) == "table" and type(data[k]) == "table" and (k == "daily" or k == "stats" or k == "upgrades" or k == "practice") then
 			reconcile(data[k], v)
 		end
 	end
@@ -247,8 +285,14 @@ function Data.Load(player)
 		local hadSeen = type(loaded.seen) == "table"
 		if loaded.tutorialV == nil and type(loaded.tutorial) == "number" and loaded.tutorial >= 5 then
 			loaded.tutorial = Config.TutorialDone -- ancien tutoriel en 5 étapes déjà fini
+		elseif loaded.tutorialV == 2 and type(loaded.tutorial) == "number" and loaded.tutorial >= 7 then
+			loaded.tutorial = Config.TutorialDone -- tutoriel v2 (7 = fini) : l'étape « Go Practice » s'est glissée avant la fin
+		elseif loaded.tutorialV == 3 and type(loaded.tutorial) == "number" and loaded.tutorial >= 8 then
+			loaded.tutorial = Config.TutorialDone -- tutoriel v3 (8 = fini) : « Claim the Gift » et « Buy a Drill » ajoutées en 7 et 8
 		end
+		loaded.tutorialV = 4
 		data = reconcile(migrate(loaded), defaultData())
+		fixDeposits(data)
 		if not hadSeen then
 			-- Ancienne partie : tout ce qui est déjà trouvé compte comme vu (pas de pluie de « ! »)
 			for id in data.artifacts do

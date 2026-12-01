@@ -40,6 +40,14 @@ function Panels.close()
 	end
 end
 
+-- Bouton à toucher dans le menu ouvert, pour le projecteur du tutoriel (nil si rien)
+function Panels.guideTarget(C)
+	if current and current.guide and current.dim and current.dim.Parent and C.state then
+		return current.guide(C.state)
+	end
+	return nil
+end
+
 -- Nom du menu ouvert (nil si aucun)
 function Panels.current()
 	return current and current.name
@@ -247,12 +255,14 @@ local function renderResearch(C, frame)
 
 	-- Fiche du point choisi (en bas du cadre)
 	local card
+	local cardBuy, cardCan -- (bouton Buy de la fiche et s'il est payable : projecteur du tutoriel)
 	local select
 	local function showCard(node)
 		if card then
 			card:Destroy()
 			card = nil
 		end
+		cardBuy, cardCan = nil, false
 		if not node then
 			return
 		end
@@ -289,6 +299,7 @@ local function renderResearch(C, frame)
 			text, color = ("Buy  %s %d"):format(icon, cost), can and UIKit.Role.ok or UIKit.Role.off
 		end
 		local buy = UIKit.button({ Text = text, BackgroundColor3 = color, Position = UDim2.fromScale(0.69, 0.16), Size = UDim2.fromScale(0.29, 0.68), ZIndex = 11, Parent = card })
+		cardBuy, cardCan = buy, can
 		if can then
 			UIKit.pulse(buy, true)
 		end
@@ -398,6 +409,19 @@ local function renderResearch(C, frame)
 	if selectedBtn then
 		local node = tree.selected == "root" and camp or Config.NodesById[tree.selected]
 		select(node, selectedBtn)
+	end
+	-- Tutoriel « Do Research » : d'abord la recherche payable, puis le Buy de sa fiche
+	if current then
+		current.guide = function(s)
+			if s.tutorial ~= 4 then
+				return nil
+			end
+			if cardBuy and cardCan and cardBuy.Parent then
+				return cardBuy
+			end
+			local n = C.affordableNode(s)
+			return n and canvas:FindFirstChild(n.id) or nil
+		end
 	end
 
 	-- Points de recherche (et permis s'il y en a), en haut à gauche ; rien d'autre
@@ -856,7 +880,7 @@ local function keyCollection(C)
 	return table.concat(parts, ",")
 end
 
--- STAND SELL : « MY INVENTORY » = les objets pas encore posés, chacun vendable ; « SELL ALL » en deux
+-- STAND SELL : « MY INVENTORY » = les objets pas encore posés, chacun vendable ; chaque SELL et « SELL ALL » en deux
 -- appuis. Les prix viennent du serveur (st.sellPrices) : affiché = payé.
 local function sellItems(C, ids)
 	local ok, count, total = C.Remotes.SellItems:InvokeServer(ids)
@@ -970,8 +994,25 @@ local function renderSell(C, content)
 			Text = ("%s  ·  Lv %d"):format(rar.name, owned and owned.level or 1), Max = 15, TextColor3 = UIKit.Light.muted,
 			TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.4, 0.56), Size = UDim2.fromScale(0.32, 0.3), Parent = row,
 		})
-		local sell = UIKit.roleButton({ Role = "ok", Text = "SELL", Max = 24, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.98, 0.5), Size = UDim2.fromScale(0.24, 0.7), Parent = row })
+		-- Double validation (retour de l'auteur 2026-12-01) : 1er appui = « Sure? » en rouge, 2e appui
+		-- dans les 4 s = vente (comme SELL ALL)
+		local sell, sellLabel = UIKit.roleButton({ Role = "ok", Text = "SELL", Max = 24, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.98, 0.5), Size = UDim2.fromScale(0.24, 0.7), Parent = row })
+		local rowArmed = 0
 		sell.Activated:Connect(function()
+			if os.clock() - rowArmed > 4 then
+				rowArmed = os.clock()
+				sellLabel.Text = "Sure?"
+				UIKit.recolor(sell, UIKit.Role.danger)
+				UIKit.sound("ui", 1, 0.4)
+				task.delay(4, function()
+					if sellLabel.Parent and os.clock() - rowArmed >= 4 then
+						sellLabel.Text = "SELL"
+						UIKit.recolor(sell, UIKit.Role.ok)
+					end
+				end)
+				return
+			end
+			rowArmed = 0
 			sellItems(C, { e.id })
 		end)
 	end
@@ -1248,6 +1289,17 @@ local function renderUpgrades(C, content)
 	if current and current.live then
 		current.live(st)
 	end
+	-- Tutoriel « Buy an Upgrade » : la première amélioration, dès qu'elle est payable
+	if current then
+		current.guide = function(s)
+			local id = Config.UpgradeOrder[1]
+			local b = buttons[id]
+			if s.tutorial == 5 and b and s.money >= Config.UpgradeCost(id, (s.upgrades or {})[id] or 0) then
+				return b
+			end
+			return nil
+		end
+	end
 end
 
 local function keyUpgrades(C)
@@ -1377,6 +1429,15 @@ local function renderIndex(C, content)
 		AspectRatio = 1 / 1.15, AspectType = Enum.AspectType.ScaleWithParentSize, DominantAxis = Enum.DominantAxis.Width, Parent = grid,
 	})
 	fitCanvas(scroll)
+	-- « To Dig » : les Config.IndexTeaser premiers objets pas trouvés de chaque rareté sont montrés
+	local teaser, shown = {}, {}
+	for _, id in list do
+		local rarity = Config.ArtifactsById[id].rarity
+		if not st.artifacts[id] and (shown[rarity] or 0) < (Config.IndexTeaser or 0) then
+			shown[rarity] = (shown[rarity] or 0) + 1
+			teaser[id] = true
+		end
+	end
 	for j, id in list do
 		local def = Config.ArtifactsById[id]
 		local rar = Config.Rarity[def.rarity]
@@ -1413,6 +1474,17 @@ local function renderIndex(C, content)
 					end
 				end)
 			end
+		elseif teaser[id] then
+			-- Objet à aller chercher : image + nom, tampon « TO DIG » penché
+			UIKit.image({ Image = UIKit.icon(id), Position = UDim2.fromScale(0.12, 0.1), Size = UDim2.fromScale(0.76, 0.6), Parent = card })
+			label(C, { Text = def.name, Max = 18, TextWrapped = true, TextColor3 = rar.color:Lerp(Color3.new(0, 0, 0), 0.25), Position = UDim2.fromScale(0.04, 0.68), Size = UDim2.fromScale(0.92, 0.17), Parent = card })
+			smallLabel(C, { Text = rar.name, Max = 14, TextColor3 = rar.color, Position = UDim2.fromScale(0.04, 0.85), Size = UDim2.fromScale(0.92, 0.12), Parent = card })
+			local stamp = UIKit.text({
+				Text = "⛏️ TO DIG", Outline = true, OutlinePx = 2.5, Max = 22, BackgroundTransparency = 0, BackgroundColor3 = UIKit.Role.special,
+				AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.56), Size = UDim2.fromScale(0.78, 0.15), Rotation = -10, ZIndex = 3, Parent = card,
+			})
+			UIKit.corner(stamp, 0.4)
+			UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(2.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = stamp })
 		else
 			label(C, { Text = "?", Outline = true, Max = 60, TextColor3 = rar.color, Position = UDim2.fromScale(0.2, 0.14), Size = UDim2.fromScale(0.6, 0.52), Parent = card })
 			label(C, { Text = "???", Max = 18, TextColor3 = colors.muted, Position = UDim2.fromScale(0.04, 0.68), Size = UDim2.fromScale(0.92, 0.17), Parent = card })
@@ -1452,7 +1524,7 @@ local function renderStore(C, content)
 	})
 end
 
--- RÉCOMPENSES QUOTIDIENNES (bouton DAYPASS) : 6 tuiles (jours 1 à 6, deux rangées) + le gros lot du jour 7
+-- RÉCOMPENSES QUOTIDIENNES (anneau du cadeau géant de la place, Map.Stalls.Daily) : 6 tuiles (jours 1 à 6, deux rangées) + le gros lot du jour 7
 -- à droite, caché (« ??? ») tant qu'on n'y est pas ; en bas « Claim today! » ou le temps avant la prochaine.
 -- Pas de « tout débloquer » payant (garde-fous public jeune).
 local function dailyStyle(C, r)
@@ -1544,6 +1616,12 @@ local function renderDaily(C, content)
 		Role = d.ready and "ok" or "off", Text = d.ready and "Claim today!" or "", AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromScale(0.45, 0.14), Parent = content,
 	})
+	if current then
+		-- Tutoriel « Claim the Gift » : le bouton Claim
+		current.guide = function(s)
+			return (d.ready and s.tutorial == Config.TutorialGift) and claim or nil
+		end
+	end
 	if d.ready then
 		UIKit.pulse(claim, true)
 		claim.Activated:Connect(function()

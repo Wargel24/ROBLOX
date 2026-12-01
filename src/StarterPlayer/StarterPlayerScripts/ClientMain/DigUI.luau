@@ -59,11 +59,27 @@ function DigUI.run(C, info)
 		})
 	end
 
-	UIKit.text({
-		Text = info.tutorial and "⛏️ Dig the glowing spot: a crate is hiding there!" or (region.emoji .. " " .. region.name .. "  ·  " .. region.soil),
-		Outline = true, OutlinePx = 3.5, Max = 44, TextColor3 = Color3.fromRGB(0, 240, 255),
-		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.02), Size = UDim2.fromScale(0.62, 0.065), Parent = overlay,
-	})
+	if info.tutorial then
+		-- Montrer plutôt qu'écrire : « ⛏️ ✨ ➡️ coffre » (taper ce qui brille, un coffre est dessous)
+		local row = UIKit.new("Frame", {
+			Name = "Picto", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.015),
+			Size = UDim2.fromScale(1, 0.1), Parent = overlay,
+		})
+		UIKit.new("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder, Parent = row,
+		})
+		for i, e in { "⛏️", "✨", "➡️" } do
+			UIKit.label({ Text = e, Size = UDim2.fromScale(0.85, 0.85), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = i, Parent = row })
+		end
+		UIKit.image({ Image = UIKit.icon("hud_box") or "", Size = UDim2.fromScale(1.1, 1.1), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = 4, Parent = row })
+	else
+		UIKit.text({
+			Text = region.emoji .. " " .. region.name .. "  ·  " .. region.soil,
+			Outline = true, OutlinePx = 3.5, Max = 44, TextColor3 = Color3.fromRGB(0, 240, 255),
+			AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.02), Size = UDim2.fromScale(0.62, 0.065), Parent = overlay,
+		})
+	end
 
 	-- Chrono
 	local timerBack = UIKit.new("Frame", {

@@ -1,0 +1,372 @@
+--[[
+	PracticeService : zone gaming de chaque terrain (partie gauche vue de la place, demande de l'auteur
+	2026-12-01, style « poste d'entraînement » de sa vidéo).
+	- canapé + télé construits ici, à l'apparence du niveau de l'installation du propriétaire
+	  (Config.Practice.tiers) ; entrer dans le cercle en pointillés assoit le propriétaire sur son canapé ;
+	- assis, il « joue à la console » : chaque seconde, + gain points de chance (« +3 🍀 » qui monte) ;
+	  la chance des caisses et des objets monte avec (Config.PracticeLuck, ajoutée dans GetEffects) ;
+	- la pastille jaune : ProximityPrompt « Upgrade », prix et gain du niveau suivant au-dessus ;
+	- tutoriel : étape 6 (Go Practice) → 7 au premier point gagné.
+	Le serveur décide de tout : l'assise est lue sur le Humanoid (SeatPart), jamais envoyée par le client.
+]]
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+
+local Config = require(ReplicatedStorage:WaitForChild("Config"))
+
+local Practice = {}
+local S
+local plotsFolder = workspace:WaitForChild("Plots")
+local leftSeat = {} -- [player] = os.clock() du dernier saut hors du canapé
+local lastTick = {} -- [player] = os.clock() du dernier gain
+
+function Practice.Init(services)
+	S = services
+end
+
+local function tierOf(data)
+	local P = Config.Practice
+	local t = data and type(data.practice) == "table" and tonumber(data.practice.tier) or 1
+	return math.clamp(math.floor(t or 1), 1, #P.tiers)
+end
+
+local function ownerOf(plot)
+	local id = plot:GetAttribute("OwnerUserId") or 0
+	return id ~= 0 and Players:GetPlayerByUserId(id) or nil
+end
+
+local function part(props, parent)
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Material = Enum.Material.SmoothPlastic
+	for k, v in props do
+		p[k] = v
+	end
+	p.Parent = parent
+	return p
+end
+
+-- Canapé + télé + console à l'apparence du niveau `t`
+local function buildSetup(plot, t)
+	local gaming = plot:FindFirstChild("Wing") and plot.Wing:FindFirstChild("Gaming")
+	local couchSpot = gaming and gaming:FindFirstChild("CouchSpot")
+	local tvSpot = gaming and gaming:FindFirstChild("TvSpot")
+	if not couchSpot or not tvSpot then
+		return
+	end
+	local old = gaming:FindFirstChild("Setup")
+	if old then
+		old:Destroy()
+	end
+	local tier = Config.Practice.tiers[t]
+	local m = Instance.new("Model")
+	m.Name = "Setup"
+
+	-- Canapé : regarde la télé (son -Z), dossier derrière (+Z), accoudoirs sur les côtés
+	local c = couchSpot.CFrame * CFrame.new(0, -couchSpot.Size.Y / 2, 0) -- au ras du sol
+	local W = 7
+	part({ Name = "CouchBase", Size = Vector3.new(W, 1.6, 3.4), CFrame = c * CFrame.new(0, 0.8, 0), Color = tier.couch }, m)
+	part({ Name = "CouchBack", Size = Vector3.new(W, 3, 1), CFrame = c * CFrame.new(0, 2.3, 1.2), Color = tier.couch }, m)
+	for _, x in { -1, 1 } do
+		part({ Name = "CouchArm", Size = Vector3.new(0.9, 2.4, 3.4), CFrame = c * CFrame.new(x * (W / 2 + 0.45), 1.2, 0), Color = tier.couch }, m)
+	end
+	for _, x in { -1.6, 1.6 } do
+		part({ Name = "Cushion", Size = Vector3.new(3.1, 0.5, 2.6), CFrame = c * CFrame.new(x, 1.85, -0.3), Color = tier.couch:Lerp(Color3.new(1, 1, 1), 0.18) }, m)
+	end
+	if t >= 2 then
+		part({ Name = "Glow", Size = Vector3.new(W + 1.8, 0.25, 3.6), CFrame = c * CFrame.new(0, 0.12, 0), Color = tier.neon, Material = Enum.Material.Neon, CanCollide = false, CanQuery = false }, m)
+	end
+	local seat = Instance.new("Seat")
+	seat.Name = "PracticeSeat"
+	seat.Anchored = true
+	seat.Size = Vector3.new(2.6, 0.4, 2.4)
+	seat.CFrame = c * CFrame.new(0, 2.15, -0.3)
+	seat.Transparency = 1
+	seat.CanCollide = false
+	seat.Parent = m
+
+	-- Télé sur son meuble, écran vers le canapé
+	local tv = tvSpot.CFrame * CFrame.new(0, -tvSpot.Size.Y / 2, 0)
+	local sw = tier.screen
+	local sh = sw * 0.6
+	part({ Name = "Cabinet", Size = Vector3.new(sw + 1, 2, 2.6), CFrame = tv * CFrame.new(0, 1, 0.6), Color = Color3.fromRGB(70, 50, 40) }, m)
+	local deep = t == 1 and 2.8 or 0.5 -- niveau 1 : vieille télé à tube
+	part({ Name = "TvBody", Size = Vector3.new(sw + 0.6, sh + 0.6, deep), CFrame = tv * CFrame.new(0, 2 + sh / 2 + 0.4, 0.6 + (deep - 0.5) / 2), Color = t == 1 and Color3.fromRGB(150, 150, 160) or Color3.fromRGB(20, 20, 26) }, m)
+	local screen = part({ Name = "Screen", Size = Vector3.new(sw, sh, 0.2), CFrame = tv * CFrame.new(0, 2 + sh / 2 + 0.4, 0.3), Color = Color3.fromRGB(20, 30, 60), Material = Enum.Material.Neon, CanCollide = false }, m)
+	local sg = Instance.new("SurfaceGui")
+	sg.Name = "Screen"
+	sg.Face = Enum.NormalId.Front
+	sg.LightInfluence = 0
+	sg.PixelsPerStud = 40
+	sg.Parent = screen
+	local bg = Instance.new("Frame")
+	bg.Name = "Bg"
+	bg.Size = UDim2.fromScale(1, 1)
+	bg.BackgroundColor3 = Color3.fromRGB(30, 40, 90)
+	bg.Parent = sg
+	local grad = Instance.new("UIGradient")
+	grad.Color = ColorSequence.new(Color3.fromRGB(60, 140, 255), tier.neon)
+	grad.Rotation = 90
+	grad.Parent = bg
+	local luck = Instance.new("TextLabel")
+	luck.Name = "Luck"
+	luck.BackgroundTransparency = 1
+	luck.AnchorPoint = Vector2.new(0.5, 0.5)
+	luck.Position = UDim2.fromScale(0.5, 0.5)
+	luck.Size = UDim2.fromScale(0.9, 0.5)
+	luck.Font = Enum.Font.FredokaOne
+	luck.TextScaled = true
+	luck.TextColor3 = Color3.new(1, 1, 1)
+	luck.Text = "🍀 +0%"
+	local st = Instance.new("UIStroke")
+	st.Thickness = 4
+	st.Color = Color3.fromRGB(10, 20, 40)
+	st.Parent = luck
+	luck.Parent = bg
+	-- Console sous la télé, voyant à la couleur du niveau
+	part({ Name = "Console", Size = Vector3.new(2.4, 0.6, 1.6), CFrame = tv * CFrame.new(0, 2.3, 1.2), Color = Color3.fromRGB(235, 235, 240) }, m)
+	part({ Name = "ConsoleLight", Size = Vector3.new(1.6, 0.15, 0.1), CFrame = tv * CFrame.new(0, 2.3, 0.38), Color = tier.neon, Material = Enum.Material.Neon, CanCollide = false, CanQuery = false }, m)
+	if t >= 3 then
+		-- bande lumineuse derrière la télé
+		part({ Name = "Backlight", Size = Vector3.new(sw + 2, sh + 2, 0.1), CFrame = tv * CFrame.new(0, 2 + sh / 2 + 0.4, 0.6 + deep + 0.1), Color = tier.neon, Material = Enum.Material.Neon, CanCollide = false, CanQuery = false }, m)
+	end
+	m.PrimaryPart = seat
+	m:SetAttribute("Tier", t)
+	m.Parent = gaming
+	return m
+end
+
+-- Étiquette de la pastille : prix du niveau suivant (vert si payable, rouge sinon), gain, ▼
+local function padLabel(plot)
+	local gaming = plot.Wing.Gaming
+	local pad = gaming:FindFirstChild("UpgradePad")
+	if not pad then
+		return nil
+	end
+	local bb = pad:FindFirstChild("PadLabel")
+	if not bb then
+		bb = Instance.new("BillboardGui")
+		bb.Name = "PadLabel"
+		bb.Size = UDim2.new(10, 0, 5, 0)
+		bb.StudsOffset = Vector3.new(0, 5.5, 0)
+		bb.LightInfluence = 0
+		bb.MaxDistance = 120
+		for i, n in { "Price", "Gain", "Arrow" } do
+			local t = Instance.new("TextLabel")
+			t.Name = n
+			t.BackgroundTransparency = 1
+			t.Position = UDim2.fromScale(0, ({ 0, 0.48, 0.78 })[i])
+			t.Size = UDim2.fromScale(1, ({ 0.48, 0.3, 0.22 })[i])
+			t.Font = Enum.Font.FredokaOne
+			t.TextScaled = true
+			t.TextColor3 = n == "Gain" and Color3.fromRGB(120, 255, 140) or Color3.fromRGB(255, 220, 60)
+			t.Text = n == "Arrow" and "▼" or ""
+			local st = Instance.new("UIStroke")
+			st.Thickness = n == "Price" and 5 or 3
+			st.Color = Color3.fromRGB(15, 20, 30)
+			st.Parent = t
+			t.Parent = bb
+		end
+		bb.Parent = pad
+		local pr = Instance.new("ProximityPrompt")
+		pr.Name = "UpgradePrompt"
+		pr.ActionText = "Upgrade"
+		pr.HoldDuration = 0
+		pr.MaxActivationDistance = 9
+		pr.RequiresLineOfSight = false
+		pr.KeyboardKeyCode = Enum.KeyCode.E
+		pr.Parent = pad
+		pr.Triggered:Connect(function(player)
+			Practice.Upgrade(player, plot)
+		end)
+	end
+	return bb
+end
+
+-- Met à jour la télé (chance du propriétaire) et la pastille (niveau suivant)
+local function updateLabels(plot, data)
+	local gaming = plot.Wing.Gaming
+	local setup = gaming:FindFirstChild("Setup")
+	local luck = setup and setup:FindFirstChild("Screen") and setup.Screen:FindFirstChild("Screen")
+	if luck then
+		local pct = Config.PracticeLuck(data and data.practice.points or 0) * 100
+		luck.Bg.Luck.Text = ("🍀 +%d%%"):format(math.floor(pct + 0.5))
+	end
+	local bb = padLabel(plot)
+	if not bb then
+		return
+	end
+	local P = Config.Practice
+	local t = tierOf(data)
+	local nxt = P.tiers[t + 1]
+	local prompt = gaming.UpgradePad:FindFirstChild("UpgradePrompt")
+	if nxt then
+		bb.Price.Text = "$" .. Config.Format(nxt.price)
+		bb.Price.TextColor3 = (data and data.money >= nxt.price) and Color3.fromRGB(120, 255, 120) or Color3.fromRGB(255, 70, 70)
+		bb.Gain.Text = ("+%s 🍀/s"):format(Config.Format(nxt.gain))
+		bb.Arrow.Visible = true
+		if prompt then
+			prompt.Enabled = data ~= nil
+			prompt.ObjectText = nxt.name
+		end
+	else
+		bb.Price.Text = "MAX"
+		bb.Price.TextColor3 = Color3.fromRGB(255, 220, 60)
+		bb.Gain.Text = ("+%s 🍀/s"):format(Config.Format(P.tiers[t].gain))
+		bb.Arrow.Visible = false
+		if prompt then
+			prompt.Enabled = false
+		end
+	end
+end
+
+-- Achat du niveau suivant (pastille jaune du terrain du joueur uniquement)
+function Practice.Upgrade(player, plot)
+	local data = S.Data.Get(player)
+	if not data or S.Museum.GetPlot(player) ~= plot then
+		return false, "This isn't your gaming zone!"
+	end
+	local t = tierOf(data)
+	local nxt = Config.Practice.tiers[t + 1]
+	if not nxt then
+		return false, "Already maxed!"
+	end
+	if data.money < nxt.price then
+		S.Progression.Notify(player, ("Not enough money: $%s needed"):format(Config.Format(nxt.price)))
+		return false
+	end
+	data.money -= nxt.price
+	data.practice.tier = t + 1
+	buildSetup(plot, t + 1)
+	updateLabels(plot, data)
+	S.Progression.Notify(player, ("🎮 %s! +%s 🍀/s"):format(nxt.name, Config.Format(nxt.gain)), "big")
+	S.Progression.MarkDirty(player)
+	return true
+end
+
+-- « +3 🍀 » qui monte au-dessus de la tête
+local function popLuck(character, amount)
+	local head = character:FindFirstChild("Head")
+	if not head then
+		return
+	end
+	local bb = Instance.new("BillboardGui")
+	bb.Size = UDim2.new(4.5, 0, 1.5, 0)
+	bb.StudsOffset = Vector3.new(math.random(-10, 10) / 10, 1.5, 0)
+	bb.LightInfluence = 0
+	bb.MaxDistance = 90
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.fromScale(1, 1)
+	t.BackgroundTransparency = 1
+	t.Font = Enum.Font.FredokaOne
+	t.TextScaled = true
+	t.TextColor3 = Color3.fromRGB(110, 255, 120)
+	t.TextStrokeTransparency = 0
+	t.Text = ("+%s 🍀"):format(Config.Format(amount))
+	t.Parent = bb
+	bb.Parent = head
+	TweenService:Create(bb, TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { StudsOffset = bb.StudsOffset + Vector3.new(0, 3, 0) }):Play()
+	TweenService:Create(t, TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+	Debris:AddItem(bb, 1.2)
+end
+
+local function step()
+	local P = Config.Practice
+	for _, plot in plotsFolder:GetChildren() do
+		local gaming = plot:FindFirstChild("Wing") and plot.Wing:FindFirstChild("Gaming")
+		if not gaming then
+			continue
+		end
+		local player = ownerOf(plot)
+		local data = player and S.Data.Get(player)
+		if data and type(data.practice) ~= "table" then
+			data.practice = { points = 0, tier = 1 }
+		end
+		local t = tierOf(data)
+		local setup = gaming:FindFirstChild("Setup")
+		if not setup or setup:GetAttribute("Tier") ~= t then
+			setup = buildSetup(plot, t)
+		end
+		updateLabels(plot, data)
+		local seat = setup and setup:FindFirstChild("PracticeSeat")
+		local char = player and player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if not (seat and data and hum and hrp and hum.Health > 0) then
+			continue
+		end
+		if hum.SeatPart == seat then
+			-- Il joue : un gain par seconde
+			local now = os.clock()
+			if now - (lastTick[player] or 0) >= P.tick then
+				lastTick[player] = now
+				local gain = P.tiers[t].gain
+				data.practice.points = (tonumber(data.practice.points) or 0) + gain
+				if data.tutorial == 6 then
+					data.tutorial = Config.TutorialGift -- Go Practice fait : étape suivante, le cadeau DAYPASS de la place
+				end
+				popLuck(char, gain)
+				S.Progression.MarkDirty(player)
+			end
+		else
+			-- Dans le cercle (et pas juste sauté du canapé) : on l'assoit
+			local ring = gaming:FindFirstChild("SeatRing")
+			local disc = ring and ring.PrimaryPart
+			if disc and hum.SeatPart == nil and not seat.Occupant and os.clock() - (leftSeat[player] or 0) > P.seatCooldown then
+				local d = hrp.Position - disc.Position
+				if Vector2.new(d.X, d.Z).Magnitude <= (ring:GetAttribute("Radius") or P.ringRadius) and math.abs(d.Y) < 8 then
+					seat:Sit(hum)
+				end
+			end
+		end
+	end
+end
+
+function Practice.Start()
+	-- Sauter du canapé : petit délai avant d'être rassis (sinon le cercle le rassoit aussitôt)
+	local function watch(player)
+		player.CharacterAdded:Connect(function(char)
+			local hum = char:WaitForChild("Humanoid", 10)
+			if hum then
+				hum:GetPropertyChangedSignal("SeatPart"):Connect(function()
+					if hum.SeatPart == nil then
+						leftSeat[player] = os.clock()
+					end
+				end)
+			end
+		end)
+	end
+	Players.PlayerAdded:Connect(watch)
+	for _, p in Players:GetPlayers() do
+		watch(p)
+		if p.Character then
+			local hum = p.Character:FindFirstChildOfClass("Humanoid")
+			if hum then
+				hum:GetPropertyChangedSignal("SeatPart"):Connect(function()
+					if hum.SeatPart == nil then
+						leftSeat[p] = os.clock()
+					end
+				end)
+			end
+		end
+	end
+	Players.PlayerRemoving:Connect(function(p)
+		leftSeat[p] = nil
+		lastTick[p] = nil
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(0.25)
+			local ok, err = pcall(step)
+			if not ok then
+				warn("[PracticeService] " .. tostring(err))
+			end
+		end
+	end)
+end
+
+return Practice

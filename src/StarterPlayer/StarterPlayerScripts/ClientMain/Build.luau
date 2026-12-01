@@ -41,6 +41,16 @@ local function refAt(slot)
 	return st and st.hotbar[tostring(slot)]
 end
 
+-- Bouton de la première case qui contient un objet (kind "i") ou une caisse ("b") (projecteur du tutoriel)
+function Build.slotButton(kind)
+	for i = 1, Config.Hotbar.slots do
+		if parse(refAt(i)) == kind and slots[i] and slots[i].btn.Visible then
+			return slots[i].btn
+		end
+	end
+	return nil
+end
+
 function Build.active()
 	return selected ~= nil
 end
@@ -211,6 +221,116 @@ local function aimHit(kind)
 	return castRay(origin, Vector3.new(0, -12, 0), kind)
 end
 
+-- EMPLACEMENTS DES CAISSES ----------------------------------------------------------------
+-- free[i] = true si l'emplacement i est ouvert et vide ; locked[i] = true s'il n'est pas encore ouvert
+function Build.depositFree()
+	local plot = myPlot()
+	local zone = plot and plot:FindFirstChild("Backroom") and plot.Backroom:FindFirstChild("BoxDeposit")
+	local free, locked = {}, {}
+	if not zone then
+		return free, locked
+	end
+	local open = C.state and C.state.depositMax or Config.Deposit.max
+	local taken = {}
+	local folder = plot.Backroom:FindFirstChild("Deposits")
+	for _, m in folder and folder:GetChildren() or {} do
+		local p = zone.CFrame:PointToObjectSpace(m:GetPivot().Position)
+		for i, s in Config.DepositSlots() do
+			if math.abs(p.X - s.x) < 1 and math.abs(p.Z - s.z) < 1 then
+				taken[i] = true
+			end
+		end
+	end
+	for i in Config.DepositSlots() do
+		if i > open then
+			locked[i] = true
+		elseif not taken[i] then
+			free[i] = true
+		end
+	end
+	return free, locked
+end
+
+-- Caisse en main : un cube blanc sur chaque emplacement libre (invite E / bouton au téléphone pour y poser
+-- la caisse), cube gris + 🔒 sur ceux pas encore ouverts. Rien sur les emplacements déjà pris.
+local markers, markersKey = nil, ""
+local dropAt -- défini plus bas
+local function clearMarkers()
+	if markers then
+		markers:Destroy()
+	end
+	markers, markersKey = nil, ""
+end
+
+local function updateMarkers()
+	local plot = myPlot()
+	local zone = plot and plot:FindFirstChild("Backroom") and plot.Backroom:FindFirstChild("BoxDeposit")
+	if not zone then
+		clearMarkers()
+		return
+	end
+	local free, locked = Build.depositFree()
+	local parts = {}
+	for i in Config.DepositSlots() do
+		table.insert(parts, free[i] and "f" or (locked[i] and "l" or "x"))
+	end
+	local key = table.concat(parts)
+	if markers and key == markersKey then
+		return
+	end
+	clearMarkers()
+	markersKey = key
+	markers = Instance.new("Folder")
+	markers.Name = "CrateSpots"
+	local SIZE = 4.6
+	for i, s in Config.DepositSlots() do
+		if free[i] or locked[i] then
+			local p = Instance.new("Part")
+			p.Name = "Spot" .. i
+			p.Anchored = true
+			p.CanCollide = false
+			p.CanQuery = false
+			p.CanTouch = false
+			p.Transparency = 1
+			p.Size = Vector3.new(SIZE, SIZE, SIZE)
+			p.CFrame = zone.CFrame * CFrame.new(s.x, zone.Size.Y / 2 + SIZE / 2, s.z)
+			local box = Instance.new("SelectionBox")
+			box.Adornee = p
+			box.LineThickness = 0.1
+			box.Color3 = free[i] and Color3.new(1, 1, 1) or Color3.fromRGB(120, 120, 130)
+			box.SurfaceTransparency = 1
+			box.Parent = p
+			if free[i] then
+				local prompt = Instance.new("ProximityPrompt")
+				prompt.ActionText = "Drop"
+				prompt.ObjectText = ""
+				prompt.KeyboardKeyCode = Enum.KeyCode.E
+				prompt.HoldDuration = 0
+				prompt.MaxActivationDistance = 9
+				prompt.RequiresLineOfSight = false
+				prompt.Parent = p
+				prompt.Triggered:Connect(function()
+					dropAt(s.x, s.z)
+				end)
+			else
+				local bb = Instance.new("BillboardGui")
+				bb.Size = UDim2.fromScale(2.4, 2.4)
+				bb.LightInfluence = 0
+				bb.MaxDistance = 80
+				bb.Parent = p
+				local t = Instance.new("TextLabel")
+				t.BackgroundTransparency = 1
+				t.Size = UDim2.fromScale(1, 1)
+				t.TextScaled = true
+				t.Text = "🔒"
+				t.Parent = bb
+			end
+			p.Parent = markers
+		end
+	end
+	markers.Parent = workspace
+end
+
 local function snap(v, step)
 	return math.floor(v / step + 0.5) * step
 end
@@ -241,27 +361,24 @@ local function computeTarget(kind)
 		if not zone then
 			return nil
 		end
-		local D = Config.Deposit
+		-- La caisse va sur l'emplacement libre (et ouvert) le plus proche du point visé
 		local loc = zone.CFrame:PointToObjectSpace(hit.Position)
-		local x = math.clamp(snap(loc.X, D.grid), -D.halfX, D.halfX)
-		local z, best = D.zRows[1], math.huge
-		for _, row in D.zRows do
-			if math.abs(row - loc.Z) < best then
-				z, best = row, math.abs(row - loc.Z)
+		local free = Build.depositFree()
+		local x, z, best = nil, nil, math.huge
+		for i, s in Config.DepositSlots() do
+			local d = math.abs(s.x - loc.X) + math.abs(s.z - loc.Z)
+			if free[i] and d < best then
+				x, z, best = s.x, s.z, d
 			end
 		end
 		local why = nil
 		if math.abs(loc.Z) > zone.Size.Z / 2 or math.abs(loc.X) > zone.Size.X / 2 then
 			why = "Put it on the blue CRATE DROP zone!"
-		elseif (st.deposits or 0) >= (st.depositMax or D.max) then
+		elseif not x then
 			why = "Your drop zone is full: open a crate first!"
 		end
-		local folder = plot.Backroom:FindFirstChild("Deposits")
-		for _, m in folder and folder:GetChildren() or {} do
-			local p = zone.CFrame:PointToObjectSpace(m:GetPivot().Position)
-			if math.abs(p.X - x) < 0.5 and math.abs(p.Z - z) < 0.5 then
-				why = why or "A crate is already here!"
-			end
+		if not x then
+			x, z = 0, 0
 		end
 		return { kind = "b", ok = why == nil, why = why, x = x, z = z, cf = zone.CFrame * CFrame.new(x, zone.Size.Y / 2, z) }
 	end
@@ -374,17 +491,37 @@ function Build.confirm()
 		C.toast(target.why or (kind == "b" and "You can't drop a crate here" or "You can't place it here"), "error")
 		return
 	end
-	local ok, msg
-	if kind == "i" then
-		ok, msg = C.Remotes.PlaceItem:InvokeServer(value, target.f, target.x, target.z, rot)
-	else
-		ok, msg = C.Remotes.DropBox:InvokeServer(value, target.x, target.z)
+	if kind == "b" then
+		dropAt(target.x, target.z)
+		return
 	end
+	local ok, msg = C.Remotes.PlaceItem:InvokeServer(value, target.f, target.x, target.z, rot)
 	if ok then
 		UIKit.sound("place", 1, 0.8)
 		if kind == "i" then
 			Build.deselect() -- l'objet est posé : la case se vide
 		end
+	elseif msg then
+		C.toast(msg, "error")
+	end
+end
+
+-- Pose la caisse tenue sur l'emplacement (x, z) (cube blanc, invite E ou bouton Place)
+local dropping = false
+function dropAt(x, z)
+	if not selected or C.busy or dropping then
+		return
+	end
+	local kind, value = parse(refAt(selected))
+	if kind ~= "b" then
+		return
+	end
+	dropping = true
+	local ok, msg = C.Remotes.DropBox:InvokeServer(value, x, z)
+	dropping = false
+	if ok then
+		UIKit.sound("place", 1, 0.8)
+		markersKey = "" -- l'emplacement est pris : les cubes se redessinent
 	elseif msg then
 		C.toast(msg, "error")
 	end
@@ -506,8 +643,7 @@ function Build.refresh()
 					table.insert(rates, ("%s %d%%"):format(Config.Rarity[r].name, math.floor(w / sum * 100 + 0.5)))
 				end
 			end
-			hint((pc and "Click the blue zone to drop it" or "Go to the blue zone and tap Place")
-				.. "\n" .. table.concat(rates, " · "))
+			hint("📦 ➡️ ⬜" .. (pc and "  [E]" or "") .. "\n" .. table.concat(rates, " · "))
 		else
 			hint(pc and "Click to place it" or "Tap Place to put it here")
 		end
@@ -665,10 +801,15 @@ function Build.init(ctx)
 	-- Le fantôme suit la visée à chaque image
 	RunService.RenderStepped:Connect(function()
 		autoSelect()
+		local kind = selected and parse(refAt(selected))
+		if kind == "b" then
+			updateMarkers()
+		elseif markers then
+			clearMarkers()
+		end
 		if not selected or not ghost then
 			return
 		end
-		local kind = parse(refAt(selected))
 		if not (target and mouseOverButtons()) then
 			target = kind and computeTarget(kind)
 		end

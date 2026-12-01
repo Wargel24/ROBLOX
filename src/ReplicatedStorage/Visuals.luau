@@ -89,6 +89,39 @@ function Visuals.setRate(model, perSecond)
 	end
 end
 
+-- « 💰 $X » au-dessus de l'étiquette d'un objet posé : argent empilé, à ramasser en s'approchant (vide à 0)
+function Visuals.setBank(model, amount)
+	local body = model.PrimaryPart
+	local level = body and body:FindFirstChild("Level")
+	if not level then
+		return
+	end
+	local bb = body:FindFirstChild("Bank")
+	if not bb then
+		bb = Instance.new("BillboardGui")
+		bb.Name = "Bank"
+		bb.Size = UDim2.new(8, 0, 1.7, 0)
+		bb.StudsOffset = level.StudsOffset + Vector3.new(0, 1.9, 0)
+		bb.LightInfluence = 0
+		bb.MaxDistance = 90
+		local t = Instance.new("TextLabel")
+		t.Name = "Amount"
+		t.Size = UDim2.fromScale(1, 1)
+		t.BackgroundTransparency = 1
+		t.Font = Enum.Font.FredokaOne
+		t.TextScaled = true
+		t.TextColor3 = Color3.fromRGB(255, 215, 50)
+		t.TextStrokeTransparency = 0
+		t.Text = ""
+		t.Parent = bb
+		bb.Parent = body
+	end
+	local text = amount >= 0.01 and ("💰 $" .. Config.Format(amount)) or ""
+	if bb.Amount.Text ~= text then
+		bb.Amount.Text = text
+	end
+end
+
 -- Socle sous un objet posé : cube à la couleur de la rareté ; dès Config.Pedestal.glowFromRank, un liseré lumineux en haut.
 -- Plein (retour de l'auteur 2026-12-01) : personne ne le traverse ; les visiteurs le contournent (MuseumService).
 local function pedestal(m, rar)

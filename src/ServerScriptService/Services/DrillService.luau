@@ -408,6 +408,9 @@ function Drill.Buy(player, i, slot)
 	else
 		data.drills[key] = { rank = rank, at = os.time() + Config.Drills.interval[rank], crates = {} }
 	end
+	if i == 1 and data.tutorial == Config.TutorialDrill then
+		data.tutorial = Config.TutorialDrill + 1 -- étape suivante : re-creuser (dernière du tutoriel)
+	end
 	local name = Config.RarityOrder[rank]
 	S.Progression.Notify(player, rank == 1 and "⚙️ Drill unlocked! It will find crates for you" or ("⚙️ Drill upgraded: %s!"):format(name), "big")
 	Drill.Render(plot, data)

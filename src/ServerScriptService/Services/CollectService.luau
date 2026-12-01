@@ -1,0 +1,173 @@
+--[[
+	CollectService : l'argent empilé sur les trésors posés (data.placed[uid].bank, rempli par les visiteurs
+	de MuseumService et par le hors-ligne) est ramassé quand le joueur passe tout près (Config.Collect.radius),
+	sur le même étage de SON musée.
+	- Aimant (BuyMagnet, payé en dollars du jeu, un seul achat, data.magnet) : rayon Config.Collect.magnetRadius.
+	- Aimant géant (gamepass Robux Config.Collect.giantGamepassId) : tout l'étage où se trouve le joueur.
+	Chaque ramassage envoie Remotes.Collected au client (pièces qui volent du trésor vers le joueur).
+]]
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
+local MarketplaceService = game:GetService("MarketplaceService")
+
+local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local Visuals = require(ReplicatedStorage:WaitForChild("Visuals"))
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+
+local Collect = {}
+local S
+local giant = {} -- [player] = true : possède l'aimant géant (gamepass, ou outil de test dans Studio)
+local lastBuy = {}
+
+function Collect.Init(services)
+	S = services
+end
+
+function Collect.HasGiant(player)
+	return giant[player] == true
+end
+
+-- Studio uniquement (StudioDebug) : donner / retirer l'aimant géant sans gamepass
+function Collect.SetGiant(player, on)
+	giant[player] = on or nil
+	S.Progression.MarkDirty(player)
+end
+
+local function checkGamepass(player)
+	local id = Config.Collect.giantGamepassId
+	if id <= 0 then
+		return
+	end
+	local ok, owns = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, id)
+	if ok and owns and player.Parent then
+		giant[player] = true
+		S.Progression.MarkDirty(player)
+	end
+end
+
+-- Position du joueur dans le repère du sol de son musée : x, z locaux et étage (nil s'il n'a pas de corps)
+local function localSpot(plot, player)
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local floor = plot:FindFirstChild("Floor")
+	if not hrp or not hum or hum.Health <= 0 or not floor then
+		return nil
+	end
+	local lp = floor.CFrame:PointToObjectSpace(hrp.Position)
+	local step = (plot:GetAttribute("StoryHeight") or 16) + 1
+	local f = math.floor((lp.Y - floor.Size.Y / 2) / step)
+	return lp.X, lp.Z, f, floor.Size
+end
+
+-- Ramasse ce qui est à portée ; renvoie la liste { {p = position monde, a = montant} } ramassée
+local function collectFor(player, plot, data)
+	local x, z, f, size = localSpot(plot, player)
+	if not x then
+		return nil
+	end
+	local C = Config.Collect
+	local radius = data.magnet and C.magnetRadius or C.radius
+	-- Aimant géant : tout l'étage, à condition d'être dans la salle (petite marge au bord)
+	local whole = giant[player] and math.abs(x) <= size.X / 2 + 4 and math.abs(z) <= size.Z / 2 + 4
+	local got, total = nil, 0
+	for uid, p in data.placed do
+		local bank = p.bank or 0
+		if bank > 0 and p.f == f and (whole or (Vector2.new(p.x - x, p.z - z).Magnitude <= radius)) then
+			p.bank = 0
+			total += bank
+			got = got or {}
+			table.insert(got, { p = S.Museum.FloorCFrame(plot, p.f, p.x, p.z).Position + Vector3.new(0, Config.Pedestal.height + 1, 0), a = bank, u = uid })
+		end
+	end
+	if got then
+		S.Progression.Earn(data, total)
+		S.Progression.MarkDirty(player)
+	end
+	return got
+end
+
+-- « 💰 $X » au-dessus de chaque trésor posé du musée
+local function updateLabels(plot, data)
+	local items = plot:FindFirstChild("Items")
+	if not items then
+		return
+	end
+	for _, m in items:GetChildren() do
+		local p = data.placed[m.Name]
+		if p then
+			Visuals.setBank(m, p.bank or 0)
+		end
+	end
+end
+
+function Collect.Start()
+	task.spawn(function()
+		local labelClock = 0
+		while true do
+			local dt = task.wait(Config.Collect.tick)
+			labelClock += dt
+			local doLabels = labelClock >= 0.5
+			if doLabels then
+				labelClock = 0
+			end
+			for _, player in Players:GetPlayers() do
+				local plot = S.Museum.GetPlot(player)
+				local data = S.Data.Get(player)
+				if plot and data and next(data.placed) then
+					local got = collectFor(player, plot, data)
+					if got then
+						Remotes.Collected:FireClient(player, got)
+					end
+					if doLabels or got then
+						updateLabels(plot, data)
+					end
+				end
+			end
+		end
+	end)
+
+	-- Aimant payé en dollars du jeu : un seul achat, gardé pour toujours (prestige compris)
+	Remotes.BuyMagnet.OnServerInvoke = function(player)
+		local now = os.clock()
+		if lastBuy[player] and now - lastBuy[player] < 0.3 then
+			return false
+		end
+		lastBuy[player] = now
+		local data = S.Data.Get(player)
+		if not data then
+			return false
+		end
+		if data.magnet then
+			return false, "You already have the magnet!"
+		end
+		local price = Config.Collect.magnetPrice
+		if data.money < price then
+			return false, "Not enough money"
+		end
+		data.money -= price
+		data.magnet = true
+		S.Progression.Notify(player, "🧲 Magnet ON! Your money comes to you!", "big")
+		S.Progression.MarkDirty(player)
+		return true
+	end
+
+	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, id, bought)
+		if bought and id == Config.Collect.giantGamepassId and id > 0 then
+			giant[player] = true
+			S.Progression.Notify(player, "🧲 Giant Magnet ON! Every treasure on your floor pays you!", "big")
+			S.Progression.MarkDirty(player)
+		end
+	end)
+
+	Players.PlayerAdded:Connect(checkGamepass)
+	for _, player in Players:GetPlayers() do
+		task.spawn(checkGamepass, player)
+	end
+	Players.PlayerRemoving:Connect(function(player)
+		giant[player] = nil
+		lastBuy[player] = nil
+	end)
+end
+
+return Collect
