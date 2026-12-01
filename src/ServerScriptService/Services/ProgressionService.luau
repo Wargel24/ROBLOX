@@ -464,7 +464,7 @@ function Progression.BuildState(player, data)
 		offline = data.offlineGain or 0, -- argent gagné hors ligne, en attente dans la fenêtre « Welcome back! »
 		upgrades = data.upgrades,
 		priceRef = data.peakIncome or 0, -- revenu/s de référence des prix du stand Upgrades (Config.UpgradeCost)
-		drills = data.drills, -- ["1".."4"] = { rank, at, crates } (le tracé mène à la 1re foreuse quand on peut la payer)
+		drills = data.drills, -- ["1".."4"] = { level, at, crates } (le tracé mène à la 1re foreuse quand on peut la payer)
 		sellPrices = sellPrices,
 		crateShop = crateShop,
 		runEarned = data.runEarned or 0,
@@ -624,7 +624,7 @@ local function lateDouble(data)
 end
 
 -- Prestige v2 (décision de l'auteur 2026-12-01) : tout repart de zéro, arbre de compétences, recherche et
--- foreuses compris. Bonus définitifs (Config.Prestige) : argent par visiteur × incomeMult, visiteurs
+-- foreuses compris (2026-12-02 : on garde une foreuse de plus par prestige, toutes remises au niveau 1). Bonus définitifs (Config.Prestige) : argent par visiteur × incomeMult, visiteurs
 -- × visitorMult, un étage de plus, `research` points de recherche et `permits` permis tout de suite.
 -- Les permis dépensés dans l'arbre sont rendus (ils ne se gagnent qu'une fois : collections, 1re Legendary).
 local function doPrestige(player, data)
@@ -640,7 +640,8 @@ local function doPrestige(player, data)
 	data.permits += refund + P.permits
 	data.nodes = {}
 	data.research = P.research
-	data.drills = {}
+	data.drills = {} -- tout repart à zéro (niveaux, piles) ; Drill.Ensure redonne 1 + prestiges foreuses au niveau 1
+	S.Drill.Ensure(data)
 	data.magnet = 0
 	data.crateBuys = {}
 	data.money = 0

@@ -51,7 +51,7 @@ local function defaultData()
 		crateBuys = {}, -- ["Basic:1"] = n : caisses achetées au stand dans la partie (prix × growth^n, remis à zéro au prestige)
 		pity = 0,
 		workers = 0,
-		drills = {}, -- ["1".."4"] = { rank = 1..4 (Common..Legendary), at = heure de la prochaine caisse, crates = { {k, r}… } empilées devant } (remises à zéro au prestige)
+		drills = {}, -- ["1".."4"] = { level = 1..10, at = heure de la prochaine caisse, crates = { {k, r}… } empilées devant } (1 + prestiges foreuses ; niveaux et piles remis à zéro au prestige)
 		upgrades = { ticket = 0, flow = 0 }, -- niveaux du stand Upgrades (remis à zéro au prestige)
 		runEarned = 0, -- argent gagné depuis le dernier prestige (seuil du prestige)
 		peakIncome = 0, -- meilleur revenu/s depuis le dernier prestige (prix du stand Upgrades, ne baisse pas)

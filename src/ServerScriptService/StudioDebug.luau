@@ -13,7 +13,9 @@
 		reset                            données neuves (comme un nouveau joueur)
 		floors n                         n étages en plus (niveau de renaissance, 0 à 20)
 		teleport "museum"|"dig"|"shops"  déplace le personnage
-		drill (n)                        débloque la foreuse n° n (comme son panneau ; rareté fixe n° n)
+		drill (n)                        débloque (la 1re) ou monte d'un niveau la foreuse n° n (comme son pupitre)
+		drillLevel (n)                   met toutes les foreuses du joueur au niveau n (1 à 10)
+		drillOdds (n)                    tire 20 000 caisses d'une foreuse de niveau n (chance du joueur) → % obtenus
 		readyDrills                      les foreuses sortent leur caisse tout de suite
 		selftest                         vérifie les invariants serveur (fouille comprise), renvoie un rapport
 		digTest                          joue des fouilles sans joueur dans chaque monde → PASS/FAIL + coups par fouille
@@ -112,7 +114,8 @@ local function checkPlayer(S, player, override)
 	for key, d in type(data.drills) == "table" and data.drills or {} do
 		local i = tonumber(key)
 		check(i ~= nil and i >= 1 and i <= Config.Drills.count and i == math.floor(i), "foreuse inconnue : " .. tostring(key))
-		check(type(d) == "table" and d.rank == i, "rareté de foreuse invalide (la n° i a la rareté n° i) : " .. tostring(key))
+		check(type(d) == "table" and isNumber(d.level) and d.level >= 1 and d.level <= Config.Drills.maxLevel and d.level == math.floor(d.level),
+			"niveau de foreuse invalide : " .. tostring(key))
 		check(type(d) == "table" and isNumber(d.at), "minuteur de foreuse invalide : " .. tostring(key))
 		local stock = type(d) == "table" and d.crates
 		check(stock == nil or (type(stock) == "table" and #stock <= Config.Drills.stock), "pile de foreuse invalide : " .. tostring(key))
@@ -452,11 +455,11 @@ return function(S)
 			broken.deposits = { ["7"] = { k = "Basic", r = 1, x = 5, z = 0, at = 0 } }
 			broken.runEarned = -1
 			broken.upgrades = { ticket = 1.5, hack = 3 }
-			broken.drills = { ["9"] = { rank = 1, at = 0 }, ["2"] = { rank = 7, at = 0 } }
+			broken.drills = { ["9"] = { level = 1, at = 0 }, ["2"] = { level = 99, at = 0 } }
 			local fails = checkPlayer(S, player, broken)
 			-- money, objet non possédé, hors grille, clé numérique, type box, région box, tutoriel, nœud inconnu,
 			-- niveau de nœud, point sans le point d'avant, box déposée hors zone, runEarned, niveau d'amélioration,
-			-- amélioration inconnue, foreuse inconnue, rareté de foreuse
+			-- amélioration inconnue, foreuse inconnue, niveau de foreuse
 			local expected = 16
 			return (#fails >= expected and "PASS" or "FAIL") .. (" — %d défaut(s) détecté(s) sur %d injectés\n  "):format(#fails, expected) .. table.concat(fails, "\n  ")
 		end
@@ -489,6 +492,26 @@ return function(S)
 		elseif cmd == "drill" then
 			-- débloque / améliore la foreuse n° value (comme le bouton du panneau)
 			return tostring(S.Drill.Buy(player, tonumber(value)))
+		elseif cmd == "drillOdds" then
+			local level = math.clamp(math.floor(tonumber(value) or 1), 1, Config.Drills.maxLevel)
+			local luck = S.Progression.GetEffects(data).luck
+			local w = Config.ApplyLuck(Config.Drills.weights[level], luck)
+			local got, n = {}, 20000
+			for _ = 1, n do
+				local k = S.Box.WeightedPick(w)
+				got[k] = (got[k] or 0) + 1
+			end
+			local out = {}
+			for _, o in Config.DrillOdds(level, luck) do
+				table.insert(out, ("%s %.1f%% (attendu %.1f%%)"):format(o[1], (got[o[1]] or 0) / n * 100, o[2]))
+			end
+			return ("LV %d, chance %+.0f%% : "):format(level, luck * 100) .. table.concat(out, " · ")
+		elseif cmd == "drillLevel" then
+			-- met toutes les foreuses du joueur au niveau value (1 à Config.Drills.maxLevel)
+			S.Drill.Ensure(data)
+			for _, d in data.drills do
+				d.level = math.clamp(math.floor(tonumber(value) or 1), 1, Config.Drills.maxLevel)
+			end
 		elseif cmd == "readyDrills" then
 			for _, d in data.drills do
 				d.at = os.time()

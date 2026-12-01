@@ -1393,3 +1393,29 @@ envoi réel à l'AnalyticsService (Studio n'enregistre rien), téléphone.
 Tests (Play, FreshSave) : 🎁 visible sur GO DIG à l'étape 7 ✅ ; jour 1 réclamé : « +$1.2K » gardé ✅ ; fouille de l'étape 9 : bloc qui brille (`glow`) ✅ ;
 selftest, selftestBroken, saveTest, digTest PASS ✅ ; A06 : plus rien sous le joystick ✅. Restent un peu serrés sur A06 : l'argent touche presque
 la ligne recherche/chance, la croix des notifications (27×44). Non vérifié : vrai téléphone, iPhone à encoche, tablette.
+
+
+## 2026-12-02 — Refonte des foreuses (niveaux + taux comme la fouille)
+
+Décision de l'auteur : une foreuse tire Common / Rare / Epic / Legendary selon son niveau, la chance du joueur s'applique, on gagne
+une foreuse par prestige, le prestige remet tout à zéro (niveaux, piles). Cadence : 90 s jusqu'au niveau 7, 60 s aux niveaux 8 à 10.
+
+| Niveau | Common | Rare | Epic | Legendary | Cadence | Prix du niveau |
+|---|---|---|---|---|---|---|
+| 1 | 85 | 14 | 1 | 0 | 90 s | achat 1re foreuse $1 200 |
+| 2 | 78 | 19 | 3 | 0 | 90 s | 30 s de revenu |
+| 3 | 70 | 24 | 5,5 | 0,5 | 90 s | 48 s |
+| 4 | 62 | 28 | 9 | 1 | 90 s | 1 min 17 |
+| 5 | 53 | 32 | 13 | 2 | 90 s | 2 min |
+| 6 | 44 | 35 | 17,5 | 3,5 | 90 s | 3 min 15 |
+| 7 | 35 | 37 | 22 | 6 | 90 s | 5 min |
+| 8 | 26 | 38 | 27 | 9 | 60 s | 8 min |
+| 9 | 17 | 38 | 32 | 13 | 60 s | 13 min |
+| 10 | 8 | 36 | 38 | 18 | 60 s | 21 min |
+
+Foreuses : 1 (achetée au tutoriel), puis 1 + prestiges (4 au plus), données au niveau 1. Anciennes sauvegardes (`rank`) → niveau 1.
+L'étape « Buy a Drill » du parcours après le prestige 1 se saute toute seule (la foreuse 1 est déjà là).
+
+Tests (Play, FreshSave) : achat + 2 améliorations ✅ ; `drillOdds` 1 et 10 : tirages à ±0,5 point des taux ✅ ; niveau 8 → minuteur 60 s ✅ ;
+prestige 1 → 2 foreuses LV 1, piles vidées, D3 « 🔒 PRESTIGE 2 » ✅ ; notification DRILL UPGRADE! ✅ ; selftest / selftestBroken PASS ✅ ;
+console sans erreur. Non vérifié : équilibrage en vraie partie (la simulation d'économie v4 suppose encore les anciennes foreuses).

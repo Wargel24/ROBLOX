@@ -467,23 +467,26 @@ local function notices(st)
 			icon = { img = icon }, color = UIKit.Vivid.green, tp = "crates", near = zone and zone.Position,
 		})
 	end
-	-- Foreuse à débloquer (la première payable ; rareté fixe : la n° i a la rareté n° i, pas d'amélioration)
+	-- Foreuse à débloquer (la 1re) ou à améliorer : la moins chère payable (niveaux, Config.DrillCost)
+	local bestI, bestCost, bestLevel
 	for i = 1, Config.Drills.count do
 		local d = st.drills and st.drills[tostring(i)]
-		local rank = d and d.rank or 0
-		local cost = Config.DrillCost(i, rank)
-		if cost and st.money >= cost then
-			local rar = Config.Rarity[Config.RarityOrder[i]]
-			local slot = back and back:FindFirstChild("DrillSlots") and back.DrillSlots:FindFirstChild("D" .. i)
-			table.insert(list, {
-				key = ("drill:%d:%d"):format(i, rank), title = "NEW DRILL!",
-				sub = "YOU CAN NOW UNLOCK",
-				name = ("%s Drill"):format(rar and rar.name or ("#" .. i)),
-				cost = "$" .. Config.Format(cost), icon = { e = "⚙️" }, color = rar and rar.color or UIKit.Vivid.orange,
-				tp = "drill:" .. i, near = slot and slot.Position,
-			})
-			break
+		local level = d and d.level or 0
+		local cost = Config.DrillCost(i, level, st.priceRef)
+		if cost and st.money >= cost and (not bestCost or cost < bestCost) then
+			bestI, bestCost, bestLevel = i, cost, level
 		end
+	end
+	if bestI then
+		local slot = back and back:FindFirstChild("DrillSlots") and back.DrillSlots:FindFirstChild("D" .. bestI)
+		table.insert(list, {
+			key = ("drill:%d:%d"):format(bestI, bestLevel),
+			title = bestLevel > 0 and "DRILL UPGRADE!" or "NEW DRILL!",
+			sub = bestLevel > 0 and "YOU CAN NOW UPGRADE" or "YOU CAN NOW UNLOCK",
+			name = bestLevel > 0 and ("Drill %d · LV %d"):format(bestI, bestLevel + 1) or ("Drill " .. bestI),
+			cost = "$" .. Config.Format(bestCost), icon = { e = "⚙️" }, color = UIKit.Vivid.orange,
+			tp = "drill:" .. bestI, near = slot and slot.Position,
+		})
 	end
 	-- Rappel : une amélioration du stand Upgrades est payable (la moins chère : « Money per Visitor » ou
 	-- « More Visitors ») ; rappel toutes les REMIND secondes tant que c'est vrai (retour de l'auteur 2026-12-01)

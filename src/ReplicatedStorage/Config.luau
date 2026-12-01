@@ -432,30 +432,84 @@ Config.Textures = {
 	},
 }
 
--- FOREUSES de l'arrière-boutique (4 emplacements Backroom.DrillSlots.D1..D4, demande de l'auteur 2026-12-01).
--- Rareté FIXE (décision de l'auteur 2026-12-01) : la foreuse n° i a la rareté n° i (1 = Common, 2 = Rare,
--- 3 = Epic, 4 = Legendary) ; on la débloque au prix `unlock[i]`, elle ne s'améliore pas.
--- Elle sort une caisse de sa rareté (Common → Common Crate…) d'un monde débloqué tiré au hasard toutes les
--- `interval[rang]` secondes, posée en pile devant elle (au plus `stock` caisses : elle continue de tourner
--- quand le joueur est AFK ou hors ligne). Le joueur ramasse la pile avec l'invite « Collect » posée dessus
--- (vers son sac, au plus `maxBag` caisses). Les foreuses sont remises à zéro au prestige.
+-- FOREUSES de l'arrière-boutique (4 emplacements Backroom.DrillSlots.D1..D4). Refonte (décision de l'auteur 2026-12-02) :
+-- une foreuse marche comme la fouille : à chaque tour elle tire une caisse Common / Rare / Epic / Legendary selon
+-- les taux de son NIVEAU (`weights[niveau]`, mêmes clés que Config.Regions[i].boxWeights), et la chance du joueur
+-- s'y applique (Config.ApplyLuck, comme la fouille). Le monde de la caisse est tiré parmi les mondes débloqués.
+-- Combien de foreuses : la 1re s'achète pendant le tutoriel (`unlock`, payée par le cadeau du jour 1), puis
+-- UNE DE PLUS PAR PRESTIGE (prestige n → 1 + n foreuses, 4 au plus), données gratuitement au niveau 1.
+-- Le prestige remet tout à zéro : niveaux à 1, piles vidées (décision de l'auteur 2026-12-02).
+-- Amélioration : prix en secondes de revenu (comme le stand Upgrades, Config.DrillCost) :
+-- niveau L → L + 1 = `upgradeSeconds` × `upgradeGrowth`^(L - 1) × meilleur revenu/s de la partie
+-- (30 s, 48 s, 1 min 17… 21 min ; du niveau 1 au 10 ≈ 56 min de revenu).
+-- Cadence : 1 caisse toutes les 90 s jusqu'au niveau 7, 60 s aux niveaux 8 à 10 (décision de l'auteur 2026-12-02).
+-- La foreuse continue quand le joueur est AFK ou hors ligne (pile de `stock` caisses au plus devant elle) ;
+-- le joueur ramasse la pile avec l'invite « Collect » (vers son sac, au plus `maxBag` caisses).
 Config.Drills = {
 	count = 4,
-	-- Prix (retour de l'auteur 2026-12-01 : au début du prestige 2, 2 Rare et bientôt une Epic, deux fois trop fort).
-	-- Simulation v4 : voir docs/JOURNAL_V2.md
-	unlock = { 1200, 1e15, 1e19, 1e24 },
-	interval = { 90, 120, 150, 180 },
-	crate = { Common = "Basic", Rare = "Rare", Epic = "Epic", Legendary = "Legendary" },
+	unlock = 1200, -- prix de la 1re foreuse (tutoriel « Buy a Drill »)
+	maxLevel = 10,
+	--            Common  Rare  Epic  Legendary
+	weights = {
+		{ Basic = 85, Rare = 14, Epic = 1, Legendary = 0 },
+		{ Basic = 78, Rare = 19, Epic = 3, Legendary = 0 },
+		{ Basic = 70, Rare = 24, Epic = 5.5, Legendary = 0.5 },
+		{ Basic = 62, Rare = 28, Epic = 9, Legendary = 1 },
+		{ Basic = 53, Rare = 32, Epic = 13, Legendary = 2 },
+		{ Basic = 44, Rare = 35, Epic = 17.5, Legendary = 3.5 },
+		{ Basic = 35, Rare = 37, Epic = 22, Legendary = 6 },
+		{ Basic = 26, Rare = 38, Epic = 27, Legendary = 9 },
+		{ Basic = 17, Rare = 38, Epic = 32, Legendary = 13 },
+		{ Basic = 8, Rare = 36, Epic = 38, Legendary = 18 },
+	},
+	interval = { 90, 90, 90, 90, 90, 90, 90, 60, 60, 60 }, -- secondes entre deux caisses, par niveau
+	upgradeSeconds = 30,
+	upgradeGrowth = 1.6,
 	maxBag = 25,
 	stock = 6, -- caisses empilées devant une foreuse au plus (2 × 2 au sol, 2 par-dessus, à gauche du pupitre)
 }
 
--- Prix pour débloquer la foreuse n° i (rank 0) ; nil = déjà débloquée (pas d'amélioration)
-function Config.DrillCost(i, rank)
-	if rank and rank > 0 then
+-- Nombre de foreuses du joueur : 1 + prestiges (4 au plus), la 1re seulement une fois achetée (hors prestige)
+function Config.DrillsOwned(prestige, boughtFirst)
+	prestige = tonumber(prestige) or 0
+	if prestige <= 0 then
+		return boughtFirst and 1 or 0
+	end
+	return math.min(Config.Drills.count, 1 + prestige)
+end
+
+-- Prix de la foreuse n° i au niveau `level` (0 = pas encore là) : la 1re s'achète (`unlock`), les autres
+-- arrivent avec le prestige (nil) ; ensuite prix du niveau suivant en secondes de revenu (`ref` = revenu/s
+-- de référence, comme Config.UpgradeCost) ; nil au niveau maximal.
+function Config.DrillCost(i, level, ref)
+	level = tonumber(level) or 0
+	if level <= 0 then
+		return i == 1 and Config.Drills.unlock or nil
+	end
+	local D = Config.Drills
+	if level >= D.maxLevel then
 		return nil
 	end
-	return Config.Drills.unlock[i]
+	ref = math.max(Config.UpgradeMinRef or 10, tonumber(ref) or 0)
+	return math.max(1, math.floor(ref * D.upgradeSeconds * D.upgradeGrowth ^ (level - 1) + 0.5))
+end
+
+-- Taux réels d'une foreuse de ce niveau pour ce joueur (chance comprise), en % : { {kind, pct} } dans
+-- l'ordre Basic, Rare, Epic, Legendary (affichés = tirés, garde-fou public jeune)
+Config.DrillKinds = { "Basic", "Rare", "Epic", "Legendary" }
+function Config.DrillOdds(level, luck)
+	local w = Config.Drills.weights[math.clamp(tonumber(level) or 1, 1, Config.Drills.maxLevel)]
+	w = Config.ApplyLuck(w, luck)
+	local sum = 0
+	for _, v in w do
+		sum += v
+	end
+	local out = {}
+	for _, k in Config.DrillKinds do
+		local v = w[k] or 0
+		table.insert(out, { k, sum > 0 and v / sum * 100 or 0 })
+	end
+	return out
 end
 
 -- OUVRIERS (décision de l'auteur 2026-12-01) : ils se débloquent avec le monde `unlockRegion` (plus de point dans
