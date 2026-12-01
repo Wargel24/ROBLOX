@@ -67,12 +67,14 @@ local ICON_SLOT = 0.2 * 1.15
 local moneyPill, moneyLabel = UIKit.counter({ Name = "Money", Image = Config.Icons.hud_safe, Text = "$0", Color = T.money, Height = 0.2, Max = 50, OutlinePx = 4, Align = LEFT, Slot = ICON_SLOT, LayoutOrder = 2, Parent = stats })
 -- (Plus de ligne « +$/s · 🚶/min » ici : le panneau derrière la file d'attente du musée la montre,
 -- demande de l'auteur 2026-12-01)
-local researchPill, researchLabel = UIKit.counter({ Name = "Research", Icon = "🧪", IconScale = 1.45, Text = "0", Color = Color3.fromRGB(80, 230, 255), Height = 0.15, Max = 28, Align = LEFT, Slot = ICON_SLOT, LayoutOrder = 4, Parent = stats })
+local researchPill, researchLabel = UIKit.counter({ Name = "Research", Icon = "🧪", IconScale = 1.45, IconOutline = 3, Text = "0", Color = Color3.fromRGB(80, 230, 255), Height = 0.15, Max = 28, Align = LEFT, Slot = ICON_SLOT, LayoutOrder = 4, Parent = stats })
 local permitPill, permitLabel = UIKit.counter({ Name = "Permits", Icon = "📜", IconScale = 1.45, Text = "0", Color = Color3.fromRGB(255, 200, 90), Height = 0.15, Max = 28, Align = LEFT, Slot = ICON_SLOT, LayoutOrder = 5, Parent = stats })
 -- Chance (retour de l'auteur 2026-12-01) : à droite des points de recherche, « 🍀 +12% » (arbre + canapé)
 UIKit.new("Frame", { Name = "Gap", BackgroundTransparency = 1, Size = UDim2.fromScale(0.35, 1), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = 3, Parent = researchPill })
 -- (emojis plus grands, chiffres plus petits : meilleur équilibre, retour de l'auteur 2026-12-02)
-UIKit.label({ Name = "LuckIcon", Text = "🍀", Size = UDim2.fromScale(1.35, 1.35), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = 4, Parent = researchPill })
+-- (bord noir autour des emojis 🧪 et 🍀 pour les faire ressortir, retour de l'auteur 2026-12-02)
+local luckIcon = UIKit.label({ Name = "LuckIcon", Text = "🍀", Size = UDim2.fromScale(1.35, 1.35), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = 4, Parent = researchPill })
+UIKit.outlineText(luckIcon, UIKit.px(3), UIKit.Theme.outline)
 local luckLabel = UIKit.new("TextLabel", {
 	Name = "Luck", BackgroundTransparency = 1, Font = Enum.Font.FredokaOne, Text = "+0%", TextColor3 = Color3.fromRGB(120, 255, 110),
 	TextSize = UIKit.textPx(28), AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), LayoutOrder = 5, Parent = researchPill,
@@ -1701,7 +1703,10 @@ local function hookClick(cd)
 		local part = cd.Parent
 		local model = part:IsA("Model") and part or part.Parent
 		if cd.Name == "BoxClick" then
-			C.openDeposit(model)
+			-- (téléphone : appui long sur la caisse, géré dans Build, comme pour poser)
+			if not game:GetService("UserInputService").TouchEnabled then
+				C.openDeposit(model)
+			end
 		elseif cd.Name == "VisitorClick" then
 			C.onVisitorClicked(part.Parent)
 		end

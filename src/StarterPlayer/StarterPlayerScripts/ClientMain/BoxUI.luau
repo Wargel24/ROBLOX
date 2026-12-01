@@ -456,9 +456,10 @@ function BoxUI.showCard(C, res, sequence)
 
 	-- Départ
 	local t0 = os.clock()
-	-- (pas de fermeture au toucher : la carte part d'elle-même ; un double reste plus longtemps pour voir la pastille ;
-	-- 0,5 s de moins qu'avant, retour de l'auteur 2026-12-01)
-	while os.clock() - t0 < (isNew and 1.5 or 2.1) do
+	-- (pas de fermeture au toucher : la carte part d'elle-même ; nouveau ou double, même durée : celle d'un
+	-- nouveau, retour de l'auteur 2026-12-02 ; avant, un double restait 2,1 s)
+	local SHOW_TIME = 1.5
+	while os.clock() - t0 < SHOW_TIME do
 		task.wait()
 	end
 

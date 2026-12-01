@@ -886,16 +886,17 @@ function clickAt(ray)
 end
 
 -- APPUI LONG AU TÉLÉPHONE (demande de l'auteur 2026-12-02) : rester appuyé HOLD_TIME s sur le cube pour y
--- poser le trésor ou la caisse ; une barre se remplit au-dessus du cube. Lâcher ou glisser le doigt annule.
-local HOLD_TIME = 1.5
-local hold = nil -- { input, spot, t0, start, bb, fill }
+-- poser le trésor ou la caisse, ou sur une caisse prête du dépôt pour l'ouvrir ; une barre se remplit au-dessus.
+-- Lâcher ou glisser le doigt annule. (1,5 s jugé trop long : 0,8 s, retour de l'auteur 2026-12-02)
+local HOLD_TIME = 0.8
+local hold = nil -- { input, spot, t0, start, bb, fill, action, needSelected }
 local function endHold()
 	if hold and hold.bb then
 		hold.bb:Destroy()
 	end
 	hold = nil
 end
-local function startHold(input, spot)
+local function startHold(input, spot, action, needSelected)
 	endHold()
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "HoldBar"
@@ -903,7 +904,8 @@ local function startHold(input, spot)
 	bb.AlwaysOnTop = true
 	bb.LightInfluence = 0
 	bb.Size = UDim2.fromOffset(110, 22)
-	bb.StudsOffsetWorldSpace = Vector3.new(0, spot.Size.Y / 2 + 1.5, 0)
+	local top = spot:IsA("Model") and (spot:GetAttribute("Height") or spot:GetExtentsSize().Y) or spot.Size.Y
+	bb.StudsOffsetWorldSpace = Vector3.new(0, top / 2 + 1.5, 0)
 	local back = Instance.new("Frame")
 	back.Size = UDim2.fromScale(1, 1)
 	back.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
@@ -918,7 +920,7 @@ local function startHold(input, spot)
 	fill.Parent = back
 	UIKit.corner(fill, 0.5)
 	bb.Parent = player.PlayerGui
-	hold = { input = input, spot = spot, t0 = os.clock(), start = input.Position, bb = bb, fill = fill }
+	hold = { input = input, spot = spot, t0 = os.clock(), start = input.Position, bb = bb, fill = fill, action = action, needSelected = needSelected }
 	UIKit.sound("tick", 1, 0.3)
 end
 
@@ -1031,12 +1033,35 @@ function Build.init(ctx)
 		end
 	end)
 	UserInputService.TouchStarted:Connect(function(input, processed)
-		if processed or not selected or C.busy or hold then
+		if processed or C.busy or hold then
 			return
 		end
-		local spot = spotAt(workspace.CurrentCamera:ScreenPointToRay(input.Position.X, input.Position.Y))
+		local ray = workspace.CurrentCamera:ScreenPointToRay(input.Position.X, input.Position.Y)
+		-- Caisse prête du dépôt : appui long = l'ouvrir (le simple toucher ne l'ouvre plus au téléphone)
+		local params = RaycastParams.new()
+		params.FilterDescendantsInstances = { player.Character }
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		local hit = workspace:Raycast(ray.Origin, ray.Direction * 500, params)
+		local m = hit and hit.Instance:FindFirstAncestorWhichIsA("Model")
+		if m and m:FindFirstChild("BoxClick") then
+			if m:GetAttribute("Ready") and C.state and m:GetAttribute("PlotIndex") == C.state.plotIndex then
+				startHold(input, m, function()
+					C.openDeposit(m)
+				end, false)
+			end
+			return
+		end
+		if not selected then
+			return
+		end
+		local spot = spotAt(ray)
 		if spot then
-			startHold(input, spot)
+			startHold(input, spot, function()
+				local action = spotActions[spot]
+				if action then
+					action()
+				end
+			end, true)
 		end
 	end)
 	UserInputService.TouchMoved:Connect(function(input)
@@ -1053,18 +1078,16 @@ function Build.init(ctx)
 		if not hold then
 			return
 		end
-		if not selected or C.busy or not hold.spot.Parent then
+		if (hold.needSelected and not selected) or C.busy or not hold.spot.Parent then
 			endHold()
 			return
 		end
 		local k = (os.clock() - hold.t0) / HOLD_TIME
 		hold.fill.Size = UDim2.fromScale(math.min(1, k), 1)
 		if k >= 1 then
-			local action = spotActions[hold.spot]
+			local action = hold.action
 			endHold()
-			if action then
-				action()
-			end
+			action()
 		end
 	end)
 	-- Téléphone : ramasser la pile de caisses d'une foreuse = rester appuyé aussi (invite « Collect » du serveur,

@@ -2,6 +2,12 @@
   "name": "FouillesMusee",
   "tree": {
     "$className": "DataModel",
+    "ReplicatedFirst": {
+      "$ignoreUnknownInstances": true,
+      "Loading": {
+        "$path": "src/ReplicatedFirst/Loading.client.luau"
+      }
+    },
     "ReplicatedStorage": {
       "$ignoreUnknownInstances": true,
       "Config": {
