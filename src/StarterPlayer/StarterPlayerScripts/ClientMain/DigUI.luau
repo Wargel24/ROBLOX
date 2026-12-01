@@ -7,6 +7,8 @@
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local TextChatService = game:GetService("TextChatService")
+local UserInputService = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
 
 -- La fenêtre de chat Roblox cache le haut de l'écran sur PC : on la masque pendant le mini-jeu
 local function setChatVisible(visible)
@@ -23,13 +25,14 @@ local DigUI = {}
 -- Filet de sécurité : rappelé par le client après chaque fouille, même en cas d'erreur
 function DigUI.restoreChat()
 	setChatVisible(true)
+	UserInputService.MouseIconEnabled = true
 end
 
 function DigUI.run(C, info)
 	local UIKit, Config, Remotes = C.UIKit, C.Config, C.Remotes
 	local colors = UIKit.Colors
 	local region = Config.Regions[info.region]
-	local n = info.size
+	local gw, gh, shape = info.w, info.h, info.shape
 	local vp = C.gui.AbsoluteSize
 
 	local function layerColor(depth)
@@ -81,22 +84,18 @@ function DigUI.run(C, info)
 		foundLabel.Text = ("🧰 0   ·   👷 ×%d"):format(info.workers)
 	end
 
-	-- Grille
-	local side = math.min(vp.Y * 0.72, vp.X * 0.92)
+	-- Grille : la forme du monde (pas forcément carrée). Cases carrées, aussi grandes que la place le permet
+	-- (téléphone en paysage : la hauteur limite, d'où 6 rangées au plus dans Config.Regions)
+	local step = math.floor(math.min(vp.Y * 0.72 / gh, vp.X * 0.92 / gw))
+	local pad = math.max(3, math.floor(step * 0.07))
 	local grid = UIKit.new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.585), Size = UDim2.fromOffset(side, side),
-		BackgroundColor3 = region.hole, Parent = overlay,
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.585), Size = UDim2.fromOffset(step * gw, step * gh),
+		BackgroundTransparency = 1, Parent = overlay,
 	})
-	UIKit.corner(grid, 0.04)
-	UIKit.stroke(grid, UIKit.Theme.outline, UIKit.px(5))
-	local pad = math.max(3, math.floor(side * 0.012))
-	UIKit.new("UIPadding", {
-		PaddingTop = UDim.new(0, pad), PaddingBottom = UDim.new(0, pad), PaddingLeft = UDim.new(0, pad), PaddingRight = UDim.new(0, pad), Parent = grid,
-	})
-	UIKit.new("UIGridLayout", {
-		CellSize = UDim2.new(1 / n, -pad, 1 / n, -pad), CellPadding = UDim2.fromOffset(pad, pad),
-		SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid,
-	})
+	local function isBlock(x, y)
+		local row = shape[y]
+		return row ~= nil and string.sub(row, x, x) == "#"
+	end
 
 	local finishBtn = UIKit.button({
 		Text = "Finish", BackgroundColor3 = UIKit.Role.go, AnchorPoint = Vector2.new(1, 0),
@@ -108,7 +107,33 @@ function DigUI.run(C, info)
 	local cells = {}
 	local foundCount = 0
 
-	local function hit(i)
+	-- Pelle (Config.Dig.cursorEmoji) : avec une souris, elle remplace le curseur au-dessus de l'écran de
+	-- fouille ; au doigt, elle apparaît là où l'on tape, donne son coup puis s'efface
+	local mouse = UserInputService.MouseEnabled and not UserInputService.TouchEnabled
+	local shovelSize = math.max(40, math.floor(step * 0.85))
+	local function newShovel()
+		return UIKit.new("TextLabel", {
+			Name = "Shovel", Text = Config.Dig.cursorEmoji, TextScaled = true, BackgroundTransparency = 1,
+			AnchorPoint = Vector2.new(0.25, 0.85), Size = UDim2.fromOffset(shovelSize, shovelSize),
+			Rotation = -20, ZIndex = 20, Active = false, Interactable = false, Parent = overlay,
+		})
+	end
+	local cursor
+	if mouse then
+		cursor = newShovel()
+		UserInputService.MouseIconEnabled = false
+	end
+	local function swing(sh)
+		sh.Rotation = -55
+		TweenService:Create(sh, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Rotation = 15 }):Play()
+		task.delay(0.12, function()
+			if sh.Parent then
+				TweenService:Create(sh, TweenInfo.new(0.1), { Rotation = -20 }):Play()
+			end
+		end)
+	end
+
+	local function hit(i, input)
 		if ended then
 			return
 		end
@@ -120,11 +145,40 @@ function DigUI.run(C, info)
 		UIKit.sound("dig", 0.85 + math.random() * 0.35, 0.45)
 		UIKit.shake(cell.btn)
 		UIKit.burst(overlay, cell.btn, layerColor(cell.depth), 6)
+		if cursor then
+			swing(cursor)
+		elseif input then
+			local sh = newShovel()
+			sh.Position = UDim2.fromOffset(input.Position.X - overlay.AbsolutePosition.X, input.Position.Y - overlay.AbsolutePosition.Y)
+			swing(sh)
+			TweenService:Create(sh, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.2), { TextTransparency = 1 }):Play()
+			task.delay(0.5, function()
+				sh:Destroy()
+			end)
+		end
 	end
 
-	for i = 1, n * n do
+	-- Socle sombre sous chaque bloc (un peu plus grand) : ensemble, ils dessinent le contour de la forme
+	for y = 1, gh do
+		for x = 1, gw do
+			if isBlock(x, y) then
+				local base = UIKit.new("Frame", {
+					Position = UDim2.fromOffset((x - 1) * step - pad / 2, (y - 1) * step - pad / 2),
+					Size = UDim2.fromOffset(step + pad, step + pad), BackgroundColor3 = region.hole, ZIndex = 1, Parent = grid,
+				})
+				UIKit.corner(base, 0.16)
+			end
+		end
+	end
+
+	for i = 1, gw * gh do
+		local x, y = (i - 1) % gw + 1, (i - 1) // gw + 1
+		if not isBlock(x, y) then
+			continue
+		end
 		local b = UIKit.new("TextButton", {
-			Name = "C" .. i, LayoutOrder = i, Text = "", AutoButtonColor = false,
+			Name = "C" .. i, Text = "", AutoButtonColor = false, ZIndex = 2,
+			Position = UDim2.fromOffset((x - 1) * step + pad / 2, (y - 1) * step + pad / 2), Size = UDim2.fromOffset(step - pad, step - pad),
 			BackgroundColor3 = layerColor(0), Parent = grid,
 		})
 		UIKit.corner(b, 0.12)
@@ -139,7 +193,7 @@ function DigUI.run(C, info)
 		cells[i] = { btn = b, hole = hole, icon = icon, depth = 0, cleared = false }
 		b.InputBegan:Connect(function(input)
 			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-				hit(i)
+				hit(i, input)
 			end
 		end)
 	end
@@ -266,6 +320,10 @@ function DigUI.run(C, info)
 	local startClock = os.clock()
 	local lastTick = -1
 	local hb = RunService.Heartbeat:Connect(function()
+		if cursor then
+			local m = UserInputService:GetMouseLocation() - GuiService:GetGuiInset() - overlay.AbsolutePosition
+			cursor.Position = UDim2.fromOffset(m.X, m.Y)
+		end
 		if not info.duration or ended then
 			return
 		end
@@ -311,6 +369,7 @@ function DigUI.run(C, info)
 	-- la main tout de suite, le client affiche un gros message puis le tracé vers la suite.
 	overlay:Destroy()
 	setChatVisible(true)
+	UserInputService.MouseIconEnabled = true
 	return result
 end
 

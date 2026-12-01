@@ -22,37 +22,64 @@ function Dig.IsDigging(player)
 	return sessions[player] ~= nil
 end
 
+-- Forme de la zone (Config.Regions[i].shape) → largeur, hauteur et liste des cases (index = (y - 1) × w + x,
+-- sur le rectangle qui l'entoure ; les vides n'ont pas de case)
+local function shapeCells(shape)
+	local h, w = #shape, 0
+	for _, row in shape do
+		w = math.max(w, #row)
+	end
+	local list = {}
+	for y, row in shape do
+		for x = 1, #row do
+			if string.sub(row, x, x) == "#" then
+				table.insert(list, (y - 1) * w + x)
+			end
+		end
+	end
+	return w, h, list
+end
+
+-- Pose une box sur des cases libres de la forme ; essaie toutes les places possibles (dans un ordre au hasard)
 local function placeBox(s, kind)
 	local def = Config.Boxes[kind]
-	local n = s.size
 	local w, h = def.w, def.h
 	if rng:NextNumber() < 0.5 then
 		w, h = h, w
 	end
-	for _ = 1, 40 do
-		local x = rng:NextInteger(1, n - w + 1)
-		local y = rng:NextInteger(1, n - h + 1)
-		local list, free = {}, true
-		for dy = 0, h - 1 do
-			for dx = 0, w - 1 do
-				local idx = (y + dy - 1) * n + (x + dx)
-				if s.occupied[idx] then
-					free = false
+	local spots = {}
+	for y = 1, s.h - h + 1 do
+		for x = 1, s.w - w + 1 do
+			local list, ok = {}, true
+			for dy = 0, h - 1 do
+				for dx = 0, w - 1 do
+					local idx = (y + dy - 1) * s.w + (x + dx)
+					if not s.cells[idx] or s.occupied[idx] then
+						ok = false
+						break
+					end
+					table.insert(list, idx)
 				end
-				table.insert(list, idx)
+				if not ok then
+					break
+				end
 			end
-		end
-		if free then
-			table.insert(s.boxes, { kind = kind, cells = list, found = false })
-			for _, idx in list do
-				s.occupied[idx] = #s.boxes
-				local c = s.cells[idx]
-				c.layers = math.max(c.layers, def.minLayers)
+			if ok then
+				table.insert(spots, list)
 			end
-			return true
 		end
 	end
-	return false
+	if #spots == 0 then
+		return false
+	end
+	local list = spots[rng:NextInteger(1, #spots)]
+	table.insert(s.boxes, { kind = kind, cells = list, found = false })
+	for _, idx in list do
+		s.occupied[idx] = #s.boxes
+		local c = s.cells[idx]
+		c.layers = math.max(c.layers, def.minLayers)
+	end
+	return true
 end
 
 function Dig.End(player, s)
@@ -191,11 +218,12 @@ function Dig.Begin(player)
 		ended = false, hitWindowStart = os.clock(), hitCount = 0,
 		tutorial = data.tutorial == 0,
 	}
-	local n
+	local shape
 	if s.tutorial then
 		-- Première fouille scriptée : 3×3, sol tendre, pas de chrono, une case brille
-		n = Config.Dig.tutorialSize
-		s.size = n
+		local n = Config.Dig.tutorialSize
+		shape = table.create(n, string.rep("#", n))
+		s.w, s.h = n, n
 		s.layerHp = 1
 		for i = 1, n * n do
 			s.cells[i] = { layers = 1, depth = 0, removed = 0 }
@@ -205,9 +233,10 @@ function Dig.Begin(player)
 		table.insert(s.boxes, { kind = "Basic", cells = { s.glow }, found = false })
 		s.occupied[s.glow] = 1
 	else
-		n = Config.Dig.gridSize
-		s.size = n
-		for i = 1, n * n do
+		shape = region.shape
+		local list
+		s.w, s.h, list = shapeCells(shape)
+		for _, i in list do
 			s.cells[i] = { layers = rng:NextInteger(region.layers[1], region.layers[2]), depth = 0, removed = 0 }
 		end
 		local count = rng:NextInteger(region.boxCount[1], region.boxCount[2]) + e.extraBoxes
@@ -250,7 +279,7 @@ function Dig.Begin(player)
 		end
 		if rng:NextNumber() < Config.Dig.looseArtifactChance then
 			local free = {}
-			for i = 1, n * n do
+			for i in s.cells do
 				if not s.occupied[i] then
 					table.insert(free, i)
 				end
@@ -310,7 +339,7 @@ function Dig.Begin(player)
 
 	-- Le nombre de couches de chaque case n'est pas envoyé : il trahirait les grosses box (plus profondes)
 	return {
-		id = s.id, size = n, region = region.id, duration = duration, hints = hints,
+		id = s.id, w = s.w, h = s.h, shape = shape, region = region.id, duration = duration, hints = hints,
 		glow = s.glow, tutorial = s.tutorial, workers = workers,
 	}
 end

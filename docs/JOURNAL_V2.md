@@ -772,3 +772,20 @@ Fond = sol des 5 illustrations de l'auteur (plage, grand arbre, cascade, bambous
 autour (mer, herbe, cailloux) par `assets/textures/dig_bg/make_dig_bg.py`, envoyé sur Roblox, ids dans
 `Config.Textures.digBg[id du monde]` ; `DigUI` le pose sous la grille avec un voile sombre à 20 %.
 Tests : écran de fouille en jeu, monde 1 (sable + mer) et monde 5 (terre noire) ✅ ; mondes 2-4 non regardés en jeu.
+
+### 2026-12-01 — Zones à formes, pioche, Common = $1 et nouveau rythme (codé)
+
+| Fait | Détail |
+|---|---|
+| Zones de fouille | `Config.Regions[i].shape` (22 / 30 / 40 / 50 / 60 blocs, 6 rangées max) ; `DigService` : cases seulement sur la forme (index sur le rectangle englobant), box posées parmi toutes les places libres ; envoie `w`, `h`, `shape` ; `DigUI` place les cases à la main (plus de UIGridLayout), socle sombre sous chaque bloc = contour |
+| Sol | couches 1–3 / 2–3 / 2–4 / 3–4 / 3–5, PV 2 / 3 / 3,5 / 4 / 4,5 ; caisses 2 / 2–3 / 3–4 / 3–5 / 4–5 |
+| Curseur | `Config.Dig.cursorEmoji` = ⛏️ (la pelle 🪏 s'affiche en carré vide dans Roblox) : suit la souris (curseur caché pendant la fouille), apparaît sous le doigt à chaque coup au téléphone |
+| Common = $1 | raretés 1 / 5 / 25 / 150 ; prix fixes ÷ 8 : améliorations $6 / $25, foreuses $600 / 25K / 1,2M / 60M, ouvrier $30, DAYPASS 60 / 600 min |
+| Rythme | mondes 2 / 3 / 4 / 5 à $1K / $500M / $1Qa / $1Qi ; prestiges $25K, $1T, $1Sx, $1Sp puis × 2 000. Joueur moyen : monde 2 à 5 min, P1 à 10 min, monde 3 à 28 min, P2 à 45 min, monde 4 à 1 h 05, monde 5 à 1 h 32, P3 à 2 h 12, P4 2 h 51, P5 3 h 36, P6 4 h 32, P7 5 h 47, P8 7 h 29, P9 9 h 55 (`tools/sim/milestones.py`, recherches `search5.py`, `search6.py`) |
+| Outil | `StudioDebug` : `region n` (débloque les mondes 1 à n et y creuse) |
+
+Tests (Play) : `selftest` PASS ✅ ; crique du monde 1 (22 blocs) et volcan du monde 5 (60 blocs) affichés ✅ ; pioche qui suit
+la souris, coup qui creuse ✅ ; valeurs en jeu (Common 1, Legendary du monde 2 = 300, monde 5 = 3e8) ✅ ; seuils du
+prestige (P1 25 000, P5 2e27) ✅ ; pas d'erreur de script. Non vérifié : vue téléphone (pioche sous le doigt), mondes 2 à 4
+à l'écran, tutoriel non simulé (le joueur réel arrivera un peu plus tard que les temps ci-dessus).
+Constat : avec un prestige à 10 min, le joueur prestige avant d'avoir fini la collection du monde 1.

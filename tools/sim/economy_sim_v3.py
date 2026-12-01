@@ -427,6 +427,27 @@ def chain(persona, soil, seed, hours):
 NEW_PRICES = dict(costs={3: 1e11, 4: 1e14, 5: 3e16}, need=[1e8, 1e19, 3e22, 1e26])
 
 
+# Common du monde 1 = $1 (demande de l'auteur 2026-12-01) : valeurs ÷ 8, prix fixes ÷ 8 arrondis : option --dollar1
+DOLLAR1 = dict(rarity={"Common": 1, "Rare": 5, "Epic": 25, "Legendary": 150},
+               # rythme voulu par l'auteur (2026-12-01) : monde 2 à 5 min, prestige 1 à 10 min, monde 3 à 30 min,
+               # prestige 2 à 45 min, puis des écarts qui grandissent (search5.py, search6.py)
+               costs={2: 1e3, 3: 5e8, 4: 1e15, 5: 1e18}, need=[2.5e4, 1e12, 1e21, 1e24], step=2e3,
+               ticket=6, flow=25, drills=[600, 2.5e4, 1.2e6, 6e7], worker=30)
+
+
+def apply_dollar1():
+    D = DOLLAR1
+    for k, v in D["rarity"].items():
+        RARITY[k] = (RARITY[k][0], v)
+    for r, c in D["costs"].items():
+        WORLDS[r]["cost"] = c
+    PRESTIGE["need"][:] = D["need"]
+    PRESTIGE["step"] = D["step"]
+    UPGRADES["ticket"]["base"], UPGRADES["flow"]["base"] = D["ticket"], D["flow"]
+    DRILLS["unlock"][:] = D["drills"]
+    WORKERS["base"] = D["worker"]
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     runs = int(args[0]) if args else 20
@@ -436,6 +457,9 @@ def main():
         for r, c in NEW_PRICES["costs"].items():
             WORLDS[r]["cost"] = c
         PRESTIGE["need"][:] = NEW_PRICES["need"]
+        soils = ["proposé"]
+    if "--dollar1" in sys.argv:
+        apply_dollar1()
         soils = ["proposé"]
     for soil in soils:
         print(f"\n######## Zones {soil} ########")

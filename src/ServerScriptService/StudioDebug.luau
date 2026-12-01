@@ -413,6 +413,17 @@ return function(S)
 				return "nombre d'étages invalide (0 à 20) : " .. tostring(value)
 			end
 			data.prestige = n
+		elseif cmd == "region" then
+			-- Débloque les mondes 1 à n et creuse dans le monde n (pour voir chaque zone de fouille)
+			local n = tonumber(value)
+			if not n or not Config.Regions[n] then
+				return "monde inconnu : " .. tostring(value)
+			end
+			data.regions = {}
+			for i = 1, n do
+				table.insert(data.regions, i)
+			end
+			data.currentRegion = n
 		elseif cmd == "teleport" then
 			local cf = S.Museum.TeleportTarget(player, value)
 			local char = player.Character
