@@ -718,7 +718,7 @@ local function renderPrestige(C, content)
 		rewardTile(C, tray, i, #tiles, t[1], t[2], t[3], t[4])
 	end
 
-	-- Le prix : argent gagné dans la partie en cours
+	-- Le prix : il faut avoir la somme, payée en signant le prestige
 	label(C, { Text = "Price:", Outline = true, OutlinePx = 3, Max = 36, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0, 0.54), Size = UDim2.fromScale(1, 0.09), Parent = content })
 	local moneyBar = needBar(C, content, UDim2.fromScale(0.2, 0.64), UDim2.fromScale(0.6, 0.13), 44)
 
@@ -727,7 +727,7 @@ local function renderPrestige(C, content)
 
 	local function update(s)
 		local need = s.prestigeNeed or 0
-		local earned = s.runEarned or 0
+		local earned = s.money or 0
 		moneyBar(need > 0 and earned / need or 1, ("$%s / $%s"):format(Config.Format(math.min(earned, need)), Config.Format(need)), earned >= need)
 		if not armed then
 			UIKit.recolor(btn, s.canPrestige and UIKit.Role.ok or UIKit.Role.off)
@@ -743,7 +743,7 @@ local function renderPrestige(C, content)
 		local s = C.state
 		if not s.canPrestige then
 			UIKit.sound("error", 1, 0.5)
-			C.toast(("Earn $%s in this run first!"):format(Config.Format(s.prestigeNeed or 0)))
+			C.toast(("You need $%s!"):format(Config.Format(s.prestigeNeed or 0)))
 			return
 		end
 		if not armed then
@@ -1234,7 +1234,7 @@ local function renderMuseum(C, content)
 	end
 
 	-- Prestige
-	local need = ("Earn $%s in this run"):format(Config.FormatName(st.prestigeNeed or 0))
+	local need = ("Price: $%s"):format(Config.FormatName(st.prestigeNeed or 0))
 	row(0.56, "🔄", "Prestige", st.canPrestige and "Ready: build a new floor!" or need,
 		st.canPrestige and "Prestige" or "See", st.canPrestige, function()
 			Panels.open(C, "prestige")
@@ -1721,7 +1721,6 @@ local function keyMuseum(C)
 	end
 	return table.concat({
 		placed, #st.inventory, st.workers, tostring(st.effects.workers), tostring(st.canPrestige), tostring(st.money >= st.nextWorkerCost),
-		tostring((st.runEarned or 0) >= (st.prestigeNeed or 0)),
 	}, ",")
 end
 

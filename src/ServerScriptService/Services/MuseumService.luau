@@ -323,6 +323,17 @@ local function depositText(d)
 	return ("%d:%02d"):format(left // 60, left % 60), Color3.new(1, 1, 1)
 end
 
+-- Ligne du monde d'une caisse déposée, avec la chance du joueur à côté (« 🌍 WORLD 1  🍀 +28% ») :
+-- la chance rend ses trésors plus rares à l'ouverture (demande de l'auteur 2026-12-01 : la rendre visible)
+local function worldText(data, d)
+	local text = "🌍 WORLD " .. tostring(d.r or 1)
+	local pct = data and math.floor(S.Progression.GetEffects(data).luck * 100 + 0.5) or 0
+	if pct > 0 then
+		text ..= ('  <font color="#78FF6E">🍀 +%d%%</font>'):format(pct)
+	end
+	return text
+end
+
 local function renderDeposits(plot, data)
 	local zone = plot.Backroom:FindFirstChild("BoxDeposit")
 	local folder = plot.Backroom:FindFirstChild("Deposits")
@@ -375,7 +386,8 @@ local function renderDeposits(plot, data)
 			-- « Common Crate » (le nom dit déjà la rareté), puis le monde en toutes lettres, en plus du chiffre sur
 			-- la caisse : chaque caisse appartient à un monde et donne ses trésors (retours de l'auteur 2026-12-01)
 			line("CrateName", 0, 0.3, def.name, rar.color)
-			line("World", 0.3, 0.22, "🌍 WORLD " .. tostring(d.r or 1), Color3.fromRGB(255, 225, 90))
+			local world = line("World", 0.3, 0.22, worldText(data, d), Color3.fromRGB(255, 225, 90))
+			world.RichText = true
 			local t = line("Text", 0.52, 0.48, "", Color3.new(1, 1, 1))
 			t.Text, t.TextColor3 = depositText(d)
 			m.Parent = folder
@@ -1244,6 +1256,7 @@ function Museum.Start()
 						local label = d and m.PrimaryPart and m.PrimaryPart:FindFirstChild("Timer")
 						if label then
 							label.Text.Text, label.Text.TextColor3 = depositText(d)
+							label.World.Text = worldText(data, d) -- la chance monte (canapé, recherche)
 							if os.time() >= d.at and not m:GetAttribute("Ready") then
 								m:SetAttribute("Ready", true)
 								S.Progression.MarkDirty(player) -- le HUD apprend qu'une box est prête

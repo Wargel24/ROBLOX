@@ -146,14 +146,14 @@ function Progression.UpgradeLevel(data, id)
 	return type(l) == "number" and l or 0
 end
 
--- Argent à gagner dans la partie en cours pour le prochain prestige
+-- Prix du prochain prestige
 function Progression.PrestigeNeed(data)
 	return Config.PrestigeNeed(data.prestige)
 end
 
--- Prestige : seul le prix compte (décision de l'auteur 2026-12-01) : assez d'argent gagné dans la partie
+-- Prestige : seul le prix compte, et il se paie (décisions de l'auteur 2026-12-01) : il faut avoir la somme
 function Progression.CanPrestige(data)
-	return (data.runEarned or 0) >= Progression.PrestigeNeed(data)
+	return (data.money or 0) >= Progression.PrestigeNeed(data)
 end
 
 function Progression.CollectionCount(data)
@@ -888,8 +888,9 @@ function Progression.Start()
 			return false, "Finish your dig first"
 		end
 		if not Progression.CanPrestige(data) then
-			return false, ("Earn $%s first"):format(Config.FormatName(Progression.PrestigeNeed(data)))
+			return false, ("You need $%s"):format(Config.FormatName(Progression.PrestigeNeed(data)))
 		end
+		data.money -= Progression.PrestigeNeed(data) -- on paie le prix (le reste repart aussi à zéro)
 		doPrestige(player, data)
 		S.Museum.Refresh(player)
 		Progression.MarkDirty(player)

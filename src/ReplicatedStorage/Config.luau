@@ -905,7 +905,7 @@ function Config.UpgradeCost(id, level)
 	return u and math.floor(u.base * u.growth ^ (level or 0)) or math.huge
 end
 
--- Argent à gagner dans la partie pour signer le prestige n° (prestiges + 1)
+-- Prix du prestige n° (prestiges + 1) : le joueur doit avoir cette somme et la paie (décision de l'auteur 2026-12-01)
 function Config.PrestigeNeed(prestiges)
 	local P = Config.Prestige
 	local n = #P.need

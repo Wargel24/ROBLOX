@@ -1319,3 +1319,12 @@ Simulation v4 (12 joueurs, joueur moyen) : avant le P2, seulement la Common ; P2
 Epic 3 h 19, Legendary 7 h 21. Avant : 4 foreuses dès 35 min (P1), 4 Legendary à 5 h.
 Tests (Play, Studio) : déblocage des 4 (rang 1 à 4, argent retiré au bon prix), 2e achat refusé, pupitres verrouillés « 🔒 EPIC » /
 « 🔒 LEGENDARY », selftest et selftestBroken PASS, pas d'erreur de script.
+
+### 2026-12-01 — Chance visible sur les caisses, prestige payant
+
+Chance : au-dessus de chaque caisse déposée, « 🌍 WORLD 1  🍀 +X% » (chance du joueur en vert, mise à jour chaque seconde ;
+rien si 0 %). Un 1er essai (pastilles de % par rareté au-dessus des caisses prêtes) a été refusé par l'auteur : « pas beau ».
+Prestige (demande de l'auteur) : il faut AVOIR le prix en poche (`data.money`) et il est payé, au lieu de l'avoir gagné dans la
+partie (`runEarned`, gardé pour les stats). Menu Prestige : la barre montre l'argent en poche / le prix ; My Museum : « Price: $X ».
+Tests (Play, Studio) : avec 66 nœuds de recherche, « 🍀 +110% » sur les 6 caisses ; prestige refusé à $19 990 / $20K même avec
+$40K gagnés dans la partie (« You need $20K »), accepté à $20K (prestige 1, argent 0) ; selftest PASS ; check_texts 0.
