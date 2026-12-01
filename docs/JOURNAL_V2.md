@@ -720,3 +720,16 @@ Tests : `check_texts` 0. **Pas encore testé en Play** (Studio occupé par une a
 
 Tests (Play) : 3 vendeurs présents, buste visible, salut à l'entrée ✅ ; menu Sell avec 8 objets, triés par prix ✅ ; remote : argument invalide / liste vide / id inconnu refusés, même id deux fois → vendu une fois (+$528) ✅ ; objet vendu `out`, re-tiré → revient en inventaire, niveau 2 ✅ ; menu Upgrades étroit lisible ✅ ; `selftest` PASS ; `check_texts` 0 ; console : aucune erreur de script.
 Non vérifié : clic réel sur SELL / SELL ALL (testé par le remote), téléphone.
+Retour de l'auteur : les deux améliorations du stand font +10 % par niveau (avant × 1,2 et × 1,15) ; « Ticket Price » devient « Money per Visitor » 💵 (id `ticket` gardé pour les sauvegardes) ; le menu affiche le bonus total en « +21% » (puis « x12 » au-delà de × 10).
+
+## 2026-12-01 — Niveaux des trésors par doubles (décision de l'auteur)
+
+| Demande | Fait |
+|---|---|
+| Un double ne fait plus monter d'un niveau | `Config.MaxLevel` 5 → 4, `Config.LevelCopies = { 3, 4, 5 }` : 3 doubles → niveau 2, 4 de plus → niveau 3, 5 de plus → niveau 4 (max, 12 doubles en tout). Au max, un double est vendu (comme avant). `artifacts[id].copies` = doubles réunis vers le niveau suivant ; +1 recherche à chaque montée de niveau (plus à chaque double). Un objet vendu qui revient ne compte pas comme double |
+| Valeur | `levelMult` 1,25 → 1,34 : le niveau 4 vaut × 2,4, comme l'ancien niveau 5 |
+| Anciennes parties | Au chargement : niveau ramené entre 1 et 4 (les niveaux 5 deviennent 4), `copies` à 0 |
+| Affichage | Carte d'ouverture : « DUPLICATE! 1 / 3 », « LEVEL UP! LEVEL 2 », ligne « Level 2 / 4 · 1 / 4 duplicates to Level 3 ». Index : « Lv. 2 · 1/4 » ou « Lv. 4 MAX ». Selftest : doubles entre 0 et le seuil du niveau |
+
+Tests : `Box.Grant` sur une partie factice, 15 fois le même objet → niv 1 (0,1,2), niv 2 au 4e, niv 3 au 8e, niv 4 au 13e, vendu au 14e et 15e ✅ ; `selftest` PASS ; `check_texts` 0.
+Non vérifié : la carte d'ouverture et l'Index à l'écran (Studio occupé par un test d'une autre session), chargement d'une vraie ancienne partie au niveau 5.

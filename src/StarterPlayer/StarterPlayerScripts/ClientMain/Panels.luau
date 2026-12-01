@@ -1084,7 +1084,9 @@ local function renderUpgrades(C, content)
 		label(C, { Text = u.emoji, Position = UDim2.fromScale(0.01, 0.12), Size = UDim2.fromScale(0.1, 0.76), Parent = f })
 		label(C, { Text = ("%s  Lv %d"):format(u.name, level), TextXAlignment = Enum.TextXAlignment.Left,
 			Position = UDim2.fromScale(0.12, 0.1), Size = UDim2.fromScale(0.52, 0.45), Parent = f })
-		smallLabel(C, { Text = ("%s  ·  now x%s"):format(u.desc, Config.Format(total)), TextXAlignment = Enum.TextXAlignment.Left,
+		-- Bonus total : « +21% » tant qu'il est petit, « x12 » ensuite
+		local now = total < 10 and ("+%d%%"):format(math.floor((total - 1) * 100 + 0.5)) or ("x" .. Config.Format(total))
+		smallLabel(C, { Text = ("%s  ·  now %s"):format(u.desc, now), TextXAlignment = Enum.TextXAlignment.Left,
 			TextColor3 = colors.muted, Position = UDim2.fromScale(0.12, 0.56), Size = UDim2.fromScale(0.52, 0.34), Parent = f })
 		local b = UIKit.button({ Text = "$" .. Config.Format(cost), BackgroundColor3 = st.money >= cost and colors.green or colors.panel2,
 			Position = UDim2.fromScale(0.66, 0.15), Size = UDim2.fromScale(0.32, 0.7), Parent = f })
@@ -1245,7 +1247,9 @@ local function renderIndex(C, content)
 		if owned then
 			UIKit.image({ Image = UIKit.icon(id), Position = UDim2.fromScale(0.12, 0.1), Size = UDim2.fromScale(0.76, 0.6), Parent = card })
 			label(C, { Text = def.name, Outline = true, Max = 18, TextWrapped = true, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.04, 0.68), Size = UDim2.fromScale(0.92, 0.17), Parent = card })
-			smallLabel(C, { Text = rar.name .. "  ·  Lv. " .. owned.level, Outline = true, Max = 14, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.04, 0.85), Size = UDim2.fromScale(0.92, 0.12), Parent = card })
+			local need = Config.LevelCopies[owned.level]
+			local lvText = need and ("Lv. %d  ·  %d/%d"):format(owned.level, owned.copies or 0, need) or ("Lv. %d MAX"):format(owned.level)
+			smallLabel(C, { Text = rar.name .. "  ·  " .. lvText, Outline = true, Max = 14, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.04, 0.85), Size = UDim2.fromScale(0.92, 0.12), Parent = card })
 			-- Nouveau : « ! » jusqu'à ce qu'on passe la souris dessus (ou qu'on le touche)
 			if C.isUnseen(id) then
 				local b = bang(card, 0.22)
@@ -1438,7 +1442,7 @@ local function keyIndex(C)
 	local st = C.state
 	local parts = {}
 	for id, a in st.artifacts do
-		table.insert(parts, id .. ":" .. a.level)
+		table.insert(parts, id .. ":" .. a.level .. ":" .. tostring(a.copies))
 	end
 	table.sort(parts)
 	for k in st.collections do

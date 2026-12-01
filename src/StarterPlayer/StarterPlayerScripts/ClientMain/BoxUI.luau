@@ -171,8 +171,10 @@ function BoxUI.showCard(C, res, sequence)
 		title = "ALREADY MAXED: SOLD!"
 	elseif res.maxed then
 		title = "MAX LEVEL!"
+	elseif res.levelUp then
+		title = ("LEVEL UP! LEVEL %d"):format(res.level)
 	else
-		title = "DUPLICATE: LEVEL +1"
+		title = ("DUPLICATE! %d / %d"):format(res.copies or 0, res.need or 0)
 	end
 	UIKit.text({ Text = title, Outline = true, OutlinePx = 3.5, Max = 44, TextColor3 = UIKit.Role.special, Position = UDim2.fromScale(0.05, 0.03), Size = UDim2.fromScale(0.9, 0.09), Parent = card })
 
@@ -196,7 +198,13 @@ function BoxUI.showCard(C, res, sequence)
 			UIKit.popIn(seg, 0.2)
 		end
 	end
-	UIKit.text({ Text = ("Level %d / %d"):format(res.level, Config.MaxLevel), Max = 24, TextColor3 = UIKit.Light.muted, Position = UDim2.fromScale(0.05, 0.68), Size = UDim2.fromScale(0.9, 0.05), Parent = card })
+	-- Niveaux par doubles : combien il en manque pour le niveau suivant
+	local levelText = ("Level %d / %d"):format(res.level, Config.MaxLevel)
+	local need = Config.LevelCopies[res.level]
+	if need then
+		levelText ..= ("   ·   %d / %d duplicates to Level %d"):format(res.copies or 0, need, res.level + 1)
+	end
+	UIKit.text({ Text = levelText, Max = 24, TextColor3 = UIKit.Light.muted, Position = UDim2.fromScale(0.05, 0.68), Size = UDim2.fromScale(0.9, 0.05), Parent = card })
 
 	local extras = {}
 	if res.research then

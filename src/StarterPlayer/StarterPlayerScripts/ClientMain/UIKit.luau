@@ -248,12 +248,24 @@ function UIKit.counter(props)
 		FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = props.Align or Enum.HorizontalAlignment.Right,
 		VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, UIKit.px(6)), SortOrder = Enum.SortOrder.LayoutOrder, Parent = row,
 	})
+	-- Slot (facultatif) : case d'icône de largeur fixe, exprimée dans l'unité de hauteur du parent (comme
+	-- Height), pour que des compteurs de hauteurs différentes aient leurs icônes centrées l'une sous l'autre
+	-- et leurs textes alignés au même bord
+	local iconParent, iconPos, iconAnchor = row, nil, nil
+	if props.Slot and (props.Image or props.Coin or props.Icon) then
+		local h = props.Height or 0.2
+		iconParent = UIKit.new("Frame", {
+			Name = "IconSlot", BackgroundTransparency = 1, Size = UDim2.fromScale(props.Slot / h, 1),
+			SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = 1, Parent = row,
+		})
+		iconPos, iconAnchor = UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5)
+	end
 	if props.Image then
-		UIKit.image({ Image = props.Image, Size = UDim2.fromScale(1.15, 1.15), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = 1, Parent = row })
+		UIKit.image({ Image = props.Image, Size = UDim2.fromScale(1.15, 1.15), SizeConstraint = Enum.SizeConstraint.RelativeYY, AnchorPoint = iconAnchor, Position = iconPos, LayoutOrder = 1, Parent = iconParent })
 	elseif props.Coin then
-		UIKit.coin({ Kind = props.Coin, Size = UDim2.fromScale(0.9, 0.9), LayoutOrder = 1, Parent = row })
+		UIKit.coin({ Kind = props.Coin, Size = UDim2.fromScale(0.9, 0.9), AnchorPoint = iconAnchor, Position = iconPos, LayoutOrder = 1, Parent = iconParent })
 	elseif props.Icon then
-		UIKit.label({ Text = props.Icon, Size = UDim2.fromScale(1.05, 1.05), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = 1, Parent = row })
+		UIKit.label({ Text = props.Icon, Size = UDim2.fromScale(1.05, 1.05), SizeConstraint = Enum.SizeConstraint.RelativeYY, AnchorPoint = iconAnchor, Position = iconPos, LayoutOrder = 1, Parent = iconParent })
 	end
 	local value = UIKit.new("TextLabel", {
 		Name = "Value", BackgroundTransparency = 1, Font = Enum.Font.FredokaOne, Text = props.Text or "0",

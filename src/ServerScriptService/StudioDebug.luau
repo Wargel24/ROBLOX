@@ -126,6 +126,10 @@ local function checkPlayer(S, player, override)
 	for id, owned in data.artifacts do
 		check(Config.ArtifactsById[id] ~= nil, "artefact inconnu possédé : " .. tostring(id))
 		check(isNumber(owned.level) and owned.level >= 1 and owned.level <= Config.MaxLevel, "niveau hors limites pour " .. tostring(id))
+		if isNumber(owned.level) and owned.level < Config.MaxLevel then
+			local c = owned.copies or 0
+			check(isNumber(c) and c >= 0 and c < Config.LevelCopies[owned.level], "doubles hors limites pour " .. tostring(id))
+		end
 	end
 
 	count()

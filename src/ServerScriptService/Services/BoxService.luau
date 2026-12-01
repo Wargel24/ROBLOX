@@ -99,13 +99,13 @@ function Box.CheckCollection(player, data, regionId)
 	S.Progression.Notify(player, ("🏆 %s collection complete! +1 permit and +10%% money forever"):format(region.theme), "big")
 end
 
--- Donne un artefact : nouveau, doublon (niveau +1) ou vendu s'il est déjà au max
+-- Donne un artefact : nouveau, doublon (compte vers le niveau suivant) ou vendu s'il est déjà au max
 function Box.Grant(player, data, id)
 	local def = Config.ArtifactsById[id]
 	local res = { id = id, rarity = def.rarity }
 	local owned = data.artifacts[id]
 	if not owned then
-		data.artifacts[id] = { level = 1, sold = 0 }
+		data.artifacts[id] = { level = 1, copies = 0, sold = 0 }
 		res.isNew = true
 		res.level = 1
 		data.research += Config.Research.perNewItem
@@ -133,15 +133,23 @@ function Box.Grant(player, data, id)
 				S.Museum.AutoPlace(player, data, id)
 			end
 		end
-		if owned.level < Config.MaxLevel then
-			owned.level += 1
-			data.research += Config.Research.perLevelUp
-			res.research = Config.Research.perLevelUp
-			if owned.level >= Config.MaxLevel then
-				res.maxed = true
+		-- Un double compte vers le niveau suivant (Config.LevelCopies) ; l'objet qui revient n'en est pas un
+		if not res.back and owned.level < Config.MaxLevel then
+			owned.copies = (owned.copies or 0) + 1
+			if owned.copies >= Config.LevelCopies[owned.level] then
+				owned.level += 1
+				owned.copies = owned.level < Config.MaxLevel and 0 or nil
+				res.levelUp = true
+				data.research += Config.Research.perLevelUp
+				res.research = Config.Research.perLevelUp
+				if owned.level >= Config.MaxLevel then
+					res.maxed = true
+				end
 			end
 		end
 		res.level = owned.level
+		res.copies = owned.copies
+		res.need = Config.LevelCopies[owned.level]
 	else
 		-- Doublon d'un objet au max : vendu `sellSeconds` secondes de ce que l'objet rapporte
 		local perSecond = S.Progression.ArtifactValue(data, id) / S.Progression.VisitorInterval(data)

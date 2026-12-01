@@ -56,8 +56,10 @@ UIKit.new("UIListLayout", {
 	Padding = UDim.new(0.015, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = stats,
 })
 local LEFT = Enum.HorizontalAlignment.Left
-local moneyPill, moneyLabel = UIKit.counter({ Name = "Money", Image = Config.Icons.hud_safe, Text = "$0", Color = T.money, Height = 0.2, Max = 50, OutlinePx = 4, Align = LEFT, LayoutOrder = 2, Parent = stats })
-local incomePill, incomeLabel = UIKit.counter({ Name = "Income", Icon = "💵", Text = "+$0/s", Color = T.money, Height = 0.13, Max = 28, Align = LEFT, LayoutOrder = 3, Parent = stats })
+-- Case d'icône commune (largeur du coffre de l'argent) : icônes centrées en colonne, textes alignés
+local ICON_SLOT = 0.2 * 1.15
+local moneyPill, moneyLabel = UIKit.counter({ Name = "Money", Image = Config.Icons.hud_safe, Text = "$0", Color = T.money, Height = 0.2, Max = 50, OutlinePx = 4, Align = LEFT, Slot = ICON_SLOT, LayoutOrder = 2, Parent = stats })
+local incomePill, incomeLabel = UIKit.counter({ Name = "Income", Icon = "💵", Text = "+$0/s", Color = T.money, Height = 0.13, Max = 28, Align = LEFT, Slot = ICON_SLOT, LayoutOrder = 3, Parent = stats })
 -- Visiteurs par minute, sur la même ligne que l'argent par seconde
 UIKit.new("Frame", { Name = "Gap", BackgroundTransparency = 1, Size = UDim2.fromScale(0.25, 1), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = 3, Parent = incomePill })
 UIKit.label({ Name = "VisitorIcon", Text = "🚶", Size = UDim2.fromScale(1, 1), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = 4, Parent = incomePill })
@@ -66,8 +68,8 @@ local visitorLabel = UIKit.new("TextLabel", {
 	TextSize = UIKit.textPx(28), AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), LayoutOrder = 5, Parent = incomePill,
 })
 UIKit.outlineText(visitorLabel, UIKit.px(3), UIKit.Theme.outline)
-local researchPill, researchLabel = UIKit.counter({ Name = "Research", Icon = "🧪", Text = "0", Color = Color3.fromRGB(80, 230, 255), Height = 0.13, Max = 28, Align = LEFT, LayoutOrder = 4, Parent = stats })
-local permitPill, permitLabel = UIKit.counter({ Name = "Permits", Icon = "📜", Text = "0", Color = Color3.fromRGB(255, 200, 90), Height = 0.13, Max = 28, Align = LEFT, LayoutOrder = 5, Parent = stats })
+local researchPill, researchLabel = UIKit.counter({ Name = "Research", Icon = "🧪", Text = "0", Color = Color3.fromRGB(80, 230, 255), Height = 0.13, Max = 28, Align = LEFT, Slot = ICON_SLOT, LayoutOrder = 4, Parent = stats })
+local permitPill, permitLabel = UIKit.counter({ Name = "Permits", Icon = "📜", Text = "0", Color = Color3.fromRGB(255, 200, 90), Height = 0.13, Max = 28, Align = LEFT, Slot = ICON_SLOT, LayoutOrder = 5, Parent = stats })
 
 local moneyValue = Instance.new("NumberValue")
 moneyValue.Changed:Connect(function(v)

@@ -45,7 +45,10 @@ Config.Boxes = {
 		weights = { Common = 0, Rare = 0, Epic = 72, Legendary = 28 } }, -- épique minimum
 }
 
-Config.MaxLevel = 5
+-- NIVEAUX DES TRÉSORS (décision de l'auteur 2026-12-01) : il faut accumuler des doubles pour monter :
+-- 3 doubles → niveau 2, 4 de plus → niveau 3, 5 de plus → niveau 4 (max). Au max, un double est vendu.
+Config.MaxLevel = 4
+Config.LevelCopies = { 3, 4, 5 } -- [niveau actuel] = doubles à réunir pour passer au suivant
 Config.Pity = 30 -- Épique garantie toutes les 30 box sans Épique
 -- RÉCOMPENSES QUOTIDIENNES (bouton DAYPASS, fenêtre des 7 jours) : on réclame une fois par jour (après
 -- `cooldownHours`) ; manquer plus de `streakHours` depuis la dernière réclamation remet au jour 1.
@@ -117,7 +120,7 @@ Config.Museum = {
 	wishReward = 25, -- × valeur de l'artefact voulu
 	boostMult = 2,
 	boostTime = 20,
-	levelMult = 1.25, -- valeur × 1,25 par niveau (niveau 5 = × 2,4)
+	levelMult = 1.34, -- valeur × 1,34 par niveau (niveau 4 = × 2,4, comme l'ancien niveau 5)
 	sellSeconds = 20, -- un doublon d'un objet déjà au max se vend 20 s de son revenu
 	offlineCapHours = 4,
 	offlineRate = 0.5,
@@ -211,8 +214,9 @@ Config.Prestige = {
 -- Remis à zéro au prestige. `value` multiplie la valeur des objets, `visitors` le nombre de visiteurs.
 Config.UpgradeOrder = { "ticket", "flow" }
 Config.Upgrades = {
-	ticket = { name = "Ticket Price", emoji = "🎟️", desc = "x1.2 money from every item", value = 1.2, base = 50, growth = 5.5 },
-	flow = { name = "More Visitors", emoji = "🚶", desc = "x1.15 visitors", visitors = 1.15, base = 200, growth = 7 },
+	-- +10 % par niveau pour les deux au départ (retour de l'auteur 2026-12-01) ; « ticket » = id gardé (sauvegardes)
+	ticket = { name = "Money per Visitor", emoji = "💵", desc = "+10% money per visitor", value = 1.10, base = 50, growth = 5.5 },
+	flow = { name = "More Visitors", emoji = "🚶", desc = "+10% visitors", visitors = 1.10, base = 200, growth = 7 },
 }
 Config.UpgradeMaxLevel = 200 -- garde-fou (le prix est astronomique bien avant)
 

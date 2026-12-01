@@ -37,7 +37,7 @@ local function defaultData()
 		research = 0,
 		permits = 0,
 		prestige = 0,
-		artifacts = {}, -- [id] = { level, sold, out (vendu au stand Sell : ni posé ni en inventaire) }
+		artifacts = {}, -- [id] = { level, copies (doubles vers le niveau suivant), sold, out (vendu au stand Sell : ni posé ni en inventaire) }
 		inventory = {}, -- ids des objets possédés pas encore posés
 		placed = {}, -- ["<uid>"] = { id, f (étage), x, z, r (quart de tour 0..3) } : objets posés au sol
 		hotbar = {}, -- ["1".."5"] = "i:<id>" (objet) ou "b:<type>" (box)
@@ -252,6 +252,13 @@ function Data.Load(player)
 			-- Ancienne partie : tout ce qui est déjà trouvé compte comme vu (pas de pluie de « ! »)
 			for id in data.artifacts do
 				data.seen[id] = true
+			end
+		end
+		-- Niveaux par doubles (2026-12-01) : max 4 au lieu de 5 ; les anciens niveaux 5 deviennent 4
+		for _, owned in data.artifacts do
+			if type(owned) == "table" then
+				owned.level = math.clamp(math.floor(tonumber(owned.level) or 1), 1, Config.MaxLevel)
+				owned.copies = owned.level < Config.MaxLevel and (tonumber(owned.copies) or 0) or nil
 			end
 		end
 	else
