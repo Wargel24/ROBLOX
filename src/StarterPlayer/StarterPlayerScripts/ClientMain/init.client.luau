@@ -313,11 +313,11 @@ local function layoutTop()
 	local barH = vp.Y * (compact and 0.13 or 0.085)
 	topBar.Size = UDim2.fromOffset(barW, barH)
 	topBar.Position = UDim2.new(0, center, 0, 2)
-	-- Bandeau plus bas que la barre (dans le champ de vision, au-dessus du personnage), largeur = son texte
+	-- Bandeau juste sous la barre (retour de l'auteur 2026-12-01 : plus haut, il cachait les icônes du monde), largeur = son texte
 	bannerH = vp.Y * (compact and 0.14 or 0.1)
 	bannerMaxW = bannerW
 	banner.Size = UDim2.fromOffset(bannerW, bannerH)
-	banner.Position = UDim2.new(0, center, 0, 2 + barH + vp.Y * (compact and 0.1 or 0.13))
+	banner.Position = UDim2.new(0, center, 0, 2 + barH + vp.Y * 0.015)
 	fitBanner()
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutTop)
@@ -368,7 +368,7 @@ local storeBtn = iconButton("🛒", "Store", shopRow, UIKit.Vivid.gold, { Layout
 -- AIMANTS (demande de l'auteur 2026-12-01) : à côté de Store, au-dessus de l'argent.
 -- 🧲 payé en dollars du jeu (prix affiché, « ON » une fois acheté) ; 🧲 géant en Robux (gamepass, « Soon » sans id).
 local magnetBtn = iconButton("🧲", "$" .. Config.Format(Config.Collect.magnetPrice), shopRow, UIKit.Vivid.green, { LayoutOrder = 3, Size = UDim2.fromScale(0.21, 1) })
-local giantBtn = iconButton("🧲", Config.Collect.giantGamepassId > 0 and "R$" or "Soon", shopRow, UIKit.Vivid.purple, { LayoutOrder = 4, Size = UDim2.fromScale(0.21, 1) })
+local giantBtn = iconButton("🧲", Config.Collect.giantGamepassId > 0 and (Config.Collect.giantPrice .. " R$") or "Soon", shopRow, UIKit.Vivid.purple, { LayoutOrder = 4, Size = UDim2.fromScale(0.21, 1) })
 giantBtn.Icon.Size = UDim2.fromScale(0.95, 0.8) -- (aimant plus gros : il couvre tout l'étage)
 
 -- BOUTON CREUSER ----------------------------------------------------------
@@ -453,6 +453,55 @@ Remotes.Notify.OnClientEvent:Connect(C.toast)
 -- GROS MESSAGE (fin de fouille…) : apparaît en grand au centre sans bloquer le jeu, puis va se ranger
 -- sous la barre de téléportation et s'efface. Pas de fenêtre à fermer (retour de l'auteur, 2026-11-30).
 local bigMsg
+-- Écran calme : les notifications attendent jusqu'à C.quietUntil (fin de fouille, caisse ouverte, animation)
+C.quietUntil = 0
+function C.quiet(seconds)
+	C.quietUntil = math.max(C.quietUntil, os.clock() + seconds)
+end
+
+-- Caisses trouvées en fouille (retour de l'auteur 2026-12-01 : plus de « +1 CRATE! ») : chaque caisse apparaît
+-- en grand au centre (image, numéro du monde), puis file vers sa case de la barre d'objets. Bloque C.busy le temps
+-- de l'animation : rien d'autre ne s'affiche en même temps.
+function C.flyCrates(kinds, region)
+	C.busy = true
+	local vp = gui.AbsoluteSize
+	local side = math.min(vp.Y * 0.32, vp.X * 0.4)
+	for n, kind in kinds do
+		local def = Config.Boxes[kind]
+		local rar = def and Config.Rarity[def.rarity]
+		local holder = UIKit.new("Frame", {
+			Name = "FoundCrate", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.45), Size = UDim2.fromOffset(side, side), ZIndex = 80, Parent = gui,
+		})
+		local img = UIKit.image({ Image = UIKit.icon("box_" .. kind) or "", Size = UDim2.fromScale(1, 1), ZIndex = 81, Parent = holder })
+		UIKit.text({
+			Text = tostring(region or 1), TextColor3 = Color3.new(0, 0, 0), Max = 120, AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.42, 0.58), Size = UDim2.fromScale(0.5, 0.5), ZIndex = 82, Parent = img,
+		})
+		UIKit.popIn(holder, 0.2)
+		TweenService:Create(img, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Rotation = 6 }):Play()
+		UIKit.burst(gui, holder, rar and rar.color or UIKit.Theme.gold, 14)
+		UIKit.sound("reward", 0.9 + n * 0.08, 0.5)
+		task.wait(0.75)
+		local target = Build.slotFor("b:" .. Config.BoxKey(kind, region or 1))
+		if target and target.AbsoluteSize.X > 0 then
+			local dest = target.AbsolutePosition + target.AbsoluteSize / 2 - gui.AbsolutePosition
+			local s = math.min(target.AbsoluteSize.X, target.AbsoluteSize.Y)
+			local fly = TweenService:Create(holder, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
+				Position = UDim2.fromOffset(dest.X, dest.Y), Size = UDim2.fromOffset(s, s),
+			})
+			fly:Play()
+			fly.Completed:Wait()
+			UIKit.jump(target)
+			UIKit.burst(gui, target, rar and rar.color or UIKit.Theme.gold, 8)
+			UIKit.sound("place", 1.2, 0.5)
+		end
+		holder:Destroy()
+	end
+	C.busy = false
+	C.quiet(4)
+end
+
 function C.bigMessage(title, sub, color)
 	if bigMsg then
 		bigMsg:Destroy()
@@ -808,6 +857,11 @@ local function runReveals()
 	end)
 end
 
+-- (les notifications attendent la fin des apparitions de boutons)
+function C.revealing()
+	return revealRunning == true
+end
+
 -- Montre / cache un bouton du HUD ; sa toute première apparition passe par l'animation
 local function showButton(btn, on)
 	btn.Visible = on
@@ -826,7 +880,7 @@ end
 local refreshWorldIcons -- (icônes Prestige et labo de la partie gauche du terrain, plus bas)
 
 -- PARTIE GAUCHE DU TERRAIN (demande de l'auteur 2026-12-01 : plus de boutons Research / Prestige à l'écran).
--- Chez soi seulement : 🔄 Prestige qui flotte devant la zone gaming (barre vers le prix, « ! » et
+-- Chez soi seulement : 🔄 Prestige qui flotte au-dessus du totem du musée (barre vers le prix, « ! » et
 -- pulsation quand il est possible ; le toucher ouvre le menu Prestige) et 🔬 au-dessus du labo (« ! »
 -- quand une recherche est payable). Les pastilles d'amélioration des autres terrains sont coupées chez nous.
 -- (Le jeu charge la carte par morceaux : les icônes sont recréées si leur support revient.)
@@ -855,10 +909,10 @@ end
 refreshWorldIcons = function(st)
 	local plot = myPlot()
 	local wing = plot and plot:FindFirstChild("Wing")
-	local gaming = wing and wing:FindFirstChild("Gaming")
 	local lab = wing and wing:FindFirstChild("Lab")
-	-- 🔄 Prestige
-	local spot = gaming and gaming:FindFirstChild("PrestigeSpot")
+	-- 🔄 Prestige (au-dessus du totem du musée, à gauche de l'entrée)
+	local totem = plot and plot:FindFirstChild("Totem")
+	local spot = totem and totem:FindFirstChild("PrestigeSpot")
 	if spot then
 		local w = worldIcons.prestige
 		if not (w and w.bb.Parent == spot) then
@@ -932,9 +986,10 @@ local function refreshHud(st)
 	showButton(collectionBtn, t >= 4)
 	showButton(storeBtn, t >= TUTORIAL_STEPS)
 	showButton(magnetBtn, t >= TUTORIAL_STEPS)
-	showButton(giantBtn, t >= TUTORIAL_STEPS)
+	-- Aimant géant caché tant que le gamepass n'existe pas (retour de l'auteur 2026-12-01 : pas de bouton « Soon »)
+	showButton(giantBtn, t >= TUTORIAL_STEPS and (Config.Collect.giantGamepassId > 0 or st.giantMagnet == true))
 	magnetBtn.Caption.Text = st.magnet and "ON" or ("$" .. Config.Format(Config.Collect.magnetPrice))
-	giantBtn.Caption.Text = st.giantMagnet and "ON" or (Config.Collect.giantGamepassId > 0 and "R$" or "Soon")
+	giantBtn.Caption.Text = st.giantMagnet and "ON" or (Config.Collect.giantGamepassId > 0 and (Config.Collect.giantPrice .. " R$") or "Soon")
 	-- (l'aimant payable bat dès qu'on peut se l'offrir)
 	UIKit.pulse(magnetBtn, not st.magnet and st.money >= Config.Collect.magnetPrice)
 	topBar.Visible = t >= 1
@@ -1042,20 +1097,7 @@ local function refreshHud(st)
 	if worldIcons.lab then
 		worldIcons.lab.bb.Enabled = guide.icon ~= "🔬"
 	end
-	-- Panneau du musée (ouvriers, nouvel étage) : à l'entrée de SON musée, plus de bouton à l'écran
-	local like = plot and plot:FindFirstChild("LikePart")
-	if like and not like:FindFirstChild("ManagePrompt") and t >= TUTORIAL_STEPS then
-		local pr = Instance.new("ProximityPrompt")
-		pr.Name = "ManagePrompt"
-		pr.ActionText = "Manage museum"
-		pr.ObjectText = "🏛️ My Museum"
-		pr.HoldDuration = 0
-		pr.MaxActivationDistance = 12
-		pr.RequiresLineOfSight = false
-		pr.KeyboardKeyCode = Enum.KeyCode.E
-		pr.UIOffset = Vector2.new(0, 60)
-		pr.Parent = like
-	end
+	-- (gestion du musée : anneau du totem à gauche de l'entrée, plus d'invite « Manage museum »)
 	-- Loin de son musée avec quelque chose à y faire : le bouton « My Museum » clignote
 	C.needMuseum = plot ~= nil and (act == "box" or act == "deposit" or act == "inventory")
 end
@@ -1206,11 +1248,16 @@ task.spawn(function()
 		local stalls = map and map:FindFirstChild("Stalls")
 		local inside
 		local places = stalls and hrp and stalls:GetChildren() or {}
-		-- + le labo de SON terrain (anneau ShopZone, Panel = "research")
+		-- + le labo de SON terrain (anneau ShopZone, Panel = "research") et le totem de SON musée (Panel =
+		-- "museum" : trésors exposés, ouvriers, prestige ; après le tutoriel)
 		local plot = hrp and myPlot()
 		local lab = plot and plot:FindFirstChild("Wing") and plot.Wing:FindFirstChild("Lab")
 		if lab and C.state and C.state.tutorial >= 4 then
 			table.insert(places, lab)
+		end
+		local totem = plot and plot:FindFirstChild("Totem")
+		if totem and C.state and C.state.tutorial >= TUTORIAL_STEPS then
+			table.insert(places, totem)
 		end
 		for _, stall in places do
 			local zone = stall:FindFirstChild("ShopZone")
@@ -1277,13 +1324,14 @@ function C.startDig(fromMap)
 	end
 	DigUI.restoreChat()
 	C.busy = false
+	C.quiet(5) -- (retour de l'auteur 2026-12-01 : une notification sortait dès la fin de la fouille)
 	hud.Visible = true
 	C.refresh()
 	if ok and type(result) == "table" then
 		local boxes, found = #(result.boxes or {}), result.artifacts or {}
 		-- (pas de phrase dessous : les flèches au sol montrent où aller, retour de l'auteur 2026-12-01)
 		if boxes > 0 then
-			C.bigMessage(boxes == 1 and "📦 +1 CRATE!" or ("📦 +%d CRATES!"):format(boxes))
+			C.flyCrates(result.boxes, info.region or C.state.currentRegion)
 		elseif #found > 0 then
 			local def = Config.ArtifactsById[found[1].id]
 			C.bigMessage(("%s %s!"):format(def and def.emoji or "✨", def and def.name or "New item"))
@@ -1323,6 +1371,7 @@ function C.openDeposit(model)
 		warn("[BoxUI] " .. tostring(err))
 	end
 	C.busy = false
+	C.quiet(3) -- (pas de notification dès la fermeture de la carte)
 	hud.Visible = true
 	C.refresh()
 end
@@ -1381,6 +1430,69 @@ giantBtn.Activated:Connect(function()
 		game:GetService("MarketplaceService"):PromptGamePassPurchase(player, id)
 	else
 		C.toast("🧲 Coming soon!")
+	end
+end)
+
+-- RETOUR APRÈS UNE DÉCONNEXION (demande de l'auteur 2026-12-01) : fenêtre « Welcome back! ». L'argent gagné hors
+-- ligne attend côté serveur (state.offline) : COLLECT le donne, x2 le double contre un produit Robux
+-- (Config.Offline.doubleProductId ; bouton caché tant qu'il vaut 0). Fermer = COLLECT (l'argent n'est jamais perdu).
+local offlineUI
+local function closeOffline()
+	if offlineUI then
+		offlineUI.root:Destroy()
+		offlineUI = nil
+	end
+end
+local function collectOffline()
+	if not offlineUI or offlineUI.sending then
+		return
+	end
+	offlineUI.sending = true
+	local ok, amount = Remotes:WaitForChild("ClaimOffline"):InvokeServer()
+	if ok then
+		UIKit.sound("reward", 1, 0.8)
+		C.toast(("💰 +$%s"):format(Config.Format(amount)))
+	end
+	closeOffline()
+end
+local function showOffline(amount)
+	if offlineUI then
+		offlineUI.amount.Text = "$" .. Config.Format(amount)
+		return
+	end
+	local root, content, close = UIKit.panel({ Name = "WelcomeBack", Title = "WELCOME BACK!", Size = UIKit.panelSize(0.42, 0.5), Parent = gui })
+	root.ZIndex = 30
+	UIKit.text({ Text = "💰", Position = UDim2.fromScale(0, 0), Size = UDim2.fromScale(1, 0.26), Max = 64, Parent = content })
+	UIKit.text({ Text = "Your museum made", Position = UDim2.fromScale(0, 0.26), Size = UDim2.fromScale(1, 0.12), Max = 26, Parent = content })
+	local amountLabel = UIKit.text({ Text = "$" .. Config.Format(amount), Outline = true, TextColor3 = UIKit.Theme.money,
+		Position = UDim2.fromScale(0, 0.38), Size = UDim2.fromScale(1, 0.22), Max = 56, Parent = content })
+	local double = Config.Offline.doubleProductId > 0
+	local collectBtn = UIKit.roleButton({ Role = "ok", Text = "COLLECT", AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.fromScale(double and 0.26 or 0.5, 0.98), Size = UDim2.fromScale(double and 0.46 or 0.6, 0.28), Parent = content })
+	UIKit.minTouch(collectBtn)
+	collectBtn.Activated:Connect(collectOffline)
+	close.Activated:Connect(collectOffline)
+	if double then
+		local x2 = UIKit.roleButton({ Role = "special", Text = ("x2  %d R$"):format(Config.Offline.doublePrice), AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.fromScale(0.74, 0.98), Size = UDim2.fromScale(0.46, 0.28), Parent = content })
+		UIKit.minTouch(x2)
+		UIKit.pulse(x2, true)
+		x2.Activated:Connect(function()
+			game:GetService("MarketplaceService"):PromptProductPurchase(player, Config.Offline.doubleProductId)
+		end)
+	end
+	UIKit.popIn(root, 0.3)
+	UIKit.sound("reward", 0.8, 0.6)
+	offlineUI = { root = root, amount = amountLabel }
+end
+-- Ouverte dès que le serveur annonce de l'argent hors ligne (pas pendant une fouille ou une ouverture) ;
+-- refermée quand il a été donné (COLLECT ou achat x2)
+Remotes.State.OnClientEvent:Connect(function(st)
+	local amount = tonumber(st.offline) or 0
+	if amount > 0 and not C.busy then
+		showOffline(amount)
+	elseif amount <= 0 and offlineUI and not offlineUI.sending then
+		closeOffline()
 	end
 end)
 
@@ -1470,6 +1582,59 @@ game:GetService("RunService").RenderStepped:Connect(function()
 	end
 end)
 
+-- CAISSES QUI ATTENDENT devant les foreuses de son terrain : petit sursaut régulier (retour de l'auteur
+-- 2026-12-01), en vague ; les caisses d'une même colonne sautent ensemble (pas de caisse qui en traverse une
+-- autre). Purement visuel, côté client (le serveur ne bouge jamais une caisse posée : sa place de départ reste bonne).
+do
+	local HOP_EVERY, HOP_TIME, HOP_HEIGHT = 2.6, 0.34, 0.8
+	local base = setmetatable({}, { __mode = "k" }) -- caisse → CFrame de départ
+	local lifted = setmetatable({}, { __mode = "k" })
+	local piles, nextScan = {}, 0
+	game:GetService("RunService").RenderStepped:Connect(function()
+		local now = os.clock()
+		if now >= nextScan then
+			nextScan = now + 1
+			table.clear(piles)
+			local plot = myPlot()
+			local slots = plot and plot:FindFirstChild("Backroom") and plot.Backroom:FindFirstChild("DrillSlots")
+			for _, slot in slots and slots:GetChildren() or {} do
+				local pile = slot:FindFirstChild("Rig") and slot.Rig:FindFirstChild("Pile")
+				if pile then
+					table.insert(piles, pile)
+				end
+			end
+		end
+		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		for _, pile in piles do
+			if pile.Parent then
+				for _, crate in pile:GetChildren() do
+					if crate:IsA("Model") then
+						local cf = base[crate]
+						if not cf then
+							cf = crate:GetPivot()
+							base[crate] = cf
+						end
+						-- de loin, rien ne bouge (économie)
+						if hrp and (hrp.Position - cf.Position).Magnitude < 120 then
+							local col = (math.floor(cf.X + 0.5) * 7 + math.floor(cf.Z + 0.5) * 13) % 6
+							local u = ((now - col * 0.09) % HOP_EVERY) / HOP_TIME
+							if u < 1 then
+								local up = math.sin(u * math.pi) * HOP_HEIGHT
+								local tilt = math.sin(u * math.pi * 2) * math.rad(5)
+								crate:PivotTo(cf * CFrame.new(0, up, 0) * CFrame.Angles(tilt, 0, tilt * 0.6))
+								lifted[crate] = true
+							elseif lifted[crate] then
+								crate:PivotTo(cf)
+								lifted[crate] = nil
+							end
+						end
+					end
+				end
+			end
+		end
+	end)
+end
+
 -- Barre de téléportation : le serveur vérifie et déplace le personnage
 function C.teleport(where)
 	if C.busy then
@@ -1552,9 +1717,7 @@ end)
 
 -- Ascenseur : la plateforme ouvre le menu des étages
 game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt)
-	if prompt.Name == "ManagePrompt" and not C.busy then
-		Panels.open(C, "shop")
-	elseif prompt.Name == "ElevatorPrompt" and not C.busy then
+	if prompt.Name == "ElevatorPrompt" and not C.busy then
 		local pad = prompt.Parent
 		Panels.floors(C, pad:GetAttribute("PlotIndex"), pad:GetAttribute("Floor"))
 	end
@@ -1656,6 +1819,7 @@ player.CharacterAdded:Connect(function()
 end)
 
 C.Build = Build
+C.Panels = Panels
 Build.init(C)
 C.digBtn, C.topBar, C.teleportButtons = digBtn, topBar, teleportButtons
 
@@ -1683,10 +1847,45 @@ local function within(part, dist)
 	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	return part ~= nil and hrp ~= nil and (part.Position - hrp.Position).Magnitude < dist
 end
+-- Étapes du tutoriel dont le but est loin (retour de l'auteur 2026-12-01 : montrer qu'on peut s'y téléporter
+-- avec les boutons du haut) : « My Museum » si le but est sur son terrain et qu'on n'y est pas, « GO DIG » s'il
+-- est sur la place (stand Upgrades, cadeau) et qu'on en est loin.
+local function teleportHint(t, plot)
+	if not topBar.Visible or not plot then
+		return nil
+	end
+	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local floor = plot:FindFirstChild("Floor")
+	if not hrp or not floor then
+		return nil
+	end
+	local museumSteps = { [4] = true, [6] = true, [Config.TutorialCollect] = true, [Config.TutorialDrill] = true }
+	if museumSteps[t] then
+		-- Sur son terrain : repère du sol, terrain de 126 × 145 autour de (13, 27)
+		local v = floor.CFrame:PointToObjectSpace(hrp.Position)
+		if math.abs(v.X - 13) > 70 or math.abs(v.Z - 27) > 80 then
+			return teleportButtons.museum
+		end
+	elseif t == 5 or t == Config.TutorialGift then
+		local map = workspace:FindFirstChild("Map")
+		local site = map and map:FindFirstChild("DigSite")
+		if site and (site:GetPivot().Position - hrp.Position).Magnitude > 120 then
+			return teleportButtons.dig
+		end
+	end
+	return nil
+end
+
 function C.spotTarget()
 	local st = C.state
 	if not st or C.busy or not hud.Visible then
 		return nil
+	end
+	if st.tutorial < TUTORIAL_STEPS and not Panels.current() then
+		local hint = teleportHint(st.tutorial, myPlot())
+		if hint then
+			return hint
+		end
 	end
 	local t = st.tutorial
 	if t >= TUTORIAL_STEPS then

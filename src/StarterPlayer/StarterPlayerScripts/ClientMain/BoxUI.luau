@@ -120,14 +120,13 @@ function BoxUI.roulette(C, res)
 		end
 	end)
 	local function skip()
-		-- « Skip » ou toucher l'écran : on saute à la fin (le résultat est déjà décidé par le serveur)
+		-- « Skip » : on saute à la fin (le résultat est déjà décidé par le serveur)
 		if tween.PlaybackState == Enum.PlaybackState.Playing and os.clock() - t0 > 0.4 then
 			tween:Cancel()
 			strip.Position = UDim2.fromOffset(targetX, 0)
 		end
 	end
-	overlay.Activated:Connect(skip)
-	skipBtn.Activated:Connect(skip)
+	skipBtn.Activated:Connect(skip) -- (seul le bouton Skip saute : toucher l'écran ne fait rien, retour de l'auteur 2026-12-01)
 	while os.clock() - t0 < duration and strip.Position.X.Offset ~= targetX do
 		task.wait()
 	end
@@ -181,7 +180,7 @@ end
 
 -- Carte de l'objet obtenu (retour de l'auteur, 2026-12-01) : juste la vignette de l'objet comme dans
 -- la roue (nom, image, rareté, revenu par seconde) et, dessous, un encadré du niveau. Pas de bouton :
--- au bout de 1,5 seconde (raccourci, retour de l'auteur 2026-12-01), ou au toucher, la carte s'envole
+-- au bout de 2 secondes (2,6 pour un double), la carte s'envole (toucher l'écran ne la ferme pas)
 -- vers sa case de la barre d'objets.
 -- Renvoie "next" ou "close".
 -- Carte verrouillée comme dans l'Index (fond blanc, contour de la rareté, image, tampon « ⛏️ TO DIG ») + cadenas :
@@ -286,17 +285,34 @@ function BoxUI.showCard(C, res, sequence)
 		local boxY = center.Y + S * 0.48 + UIKit.px(14)
 		levelBox = UIKit.new("Frame", {
 			BackgroundColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.fromOffset(center.X, boxY + S * 0.22), Size = UDim2.fromOffset(S * 0.82, S * 0.2), ZIndex = 2, Parent = overlay,
+			Position = UDim2.fromOffset(center.X, boxY), Size = UDim2.fromOffset(S * 0.82, S * 0.2), ZIndex = 4, Parent = overlay,
 		})
 		UIKit.corner(levelBox, 0.3)
 		rarityFill(C, levelBox, rar.color)
 		UIKit.new("UIStroke", { Color = outline, Thickness = UIKit.px(4.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = levelBox })
-		UIKit.popIn(levelBox, 0.3)
-		TweenService:Create(levelBox, TweenInfo.new(0.6, Enum.EasingStyle.Bounce, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(center.X, boxY) }):Play()
-		task.delay(0.65, function()
-			if levelBox.Parent then
-				UIKit.jump(levelBox)
+		-- « Slam » (retour de l'auteur 2026-12-01) : elle tombe de très grand sur l'écran, s'écrase, puis rebondit
+		levelBox.Position = UDim2.fromOffset(center.X, boxY)
+		levelBox.Visible = false
+		local sc = UIKit.getScale(levelBox)
+		task.delay(0.35, function()
+			if not levelBox.Parent then
+				return
 			end
+			levelBox.Visible = true
+			levelBox.Rotation = -6
+			sc.Scale = 2.6
+			local slam = TweenService:Create(sc, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.9 })
+			TweenService:Create(levelBox, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Rotation = 0 }):Play()
+			slam:Play()
+			slam.Completed:Wait()
+			if not levelBox.Parent then
+				return
+			end
+			UIKit.sound("place", 0.8, 0.7)
+			UIKit.burst(overlay, levelBox, rar.color, 12)
+			-- la carte encaisse le choc
+			TweenService:Create(card, TweenInfo.new(0.06, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 1, true), { Position = UDim2.fromOffset(center.X, center.Y - UIKit.px(10)) }):Play()
+			TweenService:Create(sc, TweenInfo.new(0.7, Enum.EasingStyle.Elastic, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 		end)
 		UIKit.text({
 			Text = "Lv " .. tostring(res.level or 1), Outline = true, OutlinePx = 3.5, Max = 44,
@@ -345,15 +361,12 @@ function BoxUI.showCard(C, res, sequence)
 	end
 
 	-- 1re découverte : la carte « TO DIG » de l'Index tremble, le cadenas s'ouvre, le tampon tombe, la carte se
-	-- retourne sur le trésor (retour de l'auteur 2026-12-01). Un toucher saute l'animation.
+	-- retourne sur le trésor (retour de l'auteur 2026-12-01).
 	if isNew then
 		local locked, stamp, lock = lockedCard(C, overlay, def, rar, center, S)
 		UIKit.popIn(locked, 0.5)
 		UIKit.sound("open", 0.8, 0.5)
-		local skipped = false
-		local skipConn = overlay.Activated:Connect(function()
-			skipped = true
-		end)
+		local skipped = false -- (plus de saut au toucher : seul le bouton Skip de la roue saute, retour de l'auteur 2026-12-01)
 		local function pause(t)
 			local t1 = os.clock()
 			while not skipped and os.clock() - t1 < t do
@@ -392,7 +405,6 @@ function BoxUI.showCard(C, res, sequence)
 			close.Completed:Wait()
 		end
 		locked:Destroy()
-		skipConn:Disconnect()
 		card.Visible = true
 		card.Size = UDim2.fromOffset(0, S * 0.96)
 		TweenService:Create(card, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = full }):Play()
@@ -434,15 +446,10 @@ function BoxUI.showCard(C, res, sequence)
 		end)
 	end
 
-	-- Départ : après 1,5 s, ou au toucher (on ignore le tout premier instant pour ne pas fermer par erreur)
+	-- Départ
 	local t0 = os.clock()
-	local leaving = false
-	overlay.Activated:Connect(function()
-		if os.clock() - t0 > 0.3 then
-			leaving = true
-		end
-	end)
-	while not leaving and os.clock() - t0 < (isNew and 2 or 1.5) do
+	-- (pas de fermeture au toucher : la carte part d'elle-même ; un double reste plus longtemps pour voir la pastille)
+	while os.clock() - t0 < (isNew and 2 or 2.6) do
 		task.wait()
 	end
 

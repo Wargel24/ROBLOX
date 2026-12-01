@@ -1,0 +1,175 @@
+<title>Rythme de Dig It! (simulation v4)</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Rapport d'équilibrage : une colonne de lecture, tableaux larges qui défilent seuls ; couleurs des raretés du jeu */
+:root {
+  --bg: #f5f7fa; --panel: #ffffff; --fg: #18202b; --muted: #5d6877; --line: #dde3ea;
+  --gold: #b97900; --gold-soft: #fff1cf; --world: #1478d4; --world-soft: #e2f0ff; --coll: #8a3fd6;
+  --ok: #2c8a2c; --ok-soft: #e3f5e1; --warn: #a86800; --warn-soft: #fff0d4; --bad: #c0392b; --bad-soft: #fde5e2;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11161d; --panel: #18202a; --fg: #e6ebf1; --muted: #98a3b1; --line: #2a3542;
+  --gold: #ffc23d; --gold-soft: #3a2d0c; --world: #5aaeff; --world-soft: #122a44; --coll: #c391ff;
+  --ok: #7fd37f; --ok-soft: #173119; --warn: #ffc15a; --warn-soft: #3a2a0c; --bad: #ff8a7c; --bad-soft: #3d1b17;
+  color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #11161d; --panel: #18202a; --fg: #e6ebf1; --muted: #98a3b1; --line: #2a3542;
+  --gold: #ffc23d; --gold-soft: #3a2d0c; --world: #5aaeff; --world-soft: #122a44; --coll: #c391ff;
+  --ok: #7fd37f; --ok-soft: #173119; --warn: #ffc15a; --warn-soft: #3a2a0c; --bad: #ff8a7c; --bad-soft: #3d1b17;
+  color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 15px/1.6 var(--body); }
+.wrap { max-width: 980px; margin: 0 auto; padding-block: 40px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 40px; }
+h1, h2 { font-family: var(--display); text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(1.9rem, 4vw, 2.6rem); line-height: 1.1; }
+h2 { font-size: 1.35rem; }
+p { margin: 0; max-width: 68ch; }
+.eyebrow { font: 600 .75rem/1 var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+header { display: grid; gap: 14px; }
+section { display: grid; gap: 14px; min-width: 0; }
+.lead { font-size: 1.05rem; color: var(--muted); }
+.verdict { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--bad); border-radius: 6px;
+  padding: 18px 20px; display: grid; gap: 10px; }
+.verdict b { color: var(--fg); }
+.scroll { overflow-x: auto; min-width: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+table.grid { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.grid th, .grid td { padding: 9px 14px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+.grid thead th { font: 600 .78rem/1.3 var(--body); color: var(--muted); letter-spacing: .04em; white-space: nowrap; }
+.grid tbody th { font-weight: 500; min-width: 15em; }
+.grid tbody tr:last-child > * { border-bottom: 0; }
+.grid td b { font-family: var(--mono); font-weight: 500; white-space: nowrap; }
+.grid td small { display: block; color: var(--muted); font-size: .78rem; white-space: nowrap; }
+.grid td.na { color: var(--muted); font-style: italic; }
+.part { font-size: .72rem; color: var(--warn); }
+.sub { font-weight: 400; letter-spacing: 0; text-transform: none; }
+tr.k-p > th::before, tr.k-w > th::before, tr.k-c > th::before { content: ""; display: inline-block; width: 9px; height: 9px;
+  margin-right: 8px; vertical-align: 1px; }
+tr.k-p > th::before { background: var(--gold); transform: rotate(45deg); }
+tr.k-w > th::before { background: var(--world); border-radius: 50%; }
+tr.k-c > th::before { background: var(--coll); border-radius: 2px; }
+tr.k-d > th::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 8px; vertical-align: 1px;
+  background: var(--ok); border-radius: 2px; }
+.legend .ld::before { background: var(--ok); border-radius: 2px; }
+.verdict.ok { border-left-color: var(--ok); }
+tr.k-p { background: var(--gold-soft); }
+.sens td { font-family: var(--mono); font-size: .85rem; white-space: nowrap; }
+.sens tr.hl { background: var(--ok-soft); }
+.pill { font: 600 .8rem/1 var(--mono); padding: 4px 8px; border-radius: 99px; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; align-items: start; }
+.two > * { min-width: 0; }
+ul.notes { margin: 0; padding-left: 1.2em; display: grid; gap: 10px; max-width: 72ch; }
+.chart { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px; overflow-x: auto; }
+.chart svg { min-width: 640px; width: 100%; height: auto; display: block; }
+.gridline { stroke: var(--line); stroke-width: 1; }
+.laneline { stroke: var(--muted); stroke-width: 1.5; opacity: .45; }
+.tick { fill: var(--muted); font: 11px var(--body); }
+.lane { fill: var(--fg); font: 600 12px var(--body); }
+.mk-p { fill: var(--gold); }
+.mk-w { fill: var(--world); }
+.ml { font: 600 11px var(--mono); }
+.ml-p { fill: var(--gold); }
+.ml-w { fill: var(--world); }
+.legend { display: flex; flex-wrap: wrap; gap: 18px; font-size: .85rem; color: var(--muted); }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }
+.legend .lp::before { background: var(--gold); transform: rotate(45deg); }
+.legend .lw::before { background: var(--world); border-radius: 50%; }
+.legend .lc::before { background: var(--coll); border-radius: 2px; }
+code { font-family: var(--mono); font-size: .85em; }
+footer { color: var(--muted); font-size: .85rem; display: grid; gap: 8px; }
+</style>
+<div class="wrap">
+<header>
+  <span class="eyebrow">Dig It! Treasure Museum · équilibrage · 1er décembre 2026 (nouveaux prix)</span>
+  <h1>Combien de temps pour chaque prestige ?</h1>
+  <p class="lead">20 joueurs simulés par profil, avec les nouvelles règles : améliorations du stand à +10 %, More Visitors
+  seulement après le prestige 1, prestige 1 à $20K, monde 3 à $100M, ouvriers débloqués par le monde 3, foreuses et canapé
+  plus chers, prix des mondes 4 et 5 et des prestiges recalés. Temps donnés en médiane, avec l'écart entre le
+  10<sup>e</sup> et le 90<sup>e</sup> joueur sur 100.</p>
+</header>
+
+<div class="verdict ok">
+  <p><b>Joueur moyen : les 5 mondes et le prestige 3 en 7 h 37, le prestige 4 à 11 h 38</b>
+  (demandé : 8 h et 12 h). Le monde 5 arrive à 4 h 45, les 4 foreuses Legendary à
+  5 h 59 et le canapé au max à
+  6 h 20, juste avant le prestige 3.
+  Le 1er ouvrier arrive avec le monde 3, à 23 min.</p>
+  <p>Le début reste rapide (prestige 1 à 13 min). Le milieu est plus dur : 2 h 19
+  entre le monde 4 et le monde 5, puis 2 h 52 jusqu'au prestige 3,
+  pendant lesquels les foreuses, le canapé et les ouvriers restent à acheter.</p>
+</div>
+
+<section>
+  <h2>Mondes et prestiges en un coup d'œil</h2>
+  <div class="chart"><svg viewBox="0 0 760 270" role="img" aria-label="Frise des mondes et prestiges par profil"><line x1="128.0" x2="128.0" y1="22" y2="246" class="gridline"/><text x="128.0" y="262" class="tick" text-anchor="middle">2 min</text><line x1="222.6" x2="222.6" y1="22" y2="246" class="gridline"/><text x="222.6" y="262" class="tick" text-anchor="middle">5 min</text><line x1="336.1" x2="336.1" y1="22" y2="246" class="gridline"/><text x="336.1" y="262" class="tick" text-anchor="middle">15 min</text><line x1="407.7" x2="407.7" y1="22" y2="246" class="gridline"/><text x="407.7" y="262" class="tick" text-anchor="middle">30 min</text><line x1="479.3" x2="479.3" y1="22" y2="246" class="gridline"/><text x="479.3" y="262" class="tick" text-anchor="middle">1 h</text><line x1="550.9" x2="550.9" y1="22" y2="246" class="gridline"/><text x="550.9" y="262" class="tick" text-anchor="middle">2 h</text><line x1="622.5" x2="622.5" y1="22" y2="246" class="gridline"/><text x="622.5" y="262" class="tick" text-anchor="middle">4 h</text><line x1="694.1" x2="694.1" y1="22" y2="246" class="gridline"/><text x="694.1" y="262" class="tick" text-anchor="middle">8 h</text><line x1="736.0" x2="736.0" y1="22" y2="246" class="gridline"/><text x="736.0" y="262" class="tick" text-anchor="middle">12 h</text><text x="0" y="62" class="lane">Enfant (téléphone)</text><line x1="128" x2="736" y1="58" y2="58" class="laneline"/><circle cx="300.7" cy="58" r="5.5" class="mk-w"/><text x="300.7" y="45" text-anchor="middle" class="ml ml-w">M2</text><rect x="350.6" y="52" width="12" height="12" transform="rotate(45 356.6 58)" class="mk-p"/><text x="356.6" y="80" text-anchor="middle" class="ml ml-p">P1</text><circle cx="415.5" cy="58" r="5.5" class="mk-w"/><text x="415.5" y="45" text-anchor="middle" class="ml ml-w">M3</text><rect x="523.1" y="52" width="12" height="12" transform="rotate(45 529.1 58)" class="mk-p"/><text x="529.1" y="80" text-anchor="middle" class="ml ml-p">P2</text><circle cx="598.9" cy="58" r="5.5" class="mk-w"/><text x="598.9" y="45" text-anchor="middle" class="ml ml-w">M4</text><circle cx="661.8" cy="58" r="5.5" class="mk-w"/><text x="661.8" y="80" text-anchor="middle" class="ml ml-w">M5</text><rect x="702.7" y="52" width="12" height="12" transform="rotate(45 708.7 58)" class="mk-p"/><text x="708.7" y="45" text-anchor="middle" class="ml ml-p">P3</text><text x="0" y="132" class="lane">Joueur moyen</text><line x1="128" x2="736" y1="128" y2="128" class="laneline"/><circle cx="273.8" cy="128" r="5.5" class="mk-w"/><text x="273.8" y="115" text-anchor="middle" class="ml ml-w">M2</text><rect x="312.6" y="122" width="12" height="12" transform="rotate(45 318.6 128)" class="mk-p"/><text x="318.6" y="150" text-anchor="middle" class="ml ml-p">P1</text><circle cx="376.7" cy="128" r="5.5" class="mk-w"/><text x="376.7" y="115" text-anchor="middle" class="ml ml-w">M3</text><rect x="493.4" y="122" width="12" height="12" transform="rotate(45 499.4 128)" class="mk-p"/><text x="499.4" y="150" text-anchor="middle" class="ml ml-p">P2</text><circle cx="571.2" cy="128" r="5.5" class="mk-w"/><text x="571.2" y="115" text-anchor="middle" class="ml ml-w">M4</text><circle cx="640.3" cy="128" r="5.5" class="mk-w"/><text x="640.3" y="150" text-anchor="middle" class="ml ml-w">M5</text><rect x="683.0" y="122" width="12" height="12" transform="rotate(45 689.0 128)" class="mk-p"/><text x="689.0" y="115" text-anchor="middle" class="ml ml-p">P3</text><rect x="726.8" y="122" width="12" height="12" transform="rotate(45 732.8 128)" class="mk-p"/><text x="732.8" y="150" text-anchor="middle" class="ml ml-p">P4</text><text x="0" y="202" class="lane">Joueur actif (PC)</text><line x1="128" x2="736" y1="198" y2="198" class="laneline"/><circle cx="224.5" cy="198" r="5.5" class="mk-w"/><text x="224.5" y="185" text-anchor="middle" class="ml ml-w">M2</text><rect x="268.2" y="192" width="12" height="12" transform="rotate(45 274.2 198)" class="mk-p"/><text x="274.2" y="220" text-anchor="middle" class="ml ml-p">P1</text><circle cx="336.1" cy="198" r="5.5" class="mk-w"/><text x="336.1" y="185" text-anchor="middle" class="ml ml-w">M3</text><rect x="459.3" y="192" width="12" height="12" transform="rotate(45 465.3 198)" class="mk-p"/><text x="465.3" y="220" text-anchor="middle" class="ml ml-p">P2</text><circle cx="547.1" cy="198" r="5.5" class="mk-w"/><text x="547.1" y="185" text-anchor="middle" class="ml ml-w">M4</text><circle cx="620.3" cy="198" r="5.5" class="mk-w"/><text x="620.3" y="220" text-anchor="middle" class="ml ml-w">M5</text><rect x="664.0" y="192" width="12" height="12" transform="rotate(45 670.0 198)" class="mk-p"/><text x="670.0" y="185" text-anchor="middle" class="ml ml-p">P3</text><rect x="711.7" y="192" width="12" height="12" transform="rotate(45 717.7 198)" class="mk-p"/><text x="717.7" y="220" text-anchor="middle" class="ml ml-p">P4</text></svg></div>
+  <div class="legend"><span class="lw">monde débloqué (M2 à M5)</span><span class="lp">prestige</span><span>échelle de temps logarithmique, jeu d'affilée</span></div>
+</section>
+
+<section>
+  <h2>Jeu d'affilée : les étapes</h2>
+  <p>Temps de jeu cumulé, sans pause, depuis l'arrivée dans le jeu. Après un prestige, les mondes, les foreuses et les ouvriers sont
+  rachetés : on montre ici la première fois que chacun est atteint. Après le prestige 3, tout se rachète en quelques minutes.</p>
+  <div class="legend"><span class="lw">monde</span><span class="lp">prestige</span><span class="lc">collection</span><span class="ld">foreuses, canapé, ouvriers</span></div>
+  <div class="scroll"><table class="grid"><thead><tr><th>Étape</th><th>Enfant (téléphone)</th><th>Joueur moyen</th><th>Joueur actif (PC)</th></tr></thead><tbody><tr class="k-"><th scope="row">Tutoriel fini (11 étapes, 1re foreuse payée par le cadeau)</th><td><b>5 min</b><small>5 min – 5 min</small></td><td><b>3 min</b><small>3 min – 3 min</small></td><td><b>2 min</b><small>2 min – 2 min</small></td></tr><tr class="k-"><th scope="row">Premier trésor Rare</th><td><b>8 min</b><small>7 min – 14 min</small></td><td><b>6 min</b><small>4 min – 10 min</small></td><td><b>3 min</b><small>2 min – 5 min</small></td></tr><tr class="k-w"><th scope="row">Monde 2 · Console Forest ($2K)</th><td><b>11 min</b><small>10 min – 15 min</small></td><td><b>8 min</b><small>6 min – 10 min</small></td><td><b>5 min</b><small>4 min – 6 min</small></td></tr><tr class="k-"><th scope="row">Premier trésor Epic</th><td><b>16 min</b><small>8 min – 31 min</small></td><td><b>12 min</b><small>5 min – 25 min</small></td><td><b>6 min</b><small>2 min – 13 min</small></td></tr><tr class="k-"><th scope="row">Aimant ($5K)</th><td><b>15 min</b><small>13 min – 17 min</small></td><td><b>11 min</b><small>8 min – 13 min</small></td><td><b>7 min</b><small>5 min – 8 min</small></td></tr><tr class="k-p"><th scope="row">Prestige 1 ($20K gagnés)</th><td><b>18 min</b><small>15 min – 21 min</small></td><td><b>13 min</b><small>10 min – 15 min</small></td><td><b>8 min</b><small>6 min – 10 min</small></td></tr><tr class="k-"><th scope="row">Premier trésor Legendary</th><td><b>47 min</b><small>22 min – 1 h 12</small></td><td><b>34 min</b><small>20 min – 44 min</small></td><td><b>20 min</b><small>13 min – 31 min</small></td></tr><tr class="k-c"><th scope="row">Collection monde 2 complète</th><td><b>1 h 14</b><small>38 min – 2 h 40</small></td><td><b>59 min</b> <span class="part">18/20</span><small>31 min – 2 h 14</small></td><td><b>35 min</b> <span class="part">13/20</span><small>14 min – 1 h 43</small></td></tr><tr class="k-w"><th scope="row">Monde 3 · Tech Quarry ($100M)</th><td><b>32 min</b><small>25 min – 34 min</small></td><td><b>22 min</b><small>18 min – 26 min</small></td><td><b>15 min</b><small>13 min – 17 min</small></td></tr><tr class="k-d"><th scope="row">1er ouvrier ($20M, dès le monde 3)</th><td><b>32 min</b><small>25 min – 37 min</small></td><td><b>23 min</b><small>19 min – 26 min</small></td><td><b>15 min</b><small>14 min – 17 min</small></td></tr><tr class="k-c"><th scope="row">Collection monde 3 complète</th><td><b>1 h 03</b><small>54 min – 1 h 19</small></td><td><b>40 min</b><small>34 min – 48 min</small></td><td><b>26 min</b><small>22 min – 32 min</small></td></tr><tr class="k-p"><th scope="row">Prestige 2 ($10T gagnés)</th><td><b>1 h 37</b><small>1 h 30 – 1 h 48</small></td><td><b>1 h 13</b><small>1 h 05 – 1 h 18</small></td><td><b>52 min</b><small>50 min – 58 min</small></td></tr><tr class="k-w"><th scope="row">Monde 4 · Gamer Town ($20Qa)</th><td><b>3 h 11</b><small>3 h 01 – 3 h 21</small></td><td><b>2 h 26</b><small>2 h 20 – 2 h 36</small></td><td><b>1 h 56</b><small>1 h 50 – 2 h 00</small></td></tr><tr class="k-c"><th scope="row">Collection monde 4 complète</th><td><b>3 h 52</b><small>3 h 25 – 4 h 07</small></td><td><b>2 h 44</b><small>2 h 33 – 2 h 56</small></td><td><b>2 h 07</b><small>2 h 00 – 2 h 13</small></td></tr><tr class="k-w"><th scope="row">Monde 5 · Legend Volcano ($20Qi)</th><td><b>5 h 51</b><small>5 h 42 – 6 h 05</small></td><td><b>4 h 45</b><small>4 h 37 – 4 h 57</small></td><td><b>3 h 55</b><small>3 h 49 – 4 h 03</small></td></tr><tr class="k-d"><th scope="row">3e ouvrier ($20Qi)</th><td><b>6 h 02</b><small>5 h 52 – 6 h 15</small></td><td><b>4 h 52</b><small>4 h 44 – 5 h 07</small></td><td><b>4 h 01</b><small>3 h 56 – 4 h 08</small></td></tr><tr class="k-c"><th scope="row">Collection monde 5 complète</th><td><b>6 h 11</b><small>5 h 59 – 6 h 23</small></td><td><b>4 h 56</b><small>4 h 47 – 5 h 10</small></td><td><b>4 h 05</b><small>3 h 59 – 4 h 12</small></td></tr><tr class="k-d"><th scope="row">4 foreuses Legendary</th><td><b>7 h 21</b><small>7 h 12 – 7 h 36</small></td><td><b>5 h 59</b><small>5 h 54 – 6 h 16</small></td><td><b>4 h 57</b><small>4 h 51 – 5 h 10</small></td></tr><tr class="k-d"><th scope="row">Canapé au max (Golden Setup, $3Sx)</th><td><b>7 h 46</b><small>7 h 36 – 8 h 01</small></td><td><b>6 h 20</b><small>6 h 15 – 6 h 36</small></td><td><b>5 h 15</b><small>5 h 10 – 5 h 29</small></td></tr><tr class="k-p"><th scope="row">Prestige 3 ($20Sx gagnés)</th><td><b>9 h 13</b><small>9 h 03 – 9 h 28</small></td><td><b>7 h 37</b><small>7 h 33 – 7 h 56</small></td><td><b>6 h 20</b><small>6 h 15 – 6 h 39</small></td></tr><tr class="k-p"><th scope="row">Prestige 4 ($40Sp gagnés)</th><td class="na">pas en 14 h</td><td><b>11 h 38</b><small>11 h 30 – 12 h 12</small></td><td><b>10 h 03</b><small>9 h 53 – 10 h 34</small></td></tr></tbody></table></div>
+</section>
+
+<section class="two">
+  <div style="display:grid;gap:14px;min-width:0">
+    <h2>Paliers d'argent</h2>
+    <p>Argent gagné depuis le début (il compte aussi pour le classement « Top Money »).</p>
+    <div class="scroll"><table class="grid money"><thead><tr><th>Argent gagné au total</th><th>Enfant (téléphone)</th><th>Joueur moyen</th><th>Joueur actif (PC)</th></tr></thead><tbody><tr><th scope="row">$1K</th><td><b>4 min</b><small>4 min – 4 min</small></td><td><b>3 min</b><small>3 min – 3 min</small></td><td><b>1 min</b><small>1 min – 1 min</small></td></tr><tr><th scope="row">$1M</th><td><b>23 min</b><small>19 min – 26 min</small></td><td><b>16 min</b><small>13 min – 19 min</small></td><td><b>11 min</b><small>9 min – 12 min</small></td></tr><tr><th scope="row">$1B</th><td><b>38 min</b><small>31 min – 40 min</small></td><td><b>26 min</b><small>24 min – 30 min</small></td><td><b>18 min</b><small>16 min – 20 min</small></td></tr><tr><th scope="row">$1T</th><td><b>1 h 04</b><small>58 min – 1 h 15</small></td><td><b>45 min</b><small>40 min – 51 min</small></td><td><b>29 min</b><small>28 min – 35 min</small></td></tr><tr><th scope="row">$1Qa</th><td><b>2 h 08</b><small>1 h 59 – 2 h 18</small></td><td><b>1 h 32</b><small>1 h 26 – 1 h 41</small></td><td><b>1 h 08</b><small>1 h 03 – 1 h 15</small></td></tr><tr><th scope="row">$1Qi</th><td><b>3 h 36</b><small>3 h 26 – 3 h 49</small></td><td><b>2 h 47</b><small>2 h 41 – 2 h 56</small></td><td><b>2 h 13</b><small>2 h 09 – 2 h 18</small></td></tr><tr><th scope="row">$1Sx</th><td><b>6 h 26</b><small>6 h 19 – 6 h 40</small></td><td><b>5 h 14</b><small>5 h 06 – 5 h 27</small></td><td><b>4 h 18</b><small>4 h 14 – 4 h 26</small></td></tr><tr><th scope="row">$1Sp</th><td><b>10 h 21</b><small>10 h 05 – 10 h 41</small></td><td><b>8 h 28</b><small>8 h 20 – 8 h 47</small></td><td><b>7 h 00</b><small>6 h 54 – 7 h 21</small></td></tr></tbody></table></div>
+  </div>
+  <div style="display:grid;gap:14px;min-width:0">
+    <h2>Revenu à chaque prestige</h2>
+    <p>Revenu par seconde juste avant la remise à zéro.</p>
+    <div class="scroll"><table class="grid"><thead><tr><th>Revenu au moment du prestige</th><th>Enfant (téléphone)</th><th>Joueur moyen</th><th>Joueur actif (PC)</th></tr></thead><tbody><tr><th scope="row">Prestige 1</th><td><b>$114/s</b></td><td><b>$123/s</b></td><td><b>$173/s</b></td></tr><tr><th scope="row">Prestige 2</th><td><b>$6.31B/s</b></td><td><b>$6.33B/s</b></td><td><b>$7.21B/s</b></td></tr><tr><th scope="row">Prestige 3</th><td><b>$1.85Qi/s</b></td><td><b>$1.85Qi/s</b></td><td><b>$1.85Qi/s</b></td></tr><tr><th scope="row">Prestige 4</th><td class="na">—</td><td><b>$3.39Sx/s</b></td><td><b>$3.39Sx/s</b></td></tr></tbody></table></div>
+  </div>
+</section>
+
+<section>
+  <h2>Avant et maintenant</h2>
+  <p>Joueur moyen, jeu d'affilée. « Avant » : règles du début de soirée (améliorations à +5 %, prix d'origine).</p>
+  <div class="scroll"><table class="grid tgt"><thead><tr><th>Joueur moyen</th><th>Avant</th><th>Maintenant</th><th>Demandé</th></tr></thead><tbody><tr><th scope="row">Monde 2</th><td>9 min</td><td><b>8 min</b></td><td>—</td></tr><tr><th scope="row">Prestige 1</th><td>15 min</td><td><b>13 min</b></td><td>—</td></tr><tr><th scope="row">Monde 3</th><td>40 min</td><td><b>22 min</b></td><td>ensemble</td></tr><tr><th scope="row">1er ouvrier</th><td>jamais avant P2</td><td><b>23 min</b></td><td>ensemble</td></tr><tr><th scope="row">Prestige 2</th><td>1 h 13</td><td><b>1 h 13</b></td><td>—</td></tr><tr><th scope="row">Monde 4</th><td>2 h 17</td><td><b>2 h 26</b></td><td>—</td></tr><tr><th scope="row">Monde 5</th><td>4 h 47</td><td><b>4 h 45</b></td><td><span class="pill ok">≈ 8 h 00</span></td></tr><tr><th scope="row">4 foreuses Legendary</th><td>1 h 32</td><td><b>5 h 59</b></td><td><span class="pill ok">≈ 8 h 00</span></td></tr><tr><th scope="row">Canapé au max</th><td>1 h 33</td><td><b>6 h 20</b></td><td><span class="pill ok">≈ 8 h 00</span></td></tr><tr><th scope="row">Prestige 3</th><td>8 h 20</td><td><b>7 h 37</b></td><td><span class="pill ok">≈ 8 h 00</span></td></tr><tr><th scope="row">Prestige 4</th><td>après 14 h</td><td><b>11 h 38</b></td><td><span class="pill ok">≈ 12 h 00</span></td></tr></tbody></table></div>
+</section>
+
+<section>
+  <h2>En jouant un peu chaque jour</h2>
+  <p>Même simulation, en séances quotidiennes. Entre deux séances, l'argent du musée s'accumule (4 h au plus, à 50 %) et attend dans
+  la fenêtre « Welcome back! » ; ici le joueur prend toujours COLLECT, sans le x2 en Robux. Les foreuses remplissent leur pile de
+  6 caisses et le cadeau du jour est pris à l'arrivée.</p>
+  <div class="scroll"><table class="grid"><thead><tr><th>Étape</th><th>Enfant (téléphone)<br><span class="sub">20 min par jour</span></th><th>Joueur moyen<br><span class="sub">30 min par jour</span></th><th>Joueur moyen<br><span class="sub">60 min par jour</span></th></tr></thead><tbody><tr class="k-p"><th scope="row">Prestige 1</th><td><b>jour 1</b><small>17 min de jeu</small></td><td><b>jour 1</b><small>12 min de jeu</small></td><td><b>jour 1</b><small>12 min de jeu</small></td></tr><tr class="k-w"><th scope="row">Monde 3</th><td><b>jour 2</b><small>27 min de jeu</small></td><td><b>jour 1</b><small>21 min de jeu</small></td><td><b>jour 1</b><small>21 min de jeu</small></td></tr><tr class="k-p"><th scope="row">Prestige 2</th><td><b>jour 4</b><small>1 h 06 de jeu</small></td><td><b>jour 3</b><small>jours 2 à 3 · 1 h 03 de jeu</small></td><td><b>jour 2</b><small>1 h 03 de jeu</small></td></tr><tr class="k-w"><th scope="row">Monde 4</th><td><b>jour 6</b><small>jours 6 à 7 · 1 h 49 de jeu</small></td><td><b>jour 4</b><small>1 h 34 de jeu</small></td><td><b>jour 3</b><small>2 h 03 de jeu</small></td></tr><tr class="k-w"><th scope="row">Monde 5</th><td><b>jour 9</b><small>jours 8 à 10 · 2 h 53 de jeu</small></td><td><b>jour 6</b><small>2 h 37 de jeu</small></td><td><b>jour 4</b><small>3 h 04 de jeu</small></td></tr><tr class="k-p"><th scope="row">Prestige 3</th><td><b>jour 12</b><small>jours 12 à 13 · 4 h 12 de jeu</small></td><td><b>jour 8</b><small>3 h 44 de jeu</small></td><td><b>jour 5</b><small>jours 5 à 6 · 4 h 50 de jeu</small></td></tr><tr class="k-p"><th scope="row">Prestige 4</th><td><b>jour 18</b><small>jours 17 à 19 · 6 h 08 de jeu</small></td><td><b>jour 12</b><small>jours 11 à 12 · 5 h 42 de jeu</small></td><td><b>jour 8</b><small>7 h 08 de jeu</small></td></tr><tr class="k-p"><th scope="row">Prestige 5</th><td><b>jour 24</b><small>jours 23 à 24 · 8 h 15 de jeu</small></td><td><b>jour 15</b><small>jours 15 à 16 · 7 h 42 de jeu</small></td><td><b>jour 10</b><small>9 h 32 de jeu</small></td></tr><tr class="k-p"><th scope="row">Prestige 6</th><td><b>jour 30</b><small>jours 29 à 30 · 10 h 20 de jeu</small></td><td><b>jour 19</b><small>jours 18 à 20 · 9 h 45 de jeu</small></td><td><b>jour 13</b><small>jours 12 à 13 · 12 h 14 de jeu</small></td></tr><tr class="k-p"><th scope="row">Prestige 7</th><td class="na">après 30 jours</td><td><b>jour 24</b><small>jours 23 à 24 · 11 h 55 de jeu</small></td><td><b>jour 16</b><small>15 h 16 de jeu</small></td></tr></tbody></table></div>
+  <p>Le hors-ligne pèse lourd : pour un enfant qui joue 20 minutes, les 2 heures de revenu gagnées hors ligne valent
+  6 fois sa séance. Il atteint le prestige 3 après 4 h 12 de jeu en tout,
+  contre 9 h 13 d'affilée. Le x2 à 15 Robux double ce gain à chaque retour.</p>
+</section>
+
+<section>
+  <h2>À retenir</h2>
+  <ul class="notes">
+    <li><b>Le cadeau du jour 1 paie toujours la 1re foreuse</b> ($1 200) : le joueur dépasse $1K de gains avant la fin du tutoriel.</li>
+    <li><b>More Visitors après le prestige 1</b> rend la 2e partie nettement plus rapide que la 1re : c'est la nouveauté qu'apporte le prestige, avec l'étage en plus.</li>
+    <li><b>Les mondes 4 et 5 ne s'ouvrent qu'après le prestige 2</b> : le prestige 2 ($10T) arrive bien avant d'avoir $20Qa.</li>
+    <li><b>Les prix des foreuses, du canapé et des ouvriers sont fixes.</b> Ils occupent la partie entre le prestige 2 et le prestige 3 ; après le prestige 3, ils se rachètent en quelques minutes.</li>
+    <li><b>La fouille compte surtout au début</b> ; ensuite l'argent vient des niveaux des trésors, des améliorations, des foreuses et du Crate Shop. Juste après un prestige, les mondes 3 à 5 sont durs à creuser (arbre remis à zéro) : les ouvriers aident désormais dès le monde 3.</li>
+  </ul>
+</section>
+
+<footer>
+  <p><b>Méthode.</b> Simulateur <code>tools/sim/economy_sim_v4.py</code> (rapport : <code>tools/sim/report_v4.py</code>) : il relit les mondes,
+  les objets et l'arbre de recherche dans <code>Config.luau</code> et rejoue les règles des services (fouille grain par grain, tirages des caisses,
+  pity, niveaux, argent empilé, envies, foreuses, canapé, cadeau, hors-ligne, prestige). Profils : un enfant sur téléphone (3,5 coups/s, lent entre deux actions),
+  un joueur moyen (5,5 coups/s), un joueur actif sur PC (9 coups/s). Chacun dépense dès qu'il peut (monde suivant, foreuses, aimant,
+  améliorations, ouvriers, canapé, une part de l'argent au Crate Shop) et passe son prestige dès qu'il est possible.</p>
+  <p><b>Limites.</b> Les temps de déplacement, d'ouverture des caisses et d'hésitation sont estimés, pas mesurés sur de vrais joueurs ;
+  le tutoriel est modélisé étape par étape avec un temps d'hésitation fixe. Pas d'achat en Robux, pas de jeu à plusieurs, pas de pause AFK sur le canapé.
+  Un joueur qui ne passe pas son prestige dès que possible ira plus lentement.</p>
+</footer>
+</div>

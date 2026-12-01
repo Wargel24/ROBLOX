@@ -1106,6 +1106,67 @@ caisses dans le sac, pile vide, invite éteinte ✅ ; carte verrouillée puis ca
 téléport `upgrades` ✅ ; selftest PASS ✅ ; `check_texts` 0 ✅ ; pas d'erreur de script.
 Non vérifié à l'écran : rebond de l'encadré du niveau (double), carte RESEARCH! elle-même, invite Collect vue d'un autre joueur.
 
+### Suite : caisse trouvée qui vole, places étalées, écran calme, pastille du niveau
+
+Demandes de l'auteur : plus de « +1 CRATE! » après une fouille mais la caisse qui apparaît et file dans la barre ;
+places des trésors mieux réparties sur tout le sol ; au tutoriel (ex. Buy an Upgrade) montrer qu'on peut se téléporter
+avec les boutons du haut ; retirer le bouton « Soon » de l'aimant géant ; pas de notification pendant une fouille, une
+ouverture de caisse ou une animation, une seule chose à la fois, un temps de pause après une fouille ; argent empilé sous
+le nom, à gauche du $/s, un peu plus gros ; pastille « 1/3 before Lv 2 » qui s'écrase à l'écran et rebondit, carte plus
+longtemps à l'écran ; toucher l'écran ne doit plus sauter l'ouverture (seul le bouton Skip).
+
+| Fait | Détail |
+|---|---|
+| Caisse trouvée | `C.flyCrates` (ClientMain) : chaque caisse en grand au centre (image + numéro du monde, éclats, son), puis elle file dans sa case de la barre ; `C.busy` pendant l'animation |
+| Places | `Config.TreasureSlots` : colonnes de part et d'autre de l'allée (|x| 8 à 26), rangées de z -24 à 24, 6 ou 4 colonnes selon l'écart le plus grand ; case réservée décalée d'un cran vers le centre. Rez-de-chaussée 4 × 4, étage 1 6 × 4 (21), étage 2 4 + 2. Anciennes poses rangées par `fixPlaced` |
+| Tutoriel | `teleportHint` : étapes Research, Practice, Collect, Drill → « My Museum » mis en avant si on n'est pas sur son terrain ; Buy an Upgrade, Claim the Gift → « GO DIG » si on est à plus de 120 studs de la place |
+| Aimant géant | bouton caché tant que `giantGamepassId` = 0 |
+| Écran calme | `C.quiet(s)` / `C.quietUntil` : 5 s après une fouille, 3 s après une caisse ouverte, 4 s après les caisses qui volent ; notifications bloquées aussi pendant un menu ouvert, un gros message, un bouton qui apparaît ; une carte affichée se retire si une fouille ou une ouverture commence (elle reviendra) |
+| Étiquette | `Visuals` : « Nom Lv N » puis « 💰 $X » (plus gros, à gauche) et « +$X/s » ; sans argent empilé, « +$X/s » seul au centre ; plus de billboard `Bank` séparé |
+| Pastille du niveau | arrive 0,35 s après la carte, à × 2,6 et penchée, s'écrase (son, éclats, la carte encaisse) puis rebondit (Elastic) ; un double reste 2,6 s |
+| Skip | roue : seul le bouton Skip saute ; plus de saut ni de fermeture au toucher de l'écran (déverrouillage, carte) |
+
+Testé (Play, Studio) : selftest PASS ✅ ; places 16 / 21 / 6, rez-de-chaussée en 4 × 4 sur tout le sol ✅ ; GO DIG mis en avant à
+Buy an Upgrade loin de la place ✅ ; bouton « Soon » absent ✅ ; étiquette « 💰 $43 +$1/s » ✅ ; pastille qui s'écrase ✅ ;
+`check_texts` 0 ✅ ; pas d'erreur de script.
+Non vérifié : `C.flyCrates` sur une vraie fouille, délai des notifications après une fouille, étages 1 et 2 à l'écran.
+
+### Suite : anneau du labo visible, caisses qui sautent, cartes des mondes, fouilles égales, argent empilé
+
+Demandes de l'auteur : l'anneau du labo était blanc sur blanc ; une petite animation des caisses qui attendent ; retirer la
+rangée d'icônes des objets sur les cartes des mondes (« pas beau ») ; toutes les fouilles doivent suivre les mêmes règles
+(parfois une seule couche) ; argent empilé de chaque trésor plus visible (contour noir plus gros, couleur qui brille).
+
+| Fait | Détail |
+|---|---|
+| Anneau du labo | `BuildMap` : `ring(…, dashColor, discTransparency)` ; labo = pointillés violets en Neon + disque à 0,6 (avant : pointillés blancs sur le sol blanc). Anneau du canapé inchangé (blanc sur le tapis violet). Place en cours corrigée à la main en Édition (les 6 terrains) |
+| Caisses qui attendent | `ClientMain` : les caisses de la pile des foreuses de son terrain sautent toutes les 2,6 s (0,8 stud, 0,34 s, petite bascule), en vague ; les caisses d'une même colonne sautent ensemble ; rien au-delà de 120 studs |
+| Cartes des mondes | `Panels.renderMap` : plus de rangée d'icônes ; « Collection N/M » un peu plus gros à la place |
+| Fouilles égales | Cause : profondeur tirée au hasard (`layers = { 1, 3 }`…) puis augmentée par les grosses caisses (`minLayers`). Maintenant `Config.Regions[i].layers` = un nombre fixe par monde (2, 2, 3, 4, 4) ; `minLayers` supprimé des caisses |
+| Argent empilé | `Visuals` : « 💰 $X » avec `UIStroke` noir de 3 px + dégradé blanc-or → jaune → orange, un peu plus haut |
+
+Testé (Play, Studio) : selftest PASS ✅ ; digTest PASS ✅ (monde 1 : 17 à 44 coups, monde 2 : 44 à 199, monde 5 : 184 à
+1 546 au hasard) ; 2 caisses de la foreuse 1 qui sautent l'une après l'autre (mesure de la hauteur) ✅ ; anneau du labo violet
+à l'écran ✅. Non vérifié à l'écran : saut des caisses (vu en chiffres seulement), étiquette d'argent, cartes des mondes.
+
+### Suite : plus de visiteurs qui paient moins, panneau de la file avec le calcul complet
+
+Demandes de l'auteur : plus de visiteurs, qui donnent moins chacun ; le panneau de la file doit montrer le calcul de
+l'argent par seconde : une ligne pour ce que produisent les trésors, puis les deux lignes existantes (visiteurs, bonus) qui
+mènent au total après les améliorations.
+
+| Fait | Détail |
+|---|---|
+| Visiteurs | `Config.Museum.visitorInterval` 1 → 0,25 s (240/min au début au lieu de 60) et nouveau `visitorPay` = 0,25 : un visiteur paie le quart de la valeur (`ArtifactValue`). Revenu par seconde inchangé (un Common = $1/s), prix de vente, hors-ligne, récompenses quotidiennes inchangés ; l'envie exaucée reste 50 s de revenu (÷ `visitorPay`) ; `Panels.itemIncome` suit |
+| Visiteurs à l'écran | `maxVisibleVisitors` 6 → 12 ; file : `QueueLength` = 3 + 3 × log2(vpm / 60) (240/min = 9 personnes, une rangée pleine ; 18 à 1 920/min), `refill` 0,6 → 0,4 s |
+| Rythme rapide | `Heartbeat` : tous les visiteurs dus depuis la dernière image arrivent ensemble (`spawnVisitor(player, plot, n)`, `payAt(…, times)`) : un seul est montré, les autres paient d'un coup ; plus de perte au-delà de 60 visiteurs/s |
+| Panneau | 4 lignes : 💎 trésors sans amélioration (`Progression.BaseIncomePerSecond` : valeurs × niveaux au rythme de base), 🚶 visiteurs/min, 💵 bonus, trait doré, = total $/s. `BuildMap` (panneau plus haut, `H` = 8,4) ; place en cours corrigée à la main en Édition (les 6 terrains) |
+
+Testé (Play, Studio) : selftest PASS ✅ ; 4 Commons posés : 4,0 visiteurs/s mesurés, $4,4 empilés/s (paiements en marche),
+panneau « $4/s · 240/min · +0% · = $4/s » ✅ ; après 3 Visitor Flow + 2 Ticket : « $4/s · 277/min · +10% · = $5.1/s »
+(4 × 277/240 × 1,1 = 5,08) ✅, étiquettes des trésors +$1.3/s ✅ ; file de 9, 12 visiteurs dans le musée ✅ ; `check_texts` 0 ✅.
+Non vérifié : performances avec 12 visiteurs × 6 joueurs sur téléphone.
+
 ### Suite : arbre de recherche v4 (page de l'arbre hors Studio)
 
 Outil : `tools/arbre_recherche.html` (publié en artifact : https://claude.ai/artifact/DDpoUo3g4aKwxwJwhuxbi8) : l'arbre
@@ -1125,3 +1186,64 @@ monde 1 avec Treasure Sense III : 2 caisses Common qui brillent en vert avec ✨
 Non vérifié : migration v3 → v4 sur une vraie sauvegarde (DataStore fermé en test) ; tutoriel rejoué avec les nouveaux prix.
 À surveiller : sans Golden Pickaxe la pelle plafonne à 3,5 de dégâts (1,25 + 2,25) ; digTest donne ~1 200 coups (monde 4)
 et ~1 600 (monde 5) à la pelle de base et ~260 / ~340 à +6 : les mondes 4 et 5 seront longs.
+
+### 2026-12-01 — Simulation v4 : temps des prestiges, mondes et paliers d'argent
+
+Demande de l'auteur : simuler plusieurs joueurs avec les règles actuelles. Nouveau simulateur `tools/sim/economy_sim_v4.py`
+(fouille par éclats grain par grain, argent empilé, 4 visiteurs/s, envies, foreuses, canapé, cadeau du jour, hors-ligne,
+places fixes par étage, prestige v2 ; mondes, objets et arbre relus dans `Config`), rapport `tools/sim/report_v4.py` →
+`docs/simulations/rythme-v4.html` (publié : https://claude.ai/artifact/FyASWELammmLnzhHPYHUA7). 20 joueurs par profil.
+
+| Joueur moyen (jeu d'affilée) | Visé (Config) | Simulé |
+|---|---|---|
+| Monde 2 / Prestige 1 | 5 / 10 min | 9 / 15 min |
+| Monde 3 / Prestige 2 | 28 / 45 min | 40 min / 1 h 13 |
+| Monde 4 / Monde 5 | 1 h 05 / 1 h 32 | 2 h 17 / 4 h 47 |
+| Prestige 3 | 2 h 12 | 8 h 20 |
+
+Enfant sur téléphone : P1 21 min, P2 1 h 43, P3 10 h 02 ; joueur actif PC : P1 10 min, P2 1 h 00, P3 7 h 01, P4 10 h 44.
+En séances : enfant 20 min/jour → P3 au jour 13 ; joueur moyen 30 min/jour → P3 jour 9, P6 jour 23 (le hors-ligne,
+2 h de revenu par jour, pèse beaucoup). Cause principale de la lenteur : améliorations du stand à +5 % (à +10 % : P3 à 3 h 00) ;
+puis 3 h 24 sans rien à débloquer entre la collection du monde 5 et le prestige 3. Pas de changement de `Config` (en attente de l'auteur).
+
+### 2026-12-01 — Nouveaux prix (P3 en 8 h, P4 en 12 h), ouvriers au monde 3, fenêtre « Welcome back! »
+
+Demandes de l'auteur après la simulation v4 : More Visitors seulement après le prestige 1, prestige 1 à $20K, monde 3 vers
+$100M, améliorations à +10 % ; foreuses et canapé au max vers le prestige 3 ; 1er ouvrier au début du monde 3 ; un jeu un peu
+dur au milieu : les 5 mondes et le prestige 3 en 8 h, le prestige 4 en 12 h ; au retour d'une déconnexion, une fenêtre propose
+de récolter l'argent gagné hors ligne ou de le doubler pour 15 Robux ; aimant géant à l'équivalent de 0,99 €.
+
+| Fait | Détail |
+|---|---|
+| Prix (`Config`) | prestiges $20K, $10T, $20Sx, $40Sp puis × 2 000 ; mondes 3 / 4 / 5 à $100M, $20Qa, $20Qi ; améliorations +10 % (More Visitors : `minPrestige = 1`) ; foreuses `unlock` 1 200 / 1e6 / 1e9 / 1e12, `upgradeMult` 100 / 1e5 / 3e9 ; canapé 1e3, 1e7, 1e12, 1e17, 3e21 ; trouvés par recherche dichotomique au simulateur, étape par étape |
+| Ouvriers | plus de point « Workers » dans l'arbre : débloqués par le monde 3 (`Config.Workers.unlockRegion`), prix fixes 2e7 / 2e16 / 2e19 (`Config.WorkerCost(owned)`) ; sauvegardes v5 : le point acheté est retiré et son permis rendu ; ligne du menu « Unlock ⛰️ Tech Quarry to hire them » |
+| Stand Upgrades | More Visitors affiché « 🔒 Prestige 1 » tant qu'on n'a pas de prestige ; serveur : « Prestige first to unlock this! » ; le rappel UPGRADE! l'ignore |
+| Hors ligne | `ApplyOffline` ne pose plus l'argent sur les trésors : `data.offlineGain` (après le tutoriel), fenêtre « WELCOME BACK! » (💰, montant, COLLECT ; ✕ = COLLECT), remote `ClaimOffline` ; x2 = developer product `Config.Offline.doubleProductId` (0 = bouton caché), `ProcessReceipt` (reçus dans `data.receipts`, sauvegarde aussitôt) ; pas de notification par-dessus la fenêtre |
+| Aimant géant | prix affiché `Config.Collect.giantPrice` = 80 R$ (≈ 0,99 €, plus petit pack) ; bouton toujours caché tant que `giantGamepassId` = 0 |
+| Simulateur | `economy_sim_v4.py` relit maintenant prestiges, améliorations, foreuses, canapé et ouvriers dans `Config` ; rapport régénéré (https://claude.ai/artifact/FyASWELammmLnzhHPYHUA7) |
+
+Simulation (20 joueurs moyens, jeu d'affilée) : monde 2 8 min, P1 13 min, monde 3 22 min, 1er ouvrier 23 min, P2 1 h 13,
+monde 4 2 h 26, monde 5 4 h 45, 4 foreuses Legendary 5 h 59, canapé au max 6 h 20, P3 7 h 37, P4 11 h 38 (P5 ~15 h 45).
+Enfant sur téléphone : P1 18 min, P2 1 h 37, P3 9 h 13, P4 après 14 h ; joueur actif : P3 6 h 20, P4 10 h 03.
+En séances : enfant 20 min/jour → P3 jour 12 ; joueur moyen 30 min/jour → P3 jour 8, P4 jour 12, P7 jour 24.
+Tests (Play, Studio) : selftest PASS ✅ ; saveTest PASS ✅ ; digTest PASS ✅ ; More Visitors refusé avant P1, acheté après ✅ ; ouvrier
+refusé avant le monde 3, acheté au monde 3, remis à zéro et rebloqué au prestige ✅ ; fenêtre Welcome back ($4,2M) ouverte,
+COLLECT donne l'argent une fois, la fenêtre se ferme ✅ ; stand Upgrades « Prestige 1 » à l'écran ✅ ; `check_texts` 0 ✅ ; pas d'erreur de script.
+Non vérifié : vraie reconnexion (DataStore coupé en Studio), achat Robux x2 (produit à créer), fenêtre sur téléphone,
+`tools/arbre_recherche.html` montre encore le point Workers.
+
+### 2026-12-01 — Totem du musée à gauche de l'entrée
+
+Demande de l'auteur : la gestion du musée (trésors, prestige, ouvriers…) n'avait pas de place à elle (menu « My Museum »
+caché derrière une invite « Manage museum » invisible à l'entrée ; icône Prestige sur le sol du musée).
+
+| Fait | Détail |
+|---|---|
+| Totem (`tools/BuildMap.luau`, `Plot.Totem`) | dans l'allée, à gauche de l'entrée vue de la place (x 17, z hallFront - 1) : socle, pilier bleu-vert à tenons, chapeau doré, écran « 🏛️ MY MUSEUM » tourné vers la place ; anneau `ShopZone` devant (Panel = `museum`) ; `ring` sorti du bloc de la partie gauche pour servir aux deux |
+| Menu « 🏛️ My Museum » (`Panels`, `renderMuseum`) | ouvert en entrant dans l'anneau (après le tutoriel), fermé en sortant ; menu de stand à droite : On display (nombre, $/s, See → My Collection), Workers, Prestige (See → menu Prestige) ; ancien nom `shop` |
+| Prestige | icône 🔄 + barre déplacées au-dessus du totem (`Totem.PrestigeSpot`) ; notification PRESTIGE READY! : GO téléporte dans l'anneau du totem (le menu s'ouvre) |
+| Retiré | invite « Manage museum » sur `LikePart` ; `PrestigeSpot` / `PrestigeBase` du sol. La case réservée du sol (`Config.Place.reserved`) est gardée pour ne pas décaler les places des trésors déjà posés |
+
+Tests (Play, Studio, après BuildMap) : selftest PASS ✅ ; menu ouvert dans l'anneau (On display, Workers 🔒 Tech Quarry, Prestige
+« Earn $20K ») ✅ ; fermé en sortant ✅ ; teleport `prestige` → au centre de l'anneau, menu ouvert ✅ ; icône 🔄 sur le totem ✅ ; pas d'erreur de script.
+Non vérifié : rendu à l'écran (Studio réduit, pas de capture), téléphone.

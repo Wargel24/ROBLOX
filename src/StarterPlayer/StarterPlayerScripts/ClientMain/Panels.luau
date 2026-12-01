@@ -1,6 +1,6 @@
 --[[
-	Panels : arbre de recherche (grand cadre noir, se révèle point par point), carte des régions, musée (ouvriers,
-	prestige), infos d'un objet posé, ascenseur (étages).
+	Panels : arbre de recherche (grand cadre noir, se révèle point par point), carte des régions, musée (menu du
+	totem : trésors exposés, ouvriers, prestige), infos d'un objet posé, ascenseur (étages).
 ]]
 local TweenService = game:GetService("TweenService")
 
@@ -578,14 +578,9 @@ local function renderMap(C, content)
 		local done = st.collections[tostring(i)]
 		smallLabel(C, {
 			Text = (done and "🏆 " or "📖 ") .. ("Collection %d/%d"):format(have, total),
-			Outline = true, Max = 18, Position = UDim2.fromScale(0.05, 0.48), Size = UDim2.fromScale(0.9, 0.07), TextColor3 = done and UIKit.Role.special or Color3.new(1, 1, 1), Parent = f,
+			Outline = true, Max = 22, Position = UDim2.fromScale(0.05, 0.52), Size = UDim2.fromScale(0.9, 0.09), TextColor3 = done and UIKit.Role.special or Color3.new(1, 1, 1), Parent = f,
 		})
-		-- Silhouettes des objets de la collection
-		local icons = {}
-		for _, id in Config.ArtifactsByRegion[i].all do
-			table.insert(icons, st.artifacts[id] and Config.ArtifactsById[id].emoji or "❔")
-		end
-		label(C, { Text = table.concat(icons, ""), Position = UDim2.fromScale(0.05, 0.57), Size = UDim2.fromScale(0.9, 0.1), Parent = f })
+		-- (plus de rangée d'icônes des objets du monde : retour de l'auteur 2026-12-01, « pas beau »)
 
 		local text, color, action
 		if owned then
@@ -786,7 +781,7 @@ local function itemIncome(C, st, id)
 	end
 	local owned = st.artifacts[id]
 	local level = owned and owned.level or 1
-	return def.value * C.Config.Museum.levelMult ^ (level - 1) * (st.multiplier or 1) * (st.visitorsPerMin or 0) / 60
+	return def.value * C.Config.Museum.levelMult ^ (level - 1) * C.Config.Museum.visitorPay * (st.multiplier or 1) * (st.visitorsPerMin or 0) / 60
 end
 
 local function renderCollection(C, content)
@@ -1166,8 +1161,9 @@ local function keyCrates(C)
 	return table.concat(parts, ",")
 end
 
--- MUSÉE (boutique) ----------------------------------------------------------------
-local function renderShop(C, content)
+-- MUSÉE : menu du totem à gauche de l'entrée (demande de l'auteur 2026-12-01 : la gestion du musée a sa
+-- place à elle). Trésors exposés (→ My Collection), ouvriers, prestige (→ menu Prestige).
+local function renderMuseum(C, content)
 	local UIKit, Config = C.UIKit, C.Config
 	local colors = UIKit.Light
 	local st = C.state
@@ -1194,14 +1190,15 @@ local function renderShop(C, content)
 		current.live(st)
 	end
 
-	-- Objets posés
-	local placed = 0
-	for _ in st.placed do
+	-- Trésors exposés : nombre et revenu, « See » ouvre My Collection (on y range les objets)
+	local placed, income = 0, 0
+	for _, p in st.placed do
 		placed += 1
+		income += itemIncome(C, st, p.id)
 	end
-	row(0.1, "🏛️", ("Items on display: %d"):format(placed), #st.inventory > 0 and ("%d item(s) in your bar to place!"):format(#st.inventory) or "Place items anywhere on your floors",
-		"OK", true, function()
-			Panels.close()
+	row(0.1, "🏛️", ("On display: %d"):format(placed), #st.inventory > 0 and ("%d item(s) in your bar to place!"):format(#st.inventory) or ("$%s/s"):format(Config.Format(income)),
+		"See", true, function()
+			Panels.open(C, "collection")
 		end, #st.inventory > 0)
 
 	-- Ouvriers
@@ -1220,8 +1217,9 @@ local function renderShop(C, content)
 			row(0.33, "👷", "Workers (3/3)", "Your team is full!", "✔", false, function() end)
 		end
 	else
-		row(0.33, "👷", "Workers", "Unlock the red \"Workers\" skill (📜)", "🔒", false, function()
-			Panels.open(C, "research")
+		local world = Config.Regions[Config.Workers.unlockRegion]
+		row(0.33, "👷", "Workers", ("Unlock %s %s to hire them"):format(world.emoji, world.name), "🔒", false, function()
+			Panels.open(C, "map")
 		end)
 	end
 
@@ -1251,7 +1249,8 @@ local function renderUpgrades(C, content)
 			stats.Text = ("💰 $%s   ·   +$%s/s"):format(Config.Format(s.money), Config.Format(s.income))
 			for id, b in buttons do
 				local cost = Config.UpgradeCost(id, (s.upgrades or {})[id] or 0)
-				UIKit.recolor(b, s.money >= cost and colors.green or colors.panel2)
+				local locked = (s.prestige or 0) < (Config.Upgrades[id].minPrestige or 0)
+				UIKit.recolor(b, (s.money >= cost and not locked) and colors.green or colors.panel2)
 				-- Tutoriel (étape 5) : la première amélioration payable clignote
 				UIKit.pulse(b, s.tutorial == 5 and id == Config.UpgradeOrder[1] and s.money >= cost)
 			end
@@ -1270,10 +1269,18 @@ local function renderUpgrades(C, content)
 		local now = total < 10 and ("+%d%%"):format(math.floor((total - 1) * 100 + 0.5)) or ("x" .. Config.Format(total))
 		smallLabel(C, { Text = ("%s  ·  now %s"):format(u.desc, now), TextXAlignment = Enum.TextXAlignment.Left,
 			TextColor3 = colors.muted, Position = UDim2.fromScale(0.12, 0.56), Size = UDim2.fromScale(0.52, 0.34), Parent = f })
-		local b = UIKit.button({ Text = "$" .. Config.Format(cost), BackgroundColor3 = st.money >= cost and colors.green or colors.panel2,
+		-- Amélioration réservée aux joueurs qui ont fait un prestige (Config.Upgrades[id].minPrestige)
+		local need = u.minPrestige or 0
+		local locked = st.prestige < need
+		local b = UIKit.button({ Text = locked and ("🔒 Prestige %d"):format(need) or ("$" .. Config.Format(cost)),
+			BackgroundColor3 = (st.money >= cost and not locked) and colors.green or colors.panel2,
 			Position = UDim2.fromScale(0.66, 0.15), Size = UDim2.fromScale(0.32, 0.7), Parent = f })
 		buttons[id] = b
 		b.Activated:Connect(function()
+			if locked then
+				C.toast(("Unlocked after Prestige %d!"):format(need), "error")
+				return
+			end
 			local ok, msg = C.Remotes.BuyUpgrade:InvokeServer(id)
 			if ok then
 				UIKit.sound("reward", 1 + math.min(level, 20) * 0.02, 0.6)
@@ -1695,7 +1702,7 @@ local function keyMap(C)
 	return table.concat(parts, ",")
 end
 
-local function keyShop(C)
+local function keyMuseum(C)
 	local st = C.state
 	local placed = 0
 	for _ in st.placed do
@@ -1710,7 +1717,7 @@ end
 local RENDER = {
 	research = { open = openResearch, render = renderResearch, key = keyResearch },
 	map = { title = "🗺️ Where do you dig?", render = renderMap, key = keyMap, w = 1.7, h = 0.8 },
-	shop = { title = "🏛️ My Museum", render = renderShop, key = keyShop, w = 1.3, h = 0.8 },
+	museum = { title = "🏛️ My Museum", render = renderMuseum, key = keyMuseum, w = 1.4, h = 0.8 },
 	upgrades = { title = "⬆️ Upgrades", render = renderUpgrades, key = keyUpgrades, w = 1.2, h = 0.6 },
 	sell = { title = "💰 Sell", render = renderSell, key = keySell, w = 1.2, h = 0.72 },
 	crates = { title = "📦 Crate Shop", render = renderCrates, key = keyCrates, w = 1.2, h = 0.72 },

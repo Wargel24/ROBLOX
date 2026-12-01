@@ -528,6 +528,10 @@ return function(S)
 			for _, p in data.placed do
 				p.bank = (p.bank or 0) + (tonumber(value) or 100)
 			end
+		elseif cmd == "offline" then
+			-- n dollars gagnés « hors ligne » : la fenêtre « Welcome back! » s'ouvre (0 = la vide)
+			local n = tonumber(value) or 1000
+			data.offlineGain = n > 0 and n or nil
 		elseif cmd == "teleport" then
 			local cf = S.Museum.TeleportTarget(player, value)
 			local char = player.Character

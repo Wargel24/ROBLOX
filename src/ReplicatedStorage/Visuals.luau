@@ -36,24 +36,32 @@ local function part(props)
 end
 
 -- Étiquette au-dessus d'un objet posé : « Nom  Lv 3 » sur une ligne (nom à la couleur de sa rareté, à gauche
--- du niveau, retour de l'auteur 2026-12-01), « +$X/s » dessous
-local function levelTag(parent, level, offset, def)
-	local bb = Instance.new("BillboardGui")
-	bb.Name = "Level"
-	bb.Size = UDim2.new(9, 0, 2, 0)
-	bb.StudsOffset = Vector3.new(0, offset + 0.5, 0)
-	bb.LightInfluence = 0
-	bb.MaxDistance = 70
-	bb.Parent = parent
+-- du niveau), dessous « 💰 $X » (argent empilé, un peu plus gros) à gauche de « +$X/s » (retours de l'auteur
+-- 2026-12-01) ; sans argent empilé, « +$X/s » seul au centre.
+local function tagLabel(name, parent, color)
 	local t = Instance.new("TextLabel")
-	t.Name = "Lv"
-	t.Size = UDim2.fromScale(1, 0.54)
+	t.Name = name
 	t.BackgroundTransparency = 1
 	t.Font = Enum.Font.FredokaOne
 	t.TextScaled = true
-	t.RichText = true
-	t.TextColor3 = Color3.fromRGB(255, 225, 70)
+	t.TextColor3 = color
 	t.TextStrokeTransparency = 0
+	t.Text = ""
+	t.Parent = parent
+	return t
+end
+
+local function levelTag(parent, level, offset, def)
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "Level"
+	bb.Size = UDim2.new(10, 0, 2.3, 0)
+	bb.StudsOffset = Vector3.new(0, offset + 0.6, 0)
+	bb.LightInfluence = 0
+	bb.MaxDistance = 70
+	bb.Parent = parent
+	local t = tagLabel("Lv", bb, Color3.fromRGB(255, 225, 70))
+	t.Size = UDim2.fromScale(1, 0.46)
+	t.RichText = true
 	local lv = ("Lv %d"):format(level or 1)
 	if def then
 		local rar = Config.Rarity[def.rarity]
@@ -63,21 +71,49 @@ local function levelTag(parent, level, offset, def)
 	else
 		t.Text = lv
 	end
-	t.Parent = bb
-	local r = Instance.new("TextLabel")
-	r.Name = "Rate"
-	r.Position = UDim2.fromScale(0, 0.58)
-	r.Size = UDim2.fromScale(1, 0.42)
-	r.BackgroundTransparency = 1
-	r.Font = Enum.Font.FredokaOne
-	r.TextScaled = true
-	r.TextColor3 = Color3.fromRGB(110, 255, 90)
-	r.TextStrokeTransparency = 0
-	r.Text = ""
-	r.Parent = bb
+	-- Argent empilé : jaune vif qui brille (dégradé blanc-or → orange) + gros contour noir, pour qu'on le
+	-- voie de loin (retour de l'auteur 2026-12-01)
+	local bank = tagLabel("Bank", bb, Color3.new(1, 1, 1))
+	bank.Position = UDim2.fromScale(0, 0.47)
+	bank.Size = UDim2.fromScale(0.5, 0.56)
+	bank.TextXAlignment = Enum.TextXAlignment.Right
+	bank.Visible = false
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.new(0, 0, 0)
+	stroke.Thickness = 3
+	stroke.LineJoinMode = Enum.LineJoinMode.Round
+	stroke.Parent = bank
+	local grad = Instance.new("UIGradient")
+	grad.Rotation = 90
+	grad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 190)),
+		ColorSequenceKeypoint.new(0.45, Color3.fromRGB(255, 225, 40)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 150, 0)),
+	})
+	grad.Parent = bank
+	local r = tagLabel("Rate", bb, Color3.fromRGB(110, 255, 90))
+	r.Position = UDim2.fromScale(0, 0.56)
+	r.Size = UDim2.fromScale(1, 0.38)
 end
 
--- Met à jour « +$X/s » sous le niveau d'un objet posé
+-- Place « +$X/s » : seul au centre, ou à droite de l'argent empilé
+local function layoutTag(bb)
+	local bank, r = bb:FindFirstChild("Bank"), bb:FindFirstChild("Rate")
+	if not (bank and r) then
+		return
+	end
+	if bank.Visible then
+		r.Position = UDim2.fromScale(0.54, 0.6)
+		r.Size = UDim2.fromScale(0.46, 0.36)
+		r.TextXAlignment = Enum.TextXAlignment.Left
+	else
+		r.Position = UDim2.fromScale(0, 0.56)
+		r.Size = UDim2.fromScale(1, 0.38)
+		r.TextXAlignment = Enum.TextXAlignment.Center
+	end
+end
+
+-- Met à jour « +$X/s » sous le nom d'un objet posé
 function Visuals.setRate(model, perSecond)
 	local bb = model.PrimaryPart and model.PrimaryPart:FindFirstChild("Level")
 	local r = bb and bb:FindFirstChild("Rate")
@@ -89,36 +125,21 @@ function Visuals.setRate(model, perSecond)
 	end
 end
 
--- « 💰 $X » au-dessus de l'étiquette d'un objet posé : argent empilé, à ramasser en s'approchant (vide à 0)
+-- « 💰 $X » sous le nom d'un objet posé : argent empilé, à ramasser en s'approchant (caché à 0)
 function Visuals.setBank(model, amount)
-	local body = model.PrimaryPart
-	local level = body and body:FindFirstChild("Level")
-	if not level then
+	local bb = model.PrimaryPart and model.PrimaryPart:FindFirstChild("Level")
+	local bank = bb and bb:FindFirstChild("Bank")
+	if not bank then
 		return
 	end
-	local bb = body:FindFirstChild("Bank")
-	if not bb then
-		bb = Instance.new("BillboardGui")
-		bb.Name = "Bank"
-		bb.Size = UDim2.new(8, 0, 1.7, 0)
-		bb.StudsOffset = level.StudsOffset + Vector3.new(0, 1.9, 0)
-		bb.LightInfluence = 0
-		bb.MaxDistance = 90
-		local t = Instance.new("TextLabel")
-		t.Name = "Amount"
-		t.Size = UDim2.fromScale(1, 1)
-		t.BackgroundTransparency = 1
-		t.Font = Enum.Font.FredokaOne
-		t.TextScaled = true
-		t.TextColor3 = Color3.fromRGB(255, 215, 50)
-		t.TextStrokeTransparency = 0
-		t.Text = ""
-		t.Parent = bb
-		bb.Parent = body
-	end
 	local text = amount >= 0.01 and ("💰 $" .. Config.Format(amount)) or ""
-	if bb.Amount.Text ~= text then
-		bb.Amount.Text = text
+	if bank.Text ~= text then
+		bank.Text = text
+	end
+	local show = text ~= ""
+	if bank.Visible ~= show then
+		bank.Visible = show
+		layoutTag(bb)
 	end
 end
 

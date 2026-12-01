@@ -474,54 +474,44 @@ function Museum.TeleportTarget(player, where)
 		return S.City.DigTarget()
 	elseif where == "shops" then
 		return S.City.ShopsTarget()
-	elseif where == "upgrades" or where == "lab" then
-		-- Rappels « Upgrade! » (anneau du stand Upgrades de la place) et « Research! » (anneau du labo de SON
-		-- musée) : on arrive dans l'anneau, le menu s'ouvre tout seul
+	elseif where == "upgrades" or where == "lab" or where == "prestige" then
+		-- Rappels « Upgrade! » (anneau du stand Upgrades de la place), « Research! » (anneau du labo de SON
+		-- musée) et « Prestige Ready! » (anneau du totem de SON musée) : on arrive dans l'anneau, le menu
+		-- s'ouvre tout seul
 		local holder
 		if where == "upgrades" then
 			local map = workspace:FindFirstChild("Map")
 			holder = map and map:FindFirstChild("Stalls") and map.Stalls:FindFirstChild("Upgrades")
-		else
+		elseif where == "lab" then
 			local plot = playerPlot[player]
 			holder = plot and plot:FindFirstChild("Wing") and plot.Wing:FindFirstChild("Lab")
+		else
+			local plot = playerPlot[player]
+			holder = plot and plot:FindFirstChild("Totem")
 		end
 		local zone = holder and holder:FindFirstChild("ShopZone")
 		local part = zone and (zone:IsA("BasePart") and zone or zone:IsA("Model") and zone.PrimaryPart or zone:FindFirstChildWhichIsA("BasePart"))
 		if not part then
 			return nil
 		end
-		local bench = holder:FindFirstChild("Bench") or holder:FindFirstChild("Counter")
+		local bench = holder:FindFirstChild("Bench") or holder:FindFirstChild("Counter") or holder:FindFirstChild("Pillar")
 		local lp = bench and bench:IsA("BasePart") and bench.Position or holder:IsA("PVInstance") and holder:GetPivot().Position or part.Position
 		if (lp - part.Position).Magnitude < 1 then
 			return part.CFrame
 		end
 		return CFrame.lookAt(part.Position, Vector3.new(lp.X, part.Position.Y, lp.Z))
-	elseif where == "prestige" or where == "gift" then
-		-- Notifications « Prestige Ready! » (devant l'icône 🔄 de SON musée) et « Gift Ready! » (dans l'anneau
-		-- du cadeau géant de la place : le menu s'ouvre en arrivant)
-		if where == "gift" then
-			local map = workspace:FindFirstChild("Map")
-			local gift = map and map:FindFirstChild("Stalls") and map.Stalls:FindFirstChild("Daily")
-			local zone = gift and gift:FindFirstChild("ShopZone")
-			local part = zone and zone.PrimaryPart
-			local look = gift and gift:FindFirstChild("Gift")
-			if not part then
-				return nil
-			end
-			local lp = look and look:IsA("BasePart") and look.Position or (gift:GetPivot().Position)
-			return CFrame.lookAt(part.Position, Vector3.new(lp.X, part.Position.Y, lp.Z))
-		end
-		local plot = playerPlot[player]
-		local spot = plot and plot:FindFirstChild("Wing") and plot.Wing:FindFirstChild("Gaming") and plot.Wing.Gaming:FindFirstChild("PrestigeSpot")
-		local floor = plot and plot:FindFirstChild("Floor")
-		if not (spot and floor) then
+	elseif where == "gift" then
+		-- Notification « Gift Ready! » : dans l'anneau du cadeau géant de la place (le menu s'ouvre en arrivant)
+		local map = workspace:FindFirstChild("Map")
+		local gift = map and map:FindFirstChild("Stalls") and map.Stalls:FindFirstChild("Daily")
+		local zone = gift and gift:FindFirstChild("ShopZone")
+		local part = zone and zone.PrimaryPart
+		local look = gift and gift:FindFirstChild("Gift")
+		if not part then
 			return nil
 		end
-		-- 7 studs devant l'icône, côté place (repère du sol : -Z = vers la place), au sol
-		local front = floor.CFrame:VectorToWorldSpace(Vector3.new(0, 0, -1))
-		local ground = floor.Position.Y + floor.Size.Y / 2
-		local p = Vector3.new(spot.Position.X, ground, spot.Position.Z) + front * 7
-		return CFrame.lookAt(p, Vector3.new(spot.Position.X, ground, spot.Position.Z))
+		local lp = look and look:IsA("BasePart") and look.Position or (gift:GetPivot().Position)
+		return CFrame.lookAt(part.Position, Vector3.new(lp.X, part.Position.Y, lp.Z))
 	elseif where == "drill" or where == "crates" or string.match(where, "^drill:%d$") then
 		-- Notifications « New Drill! » / « Drill Upgrade! » / « Crate Ready! » (client) : à côté de la foreuse
 		-- (« drill:<n> » = la foreuse n, « drill » = la prochaine à débloquer) ou devant la première caisse
@@ -665,13 +655,14 @@ end
 
 -- Le visiteur paie le trésor : l'argent s'empile dessus (p.bank) jusqu'à ce que le joueur vienne le
 -- ramasser (CollectService)
-local function payAt(player, uid)
+local function payAt(player, uid, times)
 	local data = S.Data.Get(player)
 	local p = data and data.placed[uid]
-	if not p then
+	if not p or (times or 1) <= 0 then
 		return 0
 	end
-	local amount = S.Progression.ArtifactValue(data, p.id) * Museum.GetBoost(player)
+	-- `times` : plusieurs visiteurs « invisibles » paient d'un coup (rythme plus rapide que les images)
+	local amount = S.Progression.ArtifactValue(data, p.id) * Museum.GetBoost(player) * (times or 1)
 	if data.tutorial < Config.TutorialCollect then
 		-- Début du tutoriel : directement dans la poche (le joueur peut payer l'amélioration de l'étape 5 ;
 		-- ramasser l'argent empilé s'apprend à l'étape « Collect Money »)
@@ -1003,15 +994,17 @@ function clearQueue(plot)
 	end
 end
 
--- Panneau derrière la file : visiteurs/min, argent en plus par visiteur, argent par seconde
+-- Panneau derrière la file, le calcul complet : ce que les trésors rapportent sans amélioration, visiteurs/min,
+-- bonus d'argent par visiteur, puis le total par seconde
 function updateQueueSign(player, plot, data)
 	local board = plot:FindFirstChild("Queue") and plot.Queue:FindFirstChild("QueueSign")
 	local rows = board and board:FindFirstChild("SurfaceGui") and board.SurfaceGui:FindFirstChild("Rows")
 	if not rows then
 		return
 	end
-	local vpm, bonus, income = 0, "+0%", 0
+	local vpm, bonus, income, base = 0, "+0%", 0, 0
 	if data then
+		base = S.Progression.BaseIncomePerSecond(data)
 		vpm = next(data.placed) ~= nil and 60 / S.Progression.VisitorInterval(data) or 0
 		local boost = Museum.GetBoost(player)
 		local mult = S.Progression.IncomeMultiplier(data) * boost
@@ -1022,6 +1015,9 @@ function updateQueueSign(player, plot, data)
 		end
 		income = S.Progression.IncomePerSecond(data) * boost
 	end
+	if rows:FindFirstChild("Treasures") then
+		rows.Treasures.Value.Text = "$" .. Config.Format(base) .. "/s"
+	end
 	rows.Visitors.Value.Text = (vpm >= 10 and Config.Format(math.floor(vpm)) or (("%.1f"):format(vpm):gsub("%.0$", ""))) .. "/min"
 	rows.Bonus.Value.Text = bonus
 	rows.Income.Value.Text = "$" .. Config.Format(income) .. "/s"
@@ -1029,7 +1025,10 @@ end
 
 -- Un visiteur sort de la tête de la file, entre par la porte, regarde jusqu'à 4 objets du rez-de-chaussée,
 -- puis va sous la trappe du plafond et repart par le toit. Les objets des étages paient aussi, sans visite affichée.
-local function spawnVisitor(player, plot)
+-- `count` visiteurs arrivent en même temps (rythme plus rapide que les images) : un seul est montré, les
+-- autres paient sans être affichés.
+local function spawnVisitor(player, plot, count)
+	count = count or 1
 	local data = S.Data.Get(player)
 	if not data then
 		return
@@ -1045,16 +1044,20 @@ local function spawnVisitor(player, plot)
 	if not list then
 		return
 	end
-	data.stats.visitors = (data.stats.visitors or 0) + 1
+	data.stats.visitors = (data.stats.visitors or 0) + count
 	for _, uid in upper do
-		payAt(player, uid)
+		payAt(player, uid, count)
 	end
 	if #list >= Config.Museum.maxVisibleVisitors or #ground == 0 then
-		-- Visiteur « invisible » : il paie quand même
+		-- Visiteurs « invisibles » : ils paient quand même
 		for _, uid in ground do
-			payAt(player, uid)
+			payAt(player, uid, count)
 		end
 		return
+	end
+	-- Les autres du lot paient tout de suite ; le visiteur montré paie en passant devant chaque objet
+	for _, uid in ground do
+		payAt(player, uid, count - 1)
 	end
 	for i = #ground, 2, -1 do
 		local j = rng:NextInteger(1, i)
@@ -1179,8 +1182,9 @@ function Museum.Start()
 				accum[player] = (accum[player] or 0) + dt
 				local interval = S.Progression.VisitorInterval(data)
 				if accum[player] >= interval then
-					accum[player] -= interval
-					spawnVisitor(player, plot)
+					local n = math.floor(accum[player] / interval)
+					accum[player] -= n * interval
+					spawnVisitor(player, plot, n)
 				end
 			end
 		end
@@ -1266,7 +1270,8 @@ function Museum.Start()
 		end
 		setWish(visitor, nil)
 		local e = S.Progression.GetEffects(data)
-		local amount = Config.Museum.wishReward * S.Progression.ArtifactValue(data, wish) * (1 + e.wishMult)
+		-- (ArtifactValue = ce que paie un visiteur ; ÷ visitorPay = revenu par seconde au rythme de base)
+		local amount = Config.Museum.wishReward * S.Progression.ArtifactValue(data, wish) / Config.Museum.visitorPay * (1 + e.wishMult)
 		S.Progression.Earn(data, amount)
 		boosts[player] = os.clock() + Config.Museum.boostTime
 		popMoney(visitor.Body, amount)

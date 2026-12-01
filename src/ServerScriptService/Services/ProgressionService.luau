@@ -38,6 +38,8 @@ function Progression.GetEffects(data)
 	local pr = type(data.practice) == "table" and data.practice or nil
 	e.practiceLuck = pr and Config.PracticeLuck(tonumber(pr.points) or 0) or 0
 	e.luck += e.practiceLuck
+	-- Ouvriers : débloqués par un monde (Config.Workers.unlockRegion), plus par l'arbre
+	e.workers = type(data.regions) == "table" and table.find(data.regions, Config.Workers.unlockRegion) ~= nil
 	return e
 end
 
@@ -178,7 +180,21 @@ function Progression.ArtifactValue(data, id)
 	end
 	local owned = data.artifacts[id]
 	local level = owned and owned.level or 1
-	return def.value * Config.Museum.levelMult ^ (level - 1) * Progression.IncomeMultiplier(data)
+	return def.value * Config.Museum.levelMult ^ (level - 1) * Config.Museum.visitorPay * Progression.IncomeMultiplier(data)
+end
+
+-- Ce que les trésors posés rapportent par seconde sans aucune amélioration (niveaux compris, rythme de
+-- visiteurs de base, aucun bonus) : 1re ligne du panneau de la file
+function Progression.BaseIncomePerSecond(data)
+	local total = 0
+	for _, p in data.placed do
+		local def = Config.ArtifactsById[p.id]
+		local owned = data.artifacts[p.id]
+		if def then
+			total += def.value * Config.Museum.levelMult ^ ((owned and owned.level or 1) - 1)
+		end
+	end
+	return total * Config.Museum.visitorPay / Config.Museum.visitorInterval
 end
 
 function Progression.VisitorInterval(data)
@@ -379,7 +395,8 @@ function Progression.BuildState(player, data)
 		visitorsPerMin = next(data.placed) ~= nil and 60 / Progression.VisitorInterval(data) or 0,
 		multiplier = Progression.IncomeMultiplier(data),
 		plotIndex = plot and plot:GetAttribute("PlotIndex") or 0,
-		nextWorkerCost = Config.WorkerCost(data.workers, Progression.BestRegion(data)),
+		nextWorkerCost = Config.WorkerCost(data.workers) or 0,
+		offline = data.offlineGain or 0, -- argent gagné hors ligne, en attente dans la fenêtre « Welcome back! »
 		upgrades = data.upgrades,
 		drills = data.drills, -- ["1".."4"] = { rank, at, crates } (le tracé mène à la 1re foreuse quand on peut la payer)
 		sellPrices = sellPrices,
@@ -468,23 +485,30 @@ function Progression.ClaimDaily(player, data)
 	return true, day
 end
 
+-- Hors ligne (demande de l'auteur 2026-12-01) : l'argent gagné attend dans la fenêtre « Welcome back! » du client
+-- (data.offlineGain) ; COLLECT le donne (ClaimOffline), x2 le double contre un produit Robux (ProcessReceipt)
 function Progression.ApplyOffline(player, data)
 	local elapsed = math.min(os.time() - (data.lastOnline or os.time()), Config.Museum.offlineCapHours * 3600)
-	if elapsed < 60 then
+	if elapsed < Config.Offline.minSeconds or data.tutorial < Config.TutorialDone then
 		return
 	end
-	-- Hors ligne aussi, l'argent s'empile sur les trésors : le joueur vient le ramasser
-	local interval = Progression.VisitorInterval(data)
-	local gain = 0
-	for _, p in data.placed do
-		local add = Progression.ArtifactValue(data, p.id) / interval * elapsed * Config.Museum.offlineRate
-		p.bank = (p.bank or 0) + add
-		gain += add
-	end
+	local gain = Progression.IncomePerSecond(data) * elapsed * Config.Museum.offlineRate
 	if gain >= 1 then
-		Progression.Notify(player, ("🏛️ While you were away, your treasures made $%s! Go grab it!"):format(Config.Format(gain)), "big")
+		data.offlineGain = (data.offlineGain or 0) + math.floor(gain)
 	end
 end
+
+-- COLLECT dans la fenêtre « Welcome back! » ; `times` = 2 pour le produit Robux
+local function claimOffline(data, times)
+	local amount = data.offlineGain or 0
+	if amount <= 0 then
+		return 0
+	end
+	data.offlineGain = nil
+	Progression.Earn(data, amount * times)
+	return amount * times
+end
+Progression.ClaimOffline = claimOffline
 
 -- Prestige v2 (décision de l'auteur 2026-12-01) : tout repart de zéro, arbre de compétences, recherche et
 -- foreuses compris. Bonus définitifs (Config.Prestige) : argent par visiteur × incomeMult, visiteurs
@@ -597,13 +621,13 @@ function Progression.Start()
 			return false
 		end
 		if not Progression.GetEffects(data).workers then
-			return false, "Unlock the red Workers skill first"
+			return false, ("Unlock %s first"):format(Config.Regions[Config.Workers.unlockRegion].name)
 		end
 		if data.workers >= Config.Workers.max then
 			return false, "Your team is full"
 		end
-		local cost = Config.WorkerCost(data.workers, Progression.BestRegion(data))
-		if data.money < cost then
+		local cost = Config.WorkerCost(data.workers)
+		if not cost or data.money < cost then
 			return false, "Not enough money"
 		end
 		data.money -= cost
@@ -624,6 +648,9 @@ function Progression.Start()
 			return false
 		end
 		lastUpgrade[player] = now
+		if data.prestige < (Config.Upgrades[id].minPrestige or 0) then
+			return false, "Prestige first to unlock this!"
+		end
 		local level = Progression.UpgradeLevel(data, id)
 		if level >= Config.UpgradeMaxLevel then
 			return false, "Max level!"
@@ -753,6 +780,58 @@ function Progression.Start()
 		data.seen[id] = true
 		Progression.MarkDirty(player)
 	end)
+
+	-- Fenêtre « Welcome back! » : COLLECT (remote créée par tools/BuildMap.luau ; recréée ici si la place est plus ancienne)
+	if not Remotes:FindFirstChild("ClaimOffline") then
+		local r = Instance.new("RemoteFunction")
+		r.Name = "ClaimOffline"
+		r.Parent = Remotes
+	end
+	Remotes.ClaimOffline.OnServerInvoke = function(player)
+		local data = S.Data.Get(player)
+		if not data then
+			return false
+		end
+		local amount = claimOffline(data, 1)
+		if amount <= 0 then
+			return false
+		end
+		Progression.MarkDirty(player)
+		return true, amount
+	end
+
+	-- Achats Robux (developer products). x2 de l'argent hors ligne : la récompense n'est donnée qu'une fois par
+	-- achat (data.receipts), la partie est sauvegardée tout de suite après
+	local MarketplaceService = game:GetService("MarketplaceService")
+	MarketplaceService.ProcessReceipt = function(info)
+		local player = game:GetService("Players"):GetPlayerByUserId(info.PlayerId)
+		local data = player and S.Data.Get(player)
+		if not data then
+			return Enum.ProductPurchaseDecision.NotYetProcessed
+		end
+		data.receipts = type(data.receipts) == "table" and data.receipts or {}
+		if data.receipts[info.PurchaseId] then
+			return Enum.ProductPurchaseDecision.PurchaseGranted
+		end
+		if info.ProductId == Config.Offline.doubleProductId and Config.Offline.doubleProductId > 0 then
+			local amount = claimOffline(data, 2)
+			Progression.Notify(player, amount > 0 and ("💰 x2! +$%s"):format(Config.Format(amount)) or "💰 Thanks!", "big")
+		else
+			return Enum.ProductPurchaseDecision.NotYetProcessed
+		end
+		-- garde les 20 derniers reçus
+		local ids = {}
+		for id in data.receipts do
+			table.insert(ids, id)
+		end
+		if #ids >= 20 then
+			data.receipts[ids[1]] = nil
+		end
+		data.receipts[info.PurchaseId] = true
+		Progression.MarkDirty(player)
+		task.spawn(S.Data.Save, player)
+		return Enum.ProductPurchaseDecision.PurchaseGranted
+	end
 
 	Remotes.Prestige.OnServerInvoke = function(player)
 		local data = S.Data.Get(player)

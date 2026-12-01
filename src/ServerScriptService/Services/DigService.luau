@@ -83,8 +83,6 @@ local function placeBox(s, kind)
 	table.insert(s.boxes, { kind = kind, cells = list, found = false })
 	for _, idx in list do
 		s.occupied[idx] = #s.boxes
-		local c = s.cells[idx]
-		c.layers = math.max(c.layers, def.minLayers)
 	end
 	return true
 end
@@ -361,8 +359,9 @@ function Dig.NewSession(data, e, region, tutorial)
 		local list
 		s.w, s.h, list = shapeCells(s.shape)
 		-- Même nombre de couches partout (dessin de l'auteur : une couche entière par-dessus la suivante ;
-		-- une profondeur par bloc dessinait des carrés et trahissait les caisses, plus profondes)
-		local depth = rng:NextInteger(region.layers[1], region.layers[2])
+		-- une profondeur par bloc dessinait des carrés et trahissait les caisses, plus profondes) et à chaque
+		-- fouille du monde : Config.Regions[i].layers, ni tirage ni caisse qui creuse plus bas (retour 2026-12-01)
+		local depth = region.layers
 		for _, i in list do
 			s.cells[i] = { layers = depth }
 		end
@@ -416,13 +415,6 @@ function Dig.NewSession(data, e, region, tutorial)
 			if #free > 0 and #pool > 0 then
 				s.loose[free[rng:NextInteger(1, #free)]] = pool[rng:NextInteger(1, #pool)]
 			end
-		end
-		-- Une grosse caisse demande un sol plus profond (Config.Boxes[*].minLayers) : toute la zone l'est
-		for _, c in s.cells do
-			depth = math.max(depth, c.layers)
-		end
-		for _, c in s.cells do
-			c.layers = depth
 		end
 	end
 	buildGrains(s)

@@ -32,7 +32,7 @@ Data.Timing = {
 
 local function defaultData()
 	return {
-		version = 4,
+		version = 5,
 		money = 0,
 		research = 0,
 		permits = 0,
@@ -172,6 +172,14 @@ local function migrate(data)
 	end
 	if data.version == 3 then
 		migrateTreeV4(data)
+	end
+	-- v4 -> v5 (2026-12-01) : le point « Workers » de l'arbre est retiré (ouvriers débloqués par le monde 3) : permis rendu
+	if data.version == 4 then
+		if type(data.nodes) == "table" and data.nodes.workers then
+			data.nodes.workers = nil
+			data.permits = (tonumber(data.permits) or 0) + 1
+		end
+		data.version = 5
 	end
 	return data
 end

@@ -486,7 +486,8 @@ local function notices(st)
 	for _, id in Config.UpgradeOrder do
 		local level = st.upgrades and st.upgrades[id] or 0
 		local cost = Config.UpgradeCost(id, level)
-		if level < Config.UpgradeMaxLevel and st.money >= cost and (not cheapestCost or cost < cheapestCost) then
+		local open = (st.prestige or 0) >= (Config.Upgrades[id].minPrestige or 0)
+		if open and level < Config.UpgradeMaxLevel and st.money >= cost and (not cheapestCost or cost < cheapestCost) then
 			cheapest, cheapestCost = id, cost
 		end
 	end
@@ -515,8 +516,8 @@ local function notices(st)
 	end
 	-- Prestige possible
 	if st.canPrestige then
-		local gaming = plot and plot:FindFirstChild("Wing") and plot.Wing:FindFirstChild("Gaming")
-		local spot = gaming and gaming:FindFirstChild("PrestigeSpot")
+		local totem = plot and plot:FindFirstChild("Totem")
+		local spot = totem and totem:FindFirstChild("PrestigeSpot")
 		table.insert(list, {
 			key = "prestige", title = "PRESTIGE READY!", sub = "START OVER WITH BIG BONUSES",
 			name = "Prestige " .. ((st.prestige or 0) + 1), icon = { e = "🔄" }, color = UIKit.Vivid.orange,
@@ -671,8 +672,24 @@ local function updatePopups()
 	if pop.key and not byKey[pop.key] then
 		closePopup()
 	end
-	-- Pas pendant une fouille ni une ouverture de caisse : elles attendent
-	if C.busy or not C.hud.Visible or pop.card then
+	-- Une seule chose à la fois à l'écran (retour de l'auteur 2026-12-01) : pas pendant une fouille, une
+	-- ouverture de caisse, une animation (caisse trouvée, bouton qui apparaît, gros message), un menu ouvert,
+	-- ni dans les secondes qui suivent (C.quietUntil). Une carte déjà affichée se retire si ça commence.
+	local blocked = C.busy or not C.hud.Visible or os.clock() < (C.quietUntil or 0)
+		or (C.revealing and C.revealing()) or (C.Panels and C.Panels.current() ~= nil)
+		or C.gui:FindFirstChild("BigMessage") ~= nil or C.gui:FindFirstChild("FoundCrate") ~= nil
+		or C.gui:FindFirstChild("WelcomeBack") ~= nil -- fenêtre de l'argent gagné hors ligne
+	local welcome = C.gui:FindFirstChild("WelcomeBack") ~= nil
+	if blocked then
+		if pop.card and (C.busy or not C.hud.Visible or welcome) then
+			if not table.find(pop.queue, pop.key) then
+				table.insert(pop.queue, 1, pop.key) -- (elle reviendra après)
+			end
+			closePopup()
+		end
+		return
+	end
+	if pop.card then
 		return
 	end
 	while #pop.queue > 0 do

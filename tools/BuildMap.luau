@@ -117,7 +117,7 @@ remotes.Name = "Remotes"
 for _, n in {
 	"StartDig", "BuyNode", "BuyWorker", "UnlockRegion", "SelectRegion", "Prestige", "ServeVisitor", "Teleport",
 	"PlaceItem", "StoreItem", "SetHotbar", "DropBox", "OpenDeposit", "Elevator", "BuyUpgrade", "ClaimDaily",
-	"SellItems", "BuyCrate", "BuyMagnet",
+	"SellItems", "BuyCrate", "BuyMagnet", "ClaimOffline",
 } do
 	local r = Instance.new("RemoteFunction")
 	r.Name = n
@@ -967,6 +967,78 @@ for idx = 1, 6 do
 		bush(L(x * 44, 0, hallBack + 20), plot)
 	end
 
+	-- Anneau au sol (zone d'action) : y entrer ouvre un menu (attributs Panel et Radius, comme les stands).
+	-- dashColor : couleur des pointillés (blanc par défaut, sur le tapis violet du canapé) ; sur le sol
+	-- blanc du labo, pointillés violets lumineux + disque plus marqué (retour de l'auteur 2026-12-01)
+	local function ring(name, cx, cz, r, color, parent, dashColor, discTransparency)
+		local m = Instance.new("Model")
+		m.Name = name
+		local disc0 = P({ Name = "Disc", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, r * 2, r * 2), CFrame = L(cx, GROUND + 0.05, cz) * CFrame.Angles(0, 0, math.rad(90)), Color = color, Material = Enum.Material.Neon, Transparency = discTransparency or 0.85, CanCollide = false, CanQuery = false, CanTouch = false, Parent = m })
+		local n = 16
+		for i = 1, n do
+			local a = (i - 0.5) / n * math.pi * 2
+			local pos = L(cx + math.cos(a) * r, GROUND + 0.12, cz + math.sin(a) * r)
+			P({ Name = "Dash", Size = Vector3.new(0.9, 0.25, 2 * math.pi * r / n * 0.55), CFrame = pos * CFrame.Angles(0, -a, 0), Color = dashColor or Color3.new(1, 1, 1), Material = dashColor and Enum.Material.Neon or Enum.Material.SmoothPlastic, CanCollide = false, CanQuery = false, CanTouch = false, Parent = m })
+		end
+		m.PrimaryPart = disc0
+		m:SetAttribute("Radius", r)
+		m.Parent = parent
+		return m
+	end
+
+	-- TOTEM DU MUSÉE (demande de l'auteur 2026-12-01) : à gauche de l'entrée vue de la place (côté +X),
+	-- dans l'allée devant le musée. Gère le musée : trésors exposés, ouvriers, prestige. Entrer dans son
+	-- anneau ouvre le menu « My Museum » (Panel = "museum") ; l'icône 🔄 Prestige flotte au-dessus.
+	do
+		local totem = Instance.new("Folder")
+		totem.Name = "Totem"
+		totem.Parent = plot
+		local tx, tz = 17, hallFront - 1 -- (anneau : de hallFront - 15 à hallFront - 4, socle juste derrière)
+		local TEAL, GOLD = Color3.fromRGB(0, 120, 125), Color3.fromRGB(255, 190, 20)
+		brick({ Name = "Base", Size = Vector3.new(6, 1.2, 6), CFrame = L(tx, GROUND + 0.6, tz), Color = COL.steelDark, Parent = totem })
+		brick({ Name = "Pillar", Size = Vector3.new(4.4, 11, 4.4), CFrame = L(tx, GROUND + 6.7, tz), Color = TEAL, Parent = totem })
+		brick({ Name = "Cap", Size = Vector3.new(6, 1.2, 6), CFrame = L(tx, GROUND + 12.8, tz), Color = GOLD, Parent = totem })
+		-- Écran tourné vers la place : 🏛️ + MY MUSEUM (même titre que le menu)
+		local screen = P({ Name = "Screen", Size = Vector3.new(5.6, 5.6, 0.5), CFrame = L(tx, GROUND + 8, tz - 2.4), Color = Color3.fromRGB(28, 32, 70), CanCollide = false, CanQuery = false, Parent = totem })
+		for _, f in { { 0, 3, 6.4, 0.5 }, { 0, -3, 6.4, 0.5 }, { -3, 0, 0.5, 6.4 }, { 3, 0, 0.5, 6.4 } } do
+			P({ Name = "ScreenFrame", Size = Vector3.new(f[3], f[4], 0.7), CFrame = L(tx + f[1], GROUND + 8 + f[2], tz - 2.5), Color = GOLD, CanCollide = false, CanQuery = false, Parent = totem })
+		end
+		local sg = Instance.new("SurfaceGui")
+		sg.Name = "SurfaceGui"
+		sg.Face = Enum.NormalId.Front
+		sg.LightInfluence = 0
+		sg.PixelsPerStud = 40
+		sg.Parent = screen
+		for _, t in { { "Icon", "🏛️", 0.04, 0.6, Color3.new(1, 1, 1) }, { "Title", "MY MUSEUM", 0.66, 0.28, Color3.fromRGB(255, 225, 70) } } do
+			local lbl = Instance.new("TextLabel")
+			lbl.Name = t[1]
+			lbl.BackgroundTransparency = 1
+			lbl.AnchorPoint = Vector2.new(0.5, 0)
+			lbl.Position = UDim2.fromScale(0.5, t[3])
+			lbl.Size = UDim2.fromScale(0.92, t[4])
+			lbl.Font = Enum.Font.FredokaOne
+			lbl.TextScaled = true
+			lbl.Text = t[2]
+			lbl.TextColor3 = t[5]
+			local st = Instance.new("UIStroke")
+			st.Color = Color3.fromRGB(10, 10, 30)
+			st.Thickness = 5
+			st.Parent = lbl
+			lbl.Parent = sg
+		end
+		-- Anneau devant le totem (côté place)
+		local zone = ring("ShopZone", tx, tz - 8.5, Config.City.shopZoneRadius - 1.5, TEAL, totem, Color3.fromRGB(0, 230, 235), 0.6)
+		zone:SetAttribute("Panel", "museum")
+		-- Icône Prestige (cliquable, gérée par le client) au-dessus du totem
+		local ps = marker("PrestigeSpot", L(tx, GROUND + 18, tz), totem)
+		ps.Size = Vector3.new(5, 5, 5)
+		ps.CanQuery = true
+		local cd = Instance.new("ClickDetector")
+		cd.Name = "Click"
+		cd.MaxActivationDistance = 80
+		cd.Parent = ps
+	end
+
 	-- FILE D'ATTENTE devant le musée (Config.Queue, repère du sol du musée : z + hallZ = repère du terrain).
 	-- Poteaux et cordons à la taille des petits visiteurs ; MuseumService fait avancer la file.
 	do
@@ -999,16 +1071,17 @@ for idx = 1, 6 do
 		-- Panneau derrière la file, au bord du musée (vu de la place : la file, puis le panneau, puis le musée ;
 		-- retour de l'auteur 2026-12-01 : plus petit et derrière la file, il cachait la file) : visiteurs/min,
 		-- bonus d'argent par visiteur, argent/s. Les chiffres sont écrits par MuseumService
-		-- (QueueSign.SurfaceGui.Rows.<Visitors|Bonus|Income>.Value)
+		-- (QueueSign.SurfaceGui.Rows.<Treasures|Visitors|Bonus|Income>.Value)
 		local k = 0.65 -- taille par rapport à l'ancien panneau (13 × 6,4)
 		local midX = (xHead + xEnd) / 2
 		local sz = hallFront - 0.4
-		local sy = GROUND + 6.4
+		local H = 8.4 -- hauteur (avant × k) : 4 lignes (retour de l'auteur 2026-12-01 : le calcul complet)
+		local sy = GROUND + 7
 		for _, dx in { -5.5 * k, 5.5 * k } do
 			P({ Name = "SignPost", Size = Vector3.new(0.6, sy, 0.6), CFrame = L(midX + dx, GROUND + sy / 2, sz + 0.2), Color = COL.steel, Material = Enum.Material.Metal, CanCollide = false, CanQuery = false, Parent = queue })
 		end
-		local board = P({ Name = "QueueSign", Size = Vector3.new(13 * k, 6.4 * k, 0.5), CFrame = L(midX, sy, sz), Color = Color3.fromRGB(28, 32, 70), CanCollide = false, CanQuery = false, Parent = queue })
-		for _, f in { { 0, 3.2, 13.8, 0.6 }, { 0, -3.2, 13.8, 0.6 }, { -6.6, 0, 0.6, 7 }, { 6.6, 0, 0.6, 7 } } do
+		local board = P({ Name = "QueueSign", Size = Vector3.new(13 * k, H * k, 0.5), CFrame = L(midX, sy, sz), Color = Color3.fromRGB(28, 32, 70), CanCollide = false, CanQuery = false, Parent = queue })
+		for _, f in { { 0, H / 2, 13.8, 0.6 }, { 0, -H / 2, 13.8, 0.6 }, { -6.6, 0, 0.6, H + 0.6 }, { 6.6, 0, 0.6, H + 0.6 } } do
 			P({ Name = "SignFrame", Size = Vector3.new(f[3] * k, f[4] * k, 0.7), CFrame = L(midX + f[1] * k, sy + f[2] * k, sz - 0.1), Color = Color3.fromRGB(255, 190, 20), CanCollide = false, CanQuery = false, Parent = queue })
 		end
 		local qg = Instance.new("SurfaceGui")
@@ -1023,17 +1096,27 @@ for idx = 1, 6 do
 		rows.Position = UDim2.fromScale(0.05, 0.06)
 		rows.Size = UDim2.fromScale(0.9, 0.88)
 		rows.Parent = qg
+		-- Le calcul de haut en bas : ce que les trésors rapportent sans amélioration, visiteurs/min et bonus
+		-- (les améliorations), puis le total
 		local ROWS = {
+			{ "Treasures", "💎", "$0/s", Color3.fromRGB(120, 220, 255) },
 			{ "Visitors", "🚶", "0/min", Color3.fromRGB(255, 160, 220) },
 			{ "Bonus", "💵", "+0%", Color3.fromRGB(120, 255, 120) },
 			{ "Income", "=", "$0/s", Color3.fromRGB(255, 225, 70) },
 		}
+		local line = Instance.new("Frame")
+		line.Name = "Line"
+		line.BorderSizePixel = 0
+		line.BackgroundColor3 = Color3.fromRGB(255, 190, 20)
+		line.Position = UDim2.fromScale(0.02, 0.745)
+		line.Size = UDim2.fromScale(0.96, 0.012)
+		line.Parent = rows
 		for i, r in ROWS do
 			local row = Instance.new("Frame")
 			row.Name = r[1]
 			row.BackgroundTransparency = 1
-			row.Position = UDim2.fromScale(0, (i - 1) / 3)
-			row.Size = UDim2.fromScale(1, 1 / 3)
+			row.Position = UDim2.fromScale(0, (i - 1) / #ROWS)
+			row.Size = UDim2.fromScale(1, 1 / #ROWS)
 			row.Parent = rows
 			for j, t in { { "Icon", r[2], 0, 0.22 }, { "Value", r[3], 0.25, 0.75 } } do
 				local lbl = Instance.new("TextLabel")
@@ -1055,8 +1138,8 @@ for idx = 1, 6 do
 		end
 	end
 
-	-- PARTIE GAUCHE (vue de la place) : zone gaming (canapé + télé, pastille d'amélioration, icône Prestige
-	-- qui flotte) et labo de recherche, en plein air comme les postes d'entraînement de la vidéo de l'auteur.
+	-- PARTIE GAUCHE (vue de la place) : zone gaming (canapé + télé, pastille d'amélioration)
+	-- et labo de recherche, en plein air comme les postes d'entraînement de la vidéo de l'auteur.
 	-- Le canapé, la télé et les étiquettes sont posés par PracticeService (ils changent avec l'installation).
 	do
 		local wing = Instance.new("Folder")
@@ -1064,21 +1147,6 @@ for idx = 1, 6 do
 		wing.Parent = plot
 		local x0, x1 = hw + 2, CITY.plotW / 2 + 26
 		studs(P({ Name = "WingLawn", Size = Vector3.new(x1 - CITY.plotW / 2, 1, CITY.hallD + 8), CFrame = L((CITY.plotW / 2 + x1) / 2, GROUND - 0.55, hallZ - 4), Color = tint(COL.lawn, 0.05), Parent = wing }), TOP, true)
-		local function ring(name, cx, cz, r, color, parent)
-			local m = Instance.new("Model")
-			m.Name = name
-			local disc0 = P({ Name = "Disc", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, r * 2, r * 2), CFrame = L(cx, GROUND + 0.05, cz) * CFrame.Angles(0, 0, math.rad(90)), Color = color, Material = Enum.Material.Neon, Transparency = 0.85, CanCollide = false, CanQuery = false, CanTouch = false, Parent = m })
-			local n = 16
-			for i = 1, n do
-				local a = (i - 0.5) / n * math.pi * 2
-				local pos = L(cx + math.cos(a) * r, GROUND + 0.12, cz + math.sin(a) * r)
-				P({ Name = "Dash", Size = Vector3.new(0.9, 0.25, 2 * math.pi * r / n * 0.55), CFrame = pos * CFrame.Angles(0, -a, 0), Color = Color3.new(1, 1, 1), Material = Enum.Material.SmoothPlastic, CanCollide = false, CanQuery = false, CanTouch = false, Parent = m })
-			end
-			m.PrimaryPart = disc0
-			m:SetAttribute("Radius", r)
-			m.Parent = parent
-			return m
-		end
 
 		-- Zone gaming : la télé (x0 + 4) regarde le canapé (+X), le canapé regarde la télé
 		local gaming = Instance.new("Folder")
@@ -1093,18 +1161,8 @@ for idx = 1, 6 do
 		local padCf = L(x1 - 6, GROUND, gz - 9)
 		P({ Name = "UpgradePad", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 6, 6), CFrame = padCf * CFrame.new(0, 0.3, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(255, 205, 70), Parent = gaming })
 		P({ Name = "UpgradePadRim", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, 6.8, 6.8), CFrame = padCf * CFrame.new(0, 0.2, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(110, 120, 150), CanCollide = false, CanQuery = false, Parent = gaming })
-		-- Icône Prestige (cliquable, gérée par le client) : à l'avant gauche du sol du musée, vue de la place
-		-- (retour de l'auteur 2026-12-01 ; avant : devant le canapé, elle gênait « Go Practice »). Case
-		-- réservée dans Config.Place.reserved (repère du sol : x 28, z -24)
-		local px, pz = hw - 7, hallFront + 6
-		local ps = marker("PrestigeSpot", L(px, GROUND + 7, pz), gaming)
-		ps.Size = Vector3.new(5, 5, 5)
-		ps.CanQuery = true
-		local cd = Instance.new("ClickDetector")
-		cd.Name = "Click"
-		cd.MaxActivationDistance = 80
-		cd.Parent = ps
-		P({ Name = "PrestigeBase", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 5, 5), CFrame = L(px, GROUND + 0.3, pz) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(255, 140, 0), Material = Enum.Material.Neon, Transparency = 0.3, CanCollide = false, CanQuery = false, Parent = gaming })
+		-- (l'icône Prestige est maintenant au-dessus du totem du musée, Totem.PrestigeSpot, demande de l'auteur
+		-- 2026-12-01 ; avant : à l'avant gauche du sol du musée)
 
 		-- Labo de recherche : paillasse, fioles, microscope, tableau ; entrer dans l'anneau ouvre Research
 		local lab = Instance.new("Folder")
@@ -1137,7 +1195,7 @@ for idx = 1, 6 do
 			P({ Name = "BoardLeg", Size = Vector3.new(0.5, 7.5, 0.5), CFrame = L(lx + x, GROUND + 3.75, lz + 8.7), Color = COL.steel, Material = Enum.Material.Metal, CanCollide = false, Parent = lab })
 		end
 		-- Anneau du labo : y entrer ouvre le menu Research (même règle que les stands : attributs Panel et Radius)
-		local zone = ring("ShopZone", lx, lz - 3, Config.City.shopZoneRadius - 1.5, Color3.fromRGB(170, 80, 255), lab)
+		local zone = ring("ShopZone", lx, lz - 3, Config.City.shopZoneRadius - 1.5, Color3.fromRGB(170, 80, 255), lab, Color3.fromRGB(150, 50, 255), 0.6)
 		zone:SetAttribute("Panel", "research")
 		-- Icône 🔬 au-dessus de la paillasse (pastille « ! » gérée par le client)
 		marker("LabIcon", L(lx, GROUND + 12, lz + 5), lab)

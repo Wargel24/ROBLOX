@@ -37,13 +37,13 @@ function Config.ParseBoxKey(key)
 	return k, tonumber(r)
 end
 Config.Boxes = {
-	Basic = { name = "Common Crate", rarity = "Common", w = 1, h = 1, minLayers = 1, openTime = 10,
+	Basic = { name = "Common Crate", rarity = "Common", w = 1, h = 1, openTime = 10,
 		weights = { Common = 82, Rare = 15, Epic = 3, Legendary = 0 } },
-	Rare = { name = "Rare Crate", rarity = "Rare", w = 2, h = 1, minLayers = 1, openTime = 30,
+	Rare = { name = "Rare Crate", rarity = "Rare", w = 2, h = 1, openTime = 30,
 		weights = { Common = 66, Rare = 27, Epic = 6, Legendary = 1 } }, -- rare ou mieux 1 fois sur 3
-	Epic = { name = "Epic Crate", rarity = "Epic", w = 2, h = 2, minLayers = 2, openTime = 60,
+	Epic = { name = "Epic Crate", rarity = "Epic", w = 2, h = 2, openTime = 60,
 		weights = { Common = 0, Rare = 72, Epic = 24, Legendary = 4 } }, -- rare minimum
-	Legendary = { name = "Legendary Crate", rarity = "Legendary", w = 3, h = 2, minLayers = 3, openTime = 120,
+	Legendary = { name = "Legendary Crate", rarity = "Legendary", w = 3, h = 2, openTime = 120,
 		weights = { Common = 0, Rare = 0, Epic = 72, Legendary = 28 } }, -- épique minimum
 }
 
@@ -156,11 +156,14 @@ Config.Sell = {
 
 -- MUSÉE --------------------------------------------------------------------
 Config.Museum = {
-	visitorInterval = 1, -- secondes entre deux visiteurs (avant bonus) : un Common rapporte $1/s
-	maxVisibleVisitors = 6, -- par musée (les autres paient sans être affichés)
+	-- Plus de visiteurs qui paient moins chacun (retour de l'auteur 2026-12-01) : 4 visiteurs/s, chacun paie
+	-- `visitorPay` (le quart) de la valeur de l'objet. visitorPay / visitorInterval = 1 : un Common rapporte toujours $1/s.
+	visitorInterval = 0.25, -- secondes entre deux visiteurs (avant bonus)
+	visitorPay = 0.25, -- part de la valeur d'un objet payée par un visiteur
+	maxVisibleVisitors = 12, -- par musée (les autres paient sans être affichés)
 	visitorSpeed = 7,
 	wishInterval = 12,
-	wishReward = 50, -- × valeur de l'artefact voulu (50 s de son revenu)
+	wishReward = 50, -- secondes de revenu de l'artefact voulu (au rythme de base)
 	boostMult = 2,
 	boostTime = 20,
 	levelMult = 1.34, -- valeur × 1,34 par niveau (niveau 4 = × 2,4, comme l'ancien niveau 5)
@@ -180,7 +183,14 @@ Config.Collect = {
 	magnetPrice = 5000,
 	magnetRadius = 22,
 	giantGamepassId = 0,
+	-- Prix affiché du gamepass (le vrai prix se règle sur le Creator Hub) : 80 Robux ≈ 0,99 € (plus petit pack de Robux)
+	giantPrice = 80,
 }
+
+-- RETOUR APRÈS UNE DÉCONNEXION (demande de l'auteur 2026-12-01) : l'argent gagné hors ligne (Museum.offlineCapHours à
+-- offlineRate) attend dans une fenêtre « Welcome back! » : COLLECT le donne, x2 le double contre un produit Robux
+-- (developer product `doubleProductId`, 0 = bouton caché ; `doublePrice` = prix affiché, à régler aussi sur le Creator Hub).
+Config.Offline = { minSeconds = 60, doubleProductId = 0, doublePrice = 15 }
 
 -- OBJETS POSÉS « échelle musée » : les proportions réelles sont gardées (un fauteuil reste plus grand qu'un téléphone),
 -- mais tout est agrandi (studsPerMeter) et chaque objet a une taille minimale selon sa rareté (index = rang 1..4),
@@ -202,7 +212,8 @@ Config.Place = {
 		-- Entrée : la file d'attente entre par là (Config.Queue.door)
 		{ x0 = -4, x1 = 4, z0 = -32, z1 = -24, why = "Keep the door free for visitors!" },
 		{ x0 = -36, x1 = -24, z0 = 20, z1 = 32, why = "That's the elevator spot!" },
-		-- Icône Prestige, à l'avant gauche vu de la place (tools/BuildMap.luau, PrestigeSpot)
+		-- Ancienne place de l'icône Prestige (passée au-dessus du totem le 2026-12-01) : gardée pour ne pas
+		-- décaler les places des trésors déjà posés
 		{ x0 = 24, x1 = 32, z0 = -28, z1 = -20, why = "That's the Prestige spot!" },
 	},
 	cooldown = 0.12, -- secondes entre deux poses
@@ -221,14 +232,15 @@ Config.Queue = {
 	z0 = -33,
 	laneGap = 3.5,
 	door = { x = 0, z = -28 },
-	refill = 0.6, -- secondes entre deux arrivées dans la file
+	refill = 0.4, -- secondes entre deux arrivées dans la file
 }
--- Longueur de la file pour `vpm` visiteurs par minute : 60/min = 5 personnes, +3 à chaque doublement
+-- Longueur de la file pour `vpm` visiteurs par minute : 240/min (le début) = 9 personnes (une rangée),
+-- +3 à chaque doublement (pleine à 1 920/min)
 function Config.QueueLength(vpm)
 	if not vpm or vpm <= 0 then
 		return 0
 	end
-	return math.clamp(math.floor(2 + 3 * math.log(vpm / 30, 2)), 1, Config.Queue.maxPeople)
+	return math.clamp(math.floor(3 + 3 * math.log(vpm / 60, 2)), 1, Config.Queue.maxPeople)
 end
 -- Place n° i de la file (1 = tête) : x, z dans le repère du sol du musée
 function Config.QueueSlot(i)
@@ -245,6 +257,7 @@ end
 -- donne des points de chance (« +3 🍀 »). Le bonus de chance = luckPerDouble × log2(1 + points / base) :
 -- 100 points = +8 %, 1 000 = +28 %, 100 000 = +80 %. La pastille jaune à côté améliore l'installation
 -- (argent du jeu) : chaque niveau donne plus de points par seconde. Points et installation sont gardés au prestige.
+-- Prix étalés jusqu'au prestige 3 (demande de l'auteur 2026-12-01 ; simulation v4, joueur moyen : au max vers 6 h 20).
 Config.Practice = {
 	tick = 1,
 	luckPerDouble = 0.08,
@@ -253,11 +266,11 @@ Config.Practice = {
 	seatCooldown = 3, -- secondes après avoir sauté du canapé avant d'y être rassis
 	tiers = {
 		{ name = "Old TV", gain = 1, price = 0, couch = Color3.fromRGB(150, 96, 70), neon = Color3.fromRGB(255, 200, 120), screen = 5 },
-		{ name = "Flat Screen", gain = 3, price = 1000, couch = Color3.fromRGB(70, 110, 200), neon = Color3.fromRGB(80, 200, 255), screen = 6 },
-		{ name = "Gamer Couch", gain = 10, price = 1e5, couch = Color3.fromRGB(120, 60, 200), neon = Color3.fromRGB(200, 90, 255), screen = 7 },
-		{ name = "RGB Setup", gain = 30, price = 5e7, couch = Color3.fromRGB(30, 30, 40), neon = Color3.fromRGB(80, 255, 120), screen = 8 },
-		{ name = "Mega Screen", gain = 100, price = 2e10, couch = Color3.fromRGB(200, 40, 70), neon = Color3.fromRGB(255, 70, 110), screen = 10 },
-		{ name = "Golden Setup", gain = 300, price = 1e13, couch = Color3.fromRGB(235, 180, 40), neon = Color3.fromRGB(255, 230, 90), screen = 11 },
+		{ name = "Flat Screen", gain = 3, price = 1e3, couch = Color3.fromRGB(70, 110, 200), neon = Color3.fromRGB(80, 200, 255), screen = 6 },
+		{ name = "Gamer Couch", gain = 10, price = 1e7, couch = Color3.fromRGB(120, 60, 200), neon = Color3.fromRGB(200, 90, 255), screen = 7 },
+		{ name = "RGB Setup", gain = 30, price = 1e12, couch = Color3.fromRGB(30, 30, 40), neon = Color3.fromRGB(80, 255, 120), screen = 8 },
+		{ name = "Mega Screen", gain = 100, price = 1e17, couch = Color3.fromRGB(200, 40, 70), neon = Color3.fromRGB(255, 70, 110), screen = 10 },
+		{ name = "Golden Setup", gain = 300, price = 3e21, couch = Color3.fromRGB(235, 180, 40), neon = Color3.fromRGB(255, 230, 90), screen = 11 },
 	},
 }
 function Config.PracticeLuck(points)
@@ -309,8 +322,10 @@ Config.Textures = {
 -- Les foreuses sont remises à zéro au prestige.
 Config.Drills = {
 	count = 4,
-	unlock = { 1200, 5e4, 2.4e6, 1.2e8 },
-	upgradeMult = { 40, 2e3, 1e5 }, -- Common→Rare, Rare→Epic, Epic→Legendary
+	-- Prix étalés jusqu'au prestige 3 (demande de l'auteur 2026-12-01 : les 4 foreuses Legendary vers le prestige 3 ;
+	-- simulation v4, joueur moyen : 6 h) ; la dernière amélioration coûte 1e12 × 3e9 = $3 Sextillion
+	unlock = { 1200, 1e6, 1e9, 1e12 },
+	upgradeMult = { 100, 1e5, 3e9 }, -- Common→Rare, Rare→Epic, Epic→Legendary
 	interval = { 90, 120, 150, 180 },
 	crate = { Common = "Basic", Rare = "Rare", Epic = "Epic", Legendary = "Legendary" },
 	maxBag = 25,
@@ -327,7 +342,10 @@ function Config.DrillCost(i, rank)
 	return rank == 0 and base or base * D.upgradeMult[rank]
 end
 
-Config.Workers = { max = 3, baseCost = 60, costGrowth = 4, hitInterval = 1 } -- prix × valueMult du meilleur monde débloqué
+-- OUVRIERS (décision de l'auteur 2026-12-01) : ils se débloquent avec le monde `unlockRegion` (plus de point dans
+-- l'arbre de recherche), le 1er arrive au début du monde 3. `costs[n]` = prix du n-ième ouvrier (fixe ; remis à zéro au prestige).
+-- Prix : le 1er dès le monde 3, le 2e au prix du monde 4, le 3e au prix du monde 5.
+Config.Workers = { max = 3, unlockRegion = 3, costs = { 2e7, 2e16, 2e19 }, hitInterval = 1 }
 -- Prestige (v2, décision de l'auteur 2026-12-01) : seul le prix compte : avoir GAGNÉ `need[n]` dans la partie en
 -- cours (au-delà de la liste : × `needStep` à chaque fois). Il remet TOUT à zéro, arbre de compétences, recherche
 -- et foreuses compris, et donne des bonus définitifs (cumulés à chaque prestige) : argent par visiteur
@@ -336,11 +354,12 @@ Config.Workers = { max = 3, baseCost = 60, costGrowth = 4, hitInterval = 1 } -- 
 -- qu'après au moins ce nombre de prestiges. visitorMult = 1,3 : même rythme qu'avant la remise à zéro de l'arbre
 -- (tools/sim/milestones.py --visitor1 --p2=1.3).
 Config.Prestige = {
-	-- $50K, $2 Trillion, $2 Sextillion, $2 Septillion, puis × 2 000 (rythme voulu par l'auteur le 2026-12-01,
-	-- simulation v3, joueur moyen : monde 2 à 5 min, prestige 1 à 10 min, monde 3 à 28 min, prestige 2 à 45 min,
-	-- monde 4 à 1 h 05, monde 5 à 1 h 32, prestige 3 à 2 h 12, puis des écarts qui grandissent ; P9 vers 10 h)
-	need = { 5e4, 2e12, 2e21, 2e24 },
-	needStep = 2e3,
+	-- $20K, $10 Trillion, $20 Sextillion, $40 Septillion, puis × needStep. Rythme voulu par l'auteur (2026-12-01, soir) :
+	-- les 5 mondes et le prestige 3 en 8 h, le prestige 4 en 12 h, un jeu un peu dur au milieu. Simulation v4
+	-- (tools/sim/economy_sim_v4.py), joueur moyen : monde 2 à 8 min, P1 à 12 min, monde 3 à 23 min, P2 à 1 h 14,
+	-- monde 4 à 2 h 26, monde 5 à 4 h 45, P3 vers 7 h 35, P4 vers 11 h 35
+	need = { 2e4, 1e13, 2e22, 4e25 },
+	needStep = 2e3, -- après le prestige 4 : P5 vers 15 h 45, P6 vers 20 h 45, P7 vers 26 h 30 (écarts qui grandissent)
 	incomeMult = 600,
 	visitorMult = 1.3, -- +30 % de visiteurs par prestige
 	research = 5,
@@ -351,9 +370,11 @@ Config.Prestige = {
 -- Remis à zéro au prestige. `value` multiplie la valeur des objets, `visitors` le nombre de visiteurs.
 Config.UpgradeOrder = { "ticket", "flow" }
 Config.Upgrades = {
-	-- +5 % par niveau pour les deux (retour de l'auteur 2026-12-01 : +10 % montait trop vite) ; « ticket » = id gardé (sauvegardes)
-	ticket = { name = "Money per Visitor", emoji = "💵", desc = "+5% money per visitor", value = 1.05, base = 12, growth = 5.5 },
-	flow = { name = "More Visitors", emoji = "🚶", desc = "+5% visitors", visitors = 1.05, base = 50, growth = 7 },
+	-- +10 % par niveau (retour de l'auteur 2026-12-01, après la simulation v4 : à +5 % la fin de partie était 3 fois
+	-- trop lente) ; « ticket » = id gardé (sauvegardes). `minPrestige` : l'amélioration n'apparaît qu'après ce nombre
+	-- de prestiges (More Visitors : après le 1er, décision de l'auteur 2026-12-01)
+	ticket = { name = "Money per Visitor", emoji = "💵", desc = "+10% money per visitor", value = 1.10, base = 12, growth = 5.5 },
+	flow = { name = "More Visitors", emoji = "🚶", desc = "+10% visitors", visitors = 1.10, base = 50, growth = 7, minPrestige = 1 },
 }
 Config.UpgradeMaxLevel = 200 -- garde-fou (le prix est astronomique bien avant)
 
@@ -369,30 +390,31 @@ Config.Store = {
 local rgb = Color3.fromRGB
 -- Zones de fouille (décision de l'auteur 2026-12-01) : pas forcément carrées, 6 rangées au plus (téléphone en
 -- paysage : on grandit en largeur), 14 / 26 / 40 / 50 / 60 blocs (mondes 1 et 2 réduits le 2026-12-01 : trop durs). `shape` : une ligne par rangée, « # » = bloc,
--- « . » = vide. Sol plus dur (couches, PV). Prix des mondes : voir Config.Prestige (même simulation).
+-- « . » = vide. Sol plus dur (PV). `layers` = nombre de couches, le même à chaque fouille du monde (retour de l'auteur
+-- 2026-12-01 : toutes les fouilles suivent la même règle ; avant, tiré au hasard et creusé plus bas par les grosses caisses). Prix des mondes : voir Config.Prestige (même simulation).
 Config.Regions = {
 	{ id = 1, name = "Pixel Beach", theme = "Retro Games", emoji = "🏖️", soil = "Sand",
-		layers = { 1, 3 }, layerHp = 2, unlockCost = 0, valueMult = 1, boxCount = { 2, 2 },
+		layers = 2, layerHp = 2, unlockCost = 0, valueMult = 1, boxCount = { 2, 2 },
 		shape = { ".##.", "####", "####", "####" }, -- crique, 14 blocs
 		boxWeights = { Basic = 78, Rare = 20, Epic = 2, Legendary = 0 },
 		layerColors = { rgb(244, 224, 160), rgb(214, 178, 104), rgb(176, 136, 76) }, hole = rgb(120, 95, 60) },
 	{ id = 2, name = "Console Forest", theme = "Consoles", emoji = "🌲", soil = "Dirt",
-		layers = { 2, 3 }, layerHp = 3, unlockCost = 2e3, valueMult = 2, boxCount = { 2, 3 },
+		layers = 2, layerHp = 3, unlockCost = 2e3, valueMult = 2, boxCount = { 2, 3 },
 		shape = { ".####.", "######", "######", "######", "##..##" }, -- manette, 26 blocs
 		boxWeights = { Basic = 62, Rare = 28, Epic = 9, Legendary = 1 },
 		layerColors = { rgb(166, 120, 80), rgb(122, 84, 52), rgb(86, 58, 36) }, hole = rgb(50, 34, 22) },
 	{ id = 3, name = "Tech Quarry", theme = "Phones & Computers", emoji = "⛰️", soil = "Gravel", minPrestige = 1,
-		layers = { 2, 4 }, layerHp = 3.5, unlockCost = 1e9, valueMult = 2e2, boxCount = { 3, 4 },
+		layers = 3, layerHp = 3.5, unlockCost = 1e8, valueMult = 2e2, boxCount = { 3, 4 },
 		shape = { ".######.", "########", "########", "########", ".######.", "..####.." }, -- carrière, 40 blocs
 		boxWeights = { Basic = 48, Rare = 33, Epic = 15, Legendary = 4 },
 		layerColors = { rgb(180, 180, 175), rgb(135, 135, 132), rgb(95, 95, 96) }, hole = rgb(45, 45, 48) },
 	{ id = 4, name = "Gamer Town", theme = "Gaming Setup", emoji = "🏙️", soil = "Cobblestone", minPrestige = 1,
-		layers = { 3, 4 }, layerHp = 4, unlockCost = 2e15, valueMult = 2e4, boxCount = { 3, 5 },
+		layers = 4, layerHp = 4, unlockCost = 2e16, valueMult = 2e4, boxCount = { 3, 5 },
 		shape = { "...####...", "##########", "##########", "##########", "##########", "..######.." }, -- croix, 50 blocs
 		boxWeights = { Basic = 36, Rare = 35, Epic = 21, Legendary = 8 },
 		layerColors = { rgb(190, 110, 90), rgb(160, 88, 72), rgb(120, 66, 56) }, hole = rgb(48, 30, 28) },
 	{ id = 5, name = "Legend Volcano", theme = "Legendary Tech", emoji = "🌋", soil = "Rock", minPrestige = 1,
-		layers = { 3, 5 }, layerHp = 4.5, unlockCost = 2e18, valueMult = 2e6, boxCount = { 4, 5 },
+		layers = 4, layerHp = 4.5, unlockCost = 2e19, valueMult = 2e6, boxCount = { 4, 5 },
 		shape = { "...######...", "..########..", ".##########.", "############", "############", "############" }, -- volcan, 60 blocs
 		boxWeights = { Basic = 0, Rare = 40, Epic = 35, Legendary = 25 }, -- pas de Common dans ce monde
 		layerColors = { rgb(95, 80, 80), rgb(70, 55, 58), rgb(50, 36, 40) }, hole = rgb(140, 40, 20) },
@@ -483,7 +505,7 @@ Config.Research = { perNewItem = 1, perLevelUp = 1 }
 Config.TreeSeries = {
 	-- FOUILLE (visible dès le départ)
 	-- (arbre v4, décisions de l'auteur 2026-12-01 : départ vers le haut = musée ; Stronger Shovel à 2, Longer
-	-- Digs à 1 ; Golden Pickaxe, Rich Deposit et Keeper retirés ; Workers au bout de Power Dig)
+	-- Digs à 1 ; Golden Pickaxe, Rich Deposit et Keeper retirés ; Workers retiré le 2026-12-01 : débloqués par le monde 3, Config.Workers)
 	{ id = "shovel", tag = "+", branch = "dig", name = "Stronger Shovel", emoji = "⛏️", desc = "+0.25 shovel damage", effect = { damage = 0.25 },
 		costs = { 2, 2, 2, 2, 3 }, start = { 1, 0 }, dir = { 1, 0 } },
 	{ id = "time", tag = "+2s", branch = "dig", name = "Longer Digs", emoji = "⏱️", desc = "+2 seconds per dig", effect = { time = 2 },
@@ -496,8 +518,6 @@ Config.TreeSeries = {
 		costs = { 1, 2, 3, 4 }, parent = "time_2", start = { 1, -2 }, dir = { 1, 0 } },
 	{ id = "crit", tag = "%", branch = "dig", name = "Lucky Strike", emoji = "⚡", desc = "+8% chance of a mega hit that digs to the bottom", effect = { crit = 0.08 },
 		costs = { 3, 4, 5 }, parent = "shovel_4", start = { 4, 1 }, dir = { 0, 1 } },
-	{ id = "workers", branch = "permit", name = "Workers", emoji = "👷", desc = "Unlocks workers who dig with you", effect = { workers = true },
-		costs = { 1 }, currency = "permits", parent = "power_4", start = { 5, -2 } },
 
 	-- MUSÉE : la porte se montre après Longer Digs II
 	{ id = "museum", tag = "+10%", branch = "museum", gate = true, name = "Museum Wing", emoji = "🏛️", desc = "Opens museum research. +10% visitors", effect = { visitorMult = 0.1 },
@@ -688,10 +708,10 @@ end
 -- mondes : rez-de-chaussée = mondes 1 et 2, étage 1 = mondes 3 et 4, étage 2 = monde 5 (paires de mondes,
 -- choix de l'auteur) ; un étage au-delà n'a pas de place. Un trésor va dans n'importe quelle place libre.
 Config.FloorWorlds = { { 1, 2 }, { 3, 4 }, { 5 } }
-Config.TreasureSlotGrid = {
-	xs = { -24, -16, -8, 8, 16, 24 }, -- (allée centrale libre, x = 0)
-	zs = { -20, -12, -4, 4, 12, 20 },
-}
+-- Répartition (retour de l'auteur 2026-12-01 : utiliser tout le sol) : les places s'étalent en colonnes de part
+-- et d'autre de l'allée centrale (|x| de xMin à xMax) et en rangées de l'avant au fond (z de -zMax à zMax) ;
+-- 6 ou 4 colonnes, le nombre de rangées qu'il faut, le choix qui laisse le plus d'écart entre les socles.
+Config.TreasureSlotGrid = { xMin = 8, xMax = 26, zMax = 24 }
 
 -- Nombre de places de l'étage f (0 = rez-de-chaussée)
 function Config.FloorCapacity(f)
@@ -711,30 +731,80 @@ end
 -- Places de l'étage f, dans l'ordre où elles se remplissent : de l'avant (entrée) vers le fond, du milieu
 -- vers les côtés. Liste de { x, z } (repère du sol du musée, cases de la grille, hors cases réservées).
 local slotCache = {}
+local function snap(v)
+	local g = Config.Place.grid
+	return math.floor(v / g + 0.5) * g
+end
+local function spread(lo, hi, n)
+	local out = {}
+	for i = 1, n do
+		out[i] = snap(n == 1 and (lo + hi) / 2 or lo + (hi - lo) * (i - 1) / (n - 1))
+	end
+	return out
+end
+local function minGap(list)
+	local gap = math.huge
+	for i = 2, #list do
+		gap = math.min(gap, math.abs(list[i] - list[i - 1]))
+	end
+	return gap
+end
 function Config.TreasureSlots(f)
 	f = f or 0
 	if not slotCache[f] then
 		local G = Config.TreasureSlotGrid
-		local all = {}
-		for _, z in G.zs do
-			for _, x in G.xs do
-				if Config.PlaceCellOk(x, z) then
-					table.insert(all, { x = x, z = z })
+		local n = Config.FloorCapacity(f)
+		local list = {}
+		if n > 0 then
+			-- Choix de la grille : 6 ou 4 colonnes, assez de rangées, le plus grand écart minimal (à égalité : 6)
+			local best
+			for _, cols in { 6, 4 } do
+				local rows = math.ceil(n / cols)
+				local half = spread(-G.xMax, -G.xMin, cols / 2)
+				local xs = {}
+				for _, x in half do
+					table.insert(xs, x)
+				end
+				for i = #half, 1, -1 do
+					table.insert(xs, -half[i])
+				end
+				local zs = spread(-G.zMax, G.zMax, rows)
+				local gap = math.min(minGap(xs), 2 * G.xMin, rows > 1 and minGap(zs) or math.huge)
+				if not best or gap > best.gap then
+					best = { xs = xs, zs = zs, gap = gap }
 				end
 			end
-		end
-		table.sort(all, function(a, b)
-			if a.z ~= b.z then
-				return a.z < b.z
+			-- Cellules ; une case réservée (ascenseur, Prestige…) se décale d'un cran vers le centre
+			local all, used = {}, {}
+			for _, z in best.zs do
+				for _, x in best.xs do
+					local tries = {
+						{ x, z }, { x - math.sign(x) * 4, z }, { x - math.sign(x) * 8, z },
+						{ x, z - math.sign(z) * 4 }, { x, z - math.sign(z) * 8 },
+					}
+					for _, t in tries do
+						local key = t[1] .. "," .. t[2]
+						if Config.PlaceCellOk(t[1], t[2]) and not used[key] then
+							used[key] = true
+							table.insert(all, { x = t[1], z = t[2] })
+							break
+						end
+					end
+				end
 			end
-			if math.abs(a.x) ~= math.abs(b.x) then
-				return math.abs(a.x) < math.abs(b.x)
+			-- Ordre de remplissage : de l'avant (entrée) vers le fond, du milieu vers les côtés
+			table.sort(all, function(a, b)
+				if a.z ~= b.z then
+					return a.z < b.z
+				end
+				if math.abs(a.x) ~= math.abs(b.x) then
+					return math.abs(a.x) < math.abs(b.x)
+				end
+				return a.x < b.x
+			end)
+			for i = 1, math.min(n, #all) do
+				list[i] = all[i]
 			end
-			return a.x < b.x
-		end)
-		local list = {}
-		for i = 1, math.min(Config.FloorCapacity(f), #all) do
-			list[i] = all[i]
 		end
 		slotCache[f] = list
 	end
@@ -801,10 +871,9 @@ function Config.DepositCellOk(x, z)
 	return Config.DepositSlotIndex(x, z) ~= nil
 end
 
--- Prix du prochain ouvrier : `owned` ouvriers déjà achetés, `bestRegion` = meilleur monde débloqué
-function Config.WorkerCost(owned, bestRegion)
-	local region = Config.Regions[bestRegion or 1] or Config.Regions[1]
-	return math.floor(Config.Workers.baseCost * Config.Workers.costGrowth ^ owned * region.valueMult)
+-- Prix du prochain ouvrier (`owned` ouvriers déjà achetés) ; nil = équipe complète
+function Config.WorkerCost(owned)
+	return Config.Workers.costs[(owned or 0) + 1]
 end
 
 -- Prix du prochain niveau d'une amélioration du stand Upgrades
