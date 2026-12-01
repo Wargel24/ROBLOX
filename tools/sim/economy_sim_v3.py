@@ -448,6 +448,21 @@ def apply_dollar1():
     WORKERS["base"] = D["worker"]
 
 
+def apply_visitor1():
+    """Un visiteur par seconde (2026-12-01 : un Common affiche $1/s) ; revenus × 2, donc prix fixes × 2
+    et récompenses calculées sur la valeur d'un visiteur × 2 pour garder le même rythme."""
+    global CRATE_FACTOR
+    MUSEUM["interval"] = 1
+    MUSEUM["wishReward"] *= 2
+    CRATE_FACTOR *= 2
+    for r in WORLDS:
+        WORLDS[r]["cost"] *= 2
+    PRESTIGE["need"][:] = [n * 2 for n in PRESTIGE["need"]]
+    UPGRADES["ticket"]["base"] *= 2
+    UPGRADES["flow"]["base"] *= 2
+    DRILLS["unlock"][:] = [d * 2 for d in DRILLS["unlock"]]
+    WORKERS["base"] *= 2
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     runs = int(args[0]) if args else 20

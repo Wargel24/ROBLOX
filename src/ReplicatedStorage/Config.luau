@@ -10,7 +10,8 @@ Config.GameName = "Dig It! Treasure Museum"
 -- RARETÉS ---------------------------------------------------------------
 -- baseValue = argent par visiteur au niveau 1 dans le monde 1 (× valueMult du monde). Économie « incrémental »
 -- simulée avec tools/sim (economy_sim_v3.py, milestones.py) : voir JOURNAL_V2. Un Common du monde 1 rapporte $1
--- (décision de l'auteur 2026-12-01 ; avant $8, tous les prix fixes ont été divisés par 8 en même temps).
+-- PAR SECONDE (décision de l'auteur 2026-12-01) : $1 par visiteur et un visiteur par seconde (Museum.visitorInterval).
+-- Passage de 2 s à 1 s entre deux visiteurs : tous les prix fixes ont été doublés pour garder le même rythme.
 Config.RarityOrder = { "Common", "Rare", "Epic", "Legendary" }
 Config.Rarity = {
 	Common = { name = "Common", color = Color3.fromRGB(70, 215, 60), rank = 1, baseValue = 1 },
@@ -59,10 +60,10 @@ Config.Daily = {
 	cooldownHours = 20,
 	streakHours = 48,
 	rewards = {
-		{ kind = "money", minutes = 10, min = 60, title = "Money" },
+		{ kind = "money", minutes = 10, min = 120, title = "Money" },
 		{ kind = "crate", crate = "Rare", title = "Rare Crate" },
 		{ kind = "research", amount = 3, title = "+3 Research" },
-		{ kind = "money", minutes = 60, min = 600, title = "Money" },
+		{ kind = "money", minutes = 60, min = 1200, title = "Money" },
 		{ kind = "crate", crate = "Epic", title = "Epic Crate" },
 		{ kind = "permits", amount = 1, title = "+1 Permit" },
 		{ kind = "crate", crate = "Legendary", title = "Legendary Crate!" },
@@ -116,7 +117,7 @@ Config.City = {
 
 -- STAND CRATE SHOP : acheter, avec l'argent du jeu (jamais de Robux), une caisse déjà obtenue au moins une
 -- fois (type + monde, mondes débloqués). Prix = valeur moyenne d'un objet tiré × valueMult du monde ×
--- multiplicateur de revenu × priceFactor (monde 1, arrondi par RoundPrice : Basic $70, Rare $150, Epic $450, Legendary $2K).
+-- multiplicateur de revenu × priceFactor (monde 1, arrondi par RoundPrice : Basic $150, Rare $300, Epic $950, Legendary $3.5K).
 -- Prix « ronds » des stands (retour de l'auteur 2026-12-01) : 2 chiffres significatifs, le 2e valant 0 ou 5
 -- (556 → 550, 1 202 → 1 000, 3 744 → 3 500, 14 400 → 15 000). En dessous de 10 : entier.
 function Config.RoundPrice(x)
@@ -128,7 +129,7 @@ function Config.RoundPrice(x)
 end
 
 Config.CrateShop = {
-	priceFactor = 30,
+	priceFactor = 60, -- × 2 depuis le passage à un visiteur par seconde
 	maxBag = 25, -- caisses dans le sac au plus (comme les foreuses)
 	minTutorial = Config.TutorialDone,
 }
@@ -142,11 +143,11 @@ Config.Sell = {
 
 -- MUSÉE --------------------------------------------------------------------
 Config.Museum = {
-	visitorInterval = 2, -- secondes entre deux visiteurs (avant bonus)
+	visitorInterval = 1, -- secondes entre deux visiteurs (avant bonus) : un Common rapporte $1/s
 	maxVisibleVisitors = 6, -- par musée (les autres paient sans être affichés)
 	visitorSpeed = 7,
 	wishInterval = 12,
-	wishReward = 25, -- × valeur de l'artefact voulu
+	wishReward = 50, -- × valeur de l'artefact voulu (50 s de son revenu)
 	boostMult = 2,
 	boostTime = 20,
 	levelMult = 1.34, -- valeur × 1,34 par niveau (niveau 4 = × 2,4, comme l'ancien niveau 5)
@@ -218,7 +219,7 @@ Config.Textures = {
 -- Les foreuses sont gardées au prestige.
 Config.Drills = {
 	count = 4,
-	unlock = { 600, 2.5e4, 1.2e6, 6e7 },
+	unlock = { 1200, 5e4, 2.4e6, 1.2e8 },
 	upgradeMult = { 40, 2e3, 1e5 }, -- Common→Rare, Rare→Epic, Epic→Legendary
 	interval = { 90, 120, 150, 180 },
 	crate = { Common = "Basic", Rare = "Rare", Epic = "Epic", Legendary = "Legendary" },
@@ -235,7 +236,7 @@ function Config.DrillCost(i, rank)
 	return rank == 0 and base or base * D.upgradeMult[rank]
 end
 
-Config.Workers = { max = 3, baseCost = 30, costGrowth = 4, hitInterval = 1 } -- prix × valueMult du meilleur monde débloqué
+Config.Workers = { max = 3, baseCost = 60, costGrowth = 4, hitInterval = 1 } -- prix × valueMult du meilleur monde débloqué
 -- Prestige : le 1er à la fin du monde 2 (monde débloqué + `requiredFinds` objets du monde 2). Chaque prestige demande
 -- d'avoir GAGNÉ `need[n]` dans la partie en cours (au-delà de la liste : × `needStep` à chaque fois) et multiplie
 -- tout le revenu par `incomeMult` (cumulé : incomeMult ^ prestiges). Les mondes avec `minPrestige` ne se
@@ -243,10 +244,10 @@ Config.Workers = { max = 3, baseCost = 30, costGrowth = 4, hitInterval = 1 } -- 
 Config.Prestige = {
 	requiredRegion = 2,
 	requiredFinds = 5,
-	-- $25K, $1 Trillion, $1 Sextillion, $1 Septillion, puis × 2 000 (rythme voulu par l'auteur le 2026-12-01,
+	-- $50K, $2 Trillion, $2 Sextillion, $2 Septillion, puis × 2 000 (rythme voulu par l'auteur le 2026-12-01,
 	-- simulation v3, joueur moyen : monde 2 à 5 min, prestige 1 à 10 min, monde 3 à 28 min, prestige 2 à 45 min,
 	-- monde 4 à 1 h 05, monde 5 à 1 h 32, prestige 3 à 2 h 12, puis des écarts qui grandissent ; P9 vers 10 h)
-	need = { 2.5e4, 1e12, 1e21, 1e24 },
+	need = { 5e4, 2e12, 2e21, 2e24 },
 	needStep = 2e3,
 	incomeMult = 600,
 }
@@ -256,8 +257,8 @@ Config.Prestige = {
 Config.UpgradeOrder = { "ticket", "flow" }
 Config.Upgrades = {
 	-- +10 % par niveau pour les deux au départ (retour de l'auteur 2026-12-01) ; « ticket » = id gardé (sauvegardes)
-	ticket = { name = "Money per Visitor", emoji = "💵", desc = "+10% money per visitor", value = 1.10, base = 6, growth = 5.5 },
-	flow = { name = "More Visitors", emoji = "🚶", desc = "+10% visitors", visitors = 1.10, base = 25, growth = 7 },
+	ticket = { name = "Money per Visitor", emoji = "💵", desc = "+10% money per visitor", value = 1.10, base = 12, growth = 5.5 },
+	flow = { name = "More Visitors", emoji = "🚶", desc = "+10% visitors", visitors = 1.10, base = 50, growth = 7 },
 }
 Config.UpgradeMaxLevel = 200 -- garde-fou (le prix est astronomique bien avant)
 
@@ -281,22 +282,22 @@ Config.Regions = {
 		boxWeights = { Basic = 78, Rare = 20, Epic = 2, Legendary = 0 },
 		layerColors = { rgb(244, 224, 160), rgb(214, 178, 104), rgb(176, 136, 76) }, hole = rgb(120, 95, 60) },
 	{ id = 2, name = "Console Forest", theme = "Consoles", emoji = "🌲", soil = "Dirt",
-		layers = { 2, 3 }, layerHp = 3, unlockCost = 1e3, valueMult = 2, boxCount = { 2, 3 },
+		layers = { 2, 3 }, layerHp = 3, unlockCost = 2e3, valueMult = 2, boxCount = { 2, 3 },
 		shape = { ".#####.", "#######", "#######", "#######", "##...##" }, -- manette, 30 blocs
 		boxWeights = { Basic = 62, Rare = 28, Epic = 9, Legendary = 1 },
 		layerColors = { rgb(166, 120, 80), rgb(122, 84, 52), rgb(86, 58, 36) }, hole = rgb(50, 34, 22) },
 	{ id = 3, name = "Tech Quarry", theme = "Phones & Computers", emoji = "⛰️", soil = "Gravel", minPrestige = 1,
-		layers = { 2, 4 }, layerHp = 3.5, unlockCost = 5e8, valueMult = 2e2, boxCount = { 3, 4 },
+		layers = { 2, 4 }, layerHp = 3.5, unlockCost = 1e9, valueMult = 2e2, boxCount = { 3, 4 },
 		shape = { ".######.", "########", "########", "########", ".######.", "..####.." }, -- carrière, 40 blocs
 		boxWeights = { Basic = 48, Rare = 33, Epic = 15, Legendary = 4 },
 		layerColors = { rgb(180, 180, 175), rgb(135, 135, 132), rgb(95, 95, 96) }, hole = rgb(45, 45, 48) },
 	{ id = 4, name = "Gamer Town", theme = "Gaming Setup", emoji = "🏙️", soil = "Cobblestone", minPrestige = 1,
-		layers = { 3, 4 }, layerHp = 4, unlockCost = 1e15, valueMult = 2e4, boxCount = { 3, 5 },
+		layers = { 3, 4 }, layerHp = 4, unlockCost = 2e15, valueMult = 2e4, boxCount = { 3, 5 },
 		shape = { "...####...", "##########", "##########", "##########", "##########", "..######.." }, -- croix, 50 blocs
 		boxWeights = { Basic = 36, Rare = 35, Epic = 21, Legendary = 8 },
 		layerColors = { rgb(190, 110, 90), rgb(160, 88, 72), rgb(120, 66, 56) }, hole = rgb(48, 30, 28) },
 	{ id = 5, name = "Legend Volcano", theme = "Legendary Tech", emoji = "🌋", soil = "Rock", minPrestige = 1,
-		layers = { 3, 5 }, layerHp = 4.5, unlockCost = 1e18, valueMult = 2e6, boxCount = { 4, 5 },
+		layers = { 3, 5 }, layerHp = 4.5, unlockCost = 2e18, valueMult = 2e6, boxCount = { 4, 5 },
 		shape = { "...######...", "..########..", ".##########.", "############", "############", "############" }, -- volcan, 60 blocs
 		boxWeights = { Basic = 0, Rare = 40, Epic = 35, Legendary = 25 }, -- pas de Common dans ce monde
 		layerColors = { rgb(95, 80, 80), rgb(70, 55, 58), rgb(50, 36, 40) }, hole = rgb(140, 40, 20) },

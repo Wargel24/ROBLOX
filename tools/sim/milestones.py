@@ -3,6 +3,9 @@ import statistics, sys
 import economy_sim_v3 as V
 
 V.apply_dollar1()
+if "--visitor1" in sys.argv:
+    V.apply_visitor1()
+    sys.argv.remove("--visitor1")
 
 
 def fmt(n):

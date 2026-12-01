@@ -811,3 +811,17 @@ monde 1 : 2 caisses sorties en ~4 s de coups rapides, fin automatique ✅ ; mond
 pas d'erreur de script. Non vérifié : téléphone (doigt), mondes 2 à 4 à l'écran, équilibrage (coups au hasard dans
 `digTest` : 98 au monde 1 sans amélioration, ~2 000 au monde 5 ; un vrai joueur vise les indices). Les couleurs des couches
 du volcan sont proches : à éclaircir si on les distingue mal.
+
+### 2026-12-01 — Un Common affiche $1/s (un visiteur par seconde)
+
+Retour de l'auteur : les Common affichaient « +$0.5/s ». Cause : $1 par visiteur, mais un visiteur toutes les 2 s.
+
+| Fait | Détail |
+|---|---|
+| Visiteurs | `Config.Museum.visitorInterval` 2 → 1 : un Common du monde 1 rapporte $1/s (revenus × 2) |
+| Prix × 2 (même rythme) | mondes $2K / $2B… (`unlockCost` 2e3, 1e9, 2e15, 2e18) ; prestiges $50K, $2T, $2Sx, $2Sp (× 2 000 ensuite) ; améliorations $12 / $50 ; foreuses $1.2K / 50K / 2.4M / 120M ; ouvrier $60 ; DAYPASS minimum $120 / $1.2K ; Crate Shop `priceFactor` 60 (monde 1 : $150 / $300 / $950 / $3.5K) ; vœux `wishReward` 50 |
+| Inchangé (déjà calculé sur le revenu/s) | stand Sell, vente des doublons au max, argent du DAYPASS en minutes, gains hors ligne |
+| Simulateur | `economy_sim_v3.apply_visitor1()`, `python tools/sim/milestones.py 8 6 --visitor1` : mêmes temps à la minute près pour les 3 profils (monde 2 à 6 min, P1 à 10 min, P2 à 45 min pour le joueur moyen), revenus affichés × 2 |
+
+Tests (Play) : `selftest` PASS ✅ ; Common posé → étiquette « +$1/s » et HUD « +$1/s » ✅ ; argent +10 en 10 s ✅ ;
+pas d'erreur de script. Rojo n'avait pas recopié `Config` : recopié avec `multi_edit` (tailles vérifiées identiques).
