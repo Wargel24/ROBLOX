@@ -55,6 +55,7 @@ FIX = {
     "xbox_first_generation": {},
     "model_curved_screen": {},
     "crate": {},
+    "core_drill": {},
     # Lot 4 (remplace les modèles non commerciaux + nouveaux objets). 5e valeur facultative = couleur imposée
     "atari_2600": {
         0: [(0.0, 0.02, 0.22, 0.36, (64, 128, 52)), (0.79, 0.0, 1.0, 0.28, (210, 70, 40)),

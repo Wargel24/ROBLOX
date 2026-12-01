@@ -77,6 +77,8 @@ MODELS = {
     "r5_robot": ("humanoid_robot_ai", 15000, (0, 0, 0), "tex"),
     # Caisse des box (une seule pièce, teintée dans le jeu selon la rareté de la box)
     "box_crate": ("crate", 4000, (0, 0, 0), "colors"),
+    # Foreuse de l'arrière-boutique (pointe vers le bas ; mèche teintée dans le jeu selon sa rareté)
+    "drill": ("core_drill", 8000, (180, 0, 0), "colors"),
 }
 # Icônes des box : la caisse dans la couleur de chaque rareté (Config.Rarity, sRGB)
 BOX_ICONS = {
@@ -101,7 +103,7 @@ DROP = {
 # Couleur (linéaire) des pièces sans couleur dans le GLB, mode « colors »
 DEFAULT_COLOR = {}
 # Couleur (linéaire) imposée à certains matériaux, mode « colors »
-COLOR_OVERRIDE = {"r1_media": {"Material": (0.75, 0.75, 0.74), "Material.007": (0.75, 0.75, 0.74)}}
+COLOR_OVERRIDE = {"drill": {"DRILL_GOLD": (1.0, 0.45, 0.02), "Drill_handle": (0.03, 0.03, 0.035)}, "r1_media": {"Material": (0.75, 0.75, 0.74), "Material.007": (0.75, 0.75, 0.74)}}
 # Couleur de base de chaque matériau, lue dans le GLB (plus sûr que les nœuds créés par l'import)
 FACTORS = {}
 

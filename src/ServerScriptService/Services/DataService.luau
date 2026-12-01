@@ -49,6 +49,7 @@ local function defaultData()
 		boxes = {}, -- { {k = kind, r = region} }
 		pity = 0,
 		workers = 0,
+		drills = {}, -- ["1".."4"] = { rank = 1..4 (Common..Legendary), at = heure de la prochaine caisse } (gardées au prestige)
 		upgrades = { ticket = 0, flow = 0 }, -- niveaux du stand Upgrades (remis à zéro au prestige)
 		runEarned = 0, -- argent gagné depuis le dernier prestige (seuil du prestige)
 		tutorial = 0,

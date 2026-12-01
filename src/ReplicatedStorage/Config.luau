@@ -130,6 +130,31 @@ Config.Textures = {
 	smoke = "rbxassetid://116763937076232", -- bouffée de fumée blanche floue (brouillard de l'arbre de recherche)
 }
 
+-- FOREUSES de l'arrière-boutique (4 emplacements Backroom.DrillSlots.D1..D4, demande de l'auteur 2026-12-01).
+-- Une foreuse débloquée commence Common (verte) ; chaque amélioration la fait passer à la rareté suivante
+-- (jusqu'à Legendary). Elle sort une caisse de sa rareté (Common → Basic Crate…) du monde choisi toutes les
+-- `interval[rang]` secondes, rangée dans les box du joueur (comme une caisse trouvée en fouillant), sauf si
+-- le joueur en a déjà `maxBag`. Prix : `unlock[i]` pour la débloquer, × `upgradeMult[rang]` pour l'améliorer.
+-- Les foreuses sont gardées au prestige.
+Config.Drills = {
+	count = 4,
+	unlock = { 5e3, 2e5, 1e7, 5e8 },
+	upgradeMult = { 40, 2e3, 1e5 }, -- Common→Rare, Rare→Epic, Epic→Legendary
+	interval = { 90, 120, 150, 180 },
+	crate = { Common = "Basic", Rare = "Rare", Epic = "Epic", Legendary = "Legendary" },
+	maxBag = 25,
+}
+
+-- Prix pour débloquer (rank 0) ou améliorer (rank 1..3) la foreuse n° i ; nil = déjà Legendary
+function Config.DrillCost(i, rank)
+	local D = Config.Drills
+	local base = D.unlock[i]
+	if not base or rank >= #Config.RarityOrder then
+		return nil
+	end
+	return rank == 0 and base or base * D.upgradeMult[rank]
+end
+
 Config.Workers = { max = 3, baseCost = 250, costGrowth = 4, hitInterval = 1 } -- prix × valueMult du meilleur monde débloqué
 -- Prestige : le 1er à la fin du monde 2 (monde débloqué + `requiredFinds` objets du monde 2). Chaque prestige demande
 -- d'avoir GAGNÉ `need[n]` dans la partie en cours (au-delà de la liste : × `needStep` à chaque fois) et multiplie

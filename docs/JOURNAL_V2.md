@@ -641,3 +641,12 @@ Reste : il manque toujours 1 Legendary au monde 4, 1 Epic et 1 Legendary au mond
 
 Tests (Play) : `selftest` ✅ PASS ; HUD (coffre, +$X qui défile, 30/min, Find Treasure, 🏃) ✅ ; étiquette « INT ENDO Controller  Lv 1 » ✅ ; arbre (pastilles, fumée, silhouettes) ✅ ; Maj → vitesse 30, bouton → bascule ✅ ; `check_texts` 0 chaîne française ; console : aucune erreur de script.
 Non vérifié : téléphone (position du 🏃 près du bouton Saut), une vraie fouille avec 2 crates. Panneaux de la carte modifiés dans la place ouverte (à sauvegarder). Non commité : en attente de validation.
+
+## 2026-12-01 — Foreuses de l'arrière-boutique (demande de l'auteur)
+
+| Point | Détail |
+|---|---|
+| Modèle | « Core Drill » (Robert Campos, CC-BY-4.0, `assets/models/CREDITS.md`) → `import_glb.py` id `drill` (pointe en bas, mèche + manche) → asset 127425138128033 (Approved) → `ReplicatedStorage.ItemModels.drill` (place sauvegardée, v30) |
+| Règles | 4 foreuses (`Config.Drills`) : débloquer $5K / $200K / $10M / $500M, commence Common (verte), améliorer × 40 / × 2 000 / × 100 000 jusqu'à Legendary. Une caisse de sa rareté (Basic → Legendary) du monde choisi toutes les 90 / 120 / 150 / 180 s, dans les box du joueur (arrêt à 25 box). Gardées au prestige. Hors ligne : une seule caisse par foreuse au retour |
+| Rendu | `DrillService` : portique, foreuse teintée à la couleur de sa rareté qui tourne (moteur HingeConstraint, plus vite selon la rareté), terre qui gicle, voyant ; pupitre incliné devant : `DRILL n`, rareté, « Epic Crate in 1:25 », bouton UNLOCK / UPGRADE (vert si assez d'argent) ; ProximityPrompt (E / bouton tactile) |
+| Tests | achat sans argent refusé, déblocage + améliorations, foreuse 9 refusée, `readyDrills` → 2 Basic + 1 Epic, selftest PASS, selftestBroken 17/16 |

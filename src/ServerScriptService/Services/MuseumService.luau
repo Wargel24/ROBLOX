@@ -368,6 +368,7 @@ end
 function Museum.Render(plot, data)
 	renderItems(plot, data)
 	renderDeposits(plot, data)
+	S.Drill.Render(plot, data) -- foreuses de l'arrière-boutique (verrouillées si le terrain est libre)
 	local want = data and data.prestige or 0
 	local have = plot:GetAttribute("FloorsBuilt") or 0
 	if have ~= want then

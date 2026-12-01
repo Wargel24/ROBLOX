@@ -79,3 +79,7 @@ l'étiquette Red Bull est entièrement redessinée).
 | r5_robot — AI Robot | Humanoid robot Ai | 3dUVpro | CC-BY-4.0 |
 
 Non utilisé : `bitcoin.glb` (Karolina Renkiewicz) est en **CC-BY-NC-4.0** (pas d'usage commercial).
+
+| Objet du jeu | Modèle | Auteur | Licence |
+|---|---|---|---|
+| drill — foreuses de l'arrière-boutique | Core Drill \| Gurren Lagann | Robert Campos (https://sketchfab.com/lightningworks) | CC-BY-4.0 |

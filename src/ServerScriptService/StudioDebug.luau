@@ -11,6 +11,8 @@
 		reset                            données neuves (comme un nouveau joueur)
 		floors n                         n étages en plus (niveau de renaissance, 0 à 20)
 		teleport "museum"|"dig"|"shops"  déplace le personnage
+		drill (n)                        débloque / améliore la foreuse n° n (comme son panneau)
+		readyDrills                      les foreuses sortent leur caisse tout de suite
 		selftest                         vérifie les invariants serveur, renvoie un rapport
 		selftestBroken                   vérifie que selftest détecte des défauts injectés exprès
 		saveTest                         rejoue les pannes de sauvegarde sur un faux DataStore (lecture ratée,
@@ -97,6 +99,16 @@ local function checkPlayer(S, player, override)
 		check(Config.Upgrades[id] ~= nil, "amélioration inconnue : " .. tostring(id))
 		check(isNumber(level) and level >= 0 and level <= Config.UpgradeMaxLevel and level == math.floor(level),
 			"niveau d'amélioration invalide : " .. tostring(id) .. "=" .. tostring(level))
+	end
+
+	count()
+	check(type(data.drills) == "table", "drills absent")
+	for key, d in type(data.drills) == "table" and data.drills or {} do
+		local i = tonumber(key)
+		check(i ~= nil and i >= 1 and i <= Config.Drills.count and i == math.floor(i), "foreuse inconnue : " .. tostring(key))
+		check(type(d) == "table" and isNumber(d.rank) and d.rank >= 1 and d.rank <= #Config.RarityOrder and d.rank == math.floor(d.rank),
+			"rareté de foreuse invalide : " .. tostring(key))
+		check(type(d) == "table" and isNumber(d.at), "minuteur de foreuse invalide : " .. tostring(key))
 	end
 
 	count()
@@ -328,11 +340,12 @@ return function(S)
 			broken.deposits = { ["7"] = { k = "Basic", r = 1, x = 5, z = 0, at = 0 } }
 			broken.runEarned = -1
 			broken.upgrades = { ticket = 1.5, hack = 3 }
+			broken.drills = { ["9"] = { rank = 1, at = 0 }, ["2"] = { rank = 7, at = 0 } }
 			local fails = checkPlayer(S, player, broken)
 			-- money, objet non possédé, hors grille, clé numérique, type box, région box, tutoriel, nœud inconnu,
 			-- niveau de nœud, point sans le point d'avant, box déposée hors zone, runEarned, niveau d'amélioration,
-			-- amélioration inconnue
-			local expected = 14
+			-- amélioration inconnue, foreuse inconnue, rareté de foreuse
+			local expected = 16
 			return (#fails >= expected and "PASS" or "FAIL") .. (" — %d défaut(s) détecté(s) sur %d injectés\n  "):format(#fails, expected) .. table.concat(fails, "\n  ")
 		end
 
@@ -357,6 +370,14 @@ return function(S)
 			end
 			table.insert(data.boxes, { k = value or "Basic", r = data.currentRegion })
 			S.Progression.HotbarAdd(data, "b:" .. Config.BoxKey(value or "Basic", data.currentRegion))
+		elseif cmd == "drill" then
+			-- débloque / améliore la foreuse n° value (comme le bouton du panneau)
+			return tostring(S.Drill.Buy(player, tonumber(value)))
+		elseif cmd == "readyDrills" then
+			for _, d in data.drills do
+				d.at = os.time()
+			end
+			S.Drill.Tick(player, data)
 		elseif cmd == "readyBoxes" then
 			for _, d in data.deposits do
 				d.at = os.time()
