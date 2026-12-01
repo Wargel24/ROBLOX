@@ -36,14 +36,15 @@ function Config.ParseBoxKey(key)
 	end
 	return k, tonumber(r)
 end
+-- Temps d'ouverture des caisses déposées (décision de l'auteur 2026-12-01) : 20 s, 45 s, 2 min, 10 min
 Config.Boxes = {
-	Basic = { name = "Common Crate", rarity = "Common", w = 1, h = 1, openTime = 10,
+	Basic = { name = "Common Crate", rarity = "Common", w = 1, h = 1, openTime = 20,
 		weights = { Common = 82, Rare = 15, Epic = 3, Legendary = 0 } },
-	Rare = { name = "Rare Crate", rarity = "Rare", w = 2, h = 1, openTime = 30,
+	Rare = { name = "Rare Crate", rarity = "Rare", w = 2, h = 1, openTime = 45,
 		weights = { Common = 66, Rare = 27, Epic = 6, Legendary = 1 } }, -- rare ou mieux 1 fois sur 3
-	Epic = { name = "Epic Crate", rarity = "Epic", w = 2, h = 2, openTime = 60,
-		weights = { Common = 0, Rare = 72, Epic = 24, Legendary = 4 } }, -- rare minimum
-	Legendary = { name = "Legendary Crate", rarity = "Legendary", w = 3, h = 2, openTime = 120,
+	Epic = { name = "Epic Crate", rarity = "Epic", w = 2, h = 2, openTime = 120,
+		weights = { Common = 20, Rare = 56, Epic = 20, Legendary = 4 } }, -- 20 % de Common (décision de l'auteur 2026-12-01)
+	Legendary = { name = "Legendary Crate", rarity = "Legendary", w = 3, h = 2, openTime = 600,
 		weights = { Common = 0, Rare = 0, Epic = 72, Legendary = 28 } }, -- épique minimum
 }
 
