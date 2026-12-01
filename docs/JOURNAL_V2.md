@@ -1419,3 +1419,18 @@ L'étape « Buy a Drill » du parcours après le prestige 1 se saute toute seule
 Tests (Play, FreshSave) : achat + 2 améliorations ✅ ; `drillOdds` 1 et 10 : tirages à ±0,5 point des taux ✅ ; niveau 8 → minuteur 60 s ✅ ;
 prestige 1 → 2 foreuses LV 1, piles vidées, D3 « 🔒 PRESTIGE 2 » ✅ ; notification DRILL UPGRADE! ✅ ; selftest / selftestBroken PASS ✅ ;
 console sans erreur. Non vérifié : équilibrage en vraie partie (la simulation d'économie v4 suppose encore les anciennes foreuses).
+
+## 2026-12-02 — Règle commune des améliorations
+
+Retour de l'auteur : la foreuse montait trop vite (niveau 10 en 56 min de revenu) ; tout ce qui s'améliore doit suivre le même taux.
+`Config.LevelCost(k, steps, ref)` : prix en secondes de revenu, `steps` achats pour aller au bout, prix × ratio^(1/steps) à chaque achat ;
+`Config.Leveling = { maxSeconds = 4 h, ratio = 34 }` (choix de l'auteur : 4 h).
+
+| | Avant : 50 % / 100 % | Après : 1er achat | Dernier | 25 % | 50 % | 75 % | 100 % |
+|---|---|---|---|---|---|---|---|
+| Foreuse (9 achats) | 8 min / 56 min | 3 min | 80 min | 9 min | 28 min | 1 h 50 | 4 h |
+| Gaming (99 achats) | 41 min / 2 h 30 | 16 s | 9 min | 10 min | 34 min | 1 h 35 | 4 h |
+| Upgrades (repère 200 niv.) | 3 min (50 niv.) / 21 min (100) | 8 s | 4 min | 10 min | 35 min | 1 h 35 | 4 h |
+
+Vérifié dans Studio (vrai `Config`) : chiffres identiques ; partie neuve : foreuse LV 2 = $2.1K, LV 3 = $3.1K (revenu de référence au plus bas
+10 $/s), gaming LV 1 = $100 ; selftest PASS. Non vérifié : rythme en vraie partie (simulation d'économie v4 à refaire).

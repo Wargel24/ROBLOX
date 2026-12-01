@@ -335,6 +335,24 @@ end
 -- (+41 %) ; l'ancien calcul donnait 2 à 3 fois plus. La pastille jaune à côté améliore l'installation (argent du
 -- jeu) : plus de points par seconde. Points et installation sont gardés au prestige.
 -- Prix étalés jusqu'au prestige 3 (demande de l'auteur 2026-12-01 ; simulation v4, joueur moyen : au max vers 6 h 20).
+-- RÈGLE COMMUNE DES AMÉLIORATIONS (décision de l'auteur 2026-12-02 : « chaque chose qui peut être améliorée doit
+-- être calée sur le même taux ») : stand Upgrades, installation de la zone gaming et foreuses suivent la même courbe.
+-- Prix en SECONDES DE REVENU (× revenu/s de référence du joueur). Chaque chose a `steps` achats pour aller au bout ;
+-- le prix monte de growth = ratio^(1/steps) à chaque achat, si bien que :
+--   - tout aller au bout coûte `maxSeconds` de revenu (4 h), quelle que soit la chose ;
+--   - 25 % / 50 % / 75 % du chemin coûtent ≈ 10 min / 35 min / 1 h 35 de revenu, partout ;
+--   - le dernier achat coûte `ratio` fois le premier.
+-- Repères : foreuse (9 achats) 3 min → 80 min ; gaming (99) 16 s → 9 min ; Upgrades (200 = +65 %) 8 s → 4 min.
+Config.Leveling = { maxSeconds = 4 * 3600, ratio = 34 }
+-- Prix du (k + 1)-ième achat (k = achats déjà faits, à partir de 0) d'une chose qui en compte `steps`, en dollars
+-- pour un revenu de référence `ref` $/s. Au-delà de `steps` (Upgrades sans maximum), la courbe continue.
+function Config.LevelCost(k, steps, ref)
+	local L = Config.Leveling
+	local g = L.ratio ^ (1 / steps)
+	local first = L.maxSeconds * (g - 1) / (L.ratio - 1)
+	return math.max(1, math.floor((tonumber(ref) or 0) * first * g ^ math.max(0, k) + 0.5))
+end
+
 Config.Practice = {
 	tick = 1,
 	levelBase = 60, -- points pour passer du niveau 0 au niveau 1
@@ -345,15 +363,13 @@ Config.Practice = {
 	-- INSTALLATION À NIVEAUX (retour de l'auteur 2026-12-01 : l'améliorer 4-5 fois sur une session de 10-30 min) :
 	-- niveaux 1 à setupMax ; gain = 20 × setupGain ^ (niveau - 1) points/s (Lv 100 ≈ 6 400/s) ; le décor change
 	-- tous les setupPerTier niveaux (tiers ci-dessous). Prix en secondes de revenu, comme le stand Upgrades
-	-- (Config.SetupCost) : setupSeconds × setupGrowth ^ (niveau - 1) × meilleur revenu/s de la partie, au moins
-	-- setupMin × setupGrowth ^ (niveau - 1) (meilleur revenu de toutes les parties, data.peakEver : l'installation
-	-- est gardée au prestige). Repères : Lv 2 = 30 s de revenu, Lv 50 = 78 s, Lv 100 = 3 min 30.
+	-- (Config.SetupCost), calculé sur le meilleur revenu de toutes les parties (data.peakEver : l'installation
+	-- est gardée au prestige). 2026-12-02 : prix = règle commune (Config.LevelCost, 99 achats du niveau 1 au 100),
+	-- au moins setupMin dollars de référence/s (partie neuve : prix jamais à $0).
 	setupMax = 100,
 	setupPerTier = 17,
 	setupGain = 1.06,
-	setupSeconds = 30,
-	setupGrowth = 1.02,
-	setupMin = 100,
+	setupMin = 6.3, -- revenu/s de référence au plus bas : 1er achat ≈ $100
 	tiers = {
 		{ name = "Old TV", gain = 20, price = 0, couch = Color3.fromRGB(150, 96, 70), neon = Color3.fromRGB(255, 200, 120), screen = 5 },
 		{ name = "Flat Screen", gain = 60, price = 1e3, couch = Color3.fromRGB(70, 110, 200), neon = Color3.fromRGB(80, 200, 255), screen = 6 },
@@ -390,8 +406,7 @@ function Config.SetupGain(level)
 end
 function Config.SetupCost(level, ref)
 	local P = Config.Practice
-	local g = P.setupGrowth ^ (level - 1)
-	return math.floor(math.max(P.setupMin * g, (tonumber(ref) or 0) * P.setupSeconds * g) + 0.5)
+	return Config.LevelCost(level - 1, P.setupMax - 1, math.max(P.setupMin, tonumber(ref) or 0))
 end
 function Config.PracticeLuck(points)
 	return Config.Practice.luckPerLevel * (Config.PracticeLevel(points))
@@ -439,9 +454,8 @@ Config.Textures = {
 -- Combien de foreuses : la 1re s'achète pendant le tutoriel (`unlock`, payée par le cadeau du jour 1), puis
 -- UNE DE PLUS PAR PRESTIGE (prestige n → 1 + n foreuses, 4 au plus), données gratuitement au niveau 1.
 -- Le prestige remet tout à zéro : niveaux à 1, piles vidées (décision de l'auteur 2026-12-02).
--- Amélioration : prix en secondes de revenu (comme le stand Upgrades, Config.DrillCost) :
--- niveau L → L + 1 = `upgradeSeconds` × `upgradeGrowth`^(L - 1) × meilleur revenu/s de la partie
--- (30 s, 48 s, 1 min 17… 21 min ; du niveau 1 au 10 ≈ 56 min de revenu).
+-- Amélioration : règle commune (Config.LevelCost, 9 achats du niveau 1 au 10, meilleur revenu/s de la partie) :
+-- 3, 5, 8, 11, 17, 25, 37, 54, 80 min de revenu ; du niveau 1 au 10 = 4 h de revenu par foreuse.
 -- Cadence : 1 caisse toutes les 90 s jusqu'au niveau 7, 60 s aux niveaux 8 à 10 (décision de l'auteur 2026-12-02).
 -- La foreuse continue quand le joueur est AFK ou hors ligne (pile de `stock` caisses au plus devant elle) ;
 -- le joueur ramasse la pile avec l'invite « Collect » (vers son sac, au plus `maxBag` caisses).
@@ -463,8 +477,6 @@ Config.Drills = {
 		{ Basic = 8, Rare = 36, Epic = 38, Legendary = 18 },
 	},
 	interval = { 90, 90, 90, 90, 90, 90, 90, 60, 60, 60 }, -- secondes entre deux caisses, par niveau
-	upgradeSeconds = 30,
-	upgradeGrowth = 1.6,
 	maxBag = 25,
 	stock = 6, -- caisses empilées devant une foreuse au plus (2 × 2 au sol, 2 par-dessus, à gauche du pupitre)
 }
@@ -490,8 +502,7 @@ function Config.DrillCost(i, level, ref)
 	if level >= D.maxLevel then
 		return nil
 	end
-	ref = math.max(Config.UpgradeMinRef or 10, tonumber(ref) or 0)
-	return math.max(1, math.floor(ref * D.upgradeSeconds * D.upgradeGrowth ^ (level - 1) + 0.5))
+	return Config.LevelCost(level - 1, D.maxLevel - 1, math.max(Config.UpgradeMinRef or 10, tonumber(ref) or 0))
 end
 
 -- Taux réels d'une foreuse de ce niveau pour ce joueur (chance comprise), en % : { {kind, pct} } dans
@@ -546,12 +557,13 @@ Config.Upgrades = {
 	-- cumulé de +100 %, x10, x100 reste celui d'avant (à 20 % près). « ticket » = id gardé (sauvegardes). `minPrestige` : l'amélioration
 	-- n'apparaît qu'après ce nombre de prestiges (les deux : après le 1er, décision de l'auteur 2026-12-01)
 	-- PRIX (retour de l'auteur 2026-12-01 : « Lv 34 à $18, ça ne coûte rien ») : +0,25 % par niveau, prix en
-	-- SECONDES DE REVENU (Config.UpgradeCost) : `seconds` × growth ^ niveau × meilleur revenu/s de la partie
-	-- (data.peakIncome, ne baisse jamais : ranger ses trésors ne fait pas baisser les prix). Les 2 montent au même
-	-- rythme. Repères (growth 1,04, « ça ne monte pas assez vite », auteur 2026-12-01) : Lv 0 = 1 s de revenu,
-	-- Lv 25 = 2,7 s, Lv 50 = 7 s, Lv 100 = 50 s ; Lv 0 → 50 = 2 min 30 de revenu, Lv 0 → 100 = 20 min.
-	ticket = { name = "Money per Visitor", emoji = "💵", desc = "+0.25% money per visitor", value = 1.0025, seconds = 1, growth = 1.04, minPrestige = 1 },
-	flow = { name = "More Visitors", emoji = "🚶", desc = "+0.25% visitors", visitors = 1.0025, seconds = 1, growth = 1.04, minPrestige = 1 },
+	-- SECONDES DE REVENU (Config.UpgradeCost) × meilleur revenu/s de la partie (data.peakIncome, ne baisse jamais :
+	-- ranger ses trésors ne fait pas baisser les prix). Les 2 montent au même rythme. Repères (règle commune) :
+	-- Lv 0 = 8 s de revenu, Lv 100 = 47 s, Lv 200 = 4 min ; Lv 0 → 50 = 10 min, → 100 = 35 min, → 200 = 4 h.
+	-- 2026-12-02 : prix = règle commune (Config.LevelCost), `steps` = niveaux comptés comme « le bout » (200 = +65 %) ;
+	-- la courbe continue au-delà (pas de maximum).
+	ticket = { name = "Money per Visitor", emoji = "💵", desc = "+0.25% money per visitor", value = 1.0025, steps = 200, minPrestige = 1 },
+	flow = { name = "More Visitors", emoji = "🚶", desc = "+0.25% visitors", visitors = 1.0025, steps = 200, minPrestige = 1 },
 }
 Config.UpgradeMaxLevel = 5000 -- garde-fou (le prix est astronomique bien avant)
 Config.UpgradeMinRef = 10 -- revenu/s de référence au plus bas (rien d'exposé encore : prix jamais à $0)
@@ -1073,7 +1085,7 @@ function Config.UpgradeCost(id, level, ref)
 		return math.huge
 	end
 	ref = math.max(Config.UpgradeMinRef, tonumber(ref) or 0)
-	return math.max(1, math.floor(ref * u.seconds * u.growth ^ (level or 0) + 0.5))
+	return Config.LevelCost(level or 0, u.steps, ref)
 end
 
 -- Prix du prestige n° (prestiges + 1) : le joueur doit avoir cette somme et la paie (décision de l'auteur 2026-12-01)
