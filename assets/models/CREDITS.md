@@ -9,7 +9,7 @@ Roblox : `assets/blender/import_glb.py`. Les licences CC-BY demandent de citer l
 | r1_manette — Pixel Controller | 8BitDo Gamepad | c4m5ron | CC-BY-4.0 |
 | r1_joystick — Arcade Joystick | 8BitDo Arcade Controller | c4m5ron | CC-BY-4.0 |
 | r1_poche — Pocket Console | (PSX) - Gameboy | Kasugay | Sketchfab Standard |
-| r1_bois — Woodgrain Console | Atari 2600 | dark_igorek | CC-BY-4.0 (lot 4) |
+| r1_bois — TATARI 2026 | Atari 2600 | dark_igorek | CC-BY-4.0 (lot 4) |
 | r1_grise — Gray Disc Console | Play Station | SketchyBot | CC-BY-4.0 |
 | r1_noire — Slim Disc Console | BeamStation 2 | MGR '99 | CC-BY-4.0 |
 | r1_portable — Widescreen Handheld | PS Vita Slim Model PCH-2000 | MadeByYeshe | CC-BY-4.0 |

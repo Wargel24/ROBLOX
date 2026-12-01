@@ -60,7 +60,9 @@ Config.Daily = {
 	cooldownHours = 20,
 	streakHours = 48,
 	rewards = {
-		{ kind = "money", minutes = 10, min = 120, title = "Money" },
+		-- jour 1 : tant que la foreuse 1 n'est pas débloquée, juste ce qu'il manque pour la payer (retour de l'auteur
+		-- 2026-12-01 : le DAYPASS apparaît à la fin du tutoriel avec de quoi s'offrir la première foreuse)
+		{ kind = "money", minutes = 10, min = 120, drill = 1, title = "Money" },
 		{ kind = "crate", crate = "Rare", title = "Rare Crate" },
 		{ kind = "research", amount = 3, title = "+3 Research" },
 		{ kind = "money", minutes = 60, min = 1200, title = "Money" },
@@ -225,7 +227,7 @@ Config.Drills = {
 	interval = { 90, 120, 150, 180 },
 	crate = { Common = "Basic", Rare = "Rare", Epic = "Epic", Legendary = "Legendary" },
 	maxBag = 25,
-	stock = 6, -- caisses empilées devant une foreuse au plus (2 rangées de 3)
+	stock = 6, -- caisses empilées devant une foreuse au plus (2 × 2 au sol, 2 par-dessus, à gauche du pupitre)
 	pickupRadius = 8,
 }
 
@@ -319,7 +321,7 @@ Config.Artifacts = {
 	-- Monde 1 : rétro (doit aller vite) : 5 Common, 2 Rare, 1 Epic
 	{ id = "r1_manette", region = 1, rarity = "Common", name = "INT ENDO Controller", size = 0.15, emoji = "🎮" },
 	{ id = "r1_pad", region = 1, rarity = "Common", name = "Patatstion Controller", size = 0.15, emoji = "🎮" },
-	{ id = "r1_bois", region = 1, rarity = "Common", name = "Woodgrain Console", size = 0.36, emoji = "🕹️" },
+	{ id = "r1_bois", region = 1, rarity = "Common", name = "TATARI 2026", size = 0.36, emoji = "🕹️" },
 	{ id = "r1_joystick", region = 1, rarity = "Common", name = "Arcade Joystick", size = 0.3, emoji = "🕹️" },
 	{ id = "r1_grise", region = 1, rarity = "Common", name = "Patatstion", size = 0.27, emoji = "💿" },
 	{ id = "r1_mouvement", region = 1, rarity = "Rare", name = "INT ENDO Motion Console", size = 0.22, emoji = "🎮" },

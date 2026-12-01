@@ -27,8 +27,11 @@ local DIRT_COLOR = Color3.fromRGB(110, 78, 48)
 local DRILL_HEIGHT = 11 -- studs, de la pointe au haut du manche
 local HOUSING_Y = 13 -- bas du carter du moteur, au-dessus du sol de l'emplacement
 local TIP_DEPTH = 1.2 -- la pointe s'enfonce dans le trou
-local PILE_Z = -5 -- pile de caisses devant la foreuse (côté musée), entre le trou et le pupitre
+-- Pile de caisses à gauche du pupitre vu depuis le musée (= +X du terrain ; retour de l'auteur 2026-12-01) :
+-- 2 × 2 au sol, 2 par-dessus. PILE_X, PILE_Z = centre de la pile (repère de l'emplacement).
+local PILE_X, PILE_Z = 6.6, -8.5
 local PILE_CRATE = 2.1 -- taille d'une caisse de la pile (studs)
+local PILE_SPOTS = { { -1, -1, 0 }, { 1, -1, 0 }, { -1, 1, 0 }, { 1, 1, 0 }, { -1, -1, 1 }, { 1, -1, 1 } } -- x, z, étage
 
 function Drill.Init(services)
 	S = services
@@ -277,11 +280,12 @@ local function renderPile(slot, rig, crates)
 		if n > Config.Drills.stock then
 			break
 		end
-		local col, row = (n - 1) % 3, (n - 1) // 3
-		local box = Visuals.box(b.k, b.r)
+		local spot = PILE_SPOTS[(n - 1) % #PILE_SPOTS + 1]
+		local box = Visuals.box(b.k, b.r, { cube = true })
 		local h = box:GetAttribute("Height") or 3
 		box:ScaleTo(box:GetScale() * PILE_CRATE / math.max(h, 0.01))
-		box:PivotTo(top * CFrame.new((col - 1) * 2.5, row * PILE_CRATE, PILE_Z) * CFrame.Angles(0, math.rad((n * 37) % 20 - 10), 0))
+		box:PivotTo(top * CFrame.new(PILE_X + spot[1] * 1.15, spot[3] * PILE_CRATE, PILE_Z + spot[2] * 1.15)
+			* CFrame.Angles(0, math.rad((n * 37) % 16 - 8), 0))
 		box.Parent = pile
 	end
 	pile.Parent = rig
@@ -333,7 +337,7 @@ local function renderSlot(slot, data)
 	local stored = d and d.crates or {}
 	local full = #stored >= Config.Drills.stock
 	renderPile(slot, rig, stored)
-	timer.Enabled = crate ~= nil
+	timer.Enabled = crate ~= nil and crate ~= false -- (verrouillée : rarity = false, pas de minuteur)
 	if crate then
 		-- pile pleine : « FULL » + caisse ➡️ (le joueur vient la ramasser)
 		timer.Time.Text = full and "FULL" or fmtTime(d.at - os.time())
@@ -446,7 +450,7 @@ function Drill.Pickup(player, data, plot)
 		local i = slot:GetAttribute("DrillIndex")
 		local d = i and data.drills[tostring(i)]
 		if d and d.crates and #d.crates > 0 then
-			local spot = (slot.CFrame * CFrame.new(0, 0, PILE_Z)).Position
+			local spot = (slot.CFrame * CFrame.new(PILE_X, 0, PILE_Z)).Position
 			local off = root.Position - spot
 			if Vector3.new(off.X, 0, off.Z).Magnitude <= Config.Drills.pickupRadius and math.abs(off.Y) < 12 then
 				while #d.crates > 0 and #data.boxes < Config.Drills.maxBag do

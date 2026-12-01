@@ -557,6 +557,9 @@ end
 
 local pulses = {}
 function UIKit.pulse(obj, on)
+	if on and obj:GetAttribute("Revealing") then
+		on = false -- (bouton en train d'apparaître : il battra une fois à sa place)
+	end
 	if on and pulses[obj] then
 		return
 	end

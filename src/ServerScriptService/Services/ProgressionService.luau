@@ -351,6 +351,7 @@ function Progression.BuildState(player, data)
 		plotIndex = plot and plot:GetAttribute("PlotIndex") or 0,
 		nextWorkerCost = Config.WorkerCost(data.workers, Progression.BestRegion(data)),
 		upgrades = data.upgrades,
+		drills = data.drills, -- ["1".."4"] = { rank, at, crates } (le tracé mène à la 1re foreuse quand on peut la payer)
 		sellPrices = sellPrices,
 		crateShop = crateShop,
 		runEarned = data.runEarned or 0,
@@ -393,7 +394,11 @@ function Progression.DailyStatus(data)
 end
 
 -- Argent d'une récompense « money » : `minutes` de revenus du musée (sans le boost), au moins `min`
+-- (`drill` = n : tant que la foreuse n n'est pas débloquée, juste ce qu'il manque pour la payer)
 function Progression.DailyMoney(data, reward)
+	if reward.drill and not data.drills[tostring(reward.drill)] then
+		return math.max(reward.min or 0, math.ceil(Config.DrillCost(reward.drill, 0) - data.money))
+	end
 	return math.max(reward.min or 0, math.floor(Progression.IncomePerSecond(data) * 60 * (reward.minutes or 0)))
 end
 

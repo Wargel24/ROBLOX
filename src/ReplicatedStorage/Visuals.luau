@@ -89,7 +89,8 @@ function Visuals.setRate(model, perSecond)
 	end
 end
 
--- Socle sous un objet posé : cube à la couleur de la rareté ; dès Config.Pedestal.glowFromRank, un liseré lumineux en haut
+-- Socle sous un objet posé : cube à la couleur de la rareté ; dès Config.Pedestal.glowFromRank, un liseré lumineux en haut.
+-- Plein (retour de l'auteur 2026-12-01) : personne ne le traverse ; les visiteurs le contournent (MuseumService).
 local function pedestal(m, rar)
 	local P = Config.Pedestal
 	local cube = part({
@@ -97,6 +98,7 @@ local function pedestal(m, rar)
 		Size = Vector3.new(P.size, P.height, P.size),
 		CFrame = CFrame.new(0, P.height / 2, 0),
 		Color = rar.color,
+		CanCollide = true,
 	})
 	Visuals.studs(cube, { Enum.NormalId.Top }, false)
 	cube.Parent = m
@@ -192,7 +194,23 @@ function Visuals.item(id, level, opts)
 	return m
 end
 
-local BOX_SIZE = { Basic = 3, Rare = 3.4, Epic = 3.8, Legendary = 4.3 }
+-- Taille des caisses (retour de l'auteur 2026-12-01) : la même empreinte que dans la fouille (Config.Boxes w × h
+-- cases : Rare = 2 × la Basic, Epic 2 × 2, Legendary 3 × 2), une case = BOX_CELL studs ; un peu plus haute à
+-- chaque rareté. Les 15 emplacements du dépôt sont espacés de 12 × 8 studs : la Legendary (11,4 × 7,6) y tient.
+local BOX_CELL = 3.8
+local BOX_TALL = { 1, 1.15, 1.3, 1.45 } -- hauteur (× BOX_CELL) selon le rang de la rareté
+
+-- Étire une pièce dans le repère du modèle (sx, sy, sz) ; exact pour les pièces tournées de quarts de tour
+local function stretchPart(p, frame, sx, sy, sz)
+	local rel = frame:PointToObjectSpace(p.Position)
+	local rot = frame.Rotation:Inverse() * p.CFrame.Rotation
+	local function f(axis)
+		local a = rot:VectorToWorldSpace(axis)
+		return math.abs(a.X) * sx + math.abs(a.Y) * sy + math.abs(a.Z) * sz
+	end
+	p.Size = Vector3.new(p.Size.X * f(Vector3.xAxis), p.Size.Y * f(Vector3.yAxis), p.Size.Z * f(Vector3.zAxis))
+	return Vector3.new(rel.X * sx, rel.Y * sy, rel.Z * sz), rot
+end
 
 -- Numéro du monde d'origine en noir sur les 4 côtés et le dessus d'une caisse
 local function worldNumber(part, region)
@@ -220,26 +238,30 @@ end
 -- Box déposée à l'arrière du musée : la caisse 3D (ItemModels.box_crate) teintée de la couleur de sa rareté,
 -- avec le numéro de son monde d'origine. Sans le modèle : caisse en blocs avec ruban blanc.
 -- Visuals.box("Basic", 2) ou Visuals.box("Basic:2") (clé de la barre d'objets).
-function Visuals.box(kind, region)
+-- opts.cube : cube d'une case, quelle que soit la rareté (pile devant les foreuses).
+function Visuals.box(kind, region, opts)
 	if region == nil then
 		kind, region = Config.ParseBoxKey(kind)
 	end
 	local def = Config.Boxes[kind]
 	local rar = Config.Rarity[def.rarity]
-	local s = BOX_SIZE[kind] or 3
+	local cube = opts and opts.cube
+	local w = BOX_CELL * (cube and 1 or def.w or 1)
+	local d = BOX_CELL * (cube and 1 or def.h or 1)
+	local s = BOX_CELL * (cube and 1 or BOX_TALL[rar.rank] or 1)
 	local m = Instance.new("Model")
 	m.Name = "Box"
 	local models = script.Parent:FindFirstChild("ItemModels")
 	local crate = models and models:FindFirstChild("box_crate")
 	if crate then
 		local obj = crate:Clone()
-		local _, size = obj:GetBoundingBox()
-		obj:ScaleTo(obj:GetScale() * s / math.max(size.X, size.Y, size.Z))
-		local cf, size2 = obj:GetBoundingBox()
-		obj:PivotTo(obj:GetPivot() + (Vector3.new(0, size2.Y / 2, 0) - cf.Position))
+		local frame, size = obj:GetBoundingBox()
 		local body
 		for _, p in obj:GetDescendants() do
 			if p:IsA("BasePart") then
+				-- étirée à w × s × d, posée au sol, centrée sur l'origine
+				local rel, rot = stretchPart(p, frame, w / size.X, s / size.Y, d / size.Z)
+				p.CFrame = CFrame.new(0, s / 2, 0) * CFrame.new(rel) * rot
 				p.Anchored = true
 				p.CanCollide = false
 				p.CanTouch = false
@@ -255,17 +277,19 @@ function Visuals.box(kind, region)
 		m.PrimaryPart = body
 		body.PivotOffset = body.CFrame:Inverse() -- pivot = centre du bas de la caisse
 		worldNumber(body, region)
-		m:SetAttribute("Height", size2.Y)
+		m:SetAttribute("Height", s)
 		m:SetAttribute("Region", region)
 		return m
 	end
-	local body = part({ Name = "Body", Size = Vector3.new(s, s, s), CFrame = CFrame.new(0, s / 2, 0), Color = rar.color })
+	local body = part({ Name = "Body", Size = Vector3.new(w, s, d), CFrame = CFrame.new(0, s / 2, 0), Color = rar.color })
 	Visuals.studs(body, { Enum.NormalId.Top }, false)
 	body.Parent = m
 	local ribbon = Color3.new(1, 1, 1)
-	part({ Name = "RibbonX", Size = Vector3.new(s + 0.1, s + 0.1, s * 0.18), CFrame = CFrame.new(0, s / 2, 0), Color = ribbon, Parent = m })
-	part({ Name = "RibbonZ", Size = Vector3.new(s * 0.18, s + 0.1, s + 0.1), CFrame = CFrame.new(0, s / 2, 0), Color = ribbon, Parent = m })
-	part({ Name = "Lid", Size = Vector3.new(s + 0.3, s * 0.2, s + 0.3), CFrame = CFrame.new(0, s * 0.9, 0), Color = rar.color:Lerp(Color3.new(0, 0, 0), 0.25), Parent = m })
+	part({ Name = "RibbonX", Size = Vector3.new(w + 0.1, s + 0.1, BOX_CELL * 0.18), CFrame = CFrame.new(0, s / 2, 0), Color = ribbon, Parent = m })
+	part({ Name = "RibbonZ", Size = Vector3.new(BOX_CELL * 0.18, s + 0.1, d + 0.1), CFrame = CFrame.new(0, s / 2, 0), Color = ribbon, Parent = m })
+	part({ Name = "Lid", Size = Vector3.new(w + 0.3, s * 0.2, d + 0.3), CFrame = CFrame.new(0, s * 0.9, 0), Color = rar.color:Lerp(Color3.new(0, 0, 0), 0.25), Parent = m })
+	worldNumber(body, region)
+	m:SetAttribute("Region", region)
 	m.PrimaryPart = body
 	m.WorldPivot = CFrame.new()
 	m:SetAttribute("Height", s)

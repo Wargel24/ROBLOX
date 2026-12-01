@@ -344,22 +344,33 @@ local function renderDeposits(plot, data)
 			cd.Name = "BoxClick"
 			cd.MaxActivationDistance = 400
 			cd.Parent = m -- couvercle et ruban recouvrent la caisse : le clic vaut pour tout le modèle
+			-- Au-dessus : nom de la caisse et rareté (à sa couleur), puis le minuteur
+			local def = Config.Boxes[d.k]
+			local rar = Config.Rarity[def.rarity]
 			local bb = Instance.new("BillboardGui")
 			bb.Name = "Timer"
-			bb.Size = UDim2.new(5, 0, 1.8, 0)
-			bb.StudsOffset = Vector3.new(0, m:GetAttribute("Height") / 2 + 1.6, 0)
+			bb.Size = UDim2.new(6, 0, 3.6, 0)
+			bb.StudsOffset = Vector3.new(0, m:GetAttribute("Height") / 2 + 2.4, 0)
 			bb.LightInfluence = 0
 			bb.MaxDistance = 120
 			bb.Parent = body
-			local t = Instance.new("TextLabel")
-			t.Name = "Text"
-			t.Size = UDim2.fromScale(1, 1)
-			t.BackgroundTransparency = 1
-			t.Font = Enum.Font.FredokaOne
-			t.TextScaled = true
-			t.TextStrokeTransparency = 0
+			local function line(name, y, h, text, color)
+				local t = Instance.new("TextLabel")
+				t.Name = name
+				t.Position = UDim2.fromScale(0, y)
+				t.Size = UDim2.fromScale(1, h)
+				t.BackgroundTransparency = 1
+				t.Font = Enum.Font.FredokaOne
+				t.TextScaled = true
+				t.TextStrokeTransparency = 0
+				t.Text, t.TextColor3 = text, color
+				t.Parent = bb
+				return t
+			end
+			line("CrateName", 0, 0.3, def.name, rar.color)
+			line("Rarity", 0.3, 0.2, string.upper(rar.name), rar.color:Lerp(Color3.new(1, 1, 1), 0.45))
+			local t = line("Text", 0.5, 0.5, "", Color3.new(1, 1, 1))
 			t.Text, t.TextColor3 = depositText(d)
-			t.Parent = bb
 			m.Parent = folder
 		end
 	end
@@ -617,6 +628,124 @@ local function walkTo(body, pos, speed)
 	tweenTo(body, CFrame.lookAt(pos, pos + dir.Unit), dist / speed)
 end
 
+-- CHEMIN DES VISITEURS : les socles sont pleins, les visiteurs ne passent que par les cases libres de la grille
+-- de pose (Config.Place.grid, repère local du sol) ; en ligne droite dès qu'aucun socle ne gêne.
+local GRID = Config.Place.grid
+local CLEAR = Config.Pedestal.size / 2 + 0.5 -- demi-côté d'un socle + demi-largeur d'un visiteur
+
+local function cellKey(x, z)
+	return x .. ":" .. z
+end
+
+-- Cases bloquées du rez-de-chaussée : les objets posés
+local function blockedCells(data)
+	local occ = {}
+	for _, p in data.placed do
+		if p.f == 0 then
+			occ[cellKey(p.x, p.z)] = true
+		end
+	end
+	return occ
+end
+
+-- Case libre : dans la salle, sans objet, hors de l'ascenseur
+local function cellFree(occ, x, z)
+	local E = Config.Elevator
+	return math.abs(x) <= Config.Place.halfW and math.abs(z) <= Config.Place.halfD and not occ[cellKey(x, z)]
+		and not (math.abs(x - E.x) <= E.size / 2 + 1 and math.abs(z - E.z) <= E.size / 2 + 1)
+end
+
+-- Vrai si le point (x, z) touche un socle
+local function hitsPedestal(occ, x, z)
+	local gx, gz = math.floor(x / GRID) * GRID, math.floor(z / GRID) * GRID
+	for _, cx in { gx, gx + GRID } do
+		for _, cz in { gz, gz + GRID } do
+			if occ[cellKey(cx, cz)] and math.abs(x - cx) < CLEAR and math.abs(z - cz) < CLEAR then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function lineClear(occ, a, b)
+	local steps = math.max(1, math.ceil((b - a).Magnitude / 0.5))
+	for i = 1, steps - 1 do
+		local p = a:Lerp(b, i / steps)
+		if hitsPedestal(occ, p.X, p.Y) then
+			return false
+		end
+	end
+	return true
+end
+
+-- Chemin (liste de Vector2 x, z) de la case `from` à la case `to`, ou nil
+local function findPath(occ, from, to)
+	local startKey, goalKey = cellKey(from.X, from.Y), cellKey(to.X, to.Y)
+	local prev, queue, head = { [startKey] = false }, { from }, 1
+	while head <= #queue do
+		local c = queue[head]
+		head += 1
+		if cellKey(c.X, c.Y) == goalKey then
+			break
+		end
+		for dx = -1, 1 do
+			for dz = -1, 1 do
+				if dx ~= 0 or dz ~= 0 then
+					local n = c + Vector2.new(dx * GRID, dz * GRID)
+					local k = cellKey(n.X, n.Y)
+					-- en diagonale seulement si les deux cases d'à côté sont libres (sinon on frôle un socle)
+					if prev[k] == nil and cellFree(occ, n.X, n.Y)
+						and (dx == 0 or dz == 0 or (cellFree(occ, c.X + dx * GRID, c.Y) and cellFree(occ, c.X, c.Y + dz * GRID))) then
+						prev[k] = c
+						table.insert(queue, n)
+					end
+				end
+			end
+		end
+	end
+	if prev[goalKey] == nil then
+		return nil
+	end
+	local cells, c = {}, to
+	while c do
+		table.insert(cells, 1, c)
+		c = prev[cellKey(c.X, c.Y)]
+	end
+	-- lissage : on saute les cases intermédiaires tant que la ligne droite est libre
+	local path, i = { cells[1] }, 1
+	while i < #cells do
+		local j = #cells
+		while j > i + 1 and not lineClear(occ, cells[i], cells[j]) do
+			j -= 1
+		end
+		table.insert(path, cells[j])
+		i = j
+	end
+	return path
+end
+
+local function snap(v)
+	return Vector2.new(math.floor(v.X / GRID + 0.5) * GRID, math.floor(v.Y / GRID + 0.5) * GRID)
+end
+
+-- Case libre et atteignable d'où regarder l'objet : devant lui d'abord, sinon sur un côté, sinon derrière
+local function standCell(occ, from, p)
+	local a = (p.r or 0) * math.pi / 2
+	local front = Vector2.new(-math.sin(a), -math.cos(a))
+	local side = Vector2.new(front.Y, -front.X)
+	for _, dir in { front, side, -side, -front } do
+		local c = snap(Vector2.new(p.x, p.z) + dir * GRID)
+		if cellFree(occ, c.X, c.Y) then
+			local path = findPath(occ, from, c)
+			if path then
+				return c, path
+			end
+		end
+	end
+	return nil
+end
+
 local function setWish(visitor, id)
 	visitor:SetAttribute("Wish", id)
 	local old = visitor.Body:FindFirstChild("WishGui")
@@ -626,31 +755,44 @@ local function setWish(visitor, id)
 	if not id then
 		return
 	end
+	-- Bulle : l'objet voulu, et une petite bulle « ? » à moitié dessus (il le cherche). Le client la rend
+	-- cliquable (une copie dans PlayerGui) : cliquer la bulle ou le visiteur, c'est pareil.
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "WishGui"
-	bb.Size = UDim2.new(2.6, 0, 2.6, 0)
-	bb.StudsOffset = Vector3.new(0, 2.8, 0)
+	bb.Size = UDim2.new(3.3, 0, 3.3, 0)
+	bb.StudsOffset = Vector3.new(0, 3.1, 0)
 	bb.LightInfluence = 0
 	bb.AlwaysOnTop = true
 	bb.MaxDistance = 160
-	local bg = Instance.new("Frame")
-	bg.Size = UDim2.fromScale(1, 1)
-	bg.BackgroundColor3 = Color3.new(1, 1, 1)
-	bg.Parent = bb
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0.5, 0)
-	c.Parent = bg
-	local st = Instance.new("UIStroke")
-	st.Color = Color3.fromRGB(255, 190, 40)
-	st.Thickness = 3
-	st.Parent = bg
-	local t = Instance.new("TextLabel")
-	t.Size = UDim2.fromScale(0.8, 0.8)
-	t.Position = UDim2.fromScale(0.1, 0.1)
-	t.BackgroundTransparency = 1
-	t.TextScaled = true
-	t.Text = Config.ArtifactsById[id].emoji
-	t.Parent = bg
+	local function bubble(name, pos, size, text, z)
+		local bg = Instance.new("Frame")
+		bg.Name = name
+		bg.Position = pos
+		bg.Size = size
+		bg.BackgroundColor3 = Color3.new(1, 1, 1)
+		bg.ZIndex = z
+		bg.Parent = bb
+		local c = Instance.new("UICorner")
+		c.CornerRadius = UDim.new(0.5, 0)
+		c.Parent = bg
+		local st = Instance.new("UIStroke")
+		st.Color = Color3.fromRGB(255, 190, 40)
+		st.Thickness = 3
+		st.Parent = bg
+		local t = Instance.new("TextLabel")
+		t.Size = UDim2.fromScale(0.8, 0.8)
+		t.Position = UDim2.fromScale(0.1, 0.1)
+		t.BackgroundTransparency = 1
+		t.TextScaled = true
+		t.Font = Enum.Font.FredokaOne
+		t.TextColor3 = Color3.fromRGB(255, 150, 0)
+		t.Text = text
+		t.ZIndex = z
+		t.Parent = bg
+		return bg
+	end
+	bubble("Item", UDim2.fromScale(0, 0.22), UDim2.fromScale(0.78, 0.78), Config.ArtifactsById[id].emoji, 1)
+	bubble("Ask", UDim2.fromScale(0.58, 0), UDim2.fromScale(0.42, 0.42), "?", 2)
 	bb.Parent = visitor.Body
 end
 
@@ -704,19 +846,38 @@ local function spawnVisitor(player, plot)
 		tweenTo(v.Body, CFrame.new(center) * CFrame.Angles(0, facing, 0), 0.9, Enum.EasingStyle.Bounce)
 		local y = top.Position.Y + BODY_HALF
 		local speed = Config.Museum.visitorSpeed
+		local hatch = Vector2.new(HATCH_X, HATCH_Z)
+		local here = hatch
+		-- suit un chemin de cases (repère local du sol), un peu au hasard au milieu du trajet
+		local function walkPath(path)
+			for n = 2, #path do
+				if not v.Parent then
+					return
+				end
+				local c = path[n]
+				local jitter = n == #path and Vector2.zero or Vector2.new(rng:NextNumber(-0.5, 0.5), rng:NextNumber(-0.5, 0.5))
+				local pos = Museum.FloorCFrame(plot, 0, c.X + jitter.X, c.Y + jitter.Y).Position
+				walkTo(v.Body, Vector3.new(pos.X, y, pos.Z), speed)
+			end
+		end
 		for k, uid in ground do
 			if not v.Parent or playerPlot[player] ~= plot then
 				break
 			end
 			local items = plot:FindFirstChild("Items")
 			local item = items and items:FindFirstChild(uid)
-			if k <= 4 and item then
-				local front = item:GetPivot() * CFrame.new(rng:NextNumber(-0.6, 0.6), 0, -3)
-				local stand = Vector3.new(front.Position.X, y, front.Position.Z)
-				walkTo(v.Body, stand, speed)
+			local placed = data.placed[uid]
+			local cell, path
+			if k <= 4 and item and placed then
+				cell, path = standCell(blockedCells(data), here, placed)
+			end
+			if cell then
+				walkPath(path)
+				here = cell
 				if not v.Parent then
 					break
 				end
+				local stand = v.Body.Position
 				local look = item:GetPivot().Position
 				v.Body.CFrame = CFrame.lookAt(stand, Vector3.new(look.X, y, look.Z))
 				task.wait(0.9)
@@ -730,7 +891,12 @@ local function spawnVisitor(player, plot)
 			end
 		end
 		if v.Parent then
-			walkTo(v.Body, Vector3.new(center.X, y, center.Z), speed)
+			local back = findPath(blockedCells(data), here, hatch)
+			if back then
+				walkPath(back)
+			else
+				walkTo(v.Body, Vector3.new(center.X, y, center.Z), speed)
+			end
 		end
 		if v.Parent then
 			-- Il repart en sautant jusqu'au plafond
