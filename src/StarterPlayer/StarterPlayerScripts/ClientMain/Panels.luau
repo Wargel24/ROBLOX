@@ -1759,14 +1759,20 @@ local function renderStore(C, content)
 			BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(col * w + 0.008, row * h + 0.01), Size = UDim2.fromScale(w - 0.016, h - 0.02), Parent = content,
 		})
 		UIKit.corner(card, 0.1)
+		local glow
 		if item.id == "openCrates" then
 			UIKit.gradient(card, Color3.fromRGB(200, 120, 255), Color3.fromRGB(120, 50, 220))
+			glow = Color3.fromRGB(215, 150, 255)
 		elseif product then
 			UIKit.gradient(card, Color3.fromRGB(110, 235, 130), Color3.fromRGB(20, 170, 110))
+			glow = Color3.fromRGB(150, 255, 170)
 		else
 			UIKit.gradient(card, Color3.fromRGB(255, 215, 40), Color3.fromRGB(255, 145, 0))
+			glow = Color3.fromRGB(255, 225, 90)
 		end
-		UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(4), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = card })
+		-- Lumières (demande de l'auteur 2026-12-02) : halo, liseré clair, rayons, éclat, étincelles (UIKit.cardLights)
+		UIKit.doubleStroke(card, UIKit.Theme.outline, glow:Lerp(Color3.new(1, 1, 1), 0.55), 4, 2.5)
+		UIKit.cardLights(card, { glow = glow, corner = 0.1, icon = { 0.5, 0.18, 0.72 }, order = i, sparkles = item.id == "openCrates" and 5 or 3 })
 		label(C, { Text = item.emoji, Position = UDim2.fromScale(0.25, 0.03), Size = UDim2.fromScale(0.5, 0.3), Parent = card })
 		label(C, { Text = item.name, Outline = true, OutlinePx = 3, TextColor3 = Color3.new(1, 1, 1), Max = 30, Position = UDim2.fromScale(0.05, 0.34), Size = UDim2.fromScale(0.9, 0.14), Parent = card })
 		smallLabel(C, { Text = item.desc, TextWrapped = true, Outline = true, TextColor3 = Color3.new(1, 1, 1), Max = 18, Position = UDim2.fromScale(0.06, 0.49), Size = UDim2.fromScale(0.88, 0.26), Parent = card })

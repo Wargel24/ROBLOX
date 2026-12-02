@@ -219,6 +219,122 @@ UIKit.streaks = function(parent, kind, transparency)
 	return streaks(parent, kind == "header" and HEADER_STREAKS or BUTTON_STREAKS, transparency)
 end
 
+-- LUMIÈRES DES CARTES DE BOUTIQUE (demande de l'auteur 2026-12-02 : « effets de lumière autour des cases et à
+-- l'intérieur ») : halo coloré qui respire autour de la carte ; dedans, sous les textes : lumière en haut, ombre
+-- en bas, reflets diagonaux du pack, rayons qui tournent et lueur ronde derrière l'icône, éclat qui traverse la
+-- carte de temps en temps (en vague d'une carte à l'autre : opts.order), étincelles autour de l'icône.
+-- L'intérieur est un CanvasGroup aux coins de la carte : rien ne dépasse, même tourné.
+-- opts : glow (couleur du halo), corner (arrondi de la carte), icon = { x, y, taille } (centre des rayons, taille
+-- en hauteur de carte), order (rang de la carte), sparkles (nombre d'étincelles).
+local function nsk(t, v)
+	return NumberSequenceKeypoint.new(t, v)
+end
+function UIKit.cardLights(card, opts)
+	opts = opts or {}
+	local white = Color3.new(1, 1, 1)
+	local glow = opts.glow or white
+	local tweens = {}
+	local function loop(obj, info, goal)
+		local t = TweenService:Create(obj, info, goal)
+		t:Play()
+		table.insert(tweens, t)
+	end
+	card.Destroying:Connect(function()
+		for _, t in tweens do
+			t:Cancel()
+		end
+	end)
+	-- Halo autour : deux traits larges et transparents hors du bord, qui respirent
+	for i, w in { 7, 15 } do
+		local s = UIKit.new("UIStroke", {
+			Name = "Glow" .. i, Color = glow, Thickness = UIKit.px(w), Transparency = 0.2 + i * 0.22,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border, LineJoinMode = Enum.LineJoinMode.Round, Parent = card,
+		})
+		pcall(function()
+			s.BorderStrokePosition = Enum.BorderStrokePosition.Outer
+			s.ZIndex = -1
+		end)
+		loop(s, TweenInfo.new(1.3, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Transparency = math.min(0.95, s.Transparency + 0.25) })
+	end
+
+	local fx = UIKit.new("CanvasGroup", { Name = "Lights", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 0, Parent = card })
+	UIKit.corner(fx, opts.corner or 0.1)
+	-- Lumière en haut, ombre en bas
+	local top = UIKit.new("Frame", { BackgroundColor3 = white, BorderSizePixel = 0, Size = UDim2.fromScale(1, 0.55), ZIndex = 0, Parent = fx })
+	UIKit.new("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ nsk(0, 0.7), nsk(1, 1) }), Parent = top })
+	local low = UIKit.new("Frame", {
+		BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, Position = UDim2.fromScale(0, 0.62), Size = UDim2.fromScale(1, 0.38), ZIndex = 0, Parent = fx,
+	})
+	UIKit.new("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ nsk(0, 1), nsk(1, 0.78) }), Parent = low })
+	streaks(fx, BUTTON_STREAKS, 0.8)
+	-- Rayons + lueur ronde derrière l'icône
+	local icon = opts.icon or { 0.5, 0.18, 0.75 }
+	local hub = UIKit.new("Frame", {
+		Name = "Rays", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(icon[1], icon[2]),
+		Size = UDim2.fromScale(icon[3], icon[3]), SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = 0, Parent = fx,
+	})
+	local rayFade = NumberSequence.new({ nsk(0, 1), nsk(0.1, 0.85), nsk(0.5, 0.2), nsk(0.9, 0.85), nsk(1, 1) })
+	for k = 0, 5 do
+		local ray = UIKit.new("Frame", {
+			BackgroundColor3 = white, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(0.14, 1), Rotation = k * 30, ZIndex = 0, Parent = hub,
+		})
+		UIKit.new("UIGradient", { Rotation = 90, Transparency = rayFade, Parent = ray })
+		-- 6 traits à 30° : après 30° de rotation on retombe sur la même image (boucle sans à-coup)
+		loop(ray, TweenInfo.new(5, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), { Rotation = k * 30 + 30 })
+	end
+	for _, s in { 0.62, 0.44, 0.28 } do
+		local c = UIKit.new("Frame", {
+			BackgroundColor3 = white, BackgroundTransparency = 0.72, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(s, s), ZIndex = 0, Parent = hub,
+		})
+		UIKit.corner(c, 0.5)
+	end
+	loop(UIKit.getScale(hub), TweenInfo.new(1.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.12 })
+	-- Éclat qui traverse la carte
+	local sweep = UIKit.new("Frame", {
+		BackgroundColor3 = white, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(-0.4, 0.5),
+		Size = UDim2.fromScale(0.28, 1.8), Rotation = 22, ZIndex = 0, Parent = fx,
+	})
+	UIKit.new("UIGradient", { Transparency = NumberSequence.new({ nsk(0, 1), nsk(0.5, 0.4), nsk(1, 1) }), Parent = sweep })
+	task.spawn(function()
+		task.wait(0.6 + (opts.order or 0) * 0.12)
+		while sweep.Parent do
+			sweep.Position = UDim2.fromScale(-0.4, 0.5)
+			TweenService:Create(sweep, TweenInfo.new(0.85, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), { Position = UDim2.fromScale(1.4, 0.5) }):Play()
+			task.wait(4)
+		end
+	end)
+	-- Étincelles autour de l'icône (au-dessus d'elle, jamais sur les textes)
+	for _ = 1, opts.sparkles or 3 do
+		local sp = UIKit.new("Frame", {
+			Name = "Sparkle", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromScale(0.12, 0.12),
+			SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = 2, Parent = card,
+		})
+		for _, size in { UDim2.fromScale(1, 0.2), UDim2.fromScale(0.2, 1) } do
+			local bar = UIKit.new("Frame", {
+				BackgroundColor3 = Color3.fromRGB(255, 252, 215), BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5), Size = size, ZIndex = 2, Parent = sp,
+			})
+			UIKit.corner(bar, 0.5)
+		end
+		local sc = UIKit.getScale(sp)
+		sc.Scale = 0
+		task.spawn(function()
+			task.wait(math.random() * 2.5)
+			while sp.Parent do
+				sp.Position = UDim2.fromScale(0.14 + math.random() * 0.72, 0.05 + math.random() * 0.25)
+				sp.Rotation = math.random(0, 1) * 45
+				TweenService:Create(sc, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+				task.wait(0.35)
+				TweenService:Create(sc, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0 }):Play()
+				task.wait(0.4 + 0.8 + math.random() * 1.8)
+			end
+		end)
+	end
+	return fx
+end
+
 -- Bouton façon pack : face en dégradé pleine hauteur, ombre en bas, reflets, double contour ; à l'appui il
 -- rétrécit un peu. Mêmes noms d'enfants que le bouton jouet (Face) pour recolor / fade.
 local function cartoonBody(b, color, round, strokePx)
