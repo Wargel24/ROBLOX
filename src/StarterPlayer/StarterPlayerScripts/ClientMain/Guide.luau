@@ -652,20 +652,35 @@ local function showPopup(n)
 		Name = "Notice", BackgroundColor3 = Color3.fromRGB(22, 24, 34), AnchorPoint = Vector2.new(1, 0),
 		Size = UDim2.fromOffset(w, h), ZIndex = 70, Position = UDim2.new(1, w + 20, 0, y), Parent = C.gui,
 	})
-	UIKit.corner(card, 0.12)
-	UIKit.stroke(card, Color3.fromRGB(10, 10, 16), UIKit.px(3))
+	local head, close, tile
+	local s = h * 0.56
+	if UIKit.CARTOON then
+		-- Style du pack (2026-12-02) : corps sombre à double contour, bandeau à reflets, ✕ rouge, case d'icône en dégradé
+		UIKit.new("UICorner", { CornerRadius = UDim.new(0, UIKit.px(10)), Parent = card })
+		UIKit.doubleStroke(card, Color3.fromRGB(10, 10, 16), Color3.fromRGB(70, 75, 95), 3.5, 2)
+		head = UIKit.new("Frame", { Name = "Head", Size = UDim2.fromScale(1, 0.27), ZIndex = 71, Parent = card })
+		UIKit.band(head, n.color:Lerp(Color3.new(1, 1, 1), 0.15), n.color:Lerp(Color3.new(0, 0, 0), 0.25))
+		close = UIKit.closeButton(head, 73)
+		tile = UIKit.new("Frame", { Name = "Tile", BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.new(0.035, 0, 0.33, 0), Size = UDim2.fromOffset(s, s), ZIndex = 71, Parent = card })
+		UIKit.corner(tile, 0.1)
+		UIKit.gradient(tile, n.color:Lerp(Color3.new(1, 1, 1), 0.2), n.color:Lerp(Color3.new(0, 0, 0), 0.2))
+		UIKit.doubleStroke(tile, Color3.fromRGB(10, 10, 16), n.color:Lerp(Color3.new(1, 1, 1), 0.6), 2.5, 2)
+		UIKit.streaks(tile, "button", 0.6)
+	else
+		UIKit.corner(card, 0.12)
+		UIKit.stroke(card, Color3.fromRGB(10, 10, 16), UIKit.px(3))
+		head = UIKit.new("Frame", { Name = "Head", BackgroundColor3 = n.color, Size = UDim2.fromScale(1, 0.27), ZIndex = 71, Parent = card })
+		UIKit.corner(head, 0.35)
+		close = UIKit.chunky({ Name = "Close", Color = UIKit.Role.danger, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.985, 0.5), Size = UDim2.fromScale(0.86, 0.86), SizeConstraint = Enum.SizeConstraint.RelativeYY, Round = 0.25, StrokePx = 3, Parent = head })
+		close.ZIndex = 73
+		UIKit.text({ Text = "X", Outline = true, Max = 30, Size = UDim2.fromScale(1, 1), ZIndex = 74, Parent = close }) -- (« ✕ » ne s'affiche pas dans la police du jeu)
+		tile = UIKit.new("Frame", { Name = "Tile", BackgroundColor3 = n.color, Position = UDim2.new(0.035, 0, 0.33, 0), Size = UDim2.fromOffset(s, s), ZIndex = 71, Parent = card })
+		UIKit.corner(tile, 0.18)
+	end
 	-- Bandeau du titre, à la couleur de la notification, avec ✕
-	local head = UIKit.new("Frame", { Name = "Head", BackgroundColor3 = n.color, Size = UDim2.fromScale(1, 0.27), ZIndex = 71, Parent = card })
-	UIKit.corner(head, 0.35)
 	UIKit.text({ Text = n.title, Outline = true, OutlinePx = 3.5, Max = 40, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.04, 0.1), Size = UDim2.fromScale(0.76, 0.8), ZIndex = 72, Parent = head })
-	local close = UIKit.chunky({ Name = "Close", Color = UIKit.Role.danger, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.985, 0.5), Size = UDim2.fromScale(0.86, 0.86), SizeConstraint = Enum.SizeConstraint.RelativeYY, Round = 0.25, StrokePx = 3, Parent = head })
-	close.ZIndex = 73
-	UIKit.text({ Text = "X", Outline = true, Max = 30, Size = UDim2.fromScale(1, 1), ZIndex = 74, Parent = close }) -- (« ✕ » ne s'affiche pas dans la police du jeu)
 	UIKit.minTouch(close)
 	-- Icône dans un carré de couleur
-	local s = h * 0.56
-	local tile = UIKit.new("Frame", { Name = "Tile", BackgroundColor3 = n.color, Position = UDim2.new(0.035, 0, 0.33, 0), Size = UDim2.fromOffset(s, s), ZIndex = 71, Parent = card })
-	UIKit.corner(tile, 0.18)
 	if n.icon.img then
 		UIKit.image({ Image = UIKit.icon(n.icon.img) or "", Position = UDim2.fromScale(0.06, 0.06), Size = UDim2.fromScale(0.88, 0.88), ZIndex = 72, Parent = tile })
 	else

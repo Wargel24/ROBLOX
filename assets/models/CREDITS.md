@@ -83,3 +83,9 @@ Non utilisé : `bitcoin.glb` (Karolina Renkiewicz) est en **CC-BY-NC-4.0** (pas 
 | Objet du jeu | Modèle | Auteur | Licence |
 |---|---|---|---|
 | drill — foreuses de l'arrière-boutique | Core Drill \| Gurren Lagann | Robert Campos (https://sketchfab.com/lightningworks) | CC-BY-4.0 |
+
+Interface (pas des modèles Sketchfab) : style des panneaux, bandeaux et boutons repris de l'« Essential Cartoon UI
+Pack » de **Viral Templates** (https://viraltemplates.co), acheté par l'auteur. Licence : usage sur Roblox, revente,
+partage et dépôt public des fichiers .rbxl/.rbxm interdits ; les éléments gardés tels quels restent la propriété
+adaptée de Viral Templates (à citer dans les crédits du jeu). Seuls les ids d'images Roblox du pack sont dans le code
+(`UIKit.CartoonImages`) ; les fichiers du pack restent hors du dépôt (`ROBLOX/Assets Pack/ASSETS DL/Essential-Cartoon-UI/`).

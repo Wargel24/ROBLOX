@@ -1512,3 +1512,20 @@ Restent en emoji (rien d'adapté dans le pack) : 🔬, 🏛️, 👷, 🎮, 🛗
 Tests (Play, FreshSave) : selftest PASS ; HUD (potion, trèfle, parchemin, Store, aimant), menus Upgrades, My Museum,
 Daily Rewards vus à l'écran ; 11 icônes posées, aucune image vide ; console sans erreur du jeu. Non vérifié : fouille,
 notifications du Guide, Index, téléphone.
+
+## 2026-12-02 — Style « cartoon » de l'interface (Essential Cartoon UI Pack)
+
+L'auteur a acheté l'« Essential Cartoon UI Pack » (Viral Templates) et veut ce rendu. Le pack est un mini-framework complet
+(sauvegarde, Daily, boutique Robux, roue, codes, Cmdr : ~180 scripts) : rien de ses scripts n'est importé, ils feraient
+doublon avec les nôtres. Choix de l'auteur : **la forme du pack, nos couleurs** (sable / turquoise / or), vue en essai dans le
+jeu puis gardée.
+
+`UIKit.CARTOON = true` : boutons (`chunky`, `button`, `roleButton`) en dégradé pleine hauteur, moitié basse ombrée, reflets
+diagonaux (images du pack), double contour bleu nuit / clair, coins moins ronds, appui = léger rétrécissement (plus de
+lèvre) ; panneaux : corps sable marbré, bandeau turquoise plus étroit posé à cheval (`UIKit.band`), titre à gauche avec
+ombre décalée, ✕ rouge à courbes de niveau (`UIKit.closeButton`) ; cases (`tile`) à double contour ; cartes de notification
+du `Guide` habillées pareil. Crédit Viral Templates dans `assets/models/CREDITS.md` (licence : citer si des éléments restent
+tels quels, aucun fichier du pack dans le dépôt public).
+
+Vérifié dans Studio : Welcome back, Index, HUD (Store, aimants, barre d'objets, Index, Collection, Run). Non vérifié :
+téléphone, roulette, fouille.

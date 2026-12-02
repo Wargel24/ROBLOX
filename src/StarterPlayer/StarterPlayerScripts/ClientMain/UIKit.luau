@@ -143,8 +143,117 @@ local function lipColor(color)
 	return color:Lerp(Color3.new(0, 0, 0), 0.42)
 end
 
+-- STYLE « CARTOON » (essai 2026-12-02, forme du pack Essential Cartoon UI de Viral Templates, teinte du
+-- jeu) : dégradé + reflets diagonaux, moitié basse ombrée, double contour (sombre dehors, clair dedans),
+-- coins peu arrondis, texture marbre légère. false = boutons jouets et panneaux d'avant.
+-- Images : celles du pack (assets Roblox de Viral Templates, licence = usage en jeu, crédit dans CREDITS.md).
+UIKit.CARTOON = true
+local CARTOON_IMG = {
+	streak = "rbxassetid://95121139594755", -- trait diagonal fin (boutons)
+	streakWide = "rbxassetid://115442709250491",
+	wedge = "rbxassetid://103668051509088", -- coin clair à gauche des boutons
+	glow = "rbxassetid://127979258550460", -- trait flou (bandeaux)
+	glow2 = "rbxassetid://95870012216982",
+	band = "rbxassetid://124634433807134", -- larges bandes claires (bandeaux)
+	band2 = "rbxassetid://118199966814893",
+	band3 = "rbxassetid://85786621103294",
+	headerMarble = "rbxassetid://71040658569420", -- bande marbrée du bandeau
+	bodyMarble = "rbxassetid://85185621444694", -- marbre du corps des panneaux
+	topo = "rbxassetid://101816738554654", -- courbes de niveau (bouton fermer)
+}
+UIKit.CartoonImages = CARTOON_IMG
+local CARTOON_OUTLINE = Color3.fromRGB(12, 36, 50) -- bleu nuit (contour extérieur, comme le pack)
+
+-- Double contour du pack : un trait sombre à l'extérieur, un trait clair à l'intérieur du bord
+function UIKit.doubleStroke(obj, outer, inner, outerPx, innerPx)
+	local o = UIKit.new("UIStroke", {
+		Name = "Outer", Color = outer or CARTOON_OUTLINE, Thickness = UIKit.px(outerPx or 3), ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		LineJoinMode = Enum.LineJoinMode.Round, Parent = obj,
+	})
+	local i = UIKit.new("UIStroke", {
+		Name = "Inner", Color = inner or Color3.fromRGB(235, 240, 245), Thickness = UIKit.px(innerPx or 2), ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		LineJoinMode = Enum.LineJoinMode.Round, Parent = obj,
+	})
+	pcall(function()
+		i.BorderStrokePosition = Enum.BorderStrokePosition.Inner
+		i.ZIndex = 2
+	end)
+	return o, i
+end
+
+-- Ombre sur la moitié basse (le pack assombrit le bas de chaque bouton et bandeau)
+local function lowerShade(parent, from, transparency)
+	local f = UIKit.new("Frame", {
+		Name = "Shade", BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = transparency or 0.9, BorderSizePixel = 0,
+		Position = UDim2.fromScale(0, from or 0.5), Size = UDim2.fromScale(1, 1 - (from or 0.5)), ZIndex = 0, Parent = parent,
+	})
+	return f
+end
+
+-- Reflets diagonaux : { image, x, largeur } posés dans un cadre qui coupe ce qui dépasse
+local BUTTON_STREAKS = {
+	{ "wedge", 0.0, 0.18 }, { "streakWide", 0.05, 0.18 },
+	{ "streak", 0.34, 0.18 }, { "streak", 0.39, 0.18 },
+	{ "streak", 0.7, 0.18 }, { "streak", 0.76, 0.18 }, { "streak", 0.82, 0.18 },
+}
+local HEADER_STREAKS = {
+	{ "glow", 0.05, 0.16, -0.23, 1.42 }, { "glow", 0.21, 0.16, -0.23, 1.42 }, { "glow", 0.4, 0.16, -0.3, 1.42 },
+	{ "glow2", 0.54, 0.16, -0.23, 1.42 }, { "glow2", 0.84, 0.16, 0.45, 1.42 },
+	{ "band", 0.15, 0.25, -0.04, 1.03 }, { "band2", 0.3, 0.16, -0.03, 0.98 }, { "band3", 0.37, 0.13, -0.03, 0.98 },
+	{ "band2", 0.55, 0.16, -0.02, 0.98 }, { "band2", 0.75, 0.16, -0.04, 1.11 },
+}
+local function streaks(parent, list, transparency)
+	local clip = UIKit.new("Frame", {
+		Name = "Gloss", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ClipsDescendants = true, ZIndex = 0, Parent = parent,
+	})
+	for _, s in list do
+		UIKit.new("ImageLabel", {
+			BackgroundTransparency = 1, Image = CARTOON_IMG[s[1]], ImageTransparency = transparency or 0.4, ScaleType = Enum.ScaleType.Stretch,
+			Position = UDim2.fromScale(s[2], s[4] or 0.02), Size = UDim2.fromScale(s[3], s[5] or 0.98), ZIndex = 0, Parent = clip,
+		})
+	end
+	return clip
+end
+UIKit.streaks = function(parent, kind, transparency)
+	return streaks(parent, kind == "header" and HEADER_STREAKS or BUTTON_STREAKS, transparency)
+end
+
+-- Bouton façon pack : face en dégradé pleine hauteur, ombre en bas, reflets, double contour ; à l'appui il
+-- rétrécit un peu. Mêmes noms d'enfants que le bouton jouet (Face) pour recolor / fade.
+local function cartoonBody(b, color, round, strokePx)
+	local top, bottom = faceColors(color)
+	b.BackgroundColor3 = bottom
+	b.BackgroundTransparency = 0
+	local r = (round or 0.25) * 0.45
+	UIKit.corner(b, r)
+	local face = UIKit.new("Frame", {
+		Name = "Face", BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ZIndex = 0, Parent = b,
+	})
+	UIKit.corner(face, r)
+	UIKit.gradient(face, top, bottom)
+	local shade = lowerShade(face, 0.5, 0.88)
+	UIKit.corner(shade, r)
+	streaks(face, BUTTON_STREAKS, 0.55)
+	local stroke = UIKit.doubleStroke(b, CARTOON_OUTLINE, Color3.fromRGB(240, 245, 235), (strokePx or 3) * 0.85, 2)
+	b.MouseButton1Down:Connect(function()
+		UIKit.getScale(b).Scale = 0.94
+	end)
+	local function release()
+		UIKit.getScale(b).Scale = 1
+	end
+	b.MouseButton1Up:Connect(release)
+	b.MouseLeave:Connect(release)
+	b.Activated:Connect(function()
+		UIKit.sound("ui", 1, 0.45)
+	end)
+	return stroke, face
+end
+
 -- Habille un TextButton en bouton jouet. Renvoie le contour et la face.
 local function toyBody(b, color, round, strokePx)
+	if UIKit.CARTOON then
+		return cartoonBody(b, color, round, strokePx)
+	end
 	b.BackgroundColor3 = lipColor(color)
 	b.BackgroundTransparency = 0
 	UIKit.corner(b, round)
@@ -185,8 +294,9 @@ function UIKit.recolor(b, color)
 	local face = b:FindFirstChild("Face")
 	local g = face and face:FindFirstChildOfClass("UIGradient")
 	if g then
-		g.Color = ColorSequence.new(faceColors(color))
-		b.BackgroundColor3 = lipColor(color)
+		local top, bottom = faceColors(color)
+		g.Color = ColorSequence.new(top, bottom)
+		b.BackgroundColor3 = UIKit.CARTOON and bottom or lipColor(color)
 	end
 end
 
@@ -196,6 +306,12 @@ function UIKit.fade(b, transparency)
 	local face = b:FindFirstChild("Face")
 	if face then
 		face.BackgroundTransparency = transparency
+		for _, name in { "Gloss", "Shade" } do -- (reflets et ombre du style cartoon : cachés sur une case vide)
+			local c = face:FindFirstChild(name)
+			if c then
+				c.Visible = transparency < 0.5
+			end
+		end
 	end
 end
 
@@ -611,9 +727,99 @@ function UIKit.roleButton(props)
 	return b, label
 end
 
--- Panneau v2 : corps clair, bandeau titre cyan, bouton fermer rouge carré.
+-- Habille un cadre en bandeau façon pack (titre des panneaux, des notifications) : dégradé top → bottom,
+-- bande marbrée, bas ombré, reflets, double contour, coins peu arrondis
+function UIKit.band(frame, top, bottom)
+	local z = frame.ZIndex
+	frame.BackgroundColor3 = Color3.new(1, 1, 1)
+	frame.BackgroundTransparency = 0
+	UIKit.new("UICorner", { CornerRadius = UDim.new(0, UIKit.px(8)), Parent = frame })
+	UIKit.gradient(frame, top, bottom or top:Lerp(Color3.new(0, 0, 0), 0.3))
+	UIKit.doubleStroke(frame, CARTOON_OUTLINE, top:Lerp(Color3.new(1, 1, 1), 0.75), 3.5, 2)
+	UIKit.new("ImageLabel", {
+		Name = "Marble", BackgroundTransparency = 1, Image = CARTOON_IMG.headerMarble, ImageColor3 = top:Lerp(Color3.new(1, 1, 1), 0.3),
+		ImageTransparency = 0.35, ScaleType = Enum.ScaleType.Stretch, Size = UDim2.fromScale(1, 1), ZIndex = z, Parent = frame,
+	})
+	local shade = lowerShade(frame, 0.42, 0.88)
+	shade.ZIndex = z
+	UIKit.new("UICorner", { CornerRadius = UDim.new(0, UIKit.px(8)), Parent = shade })
+	streaks(frame, HEADER_STREAKS, 0.25).ZIndex = z
+end
+
+-- Bouton fermer façon pack (rouge vif, courbes de niveau, X blanc), carré, à droite d'un bandeau
+function UIKit.closeButton(parent, z)
+	local close = UIKit.chunky({
+		Name = "Close", Color = Color3.fromRGB(255, 20, 70), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -UIKit.px(8), 0.5, 0),
+		Size = UDim2.fromScale(0.78, 0.78), SizeConstraint = Enum.SizeConstraint.RelativeYY, Round = 0.25, StrokePx = 3, Parent = parent,
+	})
+	close.ZIndex = z
+	if UIKit.CARTOON then
+		UIKit.new("ImageLabel", {
+			Name = "Topo", BackgroundTransparency = 1, Image = CARTOON_IMG.topo, ImageTransparency = 0.55, ScaleType = Enum.ScaleType.Stretch,
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1.3, 1.3), ZIndex = 0, Parent = close.Face.Gloss,
+		})
+	end
+	UIKit.new("UISizeConstraint", { MinSize = Vector2.new(44, 44), Parent = close }) -- cible tactile minimale
+	local x = UIKit.text({ Text = "X", Max = 40, TextColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.72, 0.72), ZIndex = z + 1, Parent = close })
+	UIKit.outlineText(x, UIKit.px(3), Color3.fromRGB(60, 0, 20))
+	return close
+end
+
+-- Panneau façon pack : corps sable marbré à double contour, bandeau turquoise posé dessus (bande marbrée,
+-- reflets, bas ombré), titre à gauche avec ombre décalée, bouton fermer rouge à courbes de niveau.
+local function cartoonPanel(props)
+	local T = UIKit.Theme
+	local root = UIKit.new("Frame", {
+		Name = props.Name or "Panel", BackgroundTransparency = 1, AnchorPoint = props.AnchorPoint or Vector2.new(0.5, 0.5),
+		Position = props.Position or UDim2.fromScale(0.5, 0.53), Size = props.Size, SizeConstraint = props.SizeConstraint or Enum.SizeConstraint.RelativeXY,
+		ZIndex = props.ZIndex or 1, Parent = props.Parent,
+	})
+	local headerH = math.max(48, UIKit.textPx(64))
+	local half = math.floor(headerH / 2)
+	-- Corps : commence sous la moitié du bandeau (le bandeau « déborde » au-dessus, comme dans le pack)
+	local body = UIKit.new("Frame", {
+		Name = "Body", BackgroundColor3 = T.body, BorderSizePixel = 0, Position = UDim2.new(0, 0, 0, half), Size = UDim2.new(1, 0, 1, -half),
+		ZIndex = root.ZIndex, Parent = root,
+	})
+	UIKit.new("UICorner", { CornerRadius = UDim.new(0, UIKit.px(10)), Parent = body })
+	UIKit.doubleStroke(body, CARTOON_OUTLINE, Color3.fromRGB(255, 240, 205), 3.5, 3)
+	local marble = UIKit.new("ImageLabel", {
+		Name = "Marble", BackgroundTransparency = 1, Image = CARTOON_IMG.bodyMarble, ImageColor3 = T.body:Lerp(Color3.new(0, 0, 0), 0.35),
+		ImageTransparency = 0.55, ScaleType = Enum.ScaleType.Crop, Size = UDim2.fromScale(1, 1), ZIndex = root.ZIndex, Parent = body,
+	})
+	UIKit.new("UICorner", { CornerRadius = UDim.new(0, UIKit.px(10)), Parent = marble })
+	-- Bandeau (un peu plus étroit que le corps, centré, comme le pack)
+	local header = UIKit.new("Frame", {
+		Name = "Header", BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromScale(0.5, 0), Size = UDim2.new(1, -UIKit.px(10), 0, headerH), ZIndex = root.ZIndex + 1, Parent = root,
+	})
+	UIKit.band(header, T.headerTop:Lerp(Color3.new(1, 1, 1), 0.15), T.headerBottom)
+	-- Titre : texte blanc + même texte bleu nuit décalé vers le bas dessous (ombre du pack)
+	local titlePos, titleSize = UDim2.fromScale(0.04, 0.12), UDim2.fromScale(0.72, 0.72)
+	local shadow = UIKit.text({
+		Name = "TitleShadow", Text = props.Title or "", Max = 40, TextColor3 = CARTOON_OUTLINE, TextXAlignment = Enum.TextXAlignment.Left,
+		Position = titlePos + UDim2.fromOffset(0, UIKit.px(4)), Size = titleSize, ZIndex = root.ZIndex + 2, Parent = header,
+	})
+	UIKit.outlineText(shadow, UIKit.px(3), CARTOON_OUTLINE)
+	UIKit.text({
+		Name = "Title", Text = props.Title or "", Outline = true, Max = 40, OutlinePx = 3, TextXAlignment = Enum.TextXAlignment.Left,
+		Position = titlePos, Size = titleSize, ZIndex = root.ZIndex + 3, Parent = header,
+	})
+	local close = UIKit.closeButton(header, root.ZIndex + 3)
+	local pad = UIKit.px(14)
+	local content = UIKit.new("Frame", {
+		Name = "Content", BackgroundTransparency = 1, Position = UDim2.new(0.03, 0, 0, headerH + pad), Size = UDim2.new(0.94, 0, 1, -(headerH + pad * 2)),
+		ZIndex = root.ZIndex, Parent = root,
+	})
+	return root, content, close
+end
+
+-- Panneau v2 : corps clair, bandeau titre cyan, bouton fermer rouge carré (ou style cartoon).
 -- Renvoie le cadre, la zone de contenu et le bouton fermer.
 function UIKit.panel(props)
+	if UIKit.CARTOON then
+		return cartoonPanel(props)
+	end
 	local T = UIKit.Theme
 	local root = UIKit.new("Frame", {
 		Name = props.Name or "Panel", BackgroundColor3 = T.body, AnchorPoint = props.AnchorPoint or Vector2.new(0.5, 0.5),
@@ -686,6 +892,11 @@ function UIKit.tile(props)
 		AnchorPoint = props.AnchorPoint, LayoutOrder = props.LayoutOrder, SizeConstraint = props.SizeConstraint or Enum.SizeConstraint.RelativeXY,
 		Parent = props.Parent,
 	})
+	if UIKit.CARTOON then -- (coins moins ronds, double contour : bord brun dehors, liseré clair dedans)
+		UIKit.corner(f, (props.Round or 0.14) * 0.5)
+		UIKit.doubleStroke(f, props.Edge or T.innerEdge, Color3.fromRGB(255, 248, 225), props.EdgePx or 2.5, 2)
+		return f
+	end
 	UIKit.corner(f, props.Round or 0.14)
 	UIKit.new("UIStroke", { Color = props.Edge or T.innerEdge, Thickness = UIKit.px(props.EdgePx or 2.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = f })
 	return f
