@@ -77,6 +77,7 @@ UIKit.Role = {
 	danger = Color3.fromRGB(235, 55, 55), -- fermer, annuler
 	off = Color3.fromRGB(150, 125, 95), -- indisponible (sable sombre)
 	dig = Color3.fromRGB(255, 120, 10), -- action principale : creuser
+	store = Color3.fromRGB(30, 140, 255), -- ranger un trésor dans la barre (bleu vif : le turquoise faisait « bloqué », retour de l'auteur 2026-12-02)
 }
 
 -- Icônes 3D (rendues dans Blender, ids dans Config.Icons) : renvoie l'image d'une clé, ou nil

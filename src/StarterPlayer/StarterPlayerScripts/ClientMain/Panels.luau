@@ -99,6 +99,9 @@ local function makePanel(C, title, widthRatio, heightRatio, walk)
 	return dim, content, card
 end
 
+-- Or des pastilles de niveau (Index et My Collection : même habillage)
+local BAR_GOLD = Color3.fromRGB(255, 205, 40)
+
 -- Petit texte (descriptions, stats) : foncé sur fond clair, taille plafonnée
 local function smallLabel(C, props)
 	props.Max = props.Max or 22
@@ -879,17 +882,28 @@ local function renderCollection(C, content)
 		local def = Config.ArtifactsById[e.id]
 		local rar = Config.Rarity[def.rarity]
 		local owned = st.artifacts[e.id]
-		local row = UIKit.tile({ LayoutOrder = order, Size = UDim2.fromScale(1, 0), Round = 0.12, Parent = scroll })
+		-- Ligne sur fond blanc (retour de l'auteur 2026-12-02)
+		local row = UIKit.tile({ LayoutOrder = order, Size = UDim2.fromScale(1, 0), Round = 0.12, Color = Color3.new(1, 1, 1), Parent = scroll })
 		UIKit.new("UIAspectRatioConstraint", { AspectRatio = 3.6, AspectType = Enum.AspectType.ScaleWithParentSize, DominantAxis = Enum.DominantAxis.Width, Parent = row })
-		-- Vignette à la couleur de la rareté
-		local thumb = UIKit.new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.02, 0.08), Size = UDim2.fromScale(0.84, 0.84), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = row })
-		UIKit.corner(thumb, 0.14)
-		UIKit.gradient(thumb, rar.color:Lerp(Color3.new(1, 1, 1), 0.3), rar.color:Lerp(Color3.new(0, 0, 0), 0.15))
-		UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(3), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = thumb })
-		UIKit.image({ Image = UIKit.icon(e.id) or "", Position = UDim2.fromScale(0.08, 0.08), Size = UDim2.fromScale(0.84, 0.84), Parent = thumb })
-		-- Nom (couleur de la rareté), revenu, rareté / niveau / étage
+		-- Vignette = petite carte de l'Index (même habillage : fond plein à la couleur de la rareté, « #003 »,
+		-- modèle 3D, pastille de niveau dorée « Lv 2 », « ⭐ Lv 3 » au max ; retour de l'auteur 2026-12-02)
+		local lv = owned and owned.level or 1
+		local thumb = UIKit.new("Frame", { BackgroundColor3 = rar.color, Position = UDim2.fromScale(0.02, 0.08), Size = UDim2.fromScale(0.84, 0.84), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = row })
+		UIKit.corner(thumb, 0.1)
+		UIKit.stroke(thumb, UIKit.Theme.outline, UIKit.px(3))
+		smallLabel(C, { Text = ("#%03d"):format(def.number), Max = 14, Outline = true, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.07, 0.03), Size = UDim2.fromScale(0.5, 0.15), Parent = thumb })
+		UIKit.image({ Image = UIKit.icon(e.id) or "", Position = UDim2.fromScale(0.12, 0.14), Size = UDim2.fromScale(0.76, 0.62), Parent = thumb })
+		local chip = UIKit.new("Frame", {
+			BackgroundColor3 = Color3.fromRGB(30, 20, 12), AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.fromScale(0.5, 0.95), Size = UDim2.fromScale(0.5, 0.17), ZIndex = 6, Parent = thumb,
+		})
+		UIKit.corner(chip, 0.5)
+		UIKit.stroke(chip, BAR_GOLD, UIKit.px(2))
+		UIKit.text({ Text = lv >= Config.MaxLevel and ("⭐ Lv " .. lv) or ("Lv " .. lv), Outline = true, OutlinePx = 2, Max = 12, TextColor3 = BAR_GOLD, AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.84, 0.78), ZIndex = 7, Parent = chip })
+		-- Nom (blanc à contour, comme dans l'Index), revenu, rareté (à sa couleur, comme dans l'Index)
 		label(C, {
-			Text = def.name, Outline = true, OutlinePx = 2.5, Max = 28, TextColor3 = rar.color:Lerp(Color3.new(1, 1, 1), 0.2),
+			Text = def.name, Outline = true, OutlinePx = 2.5, Max = 28, TextColor3 = Color3.new(1, 1, 1),
 			TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.28, 0.08), Size = UDim2.fromScale(0.42, 0.34), Parent = row,
 		})
 		label(C, {
@@ -897,10 +911,10 @@ local function renderCollection(C, content)
 			TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.28, 0.42), Size = UDim2.fromScale(0.42, 0.28), Parent = row,
 		})
 		smallLabel(C, {
-			Text = ("%s  ·  Lv %d"):format(rar.name, owned and owned.level or 1), Max = 16, TextColor3 = UIKit.Light.muted,
+			Text = rar.name, Max = 22, Outline = true, OutlinePx = 2, TextColor3 = rar.color,
 			TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.28, 0.7), Size = UDim2.fromScale(0.42, 0.22), Parent = row,
 		})
-		local store = UIKit.roleButton({ Role = "go", Text = "STORE", Max = 26, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.98, 0.5), Size = UDim2.fromScale(0.26, 0.62), Parent = row })
+		local store = UIKit.roleButton({ Role = "store", Text = "STORE", Max = 26, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.98, 0.5), Size = UDim2.fromScale(0.26, 0.62), Parent = row })
 		store.Activated:Connect(function()
 			local ok = C.Remotes.StoreItem:InvokeServer(e.uid)
 			if ok then
@@ -1406,7 +1420,6 @@ local indexRegion -- monde ouvert dans le livre (garde la page entre deux ouvert
 -- Barre de progression de l'Index (retour de l'auteur 2026-12-02) : rail foncé en ovale, remplissage brillant,
 -- texte dans la bulle. o = { Position, Size, AnchorPoint, ratio (0-1), fill (Color3), text, Max, ZIndex }
 local BAR_GREEN = Color3.fromRGB(95, 215, 95)
-local BAR_GOLD = Color3.fromRGB(255, 205, 40)
 local function indexBar(C, parent, o)
 	local UIKit = C.UIKit
 	local z = o.ZIndex or 3
