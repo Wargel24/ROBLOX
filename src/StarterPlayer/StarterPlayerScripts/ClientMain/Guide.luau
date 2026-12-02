@@ -774,7 +774,20 @@ end
 -- BOUCLES ---------------------------------------------------------------------------------------------
 function Guide.init(ctx)
 	C = ctx
-	UserInputService.InputBegan:Connect(markActive)
+	-- Seules les vraies actions du joueur comptent (doigt, clic, touche, manette) : sur téléphone, les capteurs
+	-- (gyroscope, accéléromètre) et le focus de l'appli envoient aussi des entrées, et le rappel d'inactivité ne
+	-- venait jamais (retour de l'auteur 2026-12-02 sur iPhone : immobile 2 min, aucune carte)
+	local ACTIVE = {
+		[Enum.UserInputType.Touch] = true, [Enum.UserInputType.Keyboard] = true,
+		[Enum.UserInputType.MouseButton1] = true, [Enum.UserInputType.MouseButton2] = true,
+		[Enum.UserInputType.MouseButton3] = true, [Enum.UserInputType.MouseWheel] = true,
+	}
+	UserInputService.InputBegan:Connect(function(input)
+		local t = input.UserInputType
+		if ACTIVE[t] or t.Name:sub(1, 7) == "Gamepad" then
+			markActive()
+		end
+	end)
 	UIKit, Config = C.UIKit, C.Config
 	path.folder = Instance.new("Folder")
 	path.folder.Name = "GuidePath"
