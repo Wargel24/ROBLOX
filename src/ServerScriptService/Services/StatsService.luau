@@ -18,12 +18,16 @@ local S
 local pending = setmetatable({}, { __mode = "k" }) -- [data] = { ["Source:collect"] = montant, ... }
 Stats.Log = {} -- 200 derniers événements (texte), pour les tests
 
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Config"))
+
 -- Étapes du funnel : [valeur de data.tutorial atteinte] = nom de l'étape franchie (Config.Tutorial*)
--- Étape 1 = Joined ; atteindre la valeur t = étape t + 1.
+-- Étape 1 = Joined ; atteindre la valeur t = étape t + 1. Après le tutoriel (2026-12-02, demande de l'auteur : le
+-- funnel continue vers le prestige) : Config.TutorialDone + 1 = de quoi payer le prestige 1, + 2 = prestige 1 fait.
 Stats.Steps = {
 	[1] = "Crate Found", [2] = "Crate Dropped", [3] = "Crate Opened", [4] = "Treasure Placed",
-	[5] = "Research Bought", [6] = "Practiced", [7] = "Money Collected", [8] = "Gift Claimed",
-	[9] = "Drill Bought", [10] = "Tutorial Done",
+	[5] = "Research Bought", [6] = "Practiced", [7] = "Money Collected", [8] = "Visitor Tapped",
+	[9] = "Gift Claimed", [10] = "Drill Bought", [11] = "Tutorial Done", [12] = "Prestige Ready",
+	[13] = "Prestige 1",
 }
 local CURRENCY = "Money"
 local TYPES = { -- origine → type de transaction des graphiques Roblox
@@ -62,7 +66,22 @@ function Stats.Check(player, data)
 		note("funnel 1 Joined")
 		done = 1
 	end
-	local reached = math.min(tonumber(data.tutorial) or 0, 10) + 1 -- étape correspondant au tutoriel actuel
+	local last = Config.TutorialDone
+	local t = math.min(tonumber(data.tutorial) or 0, last)
+	if t >= last then
+		-- Suite du funnel : de quoi payer le prestige 1 (retenu une fois), puis le prestige 1 fait
+		if (data.prestige or 0) >= 1 then
+			t = last + 2
+		else
+			if (data.money or 0) >= Config.PrestigeNeed(0) then
+				data.stats.prestigeReady = true
+			end
+			if data.stats.prestigeReady then
+				t = last + 1
+			end
+		end
+	end
+	local reached = t + 1 -- étape correspondant au tutoriel actuel
 	for step = done + 1, reached do
 		local name = Stats.Steps[step - 1] or ("Step " .. step)
 		safe(AnalyticsService.LogOnboardingFunnelStepEvent, player, step, name)

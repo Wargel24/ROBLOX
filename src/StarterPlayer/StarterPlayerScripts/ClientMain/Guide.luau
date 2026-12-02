@@ -442,12 +442,16 @@ local pop = { card = nil, key = nil, queue = {}, last = {}, was = {} }
 local function crateIconKey()
 	local plot = C.myPlot and C.myPlot()
 	local deps = plot and plot:FindFirstChild("Backroom") and plot.Backroom:FindFirstChild("Deposits")
+	-- La plus rare des caisses prêtes (retour de l'auteur 2026-12-02 : une Legendary prête montrait la verte)
+	local best, bestRank = "Basic", 0
 	for _, m in deps and deps:GetChildren() or {} do
-		if m:GetAttribute("Ready") and m:GetAttribute("Kind") and UIKit.icon("box_" .. m:GetAttribute("Kind")) then
-			return "box_" .. m:GetAttribute("Kind"), m:GetAttribute("Kind")
+		local kind = m:GetAttribute("Kind")
+		local rank = kind and table.find(Config.BoxOrder, kind)
+		if m:GetAttribute("Ready") and rank and rank > bestRank and UIKit.icon("box_" .. kind) then
+			best, bestRank = kind, rank
 		end
 	end
-	return "box_Basic", "Basic"
+	return "box_" .. best, best
 end
 
 -- Ce qui mérite une notification en ce moment : liste de { key, title, sub, name, cost, icon = {img|e},

@@ -398,20 +398,24 @@ function Gamer.init(ctx)
 	UIKit.corner(fill, 0.5)
 	local luckText = UIKit.text({ Text = "", Outline = true, OutlinePx = 3, Max = 40, TextColor3 = Color3.fromRGB(120, 255, 110),
 		TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.78, 0), Size = UDim2.fromScale(0.22, 1), Parent = lvlBar })
-	local shownLevel, shownRatio
+	local shownLevel, shownRatio, shownSetup
 	local function updateLevel()
 		local pr = C.state and C.state.practice
 		local points = pr and tonumber(pr.points) or 0
+		local setup = pr and pr.sv == 2 and tonumber(pr.setup) or 1
 		local level, into, need = C.Config.PracticeLevel(points)
 		local ratio = math.clamp(into / need, 0, 1)
-		if level ~= shownLevel then
-			if shownLevel then
+		if level ~= shownLevel or setup ~= shownSetup then
+			if shownLevel and level ~= shownLevel then
 				fill.Size = UDim2.fromScale(0, 1) -- niveau passé : la barre repart de zéro
 				UIKit.popIn(lvlText, 0.2)
+			elseif shownSetup and setup ~= shownSetup then
+				UIKit.popIn(luckText, 0.2) -- installation améliorée : la chance de l'entraînement monte aussitôt
 			end
-			shownLevel = level
+			shownLevel, shownSetup = level, setup
 			lvlText.Text = ("🎮 Lv %d"):format(level)
-			local pct = C.Config.PracticeLuck(points) * 100
+			-- (× le multiplicateur de l'installation, Config.SetupLuckMult)
+			local pct = C.Config.PracticeLuck(points, setup) * 100
 			luckText.Text = ("🍀 +%s%%"):format(pct % 1 == 0 and ("%d"):format(pct) or ("%.1f"):format(pct))
 		end
 		if ratio ~= shownRatio then

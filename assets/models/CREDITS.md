@@ -84,6 +84,8 @@ Non utilisé : `bitcoin.glb` (Karolina Renkiewicz) est en **CC-BY-NC-4.0** (pas 
 |---|---|---|---|
 | drill — foreuses de l'arrière-boutique | Core Drill \| Gurren Lagann | Robert Campos (https://sketchfab.com/lightningworks) | CC-BY-4.0 |
 
+Déco de la carte (pas des modèles Sketchfab) : « Luke's Studded Pack V2 » (https://astarisborn.itch.io/ : usage en jeu et modification permis, revente interdite) et « Low Poly Asset Pack », importés dans la place (`ServerStorage.DecorPacks`), pas dans ce dépôt.
+
 Interface (pas des modèles Sketchfab) : style des panneaux, bandeaux et boutons repris de l'« Essential Cartoon UI
 Pack » de **Viral Templates** (https://viraltemplates.co), acheté par l'auteur. Licence : usage sur Roblox, revente,
 partage et dépôt public des fichiers .rbxl/.rbxm interdits ; les éléments gardés tels quels restent la propriété

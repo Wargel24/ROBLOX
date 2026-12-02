@@ -76,6 +76,23 @@ function Box.RollArtifact(data, kind, regionId)
 	return list[rng:NextInteger(1, #list)], pityUsed
 end
 
+-- Un objet d'une rareté donnée d'un monde, un pas encore trouvé d'abord (nil si ce monde n'en a pas)
+function Box.PickOfRarity(data, regionId, rarity)
+	local pool = Config.ArtifactsByRegion[regionId]
+	local list = pool and pool[rarity]
+	if not list or #list == 0 then
+		return nil
+	end
+	local fresh = {}
+	for _, id in list do
+		if not data.artifacts[id] then
+			table.insert(fresh, id)
+		end
+	end
+	local from = #fresh > 0 and fresh or list
+	return from[rng:NextInteger(1, #from)]
+end
+
 function Box.CheckCollection(player, data, regionId)
 	local key = tostring(regionId)
 	if data.collections[key] then
@@ -163,8 +180,8 @@ function Box.OpenTime(data, kind)
 		return Config.Deposit.tutorialTime
 	end
 	local e = S.Progression.GetEffects(data)
-	-- (gamepass Fast Crates : e.crateSpeed = 2)
-	return math.max(1, math.ceil(Config.Boxes[kind].openTime / (1 + e.openSpeed) / e.crateSpeed))
+	-- (Fast Crates acheté : e.crateSpeed = 2 pendant 30 min ; amis sur le serveur : +Config.Friends.crates chacun)
+	return math.max(1, math.ceil(Config.Boxes[kind].openTime / (1 + e.openSpeed) / e.crateSpeed / (1 + e.friendCrates)))
 end
 
 -- Achat « Open All Crates » : toutes les caisses posées sont prêtes ; renvoie combien l'étaient pas encore
@@ -274,10 +291,24 @@ function Box.OpenDeposit(player, uid)
 	end
 	data.deposits[uid] = nil
 	local id, pityUsed
+	local G = Config.StartGifts
 	if data.tutorial == 2 then
 		id, pityUsed = "r1_pad", false -- première box du tutoriel : toujours une manette du monde 1 (Patatstion Controller)
+	elseif d.k == "Epic" and (d.r or 1) == G.epicRegion and data.stats.epicGift == "found" then
+		-- Caisse Epic offerte à la 2e fouille du monde 2 (Config.StartGifts) : l'objet Epic de ce monde
+		id = Box.PickOfRarity(data, d.r or 1, "Epic")
+		if id then
+			data.stats.epicGift = "done"
+			data.pity = 0
+		else
+			id, pityUsed = Box.RollArtifact(data, d.k, d.r)
+		end
 	else
 		id, pityUsed = Box.RollArtifact(data, d.k, d.r)
+		-- La 4e caisse ouverte donne au moins un Rare (Config.StartGifts, pour faciliter le début)
+		if data.stats.opened + 1 == G.rareOpen and Config.Rarity[Config.ArtifactsById[id].rarity].rank < Config.Rarity.Rare.rank then
+			id = Box.PickOfRarity(data, d.r or 1, "Rare") or id
+		end
 	end
 	local res = Box.Grant(player, data, id)
 	res.box = d.k

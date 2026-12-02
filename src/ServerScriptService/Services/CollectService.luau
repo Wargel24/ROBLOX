@@ -2,7 +2,7 @@
 	CollectService : l'argent empilé sur les trésors posés (data.placed[uid].bank, rempli par les visiteurs
 	de MuseumService et par le hors-ligne) est ramassé quand le joueur passe tout près (Config.Collect.radius),
 	sur le même étage de SON musée.
-	- Aimant (BuyMagnet, payé en dollars du jeu, data.magnet = niveau 0 à 5, remis à zéro au prestige) :
+	- Aimant (BuyMagnet, payé en dollars du jeu, data.magnet = niveau 0 à 5, gardé au prestige ; niveau n après le prestige n - 1) :
 	  rayon Config.Collect.magnet[niveau].radius (0 = tout l'étage).
 	- Aimant géant (gamepass du Store giantMagnet, possession lue par PassService) : tout l'étage où se trouve
 	  le joueur, et le bouton 🧲 (remote CollectAll) ramasse tout le musée, d'où qu'on soit.
@@ -83,7 +83,7 @@ function takeBank(player, plot, data, pick)
 	if got then
 		S.Progression.Earn(data, total, "collect")
 		if data.tutorial == Config.TutorialCollect then
-			data.tutorial = Config.TutorialGift -- Collect Money fait : étape suivante, le cadeau DAYPASS
+			data.tutorial = Config.TutorialWish -- Collect Money fait : étape suivante, toucher la bulle d'un visiteur
 		end
 		S.Progression.MarkDirty(player)
 	end
@@ -130,7 +130,7 @@ function Collect.Start()
 		end
 	end)
 
-	-- Aimant payé en dollars du jeu : achète le niveau suivant (5 niveaux, remis à zéro au prestige)
+	-- Aimant payé en dollars du jeu : achète le niveau suivant (5 niveaux, un de plus par prestige, gardé au prestige)
 	Remotes.BuyMagnet.OnServerInvoke = function(player)
 		local now = os.clock()
 		if lastBuy[player] and now - lastBuy[player] < 0.3 then
@@ -145,6 +145,9 @@ function Collect.Start()
 		local lvl = Config.Collect.magnet[nextLvl]
 		if not lvl then
 			return false, "Magnet is maxed!"
+		end
+		if (data.prestige or 0) < (lvl.minPrestige or 0) then
+			return false, ("Prestige %d first!"):format(lvl.minPrestige)
 		end
 		if data.money < lvl.price then
 			return false, "Not enough money"

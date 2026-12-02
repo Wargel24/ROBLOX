@@ -98,7 +98,8 @@ PRACTICE = dict(levelBase=float(re.search(r"levelBase = ([\d.]+)", _pr).group(1)
                 luckPerLevel=float(re.search(r"luckPerLevel = ([\d.]+)", _pr).group(1)),
                 setupMax=int(re.search(r"setupMax = (\d+)", _pr).group(1)),
                 setupGain=float(re.search(r"setupGain = ([\d.]+)", _pr).group(1)),
-                setupMin=float(re.search(r"setupMin = ([\d.]+)", _pr).group(1)), gain1=20)
+                setupMin=float(re.search(r"setupMin = ([\d.]+)", _pr).group(1)), gain1=20,
+                setupLuck=float((re.search(r"setupLuck = ([\d.]+)", _pr) or re.search(r"()", "")).group(1) or 0))
 _bx = _block(r"Config\.Boxes")
 for _k in BOX_ORDER:
     _m = re.search(_k + r" = \{[^}]*?openTime = (\d+),\s*weights = \{ Common = (\d+), Rare = (\d+), Epic = (\d+), Legendary = (\d+) \}", _bx)
@@ -180,8 +181,10 @@ def prestige_need(p):
     return n[p] if p < len(n) else n[-1] * PRESTIGE["step"] ** (p - len(n) + 1)
 
 
-def practice_luck(points):
-    return PRACTICE["luckPerLevel"] * practice_level(points)
+def practice_luck(points, setup=1):
+    # × multiplicateur de l'installation (Config.SetupLuckMult, 2026-12-02)
+    mult = 1 + PRACTICE["setupLuck"] * (min(max(setup, 1), PRACTICE["setupMax"]) - 1)
+    return PRACTICE["luckPerLevel"] * practice_level(points) * mult
 
 
 # Places du musée par étage : objets des mondes de Config.FloorWorlds
@@ -266,7 +269,7 @@ class Player:
         e = dict(self.eff_cache)
         if WORKERS["region"]:
             e["workers"] = WORKERS["region"] in self.regions
-        e["luck"] += practice_luck(self.practice_points)
+        e["luck"] += practice_luck(self.practice_points, self.setup)
         return e
 
     def income_mult(self, e):

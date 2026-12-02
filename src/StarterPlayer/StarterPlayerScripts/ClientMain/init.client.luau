@@ -427,6 +427,17 @@ UIKit.new("UIListLayout", {
 	Padding = UDim.new(0.04, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = shopRow,
 })
 local storeBtn = iconButton("🛒", "Store", shopRow, UIKit.Vivid.gold, { LayoutOrder = 1, Size = UDim2.fromScale(0.21, 1) })
+-- INVITE (demande de l'auteur 2026-12-02) : à côté de Store (la colonne de droite descendrait sur le bouton Saut
+-- mobile) ; ouvre la fenêtre d'invitation d'amis de Roblox. Chaque ami sur le serveur donne Config.Friends
+-- (argent, visiteurs, caisses) ; étiquette « +15% » au coin = ce que rapporte un ami.
+local inviteBtn = iconButton("👥", "Invite", shopRow, UIKit.Vivid.pink, { LayoutOrder = 2, Size = UDim2.fromScale(0.21, 1) })
+inviteBtn.Icon:Destroy()
+UIKit.image({ Name = "Icon", Image = UIKit.icon("ui_invite") or "", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), Size = UDim2.fromScale(0.74, 0.62), ZIndex = 2, Parent = inviteBtn })
+local inviteTag = UIKit.text({
+	Name = "Bonus", Text = ("+%d%%"):format(math.round(Config.Friends.money * 100)), Outline = true, OutlinePx = 2, Max = 22, Rotation = 12,
+	AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.86, 0.08), Size = UDim2.fromScale(0.62, 0.3), ZIndex = 4, Parent = inviteBtn,
+})
+inviteTag.TextColor3 = Color3.fromRGB(255, 230, 60)
 
 -- AIMANTS (demande de l'auteur 2026-12-01) : à côté de Store, au-dessus de l'argent.
 -- 🧲 payé en dollars du jeu (prix affiché, « ON » une fois acheté) ; 🧲 géant en Robux (gamepass du Store
@@ -642,6 +653,13 @@ function C.cheapestUpgrade(st)
 	return best
 end
 
+-- Suite du parcours après le tutoriel (demande de l'auteur 2026-12-02) : dès que le joueur a de quoi payer le
+-- prestige 1 (Config.PrestigeNeed(0) = $25K), tout le guidage mène au prestige (bandeau, flèches au sol vers le
+-- totem du musée, projecteur sur le bouton Prestige des menus). Seulement pour le 1er prestige.
+function C.prestigeGuide(st)
+	return st ~= nil and (st.tutorial or 0) >= Config.TutorialDone and (st.prestige or 0) == 0 and st.canPrestige == true
+end
+
 -- Un seul signal fort à la fois
 local function nextAction(st)
 	local t = st.tutorial
@@ -659,12 +677,17 @@ local function nextAction(st)
 		return "practice"
 	elseif t == Config.TutorialCollect then
 		return "collect"
+	elseif t == Config.TutorialWish then
+		return "wish"
 	elseif t == Config.TutorialGift then
 		return "daily"
 	elseif t == Config.TutorialDrill then
 		return "drill"
 	elseif t < Config.TutorialDone then
 		return "dig"
+	end
+	if C.prestigeGuide(st) then
+		return "prestige"
 	end
 	if #st.inventory > 0 then
 		return "inventory"
@@ -798,10 +821,16 @@ local function tutorialPicto(st)
 		return { { t = "Go Practice" }, { e = "🎮" } }
 	elseif t == Config.TutorialCollect then
 		return { { t = "Collect Money" }, { e = "💰" } } -- (texte de l'auteur 2026-12-01)
+	elseif t == Config.TutorialWish then
+		return { { t = "Tap the Visitor" }, { e = "💬" } } -- (texte validé par l'auteur le 2026-12-02)
 	elseif t == Config.TutorialGift then
 		return { { t = "Claim the Gift" }, { e = "🎁" } } -- (textes de l'auteur 2026-12-01)
 	elseif t == Config.TutorialDrill then
 		return { { t = "Buy a Drill" }, { e = "⚙️" } }
+	end
+	-- Suite du parcours : de quoi payer le prestige 1 (texte validé par l'auteur le 2026-12-02)
+	if C.prestigeGuide(st) then
+		return { { t = "Go Prestige" }, { e = "🔄" } }
 	end
 	-- Parcours après le prestige 1 (textes de l'auteur 2026-12-01) : Do Research → Go Find Treasure (puis
 	-- Open the Crate / Place the Treasure tant qu'il y a une caisse ou un trésor en main) → Buy an Upgrade →
@@ -1026,12 +1055,19 @@ local function refreshHud(st)
 	showButton(indexBtn, t >= 4)
 	showButton(collectionBtn, t >= 4)
 	showButton(storeBtn, t >= TUTORIAL_STEPS)
+	showButton(inviteBtn, t >= TUTORIAL_STEPS)
 	showButton(magnetBtn, t >= TUTORIAL_STEPS)
 	-- Aimant géant caché tant que le gamepass n'existe pas (retour de l'auteur 2026-12-01 : pas de bouton « Soon »)
 	showButton(giantBtn, t >= TUTORIAL_STEPS and (GIANT.gamepassId > 0 or st.giantMagnet == true))
 	-- Aimant à 5 niveaux : prix du niveau suivant, « MAX » au dernier
+	-- (niveau qui attend un prestige : « 🔒 P2 », un niveau de plus par prestige)
 	local nextMagnet = Config.Collect.magnet[(st.magnet or 0) + 1]
-	magnetBtn.Caption.Text = nextMagnet and ("$" .. Config.Format(nextMagnet.price)) or "MAX"
+	if nextMagnet and (st.prestige or 0) < (nextMagnet.minPrestige or 0) then
+		magnetBtn.Caption.Text = "🔒 P" .. nextMagnet.minPrestige
+		nextMagnet = nil
+	else
+		magnetBtn.Caption.Text = nextMagnet and ("$" .. Config.Format(nextMagnet.price)) or "MAX"
+	end
 	giantBtn.Caption.Text = st.giantMagnet and "Collect" or (GIANT.gamepassId > 0 and (GIANT.price .. " R$") or "Soon")
 	-- (l'aimant géant bat quand de l'argent attend sur les trésors)
 	UIKit.pulse(giantBtn, st.giantMagnet == true and (st.bank or 0) > 0)
@@ -1051,7 +1087,11 @@ local function refreshHud(st)
 	indexBadge.Text = tostring(unseen)
 
 	if t >= TUTORIAL_STEPS then
-		setBanner(tutorialPicto(st), st.tour or 0, Config.Tour.done - 1) -- (parcours après le prestige 1)
+		if C.prestigeGuide(st) then
+			setBanner(tutorialPicto(st), 0, 0) -- (Go Prestige : une seule étape, pas de points)
+		else
+			setBanner(tutorialPicto(st), st.tour or 0, Config.Tour.done - 1) -- (parcours après le prestige 1)
+		end
 	else
 		setBanner(tutorialPicto(st), t + 1, TUTORIAL_STEPS)
 	end
@@ -1091,6 +1131,15 @@ local function refreshHud(st)
 		local gaming = plot:FindFirstChild("Wing") and plot.Wing:FindFirstChild("Gaming")
 		local ring = gaming and gaming:FindFirstChild("SeatRing")
 		setGuide(ring and ring.PrimaryPart, { e = "🎮" })
+	elseif plot and act == "wish" then
+		-- Tap the Visitor : tant que la leçon n'a pas commencé (loin du musée), le tracé mène dans le musée ;
+		-- pendant la leçon, plus de tracé (le projecteur montre la bulle)
+		setGuide((not C.wishLesson) and plot:FindFirstChild("Floor") or nil, { e = "💬" })
+	elseif plot and act == "prestige" then
+		-- Go Prestige : l'anneau du totem du musée (y entrer ouvre My Museum, dont le bouton Prestige)
+		local totem = plot:FindFirstChild("Totem")
+		local zone = totem and totem:FindFirstChild("ShopZone")
+		setGuide(zone and zone.PrimaryPart or (totem and totem:FindFirstChild("Pillar")), { e = "🔄", disc = UIKit.Vivid.orange })
 	elseif plot and act == "research" then
 		-- Do Research : l'anneau du labo (y entrer ouvre Research)
 		local lab = plot:FindFirstChild("Wing") and plot.Wing:FindFirstChild("Lab")
@@ -1176,6 +1225,7 @@ Remotes.State.OnClientEvent:Connect(function(st)
 		feedMoney(st.money - C.state.money)
 	end
 	C.state = st
+	C.stateClock = os.clock() -- (temps restant des bonus achetés : décompté depuis la réception)
 	-- Vu en local : on l'oublie quand le serveur l'a confirmé ou que l'objet n'est plus à nous (prestige)
 	for id in C.seenLocal do
 		if (st.seen and st.seen[id]) or not st.artifacts[id] then
@@ -1461,6 +1511,16 @@ end)
 storeBtn.Activated:Connect(function()
 	Panels.open(C, "store")
 end)
+inviteBtn.Activated:Connect(function()
+	local SocialService = game:GetService("SocialService")
+	local ok, can = pcall(SocialService.CanSendGameInviteAsync, SocialService, player)
+	if ok and can then
+		UIKit.sound("tabOpen", 1, 0.5)
+		pcall(SocialService.PromptGameInvite, SocialService, player)
+	else
+		UIKit.shake(inviteBtn) -- (Studio, ou compte qui ne peut pas inviter)
+	end
+end)
 magnetBtn.Activated:Connect(function()
 	if not C.state or not Config.Collect.magnet[(C.state.magnet or 0) + 1] then
 		UIKit.jump(magnetBtn)
@@ -1492,9 +1552,9 @@ giantBtn.Activated:Connect(function()
 end)
 
 -- RETOUR APRÈS UNE DÉCONNEXION (décisions de l'auteur 2026-12-01) : fenêtre « Welcome back! ». L'argent gagné hors
--- ligne est déjà empilé sur les trésors (state.offline = le total) : COLLECT ferme la fenêtre et emmène au musée pour
+-- ligne est déjà empilé sur les trésors (state.offline = le total) : GO COLLECT ferme la fenêtre et emmène au musée pour
 -- le ramasser à pied ; x2 (produit Robux Config.Offline.doubleProductId, bouton caché tant qu'il vaut 0) double la
--- part de chaque trésor. Fermer (X) = COLLECT.
+-- part de chaque trésor. Fermer (X) = GO COLLECT.
 local offlineUI
 local function closeOffline()
 	if offlineUI then
@@ -1528,7 +1588,8 @@ local function showOffline(amount)
 	UIKit.text({ Text = "Go grab it on your treasures!", Position = UDim2.fromScale(0, 0.57), Size = UDim2.fromScale(1, 0.1),
 		Max = 22, TextColor3 = UIKit.Theme.inkSoft, Parent = content })
 	local double = Config.Offline.doubleProductId > 0
-	local collectBtn = UIKit.roleButton({ Role = "ok", Text = "COLLECT", AnchorPoint = Vector2.new(0.5, 1),
+	-- « GO COLLECT » (demande de l'auteur 2026-12-02) : le bouton ne ramasse rien, il emmène aux trésors
+	local collectBtn = UIKit.roleButton({ Role = "ok", Text = "GO COLLECT", AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.fromScale(double and 0.26 or 0.5, 0.98), Size = UDim2.fromScale(double and 0.46 or 0.6, 0.28), Parent = content })
 	UIKit.minTouch(collectBtn)
 	collectBtn.Activated:Connect(collectOffline)
@@ -1737,10 +1798,7 @@ local function hookClick(cd)
 		local part = cd.Parent
 		local model = part:IsA("Model") and part or part.Parent
 		if cd.Name == "BoxClick" then
-			-- (téléphone : appui long sur la caisse, géré dans Build, comme pour poser)
-			if not game:GetService("UserInputService").TouchEnabled then
-				C.openDeposit(model)
-			end
+			-- (rien ici : on ouvre une caisse prête en restant appuyé dessus, doigt ou clic, géré dans Build)
 		elseif cd.Name == "VisitorClick" then
 			C.onVisitorClicked(part.Parent)
 		end
@@ -1786,6 +1844,127 @@ end
 plotsFolder.DescendantAdded:Connect(function(d)
 	hookClick(d)
 	hookWish(d)
+end)
+
+-- LEÇON DE LA BULLE (tutoriel « Tap the Visitor », demande de l'auteur 2026-12-02 : le jeu s'arrête et on apprend à
+-- toucher l'icône au-dessus des visiteurs, qui rapporte gros). Le serveur fige les visiteurs du musée (Hold) et donne
+-- une envie au plus proche du joueur ; ici, le joueur ne peut plus bouger, la caméra glisse jusqu'à ce visiteur et le
+-- projecteur du Guide assombrit l'écran sauf la bulle (C.spotTarget). Toucher la bulle (ou le visiteur) la sert :
+-- l'étape avance et tout repart. C.wishLesson = { visitor, body } pendant la leçon.
+local LESSON_CAM = "WishLessonCamera"
+-- Joueur figé : vitesse et saut du Humanoid à 0 (marche au clavier, au joystick et à la manette ; le PlayerModule
+-- n'est pas toujours dans PlayerScripts), rendus à la fin de la leçon
+local function freezePlayer(on)
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum then
+		return
+	end
+	if on then
+		if hum:GetAttribute("LessonWalk") == nil then
+			hum:SetAttribute("LessonWalk", hum.WalkSpeed)
+			hum:SetAttribute("LessonJump", hum.UseJumpPower and hum.JumpPower or hum.JumpHeight)
+		end
+		hum.WalkSpeed = 0
+		if hum.UseJumpPower then
+			hum.JumpPower = 0
+		else
+			hum.JumpHeight = 0
+		end
+		hum:Move(Vector3.zero)
+	elseif hum:GetAttribute("LessonWalk") ~= nil then
+		hum.WalkSpeed = hum:GetAttribute("LessonWalk")
+		if hum.UseJumpPower then
+			hum.JumpPower = hum:GetAttribute("LessonJump")
+		else
+			hum.JumpHeight = hum:GetAttribute("LessonJump")
+		end
+		hum:SetAttribute("LessonWalk", nil)
+		hum:SetAttribute("LessonJump", nil)
+	end
+end
+local function endWishLesson()
+	if not C.wishLesson then
+		return
+	end
+	C.wishLesson = nil
+	game:GetService("RunService"):UnbindFromRenderStep(LESSON_CAM)
+	workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
+	freezePlayer(false)
+	C.refresh()
+end
+local function startWishLesson(visitor)
+	local body = visitor:FindFirstChild("Body")
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not body or not hrp then
+		return
+	end
+	if Panels.current() then
+		Panels.close(true)
+	end
+	Build.deselect()
+	freezePlayer(true)
+	-- Caméra : du côté du joueur, un peu au-dessus, le visiteur et sa bulle au centre de l'écran
+	local cam = workspace.CurrentCamera
+	local from = cam.CFrame
+	local focus = body.Position + Vector3.new(0, 3.1, 0) -- (la bulle au centre de l'écran : la flèche du projecteur ne cache pas le bandeau)
+	local dir = (hrp.Position - body.Position) * Vector3.new(1, 0, 1)
+	if dir.Magnitude < 1 then
+		dir = -from.LookVector * Vector3.new(1, 0, 1)
+	end
+	if dir.Magnitude < 0.01 then
+		dir = Vector3.new(0, 0, 1)
+	end
+	-- (tournée de 50° : le joueur, entre la caméra et le visiteur, ne le cache pas)
+	dir = CFrame.Angles(0, math.rad(50), 0):VectorToWorldSpace(dir.Unit)
+	local goal = CFrame.lookAt(focus + dir * 10 + Vector3.new(0, 3.5, 0), focus)
+	local t0 = os.clock()
+	C.wishLesson = { visitor = visitor, body = body }
+	cam.CameraType = Enum.CameraType.Scriptable
+	game:GetService("RunService"):BindToRenderStep(LESSON_CAM, Enum.RenderPriority.Camera.Value + 10, function()
+		local a = math.clamp((os.clock() - t0) / 0.8, 0, 1)
+		cam.CFrame = from:Lerp(goal, 1 - (1 - a) ^ 3)
+	end)
+	UIKit.sound("notify", 1, 0.6)
+	C.refresh()
+end
+-- Rectangle du projecteur : la bulle au-dessus du visiteur (BillboardGui WishGui : 3,3 studs, 3,1 studs plus haut)
+function C.wishSpot()
+	local l = C.wishLesson
+	local cam = workspace.CurrentCamera
+	if not l or not l.body.Parent or not cam then
+		return nil
+	end
+	local center = l.body.Position + Vector3.new(0, 3.1, 0)
+	local a = cam:WorldToViewportPoint(center)
+	local b = cam:WorldToViewportPoint(center + cam.CFrame.RightVector * 1.65)
+	local r = (Vector2.new(b.X, b.Y) - Vector2.new(a.X, a.Y)).Magnitude
+	local side = math.max(60, r * 2.5)
+	return { world = center, size = Vector2.new(side, side) }
+end
+task.spawn(function()
+	while true do
+		task.wait(0.2)
+		local st = C.state
+		local active = st ~= nil and st.tutorial == Config.TutorialWish
+		if C.wishLesson then
+			local v = C.wishLesson.visitor
+			if not active or not v.Parent or not v:GetAttribute("Wish") then
+				endWishLesson()
+			end
+		elseif active and not C.busy and hud.Visible then
+			local plot = myPlot()
+			local folder = plot and plot:FindFirstChild("Visitors")
+			for _, v in folder and folder:GetChildren() or {} do
+				local body = v:FindFirstChild("Body")
+				if v:GetAttribute("Wish") and body and body:GetAttribute("Hold") then
+					startWishLesson(v)
+					break
+				end
+			end
+		end
+	end
 end)
 
 -- Ascenseur : la plateforme ouvre le menu des étages
@@ -1932,7 +2111,7 @@ local function teleportHint(t, plot)
 	if not hrp or not floor then
 		return nil
 	end
-	local museumSteps = { [4] = true, [Config.TutorialPractice] = true, [Config.TutorialCollect] = true, [Config.TutorialDrill] = true }
+	local museumSteps = { [4] = true, [Config.TutorialPractice] = true, [Config.TutorialCollect] = true, [Config.TutorialWish] = true, [Config.TutorialDrill] = true }
 	if museumSteps[t] then
 		-- Sur son terrain : repère du sol, terrain de 126 × 145 autour de (13, 27)
 		local v = floor.CFrame:PointToObjectSpace(hrp.Position)
@@ -1966,6 +2145,14 @@ function C.spotTarget()
 			})
 		end
 		badge.Visible = st.tutorial == Config.TutorialGift
+	end
+	-- Leçon de la bulle : tout l'écran assombri sauf la bulle du visiteur
+	if C.wishLesson then
+		return C.wishSpot()
+	end
+	-- Go Prestige (suite du parcours) : dans My Museum puis dans Prestige, le bouton à toucher
+	if C.prestigeGuide(st) then
+		return Panels.current() and Panels.guideTarget(C) or nil
 	end
 	if st.tutorial < TUTORIAL_STEPS and not Panels.current() then
 		local hint = teleportHint(st.tutorial, myPlot())
@@ -2059,7 +2246,12 @@ local function applySprint()
 	local on = sprintKey or sprintToggle
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if hum then
-		hum.WalkSpeed = on and Config.Move.sprintSpeed or Config.Move.walkSpeed
+		local speed = on and Config.Move.sprintSpeed or Config.Move.walkSpeed
+		if hum:GetAttribute("LessonWalk") ~= nil then
+			hum:SetAttribute("LessonWalk", speed) -- (joueur figé par la leçon de la bulle : vitesse rendue après)
+		else
+			hum.WalkSpeed = speed
+		end
 	end
 	UIKit.recolor(sprintBtn, on and UIKit.Role.ok or UIKit.Vivid.blue)
 end

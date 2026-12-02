@@ -317,7 +317,7 @@ local function updateMarkers()
 				prompt.ActionText = "Drop"
 				prompt.ObjectText = ""
 				prompt.KeyboardKeyCode = Enum.KeyCode.E
-				prompt.HoldDuration = 0
+				prompt.HoldDuration = Config.HoldTime
 				prompt.MaxActivationDistance = 9
 				prompt.RequiresLineOfSight = false
 				if TOUCH then
@@ -438,7 +438,7 @@ local function updateTreasureMarkers()
 			prompt.ActionText = "Place"
 			prompt.ObjectText = ""
 			prompt.KeyboardKeyCode = Enum.KeyCode.E
-			prompt.HoldDuration = 0
+			prompt.HoldDuration = Config.HoldTime
 			prompt.MaxActivationDistance = 9
 			prompt.RequiresLineOfSight = false
 			if TOUCH then
@@ -867,28 +867,22 @@ local function spotAt(ray)
 	return best
 end
 
--- Clic (PC) ou toucher (téléphone) dans le monde, objet en main : sur un cube = poser (au téléphone, c'est
--- l'appui long qui pose : HOLD_TIME), à côté = lâcher
+-- Toucher (téléphone) dans le monde, objet en main : sur un cube, c'est l'appui long qui pose ; à côté = lâcher
 function clickAt(ray)
 	local hit = workspace:Raycast(ray.Origin, ray.Direction * 500)
 	local m = hit and hit.Instance:FindFirstAncestorWhichIsA("Model")
 	if m and m:FindFirstChild("BoxClick") then
-		return -- (clic sur une caisse déposée : c'est pour l'ouvrir)
+		return -- (toucher une caisse déposée : c'est pour l'ouvrir)
 	end
-	local spot = spotAt(ray)
-	if spot then
-		if not TOUCH then
-			spotActions[spot]()
-		end
-	else
+	if not spotAt(ray) then
 		cancelByPlayer()
 	end
 end
 
--- APPUI LONG AU TÉLÉPHONE (demande de l'auteur 2026-12-02) : rester appuyé HOLD_TIME s sur le cube pour y
--- poser le trésor ou la caisse, ou sur une caisse prête du dépôt pour l'ouvrir ; une barre se remplit au-dessus.
--- Lâcher ou glisser le doigt annule. (1,5 s jugé trop long : 0,8 s, retour de l'auteur 2026-12-02)
-local HOLD_TIME = 0.8
+-- APPUI LONG (demande de l'auteur 2026-12-02 ; d'abord au téléphone, puis aussi à l'ordinateur) : rester appuyé
+-- Config.HoldTime s (doigt ou clic gauche) sur le cube pour y poser le trésor ou la caisse, ou sur une caisse prête
+-- du dépôt pour l'ouvrir ; une barre se remplit au-dessus. Lâcher ou glisser le doigt annule.
+-- (1,5 s jugé trop long : 0,8 s, retour de l'auteur 2026-12-02)
 local hold = nil -- { input, spot, t0, start, bb, fill, action, needSelected }
 local function endHold()
 	if hold and hold.bb then
@@ -1006,6 +1000,7 @@ function Build.init(ctx)
 		Size = UDim2.new(1.4, 0, 0.55, 0), Parent = actions,
 	})
 
+	local beginHold -- appui long (doigt ou clic), défini plus bas
 	-- Clavier : 1 à 5, R, Échap ; clic gauche pour poser
 	local KEYS = { [Enum.KeyCode.One] = 1, [Enum.KeyCode.Two] = 2, [Enum.KeyCode.Three] = 3, [Enum.KeyCode.Four] = 4, [Enum.KeyCode.Five] = 5 }
 	UserInputService.InputBegan:Connect(function(input, processed)
@@ -1021,9 +1016,12 @@ function Build.init(ctx)
 			if selected then
 				cancelByPlayer()
 			end
-		elseif input.UserInputType == Enum.UserInputType.MouseButton1 and selected and not UserInputService.TouchEnabled then
-			-- (clic sur une caisse déposée : c'est pour l'ouvrir, pas pour poser ce qu'on tient)
-			clickAt(workspace.CurrentCamera:ScreenPointToRay(input.Position.X, input.Position.Y))
+		elseif input.UserInputType == Enum.UserInputType.MouseButton1 and not UserInputService.TouchEnabled and not hold then
+			-- Ordinateur : clic gauche tenu sur un cube = poser, sur une caisse prête = l'ouvrir ; clic ailleurs
+			-- avec un objet en main = le lâcher
+			if not beginHold(input) and selected then
+				cancelByPlayer()
+			end
 		end
 	end)
 	-- Téléphone : appui long sur un cube = poser, toucher ailleurs = lâcher
@@ -1032,10 +1030,9 @@ function Build.init(ctx)
 			clickAt(workspace.CurrentCamera:ScreenPointToRay(pos.X, pos.Y))
 		end
 	end)
-	UserInputService.TouchStarted:Connect(function(input, processed)
-		if processed or C.busy or hold then
-			return
-		end
+	-- Doigt posé ou clic gauche enfoncé : appui long sur une caisse prête ou sur un cube libre.
+	-- Renvoie true si quelque chose a été visé (caisse ou cube).
+	function beginHold(input)
 		local ray = workspace.CurrentCamera:ScreenPointToRay(input.Position.X, input.Position.Y)
 		-- Caisse prête du dépôt : appui long = l'ouvrir (le simple toucher ne l'ouvre plus au téléphone)
 		local params = RaycastParams.new()
@@ -1049,10 +1046,10 @@ function Build.init(ctx)
 					C.openDeposit(m)
 				end, false)
 			end
-			return
+			return true
 		end
 		if not selected then
-			return
+			return false
 		end
 		local spot = spotAt(ray)
 		if spot then
@@ -1062,7 +1059,15 @@ function Build.init(ctx)
 					action()
 				end
 			end, true)
+			return true
 		end
+		return false
+	end
+	UserInputService.TouchStarted:Connect(function(input, processed)
+		if processed or C.busy or hold then
+			return
+		end
+		beginHold(input)
 	end)
 	UserInputService.TouchMoved:Connect(function(input)
 		if hold and input == hold.input and (Vector2.new(input.Position.X, input.Position.Y) - Vector2.new(hold.start.X, hold.start.Y)).Magnitude > 30 then
@@ -1074,6 +1079,11 @@ function Build.init(ctx)
 			endHold()
 		end
 	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if hold and input.UserInputType == Enum.UserInputType.MouseButton1 and hold.input.UserInputType == Enum.UserInputType.MouseButton1 then
+			endHold()
+		end
+	end)
 	RunService.RenderStepped:Connect(function()
 		if not hold then
 			return
@@ -1082,7 +1092,7 @@ function Build.init(ctx)
 			endHold()
 			return
 		end
-		local k = (os.clock() - hold.t0) / HOLD_TIME
+		local k = (os.clock() - hold.t0) / Config.HoldTime
 		hold.fill.Size = UDim2.fromScale(math.min(1, k), 1)
 		if k >= 1 then
 			local action = hold.action
@@ -1090,18 +1100,48 @@ function Build.init(ctx)
 			action()
 		end
 	end)
-	-- Téléphone : ramasser la pile de caisses d'une foreuse = rester appuyé aussi (invite « Collect » du serveur,
-	-- durée changée seulement chez ce joueur ; la carte arrive par morceaux)
-	if TOUCH then
-		local function holdPickup(d)
-			if d:IsA("ProximityPrompt") and d.Name == "PickupPrompt" then
-				d.HoldDuration = HOLD_TIME
+	-- (ramasser la pile de caisses d'une foreuse : son invite « Collect » se tient Config.HoldTime, côté serveur)
+
+	-- Ordinateur : E tenu près d'une caisse prête de son dépôt = l'ouvrir (demande de l'auteur 2026-12-02 ; le
+	-- clic gauche tenu marche toujours). Invite « Open » ajoutée côté client, seulement sur ses caisses prêtes.
+	-- Au téléphone : rien de plus, l'appui long sur la caisse suffit.
+	if not TOUCH then
+		task.spawn(function()
+			while true do
+				task.wait(0.3)
+				local plot = myPlot()
+				local deps = plot and plot:FindFirstChild("Backroom") and plot.Backroom:FindFirstChild("Deposits")
+				for _, m in deps and deps:GetChildren() or {} do
+					local body = m:IsA("Model") and m.PrimaryPart
+					if body then
+						local prompt = body:FindFirstChild("OpenPrompt")
+						local ready = m:GetAttribute("Ready") == true
+						if ready and not prompt then
+							prompt = Instance.new("ProximityPrompt")
+							prompt.Name = "OpenPrompt"
+							prompt.ActionText = "Open"
+							prompt.ObjectText = ""
+							prompt.KeyboardKeyCode = Enum.KeyCode.E
+							prompt.HoldDuration = Config.HoldTime
+							prompt.MaxActivationDistance = 10
+							prompt.RequiresLineOfSight = false
+							prompt.Triggered:Connect(function()
+								if not C.busy and m.Parent and m:GetAttribute("Ready") then
+									C.openDeposit(m)
+								end
+							end)
+							prompt.Parent = body
+						elseif prompt and not ready then
+							prompt:Destroy()
+						end
+						if prompt and prompt.Parent then
+							-- (caisse en main : E sert à la poser sur un cube blanc, pas à ouvrir celle d'à côté)
+							prompt.Enabled = not selected and not C.busy
+						end
+					end
+				end
 			end
-		end
-		for _, d in workspace:GetDescendants() do
-			holdPickup(d)
-		end
-		workspace.DescendantAdded:Connect(holdPickup)
+		end)
 	end
 
 	-- PC : la souris sur la barre ou sur Place / Cancel ne déplace pas le fantôme (sinon cliquer « Place »

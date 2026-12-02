@@ -1,7 +1,9 @@
 --[[
 	DrillService : les 4 foreuses de l'arrière-boutique (Backroom.DrillSlots.D1..D4).
 	Refonte 2026-12-02 (décision de l'auteur) : une foreuse marche comme la fouille. À chaque tour elle tire une
-	caisse Common / Rare / Epic / Legendary selon les taux de son niveau (Config.Drills.weights, 10 niveaux),
+	caisse Common / Rare / Epic / Legendary d'un de SES mondes (Config.DrillWorlds : foreuse 1 = mondes 1-2,
+	2 = 3-4, 3 = 5-6, 4 = 7-8), selon son niveau (Config.DrillWeights : niveau 1 = fouille de son 1er monde,
+	niveau 10 = fouille de son dernier monde),
 	chance du joueur comprise, d'un monde débloqué tiré au hasard, et l'empile devant elle (au plus
 	Config.Drills.stock) : elle tourne même quand le joueur est AFK ou hors ligne (rattrapage à l'arrivée).
 	La 1re foreuse s'achète (tutoriel), puis une de plus par prestige (Config.DrillsOwned) ; on améliore chaque
@@ -239,7 +241,7 @@ local function buildRig(slot)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "BuyPrompt"
 	prompt.ObjectText = "Drill " .. tostring(slot:GetAttribute("DrillIndex"))
-	prompt.HoldDuration = 0
+	prompt.HoldDuration = Config.HoldTime
 	prompt.MaxActivationDistance = 14
 	prompt.RequiresLineOfSight = false
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
@@ -258,7 +260,7 @@ local function buildRig(slot)
 	pickup.Name = "PickupPrompt"
 	pickup.ActionText = "Collect"
 	pickup.ObjectText = "📦 Crates"
-	pickup.HoldDuration = 0
+	pickup.HoldDuration = Config.HoldTime
 	pickup.MaxActivationDistance = 10
 	pickup.RequiresLineOfSight = false
 	pickup.KeyboardKeyCode = Enum.KeyCode.E
@@ -326,9 +328,9 @@ local function hex(c)
 end
 
 -- Taux du niveau en couleurs (Common Rare Epic Legendary), chance du joueur comprise
-local function oddsText(level, luck)
+local function oddsText(level, luck, i)
 	local parts = {}
-	for _, o in Config.DrillOdds(math.max(level, 1), luck) do
+	for _, o in Config.DrillOdds(math.max(level, 1), luck, i) do
 		local rar = Config.Rarity[Config.Boxes[o[1]].rarity]
 		local pct = o[2] >= 10 and tostring(math.floor(o[2] + 0.5)) or tostring(math.floor(o[2] * 10 + 0.5) / 10)
 		table.insert(parts, ('<font color="%s">%s%%</font>'):format(hex(rar and rar.color or Color3.new(1, 1, 1)), pct))
@@ -384,7 +386,7 @@ local function renderSlot(slot, data, luck)
 		return
 	end
 	-- taux du niveau (ceux du niveau 1 quand elle est encore verrouillée : le joueur voit ce qu'il aura)
-	sg.Rarity.Text = oddsText(level, luck)
+	sg.Rarity.Text = oddsText(level, luck, i)
 	local stored = d and d.crates or {}
 	local full = #stored >= Config.Drills.stock
 	renderPile(slot, rig, stored)
@@ -395,14 +397,16 @@ local function renderSlot(slot, data, luck)
 	end
 	timer.Enabled = level > 0
 	local interval = Config.Drills.interval[math.max(level, 1)]
+	local worlds = Config.DrillWorlds(i)
+	local worldTag = ("🌍 %d-%d · "):format(worlds[1], worlds[#worlds])
 	if level > 0 then
 		-- pile pleine : « FULL » + nombre de caisses (le joueur vient les ramasser)
 		timer.Time.Text = full and "FULL" or fmtTime(d.at - os.time())
 		timer.Time.TextColor3 = full and Color3.fromRGB(255, 90, 80) or color:Lerp(Color3.new(1, 1, 1), 0.35)
 		timer.Crate.Text = full and ("📦 %d/%d"):format(#stored, Config.Drills.stock) or "📦 Next crate"
-		sg.Info.Text = full and ("📦 %d/%d FULL"):format(#stored, Config.Drills.stock) or ("1 crate every %s"):format(fmtTime(interval))
+		sg.Info.Text = full and ("📦 %d/%d FULL"):format(#stored, Config.Drills.stock) or (worldTag .. ("1 crate every %s"):format(fmtTime(interval)))
 	else
-		sg.Info.Text = ("1 crate every %s"):format(fmtTime(interval))
+		sg.Info.Text = worldTag .. ("1 crate every %s"):format(fmtTime(interval))
 	end
 	local cost = Config.DrillCost(i, level, data.peakIncome)
 	sg.Button.Visible = true
@@ -508,13 +512,16 @@ function Drill.Tick(player, data)
 	local now = os.time()
 	local found = 0
 	local luck
-	for _, d in data.drills do
+	for key, d in data.drills do
 		local interval = Config.Drills.interval[d.level]
+		local i = tonumber(key) or 1
+		local worlds = Config.DrillWorlds(i)
 		while now >= d.at and #d.crates < Config.Drills.stock do
 			luck = luck or S.Progression.GetEffects(data).luck
-			local kind = S.Box.WeightedPick(Config.ApplyLuck(Config.Drills.weights[d.level], luck)) or "Basic"
-			local regions = data.regions or { 1 }
-			table.insert(d.crates, { k = kind, r = regions[rng:NextInteger(1, #regions)] or 1 })
+			local weights = Config.DrillWeights(d.level, i)
+			local kind = S.Box.WeightedPick(Config.ApplyLuck(weights, luck)) or "Basic"
+			-- monde tiré parmi ceux de la foreuse (même pas encore débloqués, décision de l'auteur 2026-12-02)
+			table.insert(d.crates, { k = kind, r = worlds[rng:NextInteger(1, #worlds)] })
 			d.at += interval
 			found += 1
 		end

@@ -334,6 +334,33 @@ local function worldText(data, d)
 	return text
 end
 
+-- Caisse posée sur quelqu'un (retour de l'auteur 2026-12-02 : on restait coincé dedans, elle est solide) :
+-- chaque personnage dont les pieds sont dans son emprise est poussé juste à côté, du côté le plus proche
+local function pushOut(m)
+	local cf, size = m:GetBoundingBox()
+	local half = Vector3.new(size.X / 2, size.Y / 2, size.Z / 2)
+	for _, pl in Players:GetPlayers() do
+		local hrp = pl.Character and pl.Character:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			local lp = cf:PointToObjectSpace(hrp.Position)
+			local margin = 1.2 -- (demi-largeur du corps)
+			if math.abs(lp.X) < half.X + margin and math.abs(lp.Z) < half.Z + margin and lp.Y < half.Y + 3 and lp.Y > -half.Y - 1 then
+				-- Sortie par le côté le plus proche, 2,5 studs au-delà du bord
+				local dx, dz = half.X + margin - math.abs(lp.X), half.Z + margin - math.abs(lp.Z)
+				local out
+				if dx < dz then
+					out = Vector3.new((lp.X >= 0 and 1 or -1) * (half.X + 2.5), lp.Y, lp.Z)
+				else
+					out = Vector3.new(lp.X, lp.Y, (lp.Z >= 0 and 1 or -1) * (half.Z + 2.5))
+				end
+				local look = hrp.CFrame.LookVector
+				local pos = cf:PointToWorldSpace(out)
+				hrp.CFrame = CFrame.lookAt(pos, pos + Vector3.new(look.X, 0, look.Z))
+			end
+		end
+	end
+end
+
 local function renderDeposits(plot, data)
 	local zone = plot.Backroom:FindFirstChild("BoxDeposit")
 	local folder = plot.Backroom:FindFirstChild("Deposits")
@@ -391,6 +418,7 @@ local function renderDeposits(plot, data)
 			local t = line("Text", 0.52, 0.48, "", Color3.new(1, 1, 1))
 			t.Text, t.TextColor3 = depositText(d)
 			m.Parent = folder
+			pushOut(m)
 		end
 	end
 end
@@ -670,10 +698,18 @@ function Museum.Place(player, data, id, f, x, z, r)
 end
 
 -- VISITEURS -------------------------------------------------------------------------------
+-- Sur un trésor (étiquette « Level » trouvée) : « +$X » sur le côté droit de l'objet, monte de son milieu
+-- jusqu'à la ligne « Nom  Lv n » sans la dépasser (retour de l'auteur 2026-12-02 : il cachait l'objet et le nom)
 local function popMoney(part, amount)
+	local tag = part:FindFirstChild("Level")
+	local from, to = Vector3.new(0, 3, 0), Vector3.new(0, 6.5, 0)
+	if tag and tag:IsA("BillboardGui") then
+		local lvY = tag.StudsOffset.Y + tag.Size.Y.Scale * 0.27 -- milieu de la ligne du haut (46 % de l'étiquette)
+		from, to = Vector3.new(6.5, 0, 0), Vector3.new(6.5, lvY, 0)
+	end
 	local bb = Instance.new("BillboardGui")
 	bb.Size = UDim2.new(5, 0, 1.6, 0)
-	bb.StudsOffset = Vector3.new(0, 3, 0)
+	bb.StudsOffset = from
 	bb.AlwaysOnTop = true
 	bb.LightInfluence = 0
 	bb.MaxDistance = 140
@@ -687,7 +723,7 @@ local function popMoney(part, amount)
 	t.Text = "+$" .. Config.Format(amount)
 	t.Parent = bb
 	bb.Parent = part
-	TweenService:Create(bb, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { StudsOffset = Vector3.new(0, 6.5, 0) }):Play()
+	TweenService:Create(bb, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { StudsOffset = to }):Play()
 	TweenService:Create(t, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
 	Debris:AddItem(bb, 1.3)
 end
@@ -737,10 +773,29 @@ local function makeVisitor()
 	return m
 end
 
+-- Visiteurs figés (attribut Hold sur le corps : leçon « Tap the Visitor » du tutoriel, le jeu s'arrête) :
+-- ils ne repartent qu'une fois l'attribut retiré, un déplacement en cours se met en pause
 local function tweenTo(body, cf, t, style, dir)
+	while body.Parent and body:GetAttribute("Hold") do
+		task.wait(0.1)
+	end
 	local tween = TweenService:Create(body, TweenInfo.new(t, style or Enum.EasingStyle.Linear, dir or Enum.EasingDirection.Out), { CFrame = cf })
+	local hold = body:GetAttributeChangedSignal("Hold"):Connect(function()
+		if body:GetAttribute("Hold") then
+			tween:Pause()
+		else
+			tween:Play()
+		end
+	end)
+	local gone = body.AncestryChanged:Connect(function()
+		if not body:IsDescendantOf(game) then
+			tween:Cancel() -- (sinon un déplacement en pause attendrait pour toujours)
+		end
+	end)
 	tween:Play()
 	tween.Completed:Wait()
+	hold:Disconnect()
+	gone:Disconnect()
 end
 
 local function walkTo(body, pos, speed)
@@ -1268,14 +1323,27 @@ function Museum.Start()
 		end
 	end)
 
-	-- Bulles d'envie
+	-- Bulles d'envie : une toutes les wishInterval s, plus souvent quand le joueur s'entraîne (assis au canapé)
+	local wishClock = {} -- [player] = secondes depuis la dernière bulle
+	Players.PlayerRemoving:Connect(function(player)
+		wishClock[player] = nil
+	end)
 	task.spawn(function()
 		while true do
-			task.wait(Config.Museum.wishInterval)
+			task.wait(1)
 			for player, plot in playerPlot do
 				local data = S.Data.Get(player)
 				local list = visitorsByPlot[plot]
-				if data and list and #list > 0 and data.tutorial >= Config.TutorialDone then
+				local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+				local practicing = hum and hum.SeatPart and hum.SeatPart.Name == "PracticeSeat"
+				local every = practicing and Config.Museum.wishIntervalPractice or Config.Museum.wishInterval
+				wishClock[player] = (wishClock[player] or 0) + 1
+				local due = wishClock[player] >= every
+				if due then
+					wishClock[player] = 0
+				end
+				-- (dès la leçon « Tap the Visitor » du tutoriel faite : le joueur doit en prendre le réflexe)
+				if due and data and list and #list > 0 and data.tutorial > Config.TutorialWish then
 					local ids = {}
 					for _, p in data.placed do
 						table.insert(ids, p.id)
@@ -1289,6 +1357,62 @@ function Museum.Start()
 					if #ids > 0 and #candidates > 0 then
 						setWish(candidates[rng:NextInteger(1, #candidates)], ids[rng:NextInteger(1, #ids)])
 					end
+				end
+			end
+		end
+	end)
+
+	-- LEÇON DE LA BULLE (tutoriel « Tap the Visitor », demande de l'auteur 2026-12-02 : le jeu s'arrête et on apprend
+	-- à toucher l'icône au-dessus des visiteurs, qui rapporte gros). Quand le joueur est dans son musée : tous les
+	-- visiteurs montrés se figent (Hold) et le plus proche de lui a tout de suite une envie. Le client fige le joueur,
+	-- pose la caméra sur ce visiteur et assombrit l'écran sauf la bulle. Toucher la bulle (ServeVisitor) relâche tout.
+	task.spawn(function()
+		while true do
+			task.wait(0.5)
+			for player, plot in playerPlot do
+				local data = S.Data.Get(player)
+				local list = visitorsByPlot[plot]
+				if not data or not list then
+					continue
+				end
+				local lesson = data.tutorial == Config.TutorialWish
+				local wishing
+				for _, v in list do
+					if v.Parent and v.Body then
+						if lesson then
+							v.Body:SetAttribute("Hold", true)
+							if v:GetAttribute("Wish") then
+								wishing = v
+							end
+						elseif v.Body:GetAttribute("Hold") then
+							v.Body:SetAttribute("Hold", nil) -- (étape passée autrement : on relâche)
+						end
+					end
+				end
+				if not lesson or wishing or next(data.placed) == nil then
+					continue
+				end
+				local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+				if not hrp then
+					continue
+				end
+				-- Le visiteur le plus proche du joueur, au sol (pas celui qui repart par le toit), à moins de 70 studs
+				local floorY = Museum.FloorCFrame(plot, 0, 0, 0).Position.Y + BODY_HALF
+				local best, bestD
+				for _, v in list do
+					if v.Parent and v.Body and math.abs(v.Body.Position.Y - floorY) < 1.5 then
+						local d = (v.Body.Position - hrp.Position).Magnitude
+						if d < 70 and (not bestD or d < bestD) then
+							best, bestD = v, d
+						end
+					end
+				end
+				if best then
+					local ids = {}
+					for _, p in data.placed do
+						table.insert(ids, p.id)
+					end
+					setWish(best, ids[rng:NextInteger(1, #ids)])
 				end
 			end
 		end
@@ -1311,6 +1435,16 @@ function Museum.Start()
 		S.Progression.Earn(data, amount, "wish")
 		boosts[player] = os.clock() + Config.Museum.boostTime
 		popMoney(visitor.Body, amount)
+		if data.tutorial == Config.TutorialWish then
+			-- Leçon de la bulle réussie : le jeu repart (visiteurs relâchés), étape suivante du tutoriel
+			data.tutorial = Config.TutorialGift
+			S.Progression.CheckTutorial(data)
+			for _, v in visitorsByPlot[plot] or {} do
+				if v.Parent and v.Body then
+					v.Body:SetAttribute("Hold", nil)
+				end
+			end
+		end
 		S.Progression.MarkDirty(player)
 		return true, amount
 	end

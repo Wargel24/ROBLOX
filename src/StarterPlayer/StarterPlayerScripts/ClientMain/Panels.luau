@@ -750,6 +750,10 @@ local function renderPrestige(C, content)
 	end
 	if current then
 		current.live = update
+		-- Go Prestige (suite du parcours, ClientMain C.prestigeGuide) : projecteur sur le bouton (2 touchers)
+		current.guide = function(s)
+			return C.prestigeGuide and C.prestigeGuide(s) and btn or nil
+		end
 	end
 	update(st)
 
@@ -1195,6 +1199,7 @@ local function renderMuseum(C, content)
 			UIKit.pulse(b, true)
 		end
 		b.Activated:Connect(onClick)
+		return b
 	end
 
 	-- Ligne de stats mise à jour en direct (sans redessiner le panneau)
@@ -1242,10 +1247,16 @@ local function renderMuseum(C, content)
 
 	-- Prestige
 	local need = ("Price: $%s"):format(Config.FormatName(st.prestigeNeed or 0))
-	row(0.56, "🔄", "Prestige", st.canPrestige and "Ready: build a new floor!" or need,
+	local prestigeBtn = row(0.56, "🔄", "Prestige", st.canPrestige and "Ready: build a new floor!" or need,
 		st.canPrestige and "Prestige" or "See", st.canPrestige, function()
 			Panels.open(C, "prestige")
 		end, st.canPrestige)
+	-- Go Prestige (suite du parcours, ClientMain C.prestigeGuide) : projecteur sur ce bouton
+	if current then
+		current.guide = function(s)
+			return C.prestigeGuide and C.prestigeGuide(s) and prestigeBtn or nil
+		end
+	end
 
 	smallLabel(C, {
 		Text = "💡 Tap visitors with a bubble for a 2x bonus!",
@@ -1524,8 +1535,9 @@ local function renderIndex(C, content)
 end
 
 -- BOUTIQUE ------------------------------------------------------------------------
--- 8 cartes sur 2 rangées de 4 (Config.Store) : produits qui se rachètent (fond vert) puis gamepasses pour
--- toujours (fond or). Bouton = prix en Robux, « Owned » pour un pass possédé, « Soon » tant que l'id vaut 0.
+-- 8 cartes sur 2 rangées de 4 (Config.Store) : produits qui se rachètent (fond vert), gamepasses pour
+-- toujours (fond or), Open All Crates en dernier (fond violet : le gros achat). Bonus à durée en cours :
+-- pastille « ⏱️ 24:10 » en haut de la carte (décomptée ici, le serveur envoie st.boosts). Bouton = prix en Robux, « Owned » pour un pass possédé, « Soon » tant que l'id vaut 0.
 -- x5 Luck caché (« Not here ») là où Roblox interdit de payer pour du hasard (PolicyService) ; Open All Crates
 -- grisé quand aucune caisse posée n'attend.
 local function renderStore(C, content)
@@ -1554,7 +1566,9 @@ local function renderStore(C, content)
 			BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(col * w + 0.008, row * h + 0.01), Size = UDim2.fromScale(w - 0.016, h - 0.02), Parent = content,
 		})
 		UIKit.corner(card, 0.1)
-		if product then
+		if item.id == "openCrates" then
+			UIKit.gradient(card, Color3.fromRGB(200, 120, 255), Color3.fromRGB(120, 50, 220))
+		elseif product then
 			UIKit.gradient(card, Color3.fromRGB(110, 235, 130), Color3.fromRGB(20, 170, 110))
 		else
 			UIKit.gradient(card, Color3.fromRGB(255, 215, 40), Color3.fromRGB(255, 145, 0))
@@ -1563,6 +1577,24 @@ local function renderStore(C, content)
 		label(C, { Text = item.emoji, Position = UDim2.fromScale(0.25, 0.03), Size = UDim2.fromScale(0.5, 0.3), Parent = card })
 		label(C, { Text = item.name, Outline = true, OutlinePx = 3, TextColor3 = Color3.new(1, 1, 1), Max = 30, Position = UDim2.fromScale(0.05, 0.34), Size = UDim2.fromScale(0.9, 0.14), Parent = card })
 		smallLabel(C, { Text = item.desc, TextWrapped = true, Outline = true, TextColor3 = Color3.new(1, 1, 1), Max = 18, Position = UDim2.fromScale(0.06, 0.49), Size = UDim2.fromScale(0.88, 0.26), Parent = card })
+		local left = item.boost and st.boosts and tonumber(st.boosts[item.boost]) or 0
+		if left > 0 then
+			local pill = UIKit.text({
+				Text = "", Outline = true, OutlinePx = 2.5, Max = 22, BackgroundTransparency = 0, BackgroundColor3 = Color3.fromRGB(255, 200, 30),
+				AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(0.97, 0.03), Size = UDim2.fromScale(0.46, 0.12), ZIndex = 3, Parent = card,
+			})
+			UIKit.corner(pill, 0.5)
+			UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(2.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = pill })
+			local stop = (C.stateClock or os.clock()) + left
+			task.spawn(function()
+				while pill.Parent do
+					local t = math.max(0, stop - os.clock())
+					pill.Text = t >= 3600 and ("⏱️ %d:%02d:%02d"):format(t // 3600, (t % 3600) // 60, math.floor(t % 60))
+						or ("⏱️ %d:%02d"):format(t // 60, math.floor(t % 60))
+					task.wait(0.5)
+				end
+			end)
+		end
 		local id = product and (item.productId or 0) or (item.gamepassId or 0)
 		local live = id > 0
 		local has = not product and st.passes and st.passes[item.id]
@@ -1784,7 +1816,14 @@ local function keyStore(C)
 		table.insert(ids, id)
 	end
 	table.sort(ids)
-	return table.concat(ids, ",") .. "|" .. tostring((st.deposits or 0) - (st.depositsReady or 0) > 0)
+	local active = {}
+	for k, v in st.boosts or {} do
+		if k ~= "skips" and (tonumber(v) or 0) > 0 then
+			table.insert(active, k)
+		end
+	end
+	table.sort(active)
+	return table.concat(ids, ",") .. "|" .. tostring((st.deposits or 0) - (st.depositsReady or 0) > 0) .. "|" .. table.concat(active, ",")
 end
 
 local RENDER = {

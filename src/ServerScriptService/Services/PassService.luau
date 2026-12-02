@@ -6,8 +6,9 @@
 	Résultat posé dans Progression.Extra[data] ; Progression.GetEffects en tire passIncome, shovelMult,
 	vipWorker, crateSpeed, friendBonus (l'aimant géant, pass giantMagnet, est lu par CollectService).
 	- Produits du Store (Config.Store kind "product", productId > 0) : GrantProduct, appelé par le ProcessReceipt
-	  de ProgressionService (un reçu n'est payé qu'une fois). 1 Hour of Money, x5 Luck (data.boosts.luck =
-	  secondes restantes, décomptées ici seulement quand le joueur est en jeu), Open All Crates.
+	  de ProgressionService (un reçu n'est payé qu'une fois). 1 Hour of Money, bonus à durée x5 Luck / Fast Crates /
+	  2x Money (data.boosts.luck / crates / money = secondes restantes, décomptées ici seulement quand le joueur
+	  est en jeu), Open All Crates.
 ]]
 local Players = game:GetService("Players")
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -71,7 +72,7 @@ local function countFriends()
 			local before = friendCount[p] or 0
 			friendCount[p] = n
 			if n > before and S.Data.Get(p) then
-				S.Progression.Notify(p, ("👥 Friend bonus +%d%%!"):format(math.min(n, Config.Friends.max) * Config.Friends.perFriend * 100), "big")
+				S.Progression.Notify(p, ("👥 Friend bonus +%d%%!"):format(math.round(math.min(n, Config.Friends.max) * Config.Friends.money * 100)), "big")
 			end
 		end
 		apply(p)
@@ -133,18 +134,23 @@ end
 
 -- Donne l'effet d'un produit payé (le reçu est vérifié par l'appelant)
 function Pass.GrantProduct(player, data, item)
-	data.boosts = type(data.boosts) == "table" and data.boosts or { luck = 0, skips = 0 }
+	data.boosts = type(data.boosts) == "table" and data.boosts or { luck = 0, crates = 0, money = 0, skips = 0 }
 	if item.id == "money1h" then
 		-- revenu du musée (au moins le meilleur revenu de la partie : ranger ses trésors ne fait pas baisser l'achat)
 		local inc = math.max(S.Progression.IncomePerSecond(data), tonumber(data.peakIncome) or 0)
 		local amount = math.max(item.min, math.floor(inc * 3600 * item.hours))
 		S.Progression.Earn(data, amount, "robux")
 		S.Progression.Notify(player, ("💵 +$%s!"):format(Config.Format(amount)), "big")
-	elseif item.id == "luck5" then
-		data.boosts.luck = (tonumber(data.boosts.luck) or 0) + item.minutes * 60
-		S.Progression.Notify(player, ("🍀 x%d Luck!"):format(item.mult), "big")
+	elseif item.boost then
+		-- bonus à durée (x5 Luck, Fast Crates, 2x Money) : un rachat ajoute du temps
+		local was = tonumber(data.boosts[item.boost]) or 0
+		data.boosts[item.boost] = was + item.minutes * 60
+		S.Progression.Notify(player, ("%s %s!"):format(item.emoji, item.name), "big")
+		if item.boost == "crates" and was <= 0 then
+			S.Box.SpeedUpWaiting(player, data, item.mult) -- les caisses qui attendent vont aussi plus vite
+		end
 		if S.Museum.GetPlot(player) then
-			S.Museum.Refresh(player) -- « 🍀 +X% » au-dessus des caisses posées
+			S.Museum.Refresh(player) -- « 🍀 +X% » au-dessus des caisses posées, « +$X/s » des trésors
 		end
 	elseif item.id == "openCrates" then
 		local n = S.Box.FinishAll(player, data)
@@ -199,10 +205,6 @@ function Pass.Start()
 				owned[player][item.id] = true
 				S.Progression.Notify(player, ("%s %s ON!"):format(item.emoji, item.name), "big")
 				apply(player)
-				local data = S.Data.Get(player)
-				if item.id == "fastCrates" and data then
-					S.Box.SpeedUpWaiting(player, data, item.effect.crateSpeed) -- les caisses qui attendent aussi
-				end
 			end
 		end
 	end)
@@ -215,7 +217,7 @@ function Pass.Start()
 			end
 		end
 	end)
-	-- Chance ×5 : le temps ne file que quand le joueur est en jeu
+	-- Bonus achetés (data.boosts : luck, crates, money) : le temps ne file que quand le joueur est en jeu
 	task.spawn(function()
 		local last = os.clock()
 		while true do
@@ -226,14 +228,15 @@ function Pass.Start()
 			for _, p in Players:GetPlayers() do
 				local data = S.Data.Get(p)
 				local b = data and type(data.boosts) == "table" and data.boosts
-				local left = b and tonumber(b.luck) or 0
-				if left > 0 then
-					b.luck = math.max(0, left - dt)
-					if b.luck <= 0 then
-						b.luck = 0
-						S.Progression.MarkDirty(p)
-						if S.Museum.GetPlot(p) then
-							S.Museum.Refresh(p)
+				for _, k in { "luck", "crates", "money" } do
+					local left = b and tonumber(b[k]) or 0
+					if left > 0 then
+						b[k] = math.max(0, left - dt)
+						if b[k] <= 0 then
+							S.Progression.MarkDirty(p)
+							if S.Museum.GetPlot(p) then
+								S.Museum.Refresh(p)
+							end
 						end
 					end
 				end

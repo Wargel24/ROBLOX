@@ -1513,6 +1513,34 @@ Tests (Play, FreshSave) : selftest PASS ; HUD (potion, trèfle, parchemin, Store
 Daily Rewards vus à l'écran ; 11 icônes posées, aucune image vide ; console sans erreur du jeu. Non vérifié : fouille,
 notifications du Guide, Index, téléphone.
 
+## 2026-12-02 — 9 mondes en ~30 h, calés avec le jeu hors ligne
+
+Retour de l'auteur : avec 9 mondes, viser environ 30 h au total ; le jeu rapporte surtout HORS LIGNE ; après P4, des prestiges
+qui s'espacent (« un peu exponentiel ») au lieu d'un mur. Choix de l'auteur : étirer les mondes jusqu'à ~28 h (pas de prestiges
+en série après un monde 9 à 10 h).
+
+`tools/sim/tune_v5.py` joue désormais par séances (30 min de jeu, puis 6 h hors ligne : 4 h de revenu à 50 % empilées sur les
+trésors, foreuses qui remplissent leur pile, cadeau du jour au début de la séance), repart de l'état des joueurs à l'étape
+précédente (beaucoup plus rapide) et cale aussi P5 à P10 (liste `need`), `needStep` seulement au-delà. Monde 2 ($2K) et P1 ($25K)
+fixés par l'auteur. Bug corrigé dans l'outil : pendant le calage du monde 9, un prestige au-delà de la liste coûtait le prix du
+précédent (needStep = 1) → prestiges en boucle, revenus qui s'emballent, monde 9 à $5.5e54.
+
+| Étape (temps de jeu actif) | Prix | Temps |
+|---|---|---|
+| Monde 2 / P1 | $2K / $25K | 14 / 26 min |
+| Monde 3 / 4 | $35M / $1T | 40 min / 2 h |
+| P2 | $950T | 3 h 45 |
+| Monde 5 / 6 | $1Qi / $150Qi | 6 h 20 / 8 h 45 |
+| P3 | $30Sx | 12 h 40 |
+| Monde 7 / 8 | $7Sp / $1.5Oc | 16 h / 18 h 15 |
+| P4 | $550Oc | 21 h 45 |
+| Monde 9 | $100No | 25 h 20 |
+| P5 … P10 | $45Dc … $15QiDc | 30 h 30, 34 h, 36 h 30, 41 h, 44 h 30, 51 h ; au-delà × 1 000 |
+
+Ouvriers : $7M, $1Qi, $7Sp (1/5 du monde 3, prix du monde 5, du monde 7). Vérifié dans Studio : prix relus par `Config`.
+Non vérifié : vraie partie aussi longue ; seulement le profil « joueur moyen » en séances (un joueur qui joue d'affilée sans
+hors ligne irait bien plus lentement : le hors ligne fait l'essentiel du revenu).
+
 ## 2026-12-02 — Style « cartoon » de l'interface (Essential Cartoon UI Pack)
 
 L'auteur a acheté l'« Essential Cartoon UI Pack » (Viral Templates) et veut ce rendu. Le pack est un mini-framework complet
@@ -1529,3 +1557,86 @@ tels quels, aucun fichier du pack dans le dépôt public).
 
 Vérifié dans Studio : Welcome back, Index, HUD (Store, aimants, barre d'objets, Index, Collection, Run). Non vérifié :
 téléphone, roulette, fouille.
+
+## 2026-12-02 — Taux des foreuses liés au meilleur monde
+
+Retour de l'auteur : avec $1M (avant le prestige 1), une foreuse montait à 8-18 % de Legendary alors que la fouille des mondes 1-2
+n'en donne que 0-1 %. Décision : `Config.DrillWeights(level, best)` = taux de la fouille du monde 1 au niveau 1, du meilleur monde
+débloqué (`Config.BestWorld(data.regions)`) au niveau 10, en ligne droite ; la chance s'ajoute ; cadence et prix inchangés.
+LV 10 → Legendary : 1 % (monde 2), 8 % (monde 4), 27 % (monde 6), 45 % (monde 9).
+
+Tests (Play, FreshSave) : `drillOdds` LV 1 / monde 1, LV 5 et 10 / monde 2, LV 10 / monde 4 : tirages à ±0,7 point des taux ✅ ;
+pupitre LV 10 au monde 4 = 36 / 35 / 21 / 8 % ✅ ; selftest PASS ✅. Effet de bord : tant que seul le monde 1 est débloqué (~8 min de jeu),
+monter la foreuse ne change pas ses taux (seule la cadence change, au niveau 8).
+
+## 2026-12-02 — Chaque foreuse a ses mondes
+
+Décision de l'auteur (remplace « liés au meilleur monde ») : la foreuse n° i sort les mondes du prestige qui l'a donnée
+(`Config.DrillWorlds` : 1 → mondes 1-2, 2 → 3-4, 3 → 5-6, 4 → 7-8), même pas encore débloqués ; taux du 1er monde au niveau 1,
+du dernier au niveau 10 (`Config.DrillWeights(level, i)`). Pupitre : « 🌍 1-2 · 1 crate every 1:30 ». Le monde 9 (prestige 4) n'a
+pas de foreuse (4 foreuses au plus). Plus d'effet de bord du monde 1 seul : la foreuse 1 va de 0 à 1 % de Legendary.
+
+| Foreuse | Mondes | LV 1 (C/R/E/L) | LV 10 (C/R/E/L) |
+|---|---|---|---|
+| 1 | 1-2 | 78 / 20 / 2 / 0 | 62 / 28 / 9 / 1 |
+| 2 | 3-4 | 48 / 33 / 15 / 4 | 36 / 35 / 21 / 8 |
+| 3 | 5-6 | 0 / 40 / 35 / 25 | 0 / 35 / 38 / 27 |
+| 4 | 7-8 | 0 / 30 / 40 / 30 | 0 / 25 / 40 / 35 |
+
+Tests (Play, FreshSave) : `drillOdds` des 4 foreuses à ±0,5 point ✅ ; foreuse 1 avec seul le monde 1 débloqué → caisse du monde 2 ✅ ;
+pupitres D1 / D2 (🌍 1-2, 🌍 3-4 · 🔒 PRESTIGE 1) ✅ ; selftest PASS ✅. Non vérifié : ouverture et pose d'un trésor d'un monde
+pas encore débloqué (aucun contrôle de monde dans BoxService / MuseumService, rien ne devrait bloquer).
+
+## 2026-12-02 — Boutique revue par l'auteur
+
+Ordre et prix décidés par l'auteur (capture du Store) : 1 Hour of Money 25 R$ et x5 Luck 10 min 25 R$ gardés ;
+**Fast Crates** devient un bonus de 30 min (produit, 99 R$) ; **2x Money** devient un bonus de 6 h (produit, 120 R$
+≈ 1,50 €) ; Giant Magnet (gamepass 99 R$) gardé ; Golden Shovel reste « Soon » ; **Open All Crates** passe en
+dernier, au prix du gros achat : 400 R$ ≈ 4,99 € (carte violette). Bonus à durée généralisés : `Config.Store[i].boost`
+= clé de `data.boosts` (`luck`, `crates`, `money`), secondes qui ne filent qu'en jeu, un rachat ajoute du temps,
+pastille « ⏱️ 24:10 » sur la carte du Store.
+
+Tests (Play, FreshSave) : selftest PASS ; Fast Crates → crateSpeed 2 (deux achats = 60 min), 2x Money → multiplicateur
+d'argent ×2 pendant 6 h ; Store vu à l'écran (ordre, carte violette, chronos qui défilent).
+
+## 2026-12-02 — Début facilité, leçon de la bulle, gaming plus fort, cap sur le prestige
+
+Demandes de l'auteur (une session) :
+
+1. **Coups de pouce du début** (`Config.StartGifts`) : la 4e caisse ouverte donne au moins un Rare (de son monde, un
+   pas encore trouvé d'abord : `Box.PickOfRarity`) ; une fois le monde 2 débloqué, sa 2e fouille contient une caisse
+   Epic (`data.stats.regionDigs["2"]` ; ratée → la suivante aussi), qui donne l'Epic du monde 2 (TIBOX 360) à
+   l'ouverture (`data.stats.epicGift` : "found" puis "done"). Une fois par partie (stats gardées au prestige). Les
+   parties existantes commencent à compter les fouilles du monde 2 maintenant.
+2. **Leçon de la bulle** : nouvelle étape du tutoriel en 7, après Collect Money (`Config.TutorialWish`, Gift / Drill /
+   re-creuser / fin passent à 8 / 9 / 10 / 11, sauvegardes `tutorialV` 7, migration +1 dès l'étape 7). Le jeu s'arrête :
+   dans son musée, tous les visiteurs montrés se figent (attribut `Hold`, `tweenTo` en pause), le plus proche du joueur
+   a tout de suite une bulle ; côté client, contrôles coupés, caméra qui glisse jusqu'au visiteur, écran assombri sauf
+   la bulle (`C.wishLesson`, `C.wishSpot`). Toucher la bulle (ou le visiteur) : argent de la bulle, étape suivante,
+   tout repart. Les bulles normales sortent dès cette leçon faite (avant : après le tutoriel). Texte proposé
+   « Tap the Visitor » + 💬, validé par l'auteur.
+3. **Zone gaming** (« j'ai amélioré 4 fois et ça ne faisait pas trop de différence ») : 25 niveaux au lieu de 100,
+   × 1,25 points/s par niveau (4 achats : 20 → 49/s au lieu de 25/s), chaque achat plus cher (règle commune sur
+   24 achats : 69 s → 39 min de revenu), nouveau décor tous les 4 niveaux, et chaque niveau multiplie la chance de
+   l'entraînement (`Config.Practice.setupLuck` = 0,1 : × 1,4 après 4 achats, × 3,4 au niveau 25), visible tout de suite
+   sur la télé et la pastille (« 🍀 +12% ▶ +13.2% »). Anciennes parties converties à gain égal (`practice.sv` = 2).
+   `tools/sim/economy_sim_v5.py` lit `setupLuck`, mais la simulation ne tourne plus depuis la refonte des foreuses
+   (`DrillWeights` est devenu une fonction, la simulation lit 0 rangée de taux) : à réparer avant de recaler l'économie.
+4. **Welcome back** : le bouton devient « GO COLLECT » (texte de l'auteur).
+5. **Fouille** : le compteur « 🧰 n » devient « trouvées/enterrées » (« 0/3 ») ; `StartDig` renvoie `crates`.
+6. **Cap sur le prestige** : dès que le joueur (tutoriel fini, prestige 0) a de quoi payer le prestige 1 ($25K), le
+   guidage y mène : bandeau « Go Prestige » + 🔄 (texte proposé, validé par l'auteur), flèches vers l'anneau du totem, projecteur
+   sur le bouton Prestige de My Museum puis du menu Prestige (`C.prestigeGuide`). Funnel d'onboarding : étapes
+   « Visitor Tapped », « Prestige Ready » (`data.stats.prestigeReady`) et « Prestige 1 ».
+
+Tests (Play, FreshSave) : selftest PASS ; nouveau `giftTest` PASS (4e caisse : 0/40 sous Rare, 3e caisse : 34/40 sous
+Rare ; caisse Epic offerte : 0/30 à la 1re fouille du monde 2, 30/30 à la 2e et tant qu'elle n'est pas sortie, 0/30 après ;
+ouverture → TIBOX 360, epicGift = done). Leçon de la bulle : 22 visiteurs figés, 1 bulle, caméra posée de côté (le
+joueur cachait le visiteur au 1er essai), joueur figé (vitesse et saut à 0 : le PlayerModule n'est pas dans
+PlayerScripts, le 1er essai attendait indéfiniment), vrai clic sur la bulle sous le voile → $ de la bulle, étape 8,
+visiteurs relâchés, caméra et vitesse rendues, funnel « Visitor Tapped ». Prestige : à $30K bandeau « Go Prestige »,
+flèches vers le totem, projecteur sur Prestige dans My Museum puis dans le menu Prestige, funnel « Prestige Ready ».
+Gaming : nouvelle commande `gaming "n:points"` ; 3 000 points = +7,5 % (Lv 1), +10,5 % (Lv 5), +25,5 % (Lv 25), HUD
+« 🍀 +11% » ; pastille « 🎮 +20/s ▶ +25/s », « 🍀 x1 ▶ x1.1 », $532. Non vérifié : achat d'un niveau d'installation dans le
+jeu (l'appui long simulé ne déclenche pas l'invite), dernier recentrage de la caméra sur la bulle, téléphone, compteur
+« 0/3 » à l'écran, bouton GO COLLECT à l'écran.

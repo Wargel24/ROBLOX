@@ -150,6 +150,9 @@ function Dig.End(player, s)
 			if b.gift then
 				data.stats.rareGift = true -- la caisse Rare garantie est sortie
 			end
+			if b.epic and not data.stats.epicGift then
+				data.stats.epicGift = "found" -- la caisse Epic offerte du monde 2 est sortie : elle donnera son objet Epic
+			end
 			table.insert(data.boxes, { k = b.kind, r = s.region })
 			S.Progression.HotbarAdd(data, "b:" .. Config.BoxKey(b.kind, s.region))
 			table.insert(result.boxes, b.kind)
@@ -159,6 +162,13 @@ function Dig.End(player, s)
 		table.insert(result.artifacts, S.Box.Grant(player, data, id))
 	end
 	data.stats.digs += 1
+	if not s.tutorial then
+		if type(data.stats.regionDigs) ~= "table" then
+			data.stats.regionDigs = {}
+		end
+		local key = tostring(s.region)
+		data.stats.regionDigs[key] = (tonumber(data.stats.regionDigs[key]) or 0) + 1
+	end
 	-- Tutoriel (même boucle que le jeu) : 0 creuser une box → 1 la poser derrière le musée → 2 l'ouvrir
 	-- → 3 poser l'objet trouvé → 4 acheter une compétence → 5 une amélioration au stand Upgrades
 	-- → 6 jouer sur le canapé (zone gaming) → 7 cadeau DAYPASS → 8 1re foreuse → 9 re-creuser → 10 terminé
@@ -393,6 +403,23 @@ function Dig.NewSession(data, e, region, tutorial)
 				kinds[gift] = "Rare"
 			end
 		end
+		-- Caisse Epic offerte (Config.StartGifts) : à partir de la 2e fouille du monde 2, tant qu'elle n'est pas sortie
+		local G, epicGift = Config.StartGifts, nil
+		local regionDigs = type(data.stats.regionDigs) == "table" and tonumber(data.stats.regionDigs[tostring(region.id)]) or 0
+		if region.id == G.epicRegion and #kinds > 0 and not data.stats.epicGift and regionDigs >= G.epicDig - 1 then
+			epicGift = table.find(kinds, "Epic")
+			if not epicGift then
+				-- à la place d'une caisse qui n'est pas la Rare garantie (sinon de celle-là : une Epic vaut mieux)
+				epicGift = #kinds
+				for i = #kinds, 1, -1 do
+					if i ~= gift then
+						epicGift = i
+						break
+					end
+				end
+				kinds[epicGift] = "Epic"
+			end
+		end
 		-- Les plus grosses d'abord (sinon elles risquent de ne plus trouver de place)
 		local order = {}
 		for i in kinds do
@@ -402,8 +429,13 @@ function Dig.NewSession(data, e, region, tutorial)
 			return table.find(Config.BoxOrder, kinds[a]) > table.find(Config.BoxOrder, kinds[b])
 		end)
 		for _, i in order do
-			if placeBox(s, kinds[i]) and i == gift then
-				s.boxes[#s.boxes].gift = true
+			if placeBox(s, kinds[i]) then
+				if i == gift then
+					s.boxes[#s.boxes].gift = true
+				end
+				if i == epicGift then
+					s.boxes[#s.boxes].epic = true
+				end
 			end
 		end
 		-- Dernière étape du tutoriel (Go Find Treasure, re-creuser) : la caisse basique garantie brille (✨, comme
@@ -482,6 +514,7 @@ function Dig.Begin(player)
 	return {
 		id = s.id, w = s.w, h = s.h, grains = s.G, shape = s.shape, region = region.id, duration = duration,
 		glow = s.glow, tutorial = s.tutorial, workers = workers,
+		crates = #s.boxes, -- caisses enterrées dans cette fouille (compteur « 0/3 » du client)
 	}
 end
 

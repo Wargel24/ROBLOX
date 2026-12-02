@@ -309,9 +309,48 @@ local function ruins(cf, parent)
 	return m
 end
 
--- Arbre en briques (tronc + feuillage en cubes, comme la référence)
+-- Déco des packs importés (ServerStorage.DecorPacks, sauvegardé dans la place ; pack « Luke's Studded Pack V2 »,
+-- asset privé 86364425731585) : clone un des modèles `names` (tour à tour), mis à l'échelle s, posé au sol en cf.
+-- Renvoie nil si le pack manque (la carte garde alors les arbres en cubes ci-dessous).
+local packTurn = {}
+local function packModel(label, names, cf, parent, s)
+	local packs = game:GetService("ServerStorage"):FindFirstChild("DecorPacks")
+	local studded = packs and packs:FindFirstChild("Studded")
+	if not studded then
+		return nil
+	end
+	packTurn[label] = (packTurn[label] or 0) % #names + 1
+	local src = studded:FindFirstChild(names[packTurn[label]], true)
+	if not src then
+		return nil
+	end
+	local m = src:Clone()
+	m.Name = label
+	for _, p in m:GetDescendants() do
+		if p:IsA("BasePart") then
+			p.Anchored = true
+			p.CastShadow = true
+		end
+	end
+	if s and s ~= 1 then
+		m:ScaleTo(m:GetScale() * s)
+	end
+	local box, size = m:GetBoundingBox()
+	local yaw = CFrame.Angles(0, math.rad((packTurn[label] * 67) % 360), 0)
+	m:PivotTo(cf * CFrame.new(0, GROUND + size.Y / 2, 0) * yaw * (box:Inverse() * m:GetPivot()))
+	m.Parent = parent
+	return m
+end
+local PACK_TREES = { "Tree 1", "Tree 3", "Tree 6", "Tree 2", "Tree 4", "Tree 7", "Tree 5" }
+local PACK_BUSHES = { "Flower 1", "Mushroom", "Rock", "Flower 2", "Mossy Rock", "Flower 3", "Log" }
+
+-- Arbre : modèle du pack à tenons s'il est là, sinon arbre en briques (tronc + feuillage en cubes)
 local function tree(cf, parent, s)
 	s = s or 1
+	local packed = packModel("Tree", PACK_TREES, cf, parent, s)
+	if packed then
+		return packed
+	end
 	local m = model("Tree", parent)
 	brick({ Name = "Trunk", Size = Vector3.new(2.4, 9, 2.4) * s, CFrame = cf * CFrame.new(0, GROUND + 4.5 * s, 0), Color = COL.trunk, Parent = m })
 	brick({ Name = "Leaves", Size = Vector3.new(11, 3, 11) * s, CFrame = cf * CFrame.new(0, GROUND + 10 * s, 0), Color = COL.leaves, CanCollide = false, Parent = m })
@@ -321,6 +360,10 @@ local function tree(cf, parent, s)
 end
 
 local function bush(cf, parent)
+	local packed = packModel("Bush", PACK_BUSHES, cf, parent, 1)
+	if packed then
+		return packed
+	end
 	local m = model("Bush", parent)
 	brick({ Name = "Leaf", Size = Vector3.new(1.6, 3.2, 1.6), CFrame = cf * CFrame.new(0, GROUND + 1.6, 0), Color = COL.leaves2, CanCollide = false, Parent = m })
 	brick({ Name = "Leaf", Size = Vector3.new(1.6, 2.2, 1.6), CFrame = cf * CFrame.new(1.4, GROUND + 1.1, 0.6), Color = COL.leaves, CanCollide = false, Parent = m })

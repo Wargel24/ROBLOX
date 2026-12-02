@@ -58,22 +58,25 @@ local function defaultData()
 		peakEver = 0, -- meilleur revenu/s de toutes les parties (prix de l'installation gaming)
 		tutorial = 0,
 		tour = 0, -- parcours guidé après le prestige 1 (Config.Tour)
-		tutorialV = 6, -- v6 : 10 étapes, « Buy an Upgrade » retirée (v5 : 11 étapes, « Collect Money » en 7 ; v4 : 10 = terminé ; v3 : 8 ; v2 : 7 ; avant : 5)
+		tutorialV = 7, -- v7 : 11 étapes, « Tap the Visitor » en 7 (v6 : 10 étapes, « Buy an Upgrade » retirée ; v5 : 11 étapes, « Collect Money » en 7 ; v4 : 10 = terminé ; v3 : 8 ; v2 : 7 ; avant : 5)
 		practice = { points = 0, tier = 1 }, -- zone gaming : points de chance gagnés sur le canapé, décor de l'installation ; `setup` = niveau de l'installation (1..Config.Practice.setupMax, posé par PracticeService, ancien `tier` t → (t-1) × setupPerTier + 1) (gardés au prestige)
 		collections = {}, -- ["1"] = true
 		firstLegendary = false,
 		daily = { last = 0, streak = 0, got = {} }, -- last = heure de la dernière récompense réclamée (fenêtre DAYPASS) ; got["1".."7"] = argent reçu ce jour-là (cycle en cours)
 		seen = {}, -- [id] = true : objets déjà regardés dans l'Index (sinon pastille « ! »)
 		lastOnline = os.time(),
-		-- visitors/earned : classements ; crates = caisses sorties du sable ; rareGift = caisse Rare garantie reçue
-		stats = { digs = 0, opened = 0, visitors = 0, earned = 0, crates = 0, rareGift = false },
+		-- visitors/earned : classements ; crates = caisses sorties du sable ; rareGift = caisse Rare garantie reçue ;
+		-- regionDigs["n"] = fouilles faites dans le monde n ; epicGift = caisse Epic offerte du monde 2 (Config.StartGifts) :
+		-- nil, "found" (sortie du sable, l'objet Epic attend son ouverture) puis "done" ; prestigeReady = a eu de quoi
+		-- payer le prestige 1 (funnel d'onboarding)
+		stats = { digs = 0, opened = 0, visitors = 0, earned = 0, crates = 0, rareGift = false, regionDigs = {} },
 		likes = 0, -- likes reçus par le musée (classement)
 		liked = {}, -- ["<UserId du propriétaire>"] = jour (os.time() // 86400) : musées likés aujourd'hui (un like par musée et par jour)
 		statsStep = 0, -- dernière étape du funnel d'onboarding envoyée (StatsService ; 99 = partie d'avant les stats)
-		magnet = 0, -- niveau de l'aimant de récolte acheté en dollars (0 à 5, remis à zéro au prestige)
+		magnet = 0, -- niveau de l'aimant de récolte acheté en dollars (0 à 5, gardé au prestige)
 		-- achats Robux à effet durable (PassService, gardés au prestige) : luck = secondes de chance ×5 restantes
 		-- (ne filent qu'en jeu) ; skips = caisses à ouvrir tout de suite (Open All Crates payé sans caisse posée)
-		boosts = { luck = 0, skips = 0 },
+		boosts = { luck = 0, crates = 0, money = 0, skips = 0 }, -- crates = Fast Crates, money = 2x Money (secondes)
 	}
 end
 
@@ -422,7 +425,13 @@ function Data.Load(player)
 		if (loaded.tutorialV == 4 or loaded.tutorialV == 5) and type(loaded.tutorial) == "number" and loaded.tutorial > 5 then
 			loaded.tutorial -= 1 -- tutoriel v5 : « Buy an Upgrade » (5) retirée, les étapes suivantes reculent d'un cran
 		end
-		loaded.tutorialV = 6
+		if (loaded.tutorialV == 4 or loaded.tutorialV == 5 or loaded.tutorialV == 6) and type(loaded.tutorial) == "number" and loaded.tutorial >= 7 then
+			loaded.tutorial += 1 -- tutoriel v6 : « Tap the Visitor » s'est glissée en 7 (Gift, Drill, re-creuser, fin décalés)
+		end
+		if type(loaded.tutorial) == "number" then
+			loaded.tutorial = math.clamp(loaded.tutorial, 0, Config.TutorialDone)
+		end
+		loaded.tutorialV = 7
 		data = reconcile(migrate(loaded), defaultData())
 		fixDeposits(data)
 		fixPlaced(data)
@@ -434,8 +443,9 @@ function Data.Load(player)
 		if type(data.boosts) ~= "table" then
 			data.boosts = { luck = 0, skips = 0 }
 		end
-		data.boosts.luck = math.max(0, math.floor(tonumber(data.boosts.luck) or 0))
-		data.boosts.skips = math.max(0, math.floor(tonumber(data.boosts.skips) or 0))
+		for _, k in { "luck", "crates", "money", "skips" } do
+			data.boosts[k] = math.max(0, math.floor(tonumber(data.boosts[k]) or 0))
+		end
 		if not hadSeen then
 			-- Ancienne partie : tout ce qui est déjà trouvé compte comme vu (pas de pluie de « ! »)
 			for id in data.artifacts do

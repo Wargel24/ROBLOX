@@ -8,6 +8,7 @@
 		skipTutorial                     termine le tutoriel
 		tutorial n                       saute à l'étape n du tutoriel (0 à Config.TutorialDone)
 		tour n                           étape n du parcours après le prestige 1 (0 à Config.Tour.done)
+		gaming "n" ou "n:points"         installation de la zone gaming au niveau n (et points d'entraînement) → chance
 		box "Basic"|"Rare"|"Epic"|"Legendary"
 		state                            données du joueur en JSON
 		reset                            données neuves (comme un nouveau joueur)
@@ -15,10 +16,12 @@
 		teleport "museum"|"dig"|"shops"  déplace le personnage
 		drill (n)                        débloque (la 1re) ou monte d'un niveau la foreuse n° n (comme son pupitre)
 		drillLevel (n)                   met toutes les foreuses du joueur au niveau n (1 à 10)
-		drillOdds (n)                    tire 20 000 caisses d'une foreuse de niveau n (chance du joueur) → % obtenus
+		drillOdds ("n" ou "n:i")         tire 20 000 caisses de la foreuse i (1 par défaut) au niveau n (chance du joueur) → % obtenus
 		readyDrills                      les foreuses sortent leur caisse tout de suite
 		selftest                         vérifie les invariants serveur (fouille comprise), renvoie un rapport
 		digTest                          joue des fouilles sans joueur dans chaque monde → PASS/FAIL + coups par fouille
+		giftTest                         coups de pouce du début (Config.StartGifts) : 4e caisse ≥ Rare, caisse Epic du
+		                                 monde 2 → PASS/FAIL (avec FreshSave : ouvre des caisses dans la partie)
 		selftestBroken                   vérifie que selftest détecte des défauts injectés exprès
 		saveTest                         rejoue les pannes de sauvegarde sur un faux DataStore (lecture ratée,
 		                                 verrou d'un autre serveur, verrou perdu…) → PASS/FAIL
@@ -26,7 +29,7 @@
 		item "<id>"                      donne un objet (comme s'il sortait d'une box)
 		magnet (n | false)               aimant payé en dollars au niveau n (1 à 5 ; false = 0)
 		giantMagnet (false)              donne (retire) l'aimant géant sans gamepass
-		product "<id>"                   donne un produit du Store sans Robux (money1h, luck5, openCrates)
+		product "<id>"                   donne un produit du Store sans Robux (money1h, luck5, fastCrates, income2, openCrates)
 		bank [n]                         ajoute n dollars à ramasser sur chaque trésor posé
 ]]
 local Players = game:GetService("Players")
@@ -470,7 +473,72 @@ return function(S)
 		if not data then
 			return "pas de joueur"
 		end
-		if cmd == "money" then
+		if cmd == "giftTest" then
+			-- Coups de pouce du début (Config.StartGifts) sur la partie du joueur (à lancer avec FreshSave) :
+			-- 4e caisse ouverte ≥ Rare, caisse Epic dans la 2e fouille du monde 2, son ouverture = l'Epic du monde 2
+			local G = Config.StartGifts
+			local fails, lines = {}, {}
+			local saved = { opened = data.stats.opened, epic = data.stats.epicGift, digs = data.stats.regionDigs, tutorial = data.tutorial }
+			data.tutorial = math.max(data.tutorial, Config.TutorialDone)
+			local function openOne(kind, region, opened)
+				data.stats.opened = opened
+				local uid = "gt" .. data.nextUid
+				data.nextUid += 1
+				data.deposits[uid] = { k = kind, r = region, x = 0, z = 0, at = 0 }
+				return S.Box.OpenDeposit(player, uid)
+			end
+			local low4, low3 = 0, 0
+			for _ = 1, 40 do
+				local r4 = openOne("Basic", 1, G.rareOpen - 1)
+				if not r4 or Config.Rarity[r4.rarity].rank < Config.Rarity.Rare.rank then
+					low4 += 1
+				end
+				local r3 = openOne("Basic", 1, G.rareOpen - 2)
+				if r3 and Config.Rarity[r3.rarity].rank < Config.Rarity.Rare.rank then
+					low3 += 1
+				end
+			end
+			table.insert(lines, ("4e caisse : %d/40 sous Rare (attendu 0) ; 3e caisse : %d/40 sous Rare (attendu > 0)"):format(low4, low3))
+			if low4 > 0 then
+				table.insert(fails, "la 4e caisse a donné moins qu'un Rare")
+			end
+			if low3 == 0 then
+				table.insert(fails, "la 3e caisse donne toujours un Rare : la règle ne vise pas que la 4e")
+			end
+			-- Caisse Epic offerte : dans la fouille n° epicDig du monde, pas avant, plus après sa sortie
+			local region = Config.Regions[G.epicRegion]
+			local e = S.Progression.GetEffects(data)
+			local counts = {}
+			for _, case in { { G.epicDig - 2, nil }, { G.epicDig - 1, nil }, { G.epicDig + 3, nil }, { G.epicDig - 1, "done" } } do
+				data.stats.regionDigs = { [tostring(region.id)] = case[1] }
+				data.stats.epicGift = case[2]
+				local n = 0
+				for _ = 1, 30 do
+					local s = S.Dig.NewSession(data, e, region, false)
+					for _, b in s.boxes do
+						if b.epic and b.kind == "Epic" then
+							n += 1
+							break
+						end
+					end
+				end
+				table.insert(counts, n)
+			end
+			table.insert(lines, ("caisse Epic offerte sur 30 fouilles : 1re fouille %d, 2e %d, 5e (pas encore sortie) %d, déjà sortie %d"):format(counts[1], counts[2], counts[3], counts[4]))
+			if counts[1] ~= 0 or counts[2] ~= 30 or counts[3] ~= 30 or counts[4] ~= 0 then
+				table.insert(fails, "caisse Epic offerte : attendu 0 / 30 / 30 / 0")
+			end
+			data.stats.epicGift = "found"
+			local res = openOne("Epic", G.epicRegion, 10)
+			local epics = Config.ArtifactsByRegion[G.epicRegion].Epic
+			table.insert(lines, ("ouverture de la caisse offerte : %s (%s), epicGift = %s"):format(res and res.id or "?", res and res.rarity or "?", tostring(data.stats.epicGift)))
+			if not res or not table.find(epics, res.id) or data.stats.epicGift ~= "done" then
+				table.insert(fails, "la caisse Epic offerte n'a pas donné l'Epic du monde " .. G.epicRegion)
+			end
+			data.stats.opened, data.stats.epicGift, data.stats.regionDigs, data.tutorial = saved.opened, saved.epic, saved.digs, saved.tutorial
+			S.Progression.MarkDirty(player)
+			return (#fails == 0 and "PASS" or "FAIL") .. "\n  " .. table.concat(fails, "\n  ") .. "\n  " .. table.concat(lines, "\n  ")
+		elseif cmd == "money" then
 			data.money += value or 1000
 		elseif cmd == "earn" then
 			S.Progression.Earn(data, value or 1000) -- comme un gain en jeu : compte pour le prestige
@@ -482,6 +550,18 @@ return function(S)
 			data.tutorial = Config.TutorialDone
 		elseif cmd == "tutorial" then
 			data.tutorial = math.clamp(math.floor(tonumber(value) or 0), 0, Config.TutorialDone) -- saute à une étape
+		elseif cmd == "gaming" then
+			-- installation de la zone gaming au niveau n (1 à Config.Practice.setupMax) ; "n:points" fixe aussi les points
+			local lv, pts = tostring(value or "1"):match("^(%d+):?(%d*)$")
+			data.practice.setup = math.clamp(tonumber(lv) or 1, 1, Config.Practice.setupMax)
+			data.practice.tier = Config.SetupTier(data.practice.setup)
+			data.practice.sv = 2
+			if pts and pts ~= "" then
+				data.practice.points = tonumber(pts)
+			end
+			local e = S.Progression.GetEffects(data)
+			S.Progression.MarkDirty(player)
+			return ("setup %d, points %d, chance d'entraînement +%.1f %%"):format(data.practice.setup, data.practice.points, e.practiceLuck * 100)
 		elseif cmd == "tour" then
 			data.tour = math.clamp(math.floor(tonumber(value) or 0), 0, Config.Tour.done) -- étape du parcours après prestige
 		elseif cmd == "box" then
@@ -494,19 +574,23 @@ return function(S)
 			-- débloque / améliore la foreuse n° value (comme le bouton du panneau)
 			return tostring(S.Drill.Buy(player, tonumber(value)))
 		elseif cmd == "drillOdds" then
-			local level = math.clamp(math.floor(tonumber(value) or 1), 1, Config.Drills.maxLevel)
+			-- value = "niveau" ou "niveau:foreuse" (foreuse 1 par défaut)
+			local lv, di = string.match(tostring(value or "1"), "^(%d+):?(%d*)$")
+			local level = math.clamp(math.floor(tonumber(lv) or 1), 1, Config.Drills.maxLevel)
+			local drillN = math.clamp(tonumber(di) or 1, 1, Config.Drills.count)
 			local luck = S.Progression.GetEffects(data).luck
-			local w = Config.ApplyLuck(Config.Drills.weights[level], luck)
+			local w = Config.ApplyLuck(Config.DrillWeights(level, drillN), luck)
 			local got, n = {}, 20000
 			for _ = 1, n do
 				local k = S.Box.WeightedPick(w)
 				got[k] = (got[k] or 0) + 1
 			end
 			local out = {}
-			for _, o in Config.DrillOdds(level, luck) do
+			for _, o in Config.DrillOdds(level, luck, drillN) do
 				table.insert(out, ("%s %.1f%% (attendu %.1f%%)"):format(o[1], (got[o[1]] or 0) / n * 100, o[2]))
 			end
-			return ("LV %d, chance %+.0f%% : "):format(level, luck * 100) .. table.concat(out, " · ")
+			local ws = Config.DrillWorlds(drillN)
+			return ("foreuse %d (mondes %d-%d) LV %d, chance %+.0f%% : "):format(drillN, ws[1], ws[#ws], level, luck * 100) .. table.concat(out, " · ")
 		elseif cmd == "drillLevel" then
 			-- met toutes les foreuses du joueur au niveau value (1 à Config.Drills.maxLevel)
 			S.Drill.Ensure(data)
@@ -591,7 +675,7 @@ return function(S)
 			end
 			S.Pass.SetPass(player, id, not off)
 		elseif cmd == "product" then
-			-- comme un achat Robux d'un produit du Store (money1h / luck5 / openCrates), sans Robux
+			-- comme un achat Robux d'un produit du Store (money1h / luck5 / fastCrates / income2 / openCrates), sans Robux
 			local item = Config.StoreById[value]
 			if not item or item.kind ~= "product" then
 				return "produit inconnu : " .. tostring(value)

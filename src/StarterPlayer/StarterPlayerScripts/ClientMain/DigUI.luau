@@ -92,13 +92,21 @@ function DigUI.run(C, info)
 	UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(3), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = timerBack })
 	local timerText = UIKit.text({ Text = "", Outline = true, Max = 26, Size = UDim2.fromScale(1, 1), Parent = timerBack })
 
+	-- Caisses sorties / caisses enterrées dans cette fouille : « 0/3 » (demande de l'auteur 2026-12-02 : avant, un
+	-- coffre suivi du nombre trouvé, sans dire combien il y en avait)
+	local foundCount = 0
+	local totalCrates = tonumber(info.crates)
+	local function foundText()
+		local t = totalCrates and ("%d/%d"):format(foundCount, totalCrates) or tostring(foundCount)
+		if info.workers and info.workers > 0 then
+			t ..= "   ·   👷 ×" .. info.workers
+		end
+		return t
+	end
 	local foundLabel = UIKit.text({
-		Text = "🧰 0", Outline = true, Max = 30, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.14), Size = UDim2.fromScale(0.3, 0.045),
+		Text = foundText(), Outline = true, Max = 34, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.14), Size = UDim2.fromScale(0.3, 0.05),
 		TextColor3 = UIKit.Role.special, Visible = not info.tutorial, Parent = overlay,
 	})
-	if info.workers and info.workers > 0 then
-		foundLabel.Text = ("🧰 0   ·   👷 ×%d"):format(info.workers)
-	end
 
 	-- Zone : la forme du monde (pas forcément carrée), en blocs carrés aussi grands que la place le permet
 	-- (téléphone en paysage : la hauteur limite, d'où 6 rangées au plus dans Config.Regions). Chaque bloc
@@ -136,7 +144,6 @@ function DigUI.run(C, info)
 	})
 
 	local ended = false
-	local foundCount = 0
 
 	-- Pioche (Config.Dig.cursorEmoji) : avec une souris, elle remplace le curseur au-dessus de l'écran de
 	-- fouille ; au doigt, elle apparaît là où l'on tape, donne son coup puis s'efface
@@ -378,7 +385,8 @@ function DigUI.run(C, info)
 		end
 		for _, ex in u.extracted or {} do
 			foundCount += 1
-			foundLabel.Text = "🧰 " .. foundCount .. ((info.workers and info.workers > 0) and ("   ·   👷 ×" .. info.workers) or "")
+			foundLabel.Text = foundText()
+			UIKit.jump(foundLabel)
 			local box = Config.Boxes[ex.kind]
 			local rar = Config.Rarity[box.rarity]
 			local old = marks[ex.cells[1]]

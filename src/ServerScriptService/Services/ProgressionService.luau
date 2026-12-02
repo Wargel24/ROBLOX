@@ -38,7 +38,8 @@ function Progression.GetEffects(data)
 	end
 	-- Chance gagnée en jouant sur le canapé de la zone gaming (PracticeService)
 	local pr = type(data.practice) == "table" and data.practice or nil
-	e.practiceLuck = pr and Config.PracticeLuck(tonumber(pr.points) or 0) or 0
+	-- (× le multiplicateur du niveau de l'installation ; niveau pas encore converti par PracticeService : 1)
+	e.practiceLuck = pr and Config.PracticeLuck(tonumber(pr.points) or 0, pr.sv == 2 and pr.setup or 1) or 0
 	e.luck += e.practiceLuck
 	-- Ouvriers : débloqués par un monde (Config.Workers.unlockRegion), plus par l'arbre
 	e.workers = type(data.regions) == "table" and table.find(data.regions, Config.Workers.unlockRegion) ~= nil
@@ -46,13 +47,21 @@ function Progression.GetEffects(data)
 	-- PassService dans Progression.Extra[data]
 	local extra = Progression.Extra[data]
 	e.passIncome, e.shovelMult, e.vipWorker, e.friendBonus, e.crateSpeed = 1, 1, 0, 0, 1
-	-- Chance ×5 achetée (produit luck5, data.boosts.luck = secondes restantes, ne file qu'en jeu) :
-	-- chance = (1 + chance) × mult − 1, donc ×mult sur le poids des Epic (Config.LuckFactor)
+	e.friends, e.friendVisitors, e.friendCrates = 0, 0, 0
+	-- Bonus achetés au Store (produits à durée, data.boosts[clé] = secondes restantes, ne filent qu'en jeu) :
+	-- chance ×5 = (1 + chance) × mult − 1, donc ×mult sur le poids des Epic (Config.LuckFactor) ;
+	-- Fast Crates = minuteur des caisses ÷ mult ; 2x Money = revenus × mult
 	local boosts = type(data.boosts) == "table" and data.boosts or nil
 	if boosts and (tonumber(boosts.luck) or 0) > 0 then
 		local mult = Config.StoreById.luck5.mult
 		e.luckBoost = mult
 		e.luck = (1 + e.luck) * mult - 1
+	end
+	if boosts and (tonumber(boosts.crates) or 0) > 0 then
+		e.crateSpeed *= Config.StoreById.fastCrates.mult
+	end
+	if boosts and (tonumber(boosts.money) or 0) > 0 then
+		e.passIncome *= Config.StoreById.income2.mult
 	end
 	if extra then
 		for id in extra.passes or {} do
@@ -65,7 +74,11 @@ function Progression.GetEffects(data)
 				end
 			end
 		end
-		e.friendBonus = math.min(extra.friends or 0, Config.Friends.max) * Config.Friends.perFriend
+		local F = Config.Friends
+		e.friends = math.min(extra.friends or 0, F.max)
+		e.friendBonus = e.friends * F.money
+		e.friendVisitors = e.friends * F.visitors
+		e.friendCrates = e.friends * F.crates
 	end
 	return e
 end
@@ -229,7 +242,7 @@ function Progression.VisitorInterval(data)
 	local e = Progression.GetEffects(data)
 	local flow = Config.Upgrades.flow.visitors ^ Progression.UpgradeLevel(data, "flow")
 	local prestige = Config.Prestige.visitorMult ^ data.prestige -- bonus définitif de chaque prestige
-	return Config.Museum.visitorInterval / ((1 + e.visitorMult) * flow * prestige)
+	return Config.Museum.visitorInterval / ((1 + e.visitorMult) * flow * prestige * (1 + e.friendVisitors))
 end
 
 -- Prix de vente d'un objet de l'inventaire au stand Sell (Config.Sell)
@@ -309,7 +322,9 @@ end
 -- Meilleur revenu/s de la partie (data.peakIncome) et de toutes les parties (data.peakEver) : référence des prix
 -- du stand Upgrades et de l'installation gaming. Ne baisse jamais (ranger ses trésors ne rend rien moins cher).
 function Progression.NotePeak(data)
-	local inc = Progression.IncomePerSecond(data)
+	-- (sans le bonus amis : il ne dure que le temps de la visite, il ne doit pas rendre les achats plus chers)
+	local e = Progression.GetEffects(data)
+	local inc = Progression.IncomePerSecond(data) / ((1 + e.friendBonus) * (1 + e.friendVisitors))
 	if inc ~= inc or inc == math.huge then
 		return
 	end
@@ -354,6 +369,10 @@ end
 -- sur une étape impossible)
 function Progression.CheckTutorial(data)
 	if data.tutorial == Config.TutorialCollect and next(data.placed) == nil then
+		data.tutorial = Config.TutorialWish
+	end
+	-- (Tap the Visitor : sans trésor posé, aucun visiteur n'entre)
+	if data.tutorial == Config.TutorialWish and next(data.placed) == nil then
 		data.tutorial = Config.TutorialGift
 	end
 	if data.tutorial == Config.TutorialGift then
@@ -453,6 +472,7 @@ function Progression.BuildState(player, data)
 		giantMagnet = S.Collect.HasGiant(player),
 		passes = S.Pass.OwnedList(player), -- gamepasses du Store possédés (« Owned »)
 		luckBoostLeft = type(data.boosts) == "table" and tonumber(data.boosts.luck) or 0, -- secondes de chance ×5 restantes
+		boosts = type(data.boosts) == "table" and data.boosts or {}, -- secondes restantes de chaque bonus acheté (cartes du Store)
 		daily =(function()
 			local day, ready, left = Progression.DailyStatus(data)
 			local money = {}
@@ -651,7 +671,10 @@ local function doPrestige(player, data)
 	data.research = P.research
 	data.drills = {} -- tout repart à zéro (niveaux, piles) ; Drill.Ensure redonne 1 + prestiges foreuses au niveau 1
 	S.Drill.Ensure(data)
-	data.magnet = 0
+	-- (aimant gardé : un niveau de plus s'achète à chaque prestige, Config.Collect.magnet[n].minPrestige)
+	-- Zone gaming : points d'entraînement (donc sa chance) et installation remis au niveau 1 (retour de l'auteur
+	-- 2026-12-02 : ils restaient après le prestige) ; le décor se refait tout seul (PracticeService, step)
+	data.practice = { points = 0, tier = 1, setup = 1, sv = 2 }
 	data.crateBuys = {}
 	data.money = 0
 	data.artifacts = {}

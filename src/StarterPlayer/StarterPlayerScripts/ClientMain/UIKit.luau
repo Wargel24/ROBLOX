@@ -835,6 +835,15 @@ function UIKit.panel(props)
 	})
 	UIKit.corner(edge, 0.05)
 	UIKit.new("UIStroke", { Color = T.outline, Thickness = UIKit.px(3), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = edge })
+	-- Fond à tenons (pack StudUI) : petits plots en relief répétés sur tout le corps, sous le contenu
+	if Config.Textures and Config.Textures.uiStud then
+		local studs = UIKit.new("ImageLabel", {
+			Name = "Studs", BackgroundTransparency = 1, Image = Config.Textures.uiStud, ImageColor3 = T.body:Lerp(Color3.new(0, 0, 0), 0.25),
+			ImageTransparency = 0.55, ScaleType = Enum.ScaleType.Tile, TileSize = UDim2.fromOffset(UIKit.px(34), UIKit.px(34)),
+			Size = UDim2.fromScale(1, 1), ZIndex = root.ZIndex, Parent = root,
+		})
+		UIKit.corner(studs, 0.05)
+	end
 	-- Bandeau titre
 	-- Bandeau de hauteur fixe (≥ 48 px) : même rendu sur un grand ou un petit panneau
 	local headerH = math.max(48, UIKit.textPx(64))
@@ -863,6 +872,15 @@ function UIKit.panel(props)
 		ZIndex = root.ZIndex, Parent = header,
 	})
 	UIKit.gradient(flat, T.headerTop:Lerp(T.headerBottom, 0.5), T.headerBottom)
+	-- Rayures diagonales claires sur le bandeau (pack StudUI), sous la frise et le titre
+	if Config.Textures and Config.Textures.uiStripes then
+		local stripes = UIKit.new("ImageLabel", {
+			Name = "Stripes", BackgroundTransparency = 1, Image = Config.Textures.uiStripes, ImageTransparency = 0.82,
+			ScaleType = Enum.ScaleType.Tile, TileSize = UDim2.fromOffset(math.floor(headerH * 0.5), math.floor(headerH * 0.5)),
+			Size = UDim2.fromScale(1, 1), ZIndex = root.ZIndex, Parent = header,
+		})
+		UIKit.corner(stripes, 0.3)
+	end
 	UIKit.text({
 		Text = props.Title or "", Outline = true, Max = 40, OutlinePx = 3,
 		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromScale(0.7, 0.72),

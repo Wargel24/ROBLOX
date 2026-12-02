@@ -28,7 +28,9 @@ function Practice.Init(services)
 end
 
 -- Niveau de l'installation (1..setupMax). Anciennes parties (6 décors, `tier` seul) : décor t → niveau
--- (t - 1) × setupPerTier + 1, posé une fois dans data.practice.setup
+-- (t - 1) × setupPerTier + 1, posé une fois dans data.practice.setup. Parties de l'installation à 100 niveaux
+-- (× 1,06 points/s par niveau, avant le 2026-12-02) : converties une fois à gain égal (`sv` = 2)
+local OLD_SETUP_GAIN = 1.06
 local function levelOf(data)
 	local P = Config.Practice
 	local pr = data and type(data.practice) == "table" and data.practice
@@ -38,6 +40,11 @@ local function levelOf(data)
 	if type(pr.setup) ~= "number" then
 		local t = math.clamp(math.floor(tonumber(pr.tier) or 1), 1, #P.tiers)
 		pr.setup = (t - 1) * P.setupPerTier + 1
+		pr.sv = 2
+	elseif pr.sv ~= 2 then
+		local old = math.max(1, math.floor(pr.setup))
+		pr.setup = 1 + math.floor((old - 1) * math.log(OLD_SETUP_GAIN) / math.log(P.setupGain) + 0.5)
+		pr.sv = 2
 	end
 	pr.setup = math.clamp(math.floor(pr.setup), 1, P.setupMax)
 	pr.tier = Config.SetupTier(pr.setup)
@@ -190,16 +197,27 @@ local function buildSetup(plot, t)
 end
 
 -- Étiquette de la pastille (retour de l'auteur 2026-12-01 : « on ne comprend pas ce qu'elle fait ») :
--- « Upgrade Gaming Setup », niveau actuel → suivant, chance par seconde actuelle → suivante, prix (vert si
--- payable, rouge sinon), ▼
+-- « Upgrade Gaming Setup », niveau actuel → suivant, points d'entraînement par seconde actuels → suivants,
+-- chance de l'entraînement actuelle → après l'achat (2026-12-02 : chaque niveau la multiplie, Config.SetupLuckMult),
+-- prix (vert si payable, rouge sinon), ▼
 local PAD_ROWS = {
 	-- nom, haut, hauteur (fraction de l'étiquette), couleur, épaisseur du contour
-	{ "Title", 0, 0.2, Color3.new(1, 1, 1), 3.5 },
-	{ "Level", 0.21, 0.17, Color3.fromRGB(255, 220, 60), 3 },
-	{ "Gain", 0.39, 0.17, Color3.fromRGB(120, 255, 140), 3 },
-	{ "Price", 0.57, 0.28, Color3.fromRGB(255, 220, 60), 5 },
-	{ "Arrow", 0.86, 0.14, Color3.fromRGB(255, 220, 60), 3 },
+	{ "Title", 0, 0.17, Color3.new(1, 1, 1), 3.5 },
+	{ "Level", 0.18, 0.14, Color3.fromRGB(255, 220, 60), 3 },
+	{ "Gain", 0.33, 0.14, Color3.fromRGB(120, 255, 140), 3 },
+	{ "Luck", 0.48, 0.14, Color3.fromRGB(120, 255, 140), 3 },
+	{ "Price", 0.63, 0.24, Color3.fromRGB(255, 220, 60), 5 },
+	{ "Arrow", 0.88, 0.12, Color3.fromRGB(255, 220, 60), 3 },
 }
+-- « 12 » ou « 12.5 » (pourcentage)
+local function pctText(x)
+	local pct = x * 100
+	return pct % 1 == 0 and ("%d"):format(pct) or ("%.1f"):format(pct)
+end
+-- Multiplicateur de chance de l'installation : « 1.4 »
+local function multText(level)
+	return ("%g"):format(math.floor(Config.SetupLuckMult(level) * 10 + 0.5) / 10)
+end
 local function padLabel(plot)
 	local gaming = plot.Wing.Gaming
 	local pad = gaming:FindFirstChild("UpgradePad")
@@ -207,10 +225,19 @@ local function padLabel(plot)
 		return nil
 	end
 	local bb = pad:FindFirstChild("PadLabel")
+	if bb and not bb:FindFirstChild("Luck") then
+		-- étiquette d'avant la ligne de chance (place enregistrée pendant un test) : refaite
+		bb:Destroy()
+		bb = nil
+		local old = pad:FindFirstChild("UpgradePrompt")
+		if old then
+			old:Destroy()
+		end
+	end
 	if not bb then
 		bb = Instance.new("BillboardGui")
 		bb.Name = "PadLabel"
-		bb.Size = UDim2.new(12, 0, 8.5, 0)
+		bb.Size = UDim2.new(12, 0, 9.5, 0)
 		bb.StudsOffset = Vector3.new(0, 7, 0)
 		bb.LightInfluence = 0
 		bb.MaxDistance = 120
@@ -234,7 +261,7 @@ local function padLabel(plot)
 		local pr = Instance.new("ProximityPrompt")
 		pr.Name = "UpgradePrompt"
 		pr.ActionText = "Upgrade"
-		pr.HoldDuration = 0
+		pr.HoldDuration = Config.HoldTime
 		pr.MaxActivationDistance = 9
 		pr.RequiresLineOfSight = false
 		pr.KeyboardKeyCode = Enum.KeyCode.E
@@ -251,26 +278,31 @@ local function updateLabels(plot, data)
 	local gaming = plot.Wing.Gaming
 	local setup = gaming:FindFirstChild("Setup")
 	local luck = setup and setup:FindFirstChild("Screen") and setup.Screen:FindFirstChild("Screen")
+	local points = data and data.practice.points or 0
+	local lv = levelOf(data)
 	if luck then
-		local points = data and data.practice.points or 0
 		local level, into, need = Config.PracticeLevel(points)
-		local pct = Config.PracticeLuck(points) * 100
 		luck.Bg.Level.Text = ("🎮 Lv %d"):format(level)
 		luck.Bg.Bar.Fill.Size = UDim2.fromScale(math.clamp(into / need, 0, 1), 1)
-		luck.Bg.Luck.Text = ("🍀 +%s%%"):format(pct % 1 == 0 and ("%d"):format(pct) or ("%.1f"):format(pct))
+		luck.Bg.Luck.Text = ("🍀 +%s%%"):format(pctText(Config.PracticeLuck(points, lv)))
 	end
 	local bb = padLabel(plot)
 	if not bb then
 		return
 	end
 	local P = Config.Practice
-	local lv = levelOf(data)
 	local prompt = gaming.UpgradePad:FindFirstChild("UpgradePrompt")
 	if lv < P.setupMax then
 		local price = nextCost(data, lv)
 		bb.Title.Text = "Upgrade Gaming Setup"
 		bb.Level.Text = ("Lv %d ▶ Lv %d"):format(lv, lv + 1)
-		bb.Gain.Text = ("🍀 +%s/s ▶ +%s/s"):format(Config.Format(Config.SetupGain(lv)), Config.Format(Config.SetupGain(lv + 1)))
+		bb.Gain.Text = ("🎮 +%s/s ▶ +%s/s"):format(Config.Format(Config.SetupGain(lv)), Config.Format(Config.SetupGain(lv + 1)))
+		-- Chance de l'entraînement : tout de suite plus haute après l'achat (avant d'avoir joué : le multiplicateur)
+		if Config.PracticeLevel(points) > 0 then
+			bb.Luck.Text = ("🍀 +%s%% ▶ +%s%%"):format(pctText(Config.PracticeLuck(points, lv)), pctText(Config.PracticeLuck(points, lv + 1)))
+		else
+			bb.Luck.Text = ("🍀 x%s ▶ x%s"):format(multText(lv), multText(lv + 1))
+		end
 		bb.Price.Text = "$" .. Config.Format(price)
 		bb.Price.TextColor3 = (data and data.money >= price) and Color3.fromRGB(120, 255, 120) or Color3.fromRGB(255, 70, 70)
 		bb.Arrow.Visible = true
@@ -281,7 +313,8 @@ local function updateLabels(plot, data)
 	else
 		bb.Title.Text = "Gaming Setup"
 		bb.Level.Text = ("Lv %d"):format(lv)
-		bb.Gain.Text = ("🍀 +%s/s"):format(Config.Format(Config.SetupGain(lv)))
+		bb.Gain.Text = ("🎮 +%s/s"):format(Config.Format(Config.SetupGain(lv)))
+		bb.Luck.Text = ("🍀 x%s"):format(multText(lv))
 		bb.Price.Text = "MAX"
 		bb.Price.TextColor3 = Color3.fromRGB(255, 220, 60)
 		bb.Arrow.Visible = false
@@ -314,7 +347,7 @@ function Practice.Upgrade(player, plot)
 		buildSetup(plot, data.practice.tier) -- nouveau décor tous les setupPerTier niveaux
 	end
 	updateLabels(plot, data)
-	S.Progression.Notify(player, ("🎮 Gaming Setup Lv %d! +%s 🍀/s"):format(lv + 1, Config.Format(Config.SetupGain(lv + 1))), "big")
+	S.Progression.Notify(player, ("🎮 Gaming Setup Lv %d! +%s/s, luck x%s"):format(lv + 1, Config.Format(Config.SetupGain(lv + 1)), multText(lv + 1)), "big")
 	S.Progression.MarkDirty(player)
 	return true
 end
