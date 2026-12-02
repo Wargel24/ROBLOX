@@ -34,6 +34,7 @@ local CITY = {
 	hallD = 60,
 	hallH = 16,
 	backD = 70,
+	backW = 96, -- arrière-boutique plus large que la maison : place pour les 4 grosses foreuses (2026-12-02)
 	depositD = 28, -- zone de dépôt des box : toute la largeur de la maison
 }
 local GROUND = 1 -- hauteur du sol où l'on marche (le dessus du Baseplate est à 0)
@@ -1007,7 +1008,7 @@ for idx = 1, 6 do
 	tree(L(-42, 0, front + 8), plot, 0.8)
 	bush(L(-44, 0, hallZ), plot)
 	for _, x in { -1, 1 } do
-		bush(L(x * 44, 0, hallBack + 20), plot)
+		bush(L(x * (CITY.backW / 2 + 2), 0, hallBack + 20), plot) -- (au bord de l'arrière-boutique élargie)
 	end
 
 	-- Anneau au sol (zone d'action) : y entrer ouvre un menu (attributs Panel et Radius, comme les stands).
@@ -1250,7 +1251,7 @@ for idx = 1, 6 do
 	back.Name = "Backroom"
 	back.Parent = plot
 	local backZ = (hallBack + backEnd) / 2
-	studs(P({ Name = "BackFloor", Size = Vector3.new(CITY.hallW, 1, CITY.backD), CFrame = L(0, GROUND - 0.5, backZ), Color = COL.backFloor, Parent = back }), TOP, "tiles")
+	studs(P({ Name = "BackFloor", Size = Vector3.new(CITY.backW, 1, CITY.backD), CFrame = L(0, GROUND - 0.5, backZ), Color = COL.backFloor, Parent = back }), TOP, "tiles")
 	local depZ = hallBack + 1 + CITY.depositD / 2
 	local deposit = studs(P({ Name = "BoxDeposit", Size = Vector3.new(CITY.hallW - 2, 0.2, CITY.depositD), CFrame = L(0, GROUND + 0.1, depZ), Color = Color3.fromRGB(0, 215, 255), Parent = back }), TOP, false)
 	billboard(marker("DropLabel", L(0, GROUND + 4, depZ - 10), back), "📦 CRATE DROP", 14, 3.2, 0, Color3.fromRGB(0, 240, 255), 160)
@@ -1262,13 +1263,14 @@ for idx = 1, 6 do
 	drills.Name = "DrillSlots"
 	drills.Parent = back
 	-- D1 (la moins chère) à GAUCHE vu depuis le musée (on regarde vers +Z : la gauche est +X)
-	for i, x in { 24, 8, -8, -24 } do
-		local slot = P({ Name = "D" .. i, Size = Vector3.new(12, 0.2, 12), CFrame = L(x, GROUND + 0.1, backEnd - 14), Color = Color3.fromRGB(255, 125, 0), Transparency = 0.2, Parent = drills })
+	-- Emplacements de 20 × 20, espacés de 24 (grosses foreuses, demande de l'auteur 2026-12-02)
+	for i, x in { 36, 12, -12, -36 } do
+		local slot = P({ Name = "D" .. i, Size = Vector3.new(20, 0.2, 20), CFrame = L(x, GROUND + 0.1, backEnd - 14), Color = Color3.fromRGB(255, 125, 0), Transparency = 0.2, Parent = drills })
 		slot:SetAttribute("DrillIndex", i)
 	end
-	billboard(marker("DrillsLabel", L(0, GROUND + 8, backEnd - 14), back), "⚙️ DRILLS", 10, 2.5, 0, Color3.fromRGB(255, 165, 0), 120)
-	crate(L(-40, 0, backEnd - 6), plot, 4)
-	crate(L(40, 0, backEnd - 5) * CFrame.Angles(0, math.rad(25), 0), plot, 3.5)
+	billboard(marker("DrillsLabel", L(0, GROUND + 30, backEnd - 14), back), "⚙️ DRILLS", 10, 2.5, 0, Color3.fromRGB(255, 165, 0), 120)
+	crate(L(-46, 0, backEnd - 3), plot, 4)
+	crate(L(46, 0, backEnd - 3) * CFrame.Angles(0, math.rad(25), 0), plot, 3.5)
 
 	local floors = Instance.new("Folder")
 	floors.Name = "Floors"

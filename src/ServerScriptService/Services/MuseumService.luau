@@ -443,7 +443,8 @@ function Museum.Render(plot, data)
 	end
 	local sg = plot.Sign.SurfaceGui
 	if data then
-		sg.Info.Text = ("%d floor%s  ·  ❤️ %d"):format(want + 1, want == 0 and "" or "s", plot:GetAttribute("Likes") or 0)
+		-- (❤️ en tête : le client le montre en icône, ce qu'il ne sait pas faire au milieu d'un texte)
+		sg.Info.Text = ("❤️ %d  ·  %d floor%s"):format(plot:GetAttribute("Likes") or 0, want + 1, want == 0 and "" or "s")
 	else
 		sg.Title.Text = "Available"
 		sg.Info.Text = ""
@@ -972,7 +973,22 @@ local function setWish(visitor, id)
 		t.Parent = bg
 		return bg
 	end
-	bubble("Item", UDim2.fromScale(0, 0.22), UDim2.fromScale(0.78, 0.78), Config.ArtifactsById[id].emoji, 1)
+	local item = bubble("Item", UDim2.fromScale(0, 0.22), UDim2.fromScale(0.78, 0.78), Config.ArtifactsById[id].emoji, 1)
+	-- Icône 3D de l'objet à la place de son emoji (demande de l'auteur 2026-12-02), l'emoji reste si elle manque
+	local icon = Config.Icons[id]
+	if icon then
+		local t = item:FindFirstChildOfClass("TextLabel")
+		t.Text = ""
+		local img = Instance.new("ImageLabel")
+		img.Name = "Icon"
+		img.BackgroundTransparency = 1
+		img.Image = icon
+		img.ScaleType = Enum.ScaleType.Fit
+		img.Size = t.Size
+		img.Position = t.Position
+		img.ZIndex = 1
+		img.Parent = item
+	end
 	bubble("Ask", UDim2.fromScale(0.58, 0), UDim2.fromScale(0.42, 0.42), "?", 2)
 	bb.Parent = visitor.Body
 end

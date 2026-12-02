@@ -3,7 +3,7 @@
 	Usage (execute_luau côté Server) :
 		game.ServerStorage.StudioDebug:Invoke(cmd, value)
 	Commandes :
-		money / research / permits [n]   ajoute de la monnaie
+		money / research [n]             ajoute de la monnaie
 		earn [n]                         gagne n comme en jeu (compte pour le seuil du prestige)
 		skipTutorial                     termine le tutoriel
 		tutorial n                       saute à l'étape n du tutoriel (0 à Config.TutorialDone)
@@ -97,7 +97,7 @@ local function checkPlayer(S, player, override)
 	end
 
 	count()
-	for _, field in { "money", "research", "permits", "prestige", "workers", "pity", "likes" } do
+	for _, field in { "money", "research", "prestige", "workers", "pity", "likes" } do
 		check(isNumber(data[field]) and data[field] >= 0, field .. " invalide : " .. tostring(data[field]))
 	end
 	for _, field in { "visitors", "earned" } do
@@ -544,8 +544,6 @@ return function(S)
 			S.Progression.Earn(data, value or 1000) -- comme un gain en jeu : compte pour le prestige
 		elseif cmd == "research" then
 			data.research += value or 10
-		elseif cmd == "permits" then
-			data.permits += value or 1
 		elseif cmd == "skipTutorial" then
 			data.tutorial = Config.TutorialDone
 		elseif cmd == "tutorial" then
@@ -653,7 +651,7 @@ return function(S)
 				S.Progression.CloseOffline(data, false)
 			end
 		elseif cmd == "offlineX2" then
-			-- comme un achat du x2 (produit Robux) : chaque trésor reçoit encore sa part hors ligne
+			-- comme un achat du x2 (produit Robux) : argent hors ligne ramassé d'un coup et doublé
 			S.Progression.CloseOffline(data, true)
 		elseif cmd == "stats" then
 			-- derniers événements envoyés à l'AnalyticsService (Roblox ne les garde pas dans Studio)

@@ -300,7 +300,7 @@ local function renderResearch(C, frame)
 		end
 		local owned = C.nodeLevel(st, node.id) > 0
 		local cost = C.nodeCost(st, node)
-		local icon = node.currency == "permits" and "📜" or "🔬"
+		local icon = "🔬"
 		local can = not owned and (st[node.currency] or 0) >= cost
 		local text, color
 		if owned then
@@ -318,7 +318,7 @@ local function renderResearch(C, frame)
 				return
 			end
 			if not can then
-				C.toast(node.currency == "permits" and "Not enough permits 📜" or "Open crates to get research points 🔬", "error")
+				C.toast("Open crates to get research points 🔬", "error")
 				return
 			end
 			local ok, msg = C.Remotes.BuyNode:InvokeServer(node.id)
@@ -468,9 +468,6 @@ local function renderResearch(C, frame)
 		UIKit.outlineText(v, UIKit.px(3), UIKit.Theme.outline)
 	end
 	amount(1, nil, "🧪", st.research, Color3.fromRGB(80, 230, 255))
-	if st.permits > 0 then
-		amount(3, nil, "📜", st.permits, Color3.fromRGB(255, 120, 120))
-	end
 
 	-- Fermer (carré rouge, en haut à droite)
 	local close = UIKit.chunky({
@@ -656,8 +653,8 @@ local function ceremony(C, level)
 	UIKit.popIn(sub, 0.2)
 	task.wait(1.4)
 	local sub2 = UIKit.text({ Outline = true, Max = 40,
-		Text = ("x%s money  ·  +%d%% visitors  ·  +%d 🔬  ·  +%d 📜"):format(C.Config.Format(C.Config.Prestige.incomeMult ^ level),
-			math.floor((C.Config.Prestige.visitorMult ^ level - 1) * 100 + 0.5), C.Config.Prestige.research, C.Config.Prestige.permits),
+		Text = ("x%s money  ·  +%d%% visitors  ·  +%d 🔬"):format(C.Config.Format(C.Config.Prestige.incomeMult ^ level),
+			math.floor((C.Config.Prestige.visitorMult ^ level - 1) * 100 + 0.5), C.Config.Prestige.research),
 		TextColor3 = colors.green, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.65), Size = UDim2.fromScale(0.7, 0.07), Parent = overlay,
 	})
 	UIKit.popIn(sub2, 0.2)
@@ -726,7 +723,6 @@ local function renderPrestige(C, content)
 		{ nil, "🚶", ("+%d%% Visitors"):format(math.floor((P.visitorMult - 1) * 100 + 0.5)), Color3.fromRGB(230, 90, 160) },
 		{ Config.Icons.hud_research, "🔬", ("+%d Research"):format(P.research), Color3.fromRGB(140, 80, 230) },
 		{ Config.Icons.hud_museum, "🏛️", "+1 Floor", Color3.fromRGB(40, 130, 255) },
-		{ Config.Icons.hud_permit, "📜", ("+%d Permit"):format(P.permits), Color3.fromRGB(245, 160, 20) },
 	}
 	for i, t in tiles do
 		rewardTile(C, tray, i, #tiles, t[1], t[2], t[3], t[4])
@@ -1627,6 +1623,102 @@ local function renderStore(C, content)
 	})
 end
 
+-- AIMANTS (bouton 🧲 du HUD, demande de l'auteur 2026-12-02) : les 5 aimants payés en dollars et l'aimant géant
+-- (gamepass du Store), ceux qu'on a, le prochain à acheter, ceux qui attendent un prestige ; on choisit celui avec
+-- lequel on joue (remote UseMagnet, data.magnetUse ; Config.MagnetInUse).
+local function renderMagnets(C, content)
+	local UIKit, Config = C.UIKit, C.Config
+	local st = C.state or {}
+	clear(content)
+	local owned = st.magnet or 0
+	local inUse, giantOn = Config.MagnetInUse(owned, st.magnetUse, st.giantMagnet)
+	local GIANT = Config.StoreById.giantMagnet
+	local list = {}
+	for i, m in Config.Collect.magnet do
+		table.insert(list, { level = i, m = m })
+	end
+	table.insert(list, { giant = true })
+	local cols, rows = 3, 2
+	local w, h = 1 / cols, 1 / rows
+	for i, e in list do
+		local col, row = (i - 1) % cols, (i - 1) // cols
+		local has = e.giant and st.giantMagnet == true or (not e.giant and e.level <= owned)
+		local using = e.giant and giantOn or (not e.giant and not giantOn and e.level == inUse)
+		local card = UIKit.new("Frame", {
+			Name = e.giant and "Giant" or ("Magnet" .. e.level), BackgroundColor3 = Color3.new(1, 1, 1),
+			Position = UDim2.fromScale(col * w + 0.01, row * h + 0.015), Size = UDim2.fromScale(w - 0.02, h - 0.03), Parent = content,
+		})
+		UIKit.corner(card, 0.1)
+		if e.giant then
+			UIKit.gradient(card, Color3.fromRGB(255, 215, 40), Color3.fromRGB(255, 145, 0))
+		elseif has then
+			UIKit.gradient(card, Color3.fromRGB(110, 235, 130), Color3.fromRGB(20, 170, 110))
+		else
+			UIKit.gradient(card, Color3.fromRGB(150, 160, 175), Color3.fromRGB(95, 105, 120))
+		end
+		UIKit.new("UIStroke", { Color = using and Color3.fromRGB(255, 240, 90) or UIKit.Theme.outline,
+			Thickness = UIKit.px(using and 7 or 4), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = card })
+		-- Aimant : plus gros à chaque niveau (montrer la portée plutôt que l'écrire)
+		local scale = e.giant and 0.5 or (0.26 + 0.04 * e.level)
+		label(C, { Text = "🧲", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.27), Size = UDim2.fromScale(scale, scale * 1.1), Parent = card })
+		label(C, { Text = e.giant and GIANT.name or ("Lv " .. e.level), Outline = true, OutlinePx = 3, TextColor3 = Color3.new(1, 1, 1), Max = 30,
+			Position = UDim2.fromScale(0.05, 0.5), Size = UDim2.fromScale(0.9, 0.15), Parent = card })
+		-- (plus de « Range XX », demande de l'auteur 2026-12-02 : la taille de l'aimant le montre ; seuls restent
+		-- « Whole floor » / « Whole museum »)
+		local range = e.giant and "Whole museum" or (e.m.radius == 0 and "Whole floor" or nil)
+		if range then
+			smallLabel(C, { Text = range, Outline = true, TextColor3 = Color3.new(1, 1, 1), Max = 20,
+				Position = UDim2.fromScale(0.05, 0.64), Size = UDim2.fromScale(0.9, 0.1), Parent = card })
+		end
+		-- Bouton : choisi / choisir / acheter / attendre un prestige
+		local text, role, act
+		local live = GIANT.gamepassId > 0
+		if using then
+			text, role = "✅", "special"
+		elseif has then
+			text, role, act = "EQUIP", "ok", "use"
+		elseif e.giant then
+			text, role, act = live and (GIANT.price .. " R$") or "Soon", live and "special" or "off", live and "pass" or nil
+		elseif e.level == owned + 1 and (st.prestige or 0) >= (e.m.minPrestige or 0) then
+			text, role, act = "$" .. Config.Format(e.m.price), (st.money or 0) >= e.m.price and "ok" or "off", "buy"
+		elseif (st.prestige or 0) < (e.m.minPrestige or 0) then
+			text, role = "🔒 P" .. e.m.minPrestige, "off"
+		else
+			text, role = "🔒", "off"
+		end
+		local b = UIKit.roleButton({ Role = role, Text = text, Max = 26, Position = UDim2.fromScale(0.1, 0.77), Size = UDim2.fromScale(0.8, 0.18), Parent = card })
+		b.Activated:Connect(function()
+			if act == "use" then
+				if C.Remotes:WaitForChild("UseMagnet"):InvokeServer(e.giant and Config.Collect.giantChoice or e.level) then
+					UIKit.sound("place", 1, 0.6)
+				end
+			elseif act == "buy" then
+				local ok, msg = C.Remotes.BuyMagnet:InvokeServer()
+				if ok then
+					UIKit.sound("buy", 1, 0.65)
+				else
+					UIKit.shake(b)
+					if msg then
+						C.toast(msg, "error")
+					end
+				end
+			elseif act == "pass" then
+				game:GetService("MarketplaceService"):PromptGamePassPurchase(C.player, GIANT.gamepassId)
+			else
+				UIKit.shake(card)
+			end
+		end)
+	end
+end
+
+-- Redessiné quand un aimant est acheté ou choisi, ou que l'argent permet (ou plus) d'acheter le suivant
+local function keyMagnets(C)
+	local st = C.state
+	local nxt = C.Config.Collect.magnet[(st.magnet or 0) + 1]
+	return table.concat({ st.magnet or 0, tostring(st.magnetUse), tostring(st.giantMagnet), st.prestige or 0,
+		tostring(nxt ~= nil and st.money >= nxt.price) }, ",")
+end
+
 -- RÉCOMPENSES QUOTIDIENNES (anneau du cadeau géant de la place, Map.Stalls.Daily) : 6 tuiles (jours 1 à 6, deux rangées) + le gros lot du jour 7
 -- à droite, caché (« ??? ») tant qu'on n'y est pas ; en bas « Claim today! » ou le temps avant la prochaine.
 -- Pas de « tout débloquer » payant (garde-fous public jeune).
@@ -1637,10 +1729,8 @@ local function dailyStyle(C, r)
 	elseif r.kind == "crate" then
 		local c = Config.Rarity[Config.Boxes[r.crate].rarity].color
 		return c:Lerp(Color3.new(1, 1, 1), 0.25), c:Lerp(Color3.new(0, 0, 0), 0.25), Config.Icons["box_" .. r.crate]
-	elseif r.kind == "research" then
-		return Color3.fromRGB(80, 230, 255), Color3.fromRGB(20, 140, 200), Config.Icons.hud_flask
 	end
-	return Color3.fromRGB(255, 215, 90), Color3.fromRGB(230, 140, 20), Config.Icons.hud_permit
+	return Color3.fromRGB(80, 230, 255), Color3.fromRGB(20, 140, 200), Config.Icons.hud_flask -- research
 end
 
 local function renderDaily(C, content)
@@ -1778,7 +1868,7 @@ end
 -- (sinon les boutons seraient recréés à chaque pièce gagnée)
 local function keyResearch(C)
 	local st = C.state
-	local parts = { st.research, st.permits }
+	local parts = { st.research }
 	for _, n in C.Config.Nodes do
 		table.insert(parts, tostring(C.nodeLevel(st, n.id)))
 	end
@@ -1835,6 +1925,7 @@ local RENDER = {
 	crates = { title = "📦 Crate Shop", render = renderCrates, key = keyCrates, w = 1.2, h = 0.72 },
 	index = { title = "📖 INDEX", render = renderIndex, key = keyIndex, w = 1.6, h = 0.88 },
 	store = { title = "⭐ Store", render = renderStore, key = keyStore, w = 1.4, h = 0.85 },
+	magnets = { title = "🧲 Magnets", render = renderMagnets, key = keyMagnets, w = 1.2, h = 0.85 },
 	daily = { title = "🎁 Daily Rewards", render = renderDaily, key = keyDaily, w = 1.5, h = 0.86 },
 	prestige = { title = "🔄 Prestige", render = renderPrestige, key = keyPrestige, w = 1.35, h = 0.86 },
 	collection = { title = "🏛️ My Collection", render = renderCollection, key = keyCollection, w = 0.95, h = 0.9 },

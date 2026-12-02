@@ -1640,3 +1640,20 @@ Gaming : nouvelle commande `gaming "n:points"` ; 3 000 points = +7,5 % (Lv 1), +
 « 🍀 +11% » ; pastille « 🎮 +20/s ▶ +25/s », « 🍀 x1 ▶ x1.1 », $532. Non vérifié : achat d'un niveau d'installation dans le
 jeu (l'appui long simulé ne déclenche pas l'invite), dernier recentrage de la caméra sur la bulle, téléphone, compteur
 « 0/3 » à l'écran, bouton GO COLLECT à l'écran.
+
+## 2026-12-02 : permis supprimés (décision de l'auteur)
+
+Plus aucun point de l'arbre ne se payait en permis depuis le retrait de Workers : ils s'accumulaient sans usage.
+
+| Avant | Après |
+|---|---|
+| Collection finie : +1 permis | +3 recherche (`Config.Research.perCollection`) |
+| 1er Legendary : +1 permis | +3 recherche (`Config.Research.firstLegendary`) |
+| DAYPASS jour 6 : +1 Permit | +5 Research |
+| Prestige : +1 permis (+ permis de l'arbre rendus) | rien de plus (+5 recherche comme avant) ; tuile « +1 Permit » retirée |
+| Compteur 📜 au HUD, dans l'arbre, menu Prestige | retirés ; branche « Permits » et icône `hud_permit` retirées de Config ; commande debug `permits` retirée |
+| Sauvegardes v5 | v6 : chaque permis devient 3 points de recherche (`perOldPermit`), champ `permits` effacé |
+
+Tests : `selftest` PASS (15 groupes) ; partie existante chargée en v6 sans champ `permits` ; 1er Legendary donné
+(`item r5_robot`) : recherche 9 → 13 (1 nouvel objet + 3) ; aucun élément « permit » ni 📜 dans le PlayerGui ;
+aucune erreur de script. Non vérifié : l'écran DAYPASS du jour 6, la fin d'une collection en jeu.

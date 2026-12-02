@@ -97,7 +97,7 @@ Config.Pity = 30 -- Épique garantie toutes les 30 box sans Épique
 -- RÉCOMPENSES QUOTIDIENNES (cadeau géant de la place, Map.Stalls.Daily ; fenêtre des 7 jours) : on réclame une fois par jour (après
 -- `cooldownHours`) ; manquer plus de `streakHours` depuis la dernière réclamation remet au jour 1.
 -- kind : "money" (`minutes` de revenus du musée, au moins `min`), "crate" (type de caisse, monde actuel),
--- "research" / "permits" (`amount`). Jour 7 = gros lot, caché (« ??? ») tant qu'on n'y est pas.
+-- "research" (`amount`). Jour 7 = gros lot, caché (« ??? ») tant qu'on n'y est pas.
 Config.Daily = {
 	cooldownHours = 20,
 	streakHours = 48,
@@ -109,7 +109,7 @@ Config.Daily = {
 		{ kind = "research", amount = 3, title = "+3 Research" },
 		{ kind = "money", minutes = 60, min = 1200, title = "Money" },
 		{ kind = "crate", crate = "Epic", title = "Epic Crate" },
-		{ kind = "permits", amount = 1, title = "+1 Permit" },
+		{ kind = "research", amount = 5, title = "+5 Research" }, -- (était +1 Permit : permis supprimés 2026-12-02)
 		{ kind = "crate", crate = "Legendary", title = "Legendary Crate!" },
 	},
 }
@@ -264,7 +264,22 @@ Config.Collect = {
 		{ price = 5e31, radius = 0, minPrestige = 4 }, -- tout l'étage
 	},
 	giantCooldown = 1,
+	giantChoice = 6, -- valeur de data.magnetUse quand le joueur a choisi l'aimant géant
 }
+
+-- Aimant en service (menu des aimants, demande de l'auteur 2026-12-02 : on choisit l'aimant avec lequel on joue).
+-- `owned` = niveau acheté (data.magnet), `use` = choix du joueur (data.magnetUse : 1 à 5, `giantChoice`, nil = le
+-- meilleur), `giant` = aimant géant possédé. Renvoie le niveau en service (0 = aucun) et si l'aimant géant est en service.
+function Config.MagnetInUse(owned, use, giant)
+	owned = owned or 0
+	if giant and (use == nil or use == Config.Collect.giantChoice) then
+		return owned, true
+	end
+	if type(use) == "number" and use >= 1 and use <= owned then
+		return use, false
+	end
+	return owned, false
+end
 
 -- RETOUR APRÈS UNE DÉCONNEXION (décisions de l'auteur 2026-12-01) : l'argent gagné hors ligne (Museum.offlineCapHours à
 -- offlineRate) est posé sur chaque trésor ; une fenêtre « Welcome back! » annonce le total : COLLECT emmène au musée
@@ -584,8 +599,8 @@ Config.Workers = { max = 3, unlockRegion = 3, costs = { 7e6, 1e18, 7e24 }, hitIn
 -- Prestige (v2, décision de l'auteur 2026-12-01) : seul le prix compte : avoir GAGNÉ `need[n]` dans la partie en
 -- cours (au-delà de la liste : × `needStep` à chaque fois). Il remet TOUT à zéro, arbre de compétences, recherche
 -- et foreuses compris, et donne des bonus définitifs (cumulés à chaque prestige) : argent par visiteur
--- × `incomeMult`, visiteurs × `visitorMult`, un étage de plus, `research` points de recherche et `permits` permis
--- tout de suite (les permis dépensés dans l'arbre sont rendus). Les mondes avec `minPrestige` ne se débloquent
+-- × `incomeMult`, visiteurs × `visitorMult`, un étage de plus et `research` points de recherche tout de suite
+-- (plus de permis : supprimés le 2026-12-02, décision de l'auteur). Les mondes avec `minPrestige` ne se débloquent
 -- qu'après au moins ce nombre de prestiges. visitorMult = 1,3 : même rythme qu'avant la remise à zéro de l'arbre
 -- (tools/sim/milestones.py --visitor1 --p2=1.3).
 Config.Prestige = {
@@ -600,7 +615,6 @@ Config.Prestige = {
 	incomeMult = 600,
 	visitorMult = 1.3, -- +30 % de visiteurs par prestige
 	research = 5,
-	permits = 1,
 }
 
 -- STAND UPGRADES (payé en argent) : effet multiplié à chaque niveau, prix = base × growth ^ niveau.
@@ -789,7 +803,6 @@ Config.Branches = {
 	{ id = "museum", name = "Museum", color = rgb(0, 200, 185) },
 	{ id = "luck", name = "Luck", color = rgb(70, 215, 60) },
 	{ id = "box", name = "Crates", color = rgb(170, 80, 255) },
-	{ id = "permit", name = "Permits", color = rgb(235, 60, 70) },
 }
 Config.BranchesById = {}
 for _, b in Config.Branches do
@@ -799,7 +812,10 @@ end
 Config.TreeRoot = { id = "root", name = "Dig Camp", emoji = "🏕️", pos = { 0, 0 }, desc = "Your research starts here!" }
 
 -- Gain de points de recherche (BoxService)
-Config.Research = { perNewItem = 1, perLevelUp = 1 }
+-- Permis supprimés (décision de l'auteur 2026-12-02 : plus aucun point de l'arbre ne les utilisait) : ce qui donnait
+-- un permis donne `perCollection` / `firstLegendary` points de recherche ; les permis des sauvegardes deviennent
+-- `perOldPermit` points chacun (DataService, sauvegardes v6).
+Config.Research = { perNewItem = 1, perLevelUp = 1, perCollection = 3, firstLegendary = 3, perOldPermit = 3 }
 
 -- Suites d'améliorations : une suite de N niveaux donne N points `<id>_1` .. `<id>_N`, alignés à partir de
 -- `start` dans la direction `dir`. Le 1er point dépend de `parent` (nil = le Camp), les suivants du précédent.
@@ -902,13 +918,16 @@ Config.Icons = {
 	hud_map = "rbxassetid://107784596642665",
 	hud_money = "rbxassetid://138992471984683",
 	hud_museum = "rbxassetid://79957032270190",
-	hud_permit = "rbxassetid://98297627134734",
 	hud_safe = "rbxassetid://111272865716639",
 	hud_research = "rbxassetid://110956947117246",
 	hud_store = "rbxassetid://78670453006118",
 	-- Icônes d'interface du « Free Icon Pack v3.1 » (@gvesster, licence : usage en jeu, pas de redistribution ;
 	-- fichiers dans assets/icon_pack/ui, hors git). Remplacent les emojis : table UIKit.EMOJI_ICONS.
 	ui_backpack = "rbxassetid://102170549517848",
+	ui_arrow = "rbxassetid://81327326510530", -- (« Downgrade 1st Outline » : flèche des indicateurs ⬇, choix de l'auteur 2026-12-02)
+	ui_heart = "rbxassetid://78321757012548",
+	ui_planet = "rbxassetid://81300851155784",
+	ui_player = "rbxassetid://92002322556949",
 	ui_bolt = "rbxassetid://88929261235031",
 	ui_book = "rbxassetid://82896939628298",
 	ui_box = "rbxassetid://134453365102890",

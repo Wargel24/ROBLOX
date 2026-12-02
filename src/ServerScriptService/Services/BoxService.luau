@@ -105,9 +105,9 @@ function Box.CheckCollection(player, data, regionId)
 	end
 	data.collections[key] = true
 	S.Stats.Event(player, "CollectionComplete", regionId, { "World " .. regionId })
-	data.permits += 1
+	data.research += Config.Research.perCollection
 	local region = Config.Regions[regionId]
-	S.Progression.Notify(player, ("🏆 %s collection complete! +1 permit and +10%% money forever"):format(region.theme), "big")
+	S.Progression.Notify(player, ("🏆 %s collection complete! +%d research and +10%% money forever"):format(region.theme, Config.Research.perCollection), "big")
 end
 
 -- Donne un artefact : nouveau, doublon (compte vers le niveau suivant) ou vendu s'il est déjà au max
@@ -126,9 +126,9 @@ function Box.Grant(player, data, id)
 		if def.rarity == "Legendary" and not data.firstLegendary then
 			data.firstLegendary = true
 			S.Stats.Event(player, "FirstLegendary", 1, { "Opened " .. tostring(data.stats.opened) })
-			data.permits += 1
-			res.permit = true
-			S.Progression.Notify(player, "📜 First Legendary! +1 permit", "big")
+			data.research += Config.Research.firstLegendary
+			res.research += Config.Research.firstLegendary
+			S.Progression.Notify(player, ("🌟 First Legendary! +%d research"):format(Config.Research.firstLegendary), "big")
 		end
 		Box.CheckCollection(player, data, def.region)
 	elseif owned.out or owned.level < Config.MaxLevel then

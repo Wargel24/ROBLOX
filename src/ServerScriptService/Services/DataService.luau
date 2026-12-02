@@ -32,10 +32,9 @@ Data.Timing = {
 
 local function defaultData()
 	return {
-		version = 5,
+		version = 6,
 		money = 0,
 		research = 0,
-		permits = 0,
 		prestige = 0,
 		artifacts = {}, -- [id] = { level, copies (doubles vers le niveau suivant), sold, out (vendu au stand Sell : ni posé ni en inventaire) }
 		inventory = {}, -- ids des objets possédés pas encore posés
@@ -192,6 +191,12 @@ local function migrate(data)
 			data.permits = (tonumber(data.permits) or 0) + 1
 		end
 		data.version = 5
+	end
+	-- v5 -> v6 (2026-12-02, décision de l'auteur) : permis supprimés, chacun devient Config.Research.perOldPermit points de recherche
+	if data.version == 5 then
+		data.research = (tonumber(data.research) or 0) + (tonumber(data.permits) or 0) * Config.Research.perOldPermit
+		data.permits = nil
+		data.version = 6
 	end
 	return data
 end
@@ -440,6 +445,9 @@ function Data.Load(player)
 			data.magnet = data.magnet == true and 1 or 0
 		end
 		data.magnet = math.clamp(math.floor(data.magnet), 0, #Config.Collect.magnet)
+		if type(data.magnetUse) ~= "number" then
+			data.magnetUse = nil -- aimant choisi dans le menu (nil = le meilleur)
+		end
 		if type(data.boosts) ~= "table" then
 			data.boosts = { luck = 0, skips = 0 }
 		end

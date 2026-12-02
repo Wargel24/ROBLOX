@@ -435,13 +435,10 @@ function BoxUI.showCard(C, res, sequence)
 		end
 	end
 
-	-- Bonus en texte qui monte (point de recherche d'une montée de niveau, permis, pity)
+	-- Bonus en texte qui monte (point de recherche d'une montée de niveau, pity)
 	local extras = {}
 	if res.research and not researchBox then
 		table.insert(extras, ("+%d 🔬"):format(res.research))
-	end
-	if res.permit then
-		table.insert(extras, "+1 📜")
 	end
 	if res.pity then
 		table.insert(extras, "🎯 Pity Epic!")

@@ -68,7 +68,6 @@ local moneyPill, moneyLabel = UIKit.counter({ Name = "Money", Image = Config.Ico
 -- (Plus de ligne « +$/s · 🚶/min » ici : le panneau derrière la file d'attente du musée la montre,
 -- demande de l'auteur 2026-12-01)
 local researchPill, researchLabel = UIKit.counter({ Name = "Research", Icon = "🧪", IconScale = 1.45, IconOutline = 3, Text = "0", Color = Color3.fromRGB(80, 230, 255), Height = 0.15, Max = 28, Align = LEFT, Slot = ICON_SLOT, LayoutOrder = 4, Parent = stats })
-local permitPill, permitLabel = UIKit.counter({ Name = "Permits", Icon = "📜", IconScale = 1.45, Text = "0", Color = Color3.fromRGB(255, 200, 90), Height = 0.15, Max = 28, Align = LEFT, Slot = ICON_SLOT, LayoutOrder = 5, Parent = stats })
 -- Chance (retour de l'auteur 2026-12-01) : à droite des points de recherche, « 🍀 +12% » (arbre + canapé)
 UIKit.new("Frame", { Name = "Gap", BackgroundTransparency = 1, Size = UDim2.fromScale(0.35, 1), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = 3, Parent = researchPill })
 -- (emojis plus grands, chiffres plus petits : meilleur équilibre, retour de l'auteur 2026-12-02)
@@ -958,6 +957,40 @@ local function showButton(btn, on)
 	end
 end
 
+-- ICÔNES SUR LES PANNEAUX DU MONDE (demande de l'auteur 2026-12-02 : les beaux emojis des packs partout) : tout texte
+-- d'un BillboardGui / SurfaceGui du monde (stands, totem, foreuses, télé du gaming, file d'attente…) qui commence par un
+-- emoji de UIKit.EMOJI_ICONS le montre en image, même quand le serveur change le texte. Le jeu charge la carte par
+-- morceaux : branché aussi sur ce qui arrive ensuite. Panneau CRATE DROP : la caisse du jeu plutôt que le carton.
+local WORLD_GLYPH_FORCE = { DropLabel = "box_Basic" }
+local function worldGlyph(d)
+	if not d:IsA("TextLabel") or d:GetAttribute("Glyphs") then
+		return
+	end
+	if not (d:FindFirstAncestorWhichIsA("BillboardGui") or d:FindFirstAncestorWhichIsA("SurfaceGui")) then
+		return
+	end
+	local force
+	for name, key in WORLD_GLYPH_FORCE do
+		if d:FindFirstAncestor(name) then
+			force = key
+		end
+	end
+	UIKit.glyphs(d, force)
+end
+workspace.DescendantAdded:Connect(function(d)
+	if d:IsA("TextLabel") then
+		task.defer(worldGlyph, d) -- (une fois son texte et son parent posés)
+	end
+end)
+task.spawn(function()
+	for i, d in workspace:GetDescendants() do
+		worldGlyph(d)
+		if i % 2000 == 0 then
+			task.wait()
+		end
+	end
+end)
+
 local refreshWorldIcons -- (icônes Prestige et labo de la partie gauche du terrain, plus bas)
 
 -- PARTIE GAUCHE DU TERRAIN (demande de l'auteur 2026-12-01 : plus de boutons Research / Prestige à l'écran).
@@ -1046,10 +1079,8 @@ local function refreshHud(st)
 	local friendBonus = st.effects and tonumber(st.effects.friendBonus) or 0
 	friendsGap.Visible, friendsIcon.Visible, friendsLabel.Visible = friendBonus > 0, friendBonus > 0, friendBonus > 0
 	friendsLabel.Text = ("+%d%%"):format(math.floor(friendBonus * 100 + 0.5))
-	permitLabel.Text = tostring(st.permits)
 	moneyPill.Visible = t >= 3
 	researchPill.Visible = t >= 3
-	permitPill.Visible = st.permits > 0 or st.effects.workers
 
 	-- (Research et Prestige ne sont plus des boutons : labo et icône qui flotte, à gauche du musée)
 	showButton(indexBtn, t >= 4)
@@ -1189,7 +1220,7 @@ local function refreshHud(st)
 	elseif plot and act == "floor" then
 		-- Go to Floor 1 (parcours après le prestige 1) : l'ascenseur du rez-de-chaussée
 		local elev = plot:FindFirstChild("Elevator0")
-		setGuide(elev and elev.PrimaryPart, { e = "🛗" })
+		setGuide(elev and elev.PrimaryPart) -- (flèche seule, demande de l'auteur 2026-12-02)
 	else
 		setGuide(nil)
 	end
@@ -1521,18 +1552,12 @@ inviteBtn.Activated:Connect(function()
 		UIKit.shake(inviteBtn) -- (Studio, ou compte qui ne peut pas inviter)
 	end
 end)
+-- Le bouton 🧲 ouvre le menu des aimants (demande de l'auteur 2026-12-02 : acheter, voir, choisir son aimant)
 magnetBtn.Activated:Connect(function()
-	if not C.state or not Config.Collect.magnet[(C.state.magnet or 0) + 1] then
-		UIKit.jump(magnetBtn)
-		return
-	end
-	local ok, msg = Remotes.BuyMagnet:InvokeServer()
-	if ok then
-		UIKit.sound("buy", 1, 0.65)
-		UIKit.jump(magnetBtn)
-	elseif msg then
-		UIKit.shake(magnetBtn)
-		C.toast(msg, "error")
+	if Panels.current() == "magnets" then
+		Panels.close()
+	else
+		Panels.open(C, "magnets")
 	end
 end)
 giantBtn.Activated:Connect(function()
@@ -1553,8 +1578,8 @@ end)
 
 -- RETOUR APRÈS UNE DÉCONNEXION (décisions de l'auteur 2026-12-01) : fenêtre « Welcome back! ». L'argent gagné hors
 -- ligne est déjà empilé sur les trésors (state.offline = le total) : GO COLLECT ferme la fenêtre et emmène au musée pour
--- le ramasser à pied ; x2 (produit Robux Config.Offline.doubleProductId, bouton caché tant qu'il vaut 0) double la
--- part de chaque trésor. Fermer (X) = GO COLLECT.
+-- le ramasser à pied ; x2 (produit Robux Config.Offline.doubleProductId) le double et le met tout de suite dans la
+-- poche. Fermer (X) = GO COLLECT.
 local offlineUI
 local function closeOffline()
 	if offlineUI then
@@ -1587,22 +1612,23 @@ local function showOffline(amount)
 		Position = UDim2.fromScale(0, 0.37), Size = UDim2.fromScale(1, 0.2), Max = 56, Parent = content })
 	UIKit.text({ Text = "Go grab it on your treasures!", Position = UDim2.fromScale(0, 0.57), Size = UDim2.fromScale(1, 0.1),
 		Max = 22, TextColor3 = UIKit.Theme.inkSoft, Parent = content })
-	local double = Config.Offline.doubleProductId > 0
 	-- « GO COLLECT » (demande de l'auteur 2026-12-02) : le bouton ne ramasse rien, il emmène aux trésors
 	local collectBtn = UIKit.roleButton({ Role = "ok", Text = "GO COLLECT", AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.fromScale(double and 0.26 or 0.5, 0.98), Size = UDim2.fromScale(double and 0.46 or 0.6, 0.28), Parent = content })
+		Position = UDim2.fromScale(0.26, 0.98), Size = UDim2.fromScale(0.46, 0.28), Parent = content })
 	UIKit.minTouch(collectBtn)
 	collectBtn.Activated:Connect(collectOffline)
 	close.Activated:Connect(collectOffline)
-	if double then
-		local x2 = UIKit.roleButton({ Role = "special", Text = ("x2  %d R$"):format(Config.Offline.doublePrice), AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.fromScale(0.74, 0.98), Size = UDim2.fromScale(0.46, 0.28), Parent = content })
-		UIKit.minTouch(x2)
-		UIKit.pulse(x2, true)
-		x2.Activated:Connect(function()
+	-- x2 payant (demande de l'auteur 2026-12-02) : double l'argent hors ligne et le ramasse tout d'un coup (serveur :
+	-- ProcessReceipt → closeOffline(data, true)). Toujours visible ; sans id de produit (0), l'achat ne s'ouvre pas.
+	local x2 = UIKit.roleButton({ Role = "special", Text = ("x2  %d R$"):format(Config.Offline.doublePrice), AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.fromScale(0.74, 0.98), Size = UDim2.fromScale(0.46, 0.28), Parent = content })
+	UIKit.minTouch(x2)
+	UIKit.pulse(x2, true)
+	x2.Activated:Connect(function()
+		if Config.Offline.doubleProductId > 0 then
 			game:GetService("MarketplaceService"):PromptProductPurchase(player, Config.Offline.doubleProductId)
-		end)
-	end
+		end
+	end)
 	UIKit.popIn(root, 0.3)
 	UIKit.sound("notify", 1, 0.6)
 	offlineUI = { root = root, amount = amountLabel }
@@ -1614,7 +1640,8 @@ Remotes.State.OnClientEvent:Connect(function(st)
 	if amount > 0 and not C.busy then
 		showOffline(amount)
 	elseif amount <= 0 and offlineUI and not offlineUI.sending then
-		closeOffline()
+		closeOffline() -- (fermée par l'achat du x2 : l'argent est déjà dans la poche)
+		UIKit.sound("coin", 1, 0.8)
 	end
 end)
 
@@ -1623,16 +1650,27 @@ local coinTemplate = UIKit.new("Part", {
 	Name = "Coin", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.18, 1.1, 1.1), Color = Color3.fromRGB(255, 200, 30),
 	Material = Enum.Material.Neon, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false,
 })
-local function flyCoins(from, amount)
+local function flyCoins(from, amount, uid)
 	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	if not hrp then
 		return
 	end
-	-- « +$X » qui monte au-dessus du trésor
+	-- « +$X » sur le côté droit du trésor, qui monte de son milieu jusqu'à la ligne « Nom  Lv n » sans la
+	-- dépasser (retour de l'auteur 2026-12-02 : il passait sur le nom et l'objet ; comme le « +$ » des visiteurs)
 	local anchor = UIKit.new("Part", { Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Transparency = 1, Size = Vector3.one * 0.2, CFrame = CFrame.new(from), Parent = workspace })
-	local bb = UIKit.new("BillboardGui", { Size = UDim2.new(6, 0, 1.6, 0), StudsOffset = Vector3.new(0, 1.5, 0), AlwaysOnTop = true, LightInfluence = 0, Parent = anchor })
+	local fromOff, toOff = Vector3.new(0, 1.5, 0), Vector3.new(0, 4, 0)
+	local plot = uid and myPlot()
+	local item = plot and plot:FindFirstChild("Items") and plot.Items:FindFirstChild(uid)
+	local body = item and item.PrimaryPart
+	local tag = body and body:FindFirstChild("Level")
+	if tag and tag:IsA("BillboardGui") then
+		anchor.CFrame = body.CFrame
+		local lvY = tag.StudsOffset.Y + tag.Size.Y.Scale * 0.27 -- milieu de la ligne du haut de l'étiquette
+		fromOff, toOff = Vector3.new(6.5, 0, 0), Vector3.new(6.5, lvY, 0)
+	end
+	local bb = UIKit.new("BillboardGui", { Size = UDim2.new(5, 0, 1.6, 0), StudsOffset = fromOff, AlwaysOnTop = true, LightInfluence = 0, Parent = anchor })
 	local t = UIKit.text({ Text = "+$" .. Config.Format(amount), Outline = true, Max = 60, Size = UDim2.fromScale(1, 1), TextColor3 = UIKit.Theme.money, Parent = bb })
-	TweenService:Create(bb, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { StudsOffset = Vector3.new(0, 4, 0) }):Play()
+	TweenService:Create(bb, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { StudsOffset = toOff }):Play()
 	TweenService:Create(t, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { TextTransparency = 1 }):Play()
 	game:GetService("Debris"):AddItem(anchor, 1)
 	-- Pièces : jaillissent du trésor puis filent vers le corps du joueur (l'aimant)
@@ -1660,7 +1698,7 @@ Remotes:WaitForChild("Collected").OnClientEvent:Connect(function(list)
 	end
 	for _, e in list do
 		if typeof(e.p) == "Vector3" and type(e.a) == "number" then
-			flyCoins(e.p, e.a)
+			flyCoins(e.p, e.a, type(e.u) == "string" and e.u or nil)
 		end
 	end
 	UIKit.sound("coin", 1, 0.45)
@@ -1692,12 +1730,16 @@ end
 game:GetService("RunService").RenderStepped:Connect(function()
 	local st = C.state
 	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	local lvl = st and Config.Collect.magnet[st.magnet or 0]
+	local level, giantOn = 0, false
+	if st then
+		level, giantOn = Config.MagnetInUse(st.magnet, st.magnetUse, st.giantMagnet) -- (aimant choisi dans le menu)
+	end
+	local lvl = Config.Collect.magnet[level]
 	local rad = lvl and lvl.radius or 0
 	if rad > 0 and rad ~= magnetRingRad then
 		buildMagnetRing(rad)
 	end
-	local plot = rad > 0 and not st.giantMagnet and myPlot()
+	local plot = rad > 0 and not giantOn and myPlot()
 	local floor = plot and plot:FindFirstChild("Floor")
 	local inside = false
 	if floor and hrp then

@@ -444,7 +444,6 @@ function Progression.BuildState(player, data)
 	return {
 		money = data.money,
 		research = data.research,
-		permits = data.permits,
 		prestige = data.prestige,
 		workers = data.workers,
 		tutorial = data.tutorial,
@@ -469,6 +468,7 @@ function Progression.BuildState(player, data)
 		boostLeft = S.Museum.GetBoostLeft(player),
 		bank = bank,
 		magnet = data.magnet or 0,
+		magnetUse = data.magnetUse, -- aimant choisi dans le menu des aimants (nil = le meilleur)
 		giantMagnet = S.Collect.HasGiant(player),
 		passes = S.Pass.OwnedList(player), -- gamepasses du Store possédés (« Owned »)
 		luckBoostLeft = type(data.boosts) == "table" and tonumber(data.boosts.luck) or 0, -- secondes de chance ×5 restantes
@@ -572,9 +572,6 @@ function Progression.ClaimDaily(player, data)
 	elseif r.kind == "research" then
 		data.research += r.amount
 		text = ("+%d research 🧪"):format(r.amount)
-	elseif r.kind == "permits" then
-		data.permits += r.amount
-		text = ("+%d permit 📜"):format(r.amount)
 	end
 	Progression.Notify(player, ("🎁 Day %d: %s!"):format(day, text), "big")
 	S.Stats.Event(player, "DailyClaimed", day, { "Day " .. day })
@@ -587,7 +584,7 @@ end
 
 -- Hors ligne (décisions de l'auteur 2026-12-01) : l'argent gagné s'empile sur chaque trésor (sa part : p.offline,
 -- en plus de p.bank) ; le joueur va le ramasser à pied. La fenêtre « Welcome back! » annonce le total
--- (data.offlineGain) ; le x2 (produit Robux, ProcessReceipt) ajoute encore une fois la part de chaque trésor.
+-- (data.offlineGain) ; le x2 (produit Robux, ProcessReceipt) ramasse tout d'un coup et le double (closeOffline).
 function Progression.AddOffline(data, seconds)
 	local interval = Progression.VisitorInterval(data)
 	local total = 0
@@ -614,29 +611,32 @@ function Progression.ApplyOffline(player, data)
 	end
 end
 
--- Ferme la fenêtre « Welcome back! » ; `double` = achat du x2 : chaque trésor reçoit encore sa part hors ligne
--- (celle d'un trésor rangé entre-temps va dans la poche). Renvoie le montant ajouté.
+-- Ferme la fenêtre « Welcome back! » ; `double` = achat du x2 (demande de l'auteur 2026-12-02) : tout l'argent
+-- hors ligne est ramassé d'un coup et doublé : la part encore posée sur chaque trésor va dans la poche, plus une
+-- fois le total (ce que le joueur a déjà ramassé à pied lui reste : il touche bien 2 × le total). Renvoie le
+-- montant ajouté (2 × le total, déjà ramassé compris).
 local function closeOffline(data, double)
 	local amount = data.offlineGain or 0
 	if amount <= 0 then
 		return 0
 	end
-	local added = 0
+	local taken = 0
 	for _, p in data.placed do
 		if double and (p.offline or 0) > 0 then
-			p.bank = (p.bank or 0) + p.offline
-			added += p.offline
+			local take = math.min(p.bank or 0, p.offline)
+			p.bank = (p.bank or 0) - take
+			taken += take
 		end
 		p.offline = nil
 	end
-	if double and added < amount then
-		Progression.Earn(data, amount - added, "offline")
+	if double then
+		Progression.Earn(data, taken + amount, "offline")
 	end
 	data.offlineGain = nil
 	-- Fenêtre fermée sans x2 : on garde le montant, au cas où un achat du x2 arrive juste après (COLLECT touché
 	-- pendant que l'achat se termine) : le joueur ne paie jamais pour rien
 	data.offlineLast = (not double) and amount or nil
-	return double and amount or 0
+	return double and amount * 2 or 0
 end
 Progression.CloseOffline = closeOffline
 
@@ -654,19 +654,10 @@ end
 
 -- Prestige v2 (décision de l'auteur 2026-12-01) : tout repart de zéro, arbre de compétences, recherche et
 -- foreuses compris (2026-12-02 : on garde une foreuse de plus par prestige, toutes remises au niveau 1). Bonus définitifs (Config.Prestige) : argent par visiteur × incomeMult, visiteurs
--- × visitorMult, un étage de plus, `research` points de recherche et `permits` permis tout de suite.
--- Les permis dépensés dans l'arbre sont rendus (ils ne se gagnent qu'une fois : collections, 1re Legendary).
+-- × visitorMult, un étage de plus et `research` points de recherche tout de suite.
 local function doPrestige(player, data)
 	local P = Config.Prestige
-	local refund = 0
-	for id in data.nodes do
-		local node = Config.NodesById[id]
-		if node and node.currency == "permits" then
-			refund += Config.NodeCost(node)
-		end
-	end
 	data.prestige += 1
-	data.permits += refund + P.permits
 	data.nodes = {}
 	data.research = P.research
 	data.drills = {} -- tout repart à zéro (niveaux, piles) ; Drill.Ensure redonne 1 + prestiges foreuses au niveau 1
@@ -694,7 +685,7 @@ local function doPrestige(player, data)
 	if data.prestige == 1 then
 		data.tour = Config.Tour.research -- 1er prestige : parcours guidé vers ce qui est nouveau ou à refaire
 	end
-	-- conservés : permis, collections, caisses connues du Crate Shop, tutoriel, DAYPASS ; un étage de plus
+	-- conservés : collections, caisses connues du Crate Shop, tutoriel, DAYPASS ; un étage de plus
 end
 
 function Progression.Start()
@@ -735,7 +726,7 @@ function Progression.Start()
 		local cur = node.currency
 		local cost = Config.NodeCost(node)
 		if data[cur] < cost then
-			return false, cur == "permits" and "Not enough permits 📜" or "Not enough research points 🔬"
+			return false, "Not enough research points 🔬"
 		end
 		data[cur] -= cost
 		data.nodes[nodeId] = 1
@@ -976,7 +967,7 @@ function Progression.Start()
 			S.Stats.Event(player, "OfflineX2", 1)
 			local amount = closeOffline(data, true)
 			if amount > 0 then
-				Progression.Notify(player, ("💰 x2! +$%s on your treasures!"):format(Config.Format(amount)), "big")
+				Progression.Notify(player, ("💰 x2! +$%s"):format(Config.Format(amount)), "big")
 			else
 				amount = lateDouble(data) -- fenêtre déjà fermée : l'argent va dans la poche
 				Progression.Notify(player, ("💰 x2! +$%s"):format(Config.Format(amount)), "big")

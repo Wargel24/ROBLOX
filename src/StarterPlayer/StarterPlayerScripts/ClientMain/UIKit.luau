@@ -473,6 +473,9 @@ UIKit.EMOJI_ICONS = {
 	["📜"] = "ui_scroll", ["🏆"] = "ui_trophy", ["⭐"] = "ui_star", ["👥"] = "ui_friend", ["⚙"] = "ui_gear",
 	["✅"] = "ui_check", ["✔"] = "ui_check", ["🛒"] = "ui_cart", ["📦"] = "ui_box", ["🧰"] = "ui_chest",
 	["🧪"] = "ui_potion", ["🎯"] = "ui_target", ["⚡"] = "ui_bolt", ["🎒"] = "ui_backpack", ["🗺"] = "ui_pin",
+	-- Panneaux du monde aussi (demande de l'auteur 2026-12-02 : « partout ») : icônes 3D du jeu + Free Icon Pack
+	["🏛"] = "hud_museum", ["🔬"] = "hud_research", ["🛗"] = "hud_elevator", ["🎮"] = "r1_vague", ["💵"] = "ui_cash",
+	["🚶"] = "ui_player", ["❤"] = "ui_heart", ["🌍"] = "ui_planet", ["⬇"] = "ui_arrow",
 }
 
 -- Image d'un emoji (nil si aucune) ; accepte l'emoji avec ou sans le sélecteur U+FE0F
@@ -499,7 +502,12 @@ function UIKit.textOf(label)
 	return label:GetAttribute("GlyphSource") or label.Text
 end
 
-local function glyphs(l)
+-- forceKey (clé de Config.Icons) : l'emoji de tête montre cette image-là (ex. panneau CRATE DROP = la caisse du jeu)
+local function glyphs(l, forceKey)
+	if l:GetAttribute("Glyphs") then
+		return -- (déjà branché : une seule image par label)
+	end
+	l:SetAttribute("Glyphs", true)
 	local img, pad, shown, mode
 	local own = 0 -- changements de Text faits ici (signaux différés : on les reconnaît à leur valeur)
 	local function place()
@@ -539,6 +547,10 @@ local function glyphs(l)
 		local lead, rest
 		if not full then
 			lead, rest = leadingGlyph(text)
+		end
+		if forceKey and UIKit.icon(forceKey) then
+			full = full and UIKit.icon(forceKey)
+			lead = lead and UIKit.icon(forceKey)
 		end
 		if not (full or lead) then
 			-- Texte sans emoji connu : on remet tout comme avant
@@ -603,6 +615,9 @@ local function glyphs(l)
 	end)
 	apply()
 end
+
+-- Pour les textes qui ne viennent pas de UIKit (panneaux du monde faits par le serveur ou BuildMap)
+UIKit.glyphs = glyphs
 
 -- props.NoGlyph = true : garder l'emoji tel quel
 local function maybeGlyphs(l, props)

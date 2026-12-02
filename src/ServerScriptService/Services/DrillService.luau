@@ -30,12 +30,16 @@ local rng = Random.new()
 local LOCKED_COLOR = Color3.fromRGB(150, 150, 155)
 local FRAME_COLOR = Color3.fromRGB(70, 74, 84)
 local DIRT_COLOR = Color3.fromRGB(110, 78, 48)
-local DRILL_HEIGHT = 11 -- studs, de la pointe au haut du manche
-local HOUSING_Y = 13 -- bas du carter du moteur, au-dessus du sol de l'emplacement
+-- Grosse machine (demande de l'auteur 2026-12-02 : tête bien plus imposante, emplacements élargis à 20 × 20)
+local DRILL_HEIGHT = 16.5 -- studs, de la pointe au haut du manche
+local HOUSING_Y = 19 -- bas du carter du moteur (la tête), au-dessus du sol de l'emplacement
+local HEAD = Vector3.new(8, 6, 8) -- carter du moteur
+local POST_X = 9 -- poteaux du portique
+local HOLE = 9 -- diamètre du trou
 local TIP_DEPTH = 1.2 -- la pointe s'enfonce dans le trou
 -- Pile de caisses à gauche du pupitre vu depuis le musée (= +X du terrain ; retour de l'auteur 2026-12-01) :
 -- 2 × 2 au sol, 2 par-dessus. PILE_X, PILE_Z = centre de la pile (repère de l'emplacement).
-local PILE_X, PILE_Z = 6.6, -8.5
+local PILE_X, PILE_Z = 7.5, -10.5 -- (devant la machine, à côté du pupitre : reste sur le sol même pour les foreuses du bord)
 local PILE_CRATE = 2.1 -- taille d'une caisse de la pile (studs)
 local PILE_SPOTS = { { -1, -1, 0 }, { 1, -1, 0 }, { -1, 1, 0 }, { 1, 1, 0 }, { -1, -1, 1 }, { 1, -1, 1 } } -- x, z, étage
 
@@ -89,15 +93,37 @@ local function buildRig(slot)
 	local rig = Instance.new("Model")
 	rig.Name = "Rig"
 	local top = slot.CFrame * CFrame.new(0, slot.Size.Y / 2, 0) -- dessus de l'emplacement, repère du terrain
-	-- portique : deux poteaux, une poutre, le carter du moteur
-	for _, x in { -5, 5 } do
-		part({ Name = "Post", Size = Vector3.new(1, HOUSING_Y + 2, 1), CFrame = top * CFrame.new(x, (HOUSING_Y + 2) / 2, 0), Color = FRAME_COLOR, Material = Enum.Material.DiamondPlate, Parent = rig })
+	-- portique : deux gros poteaux sur socles, une poutre épaisse, et la tête (carter du moteur) qui y est pendue
+	local beamY = HOUSING_Y + HEAD.Y - 1
+	local HEAD_COLOR = Color3.fromRGB(45, 47, 55)
+	local STRIPE = Color3.fromRGB(255, 190, 30)
+	local ROT = CFrame.Angles(0, 0, math.rad(90)) -- cylindre debout
+	for _, x in { -POST_X, POST_X } do
+		part({ Name = "Post", Size = Vector3.new(1.8, beamY + 1.2, 1.8), CFrame = top * CFrame.new(x, (beamY + 1.2) / 2, 0), Color = FRAME_COLOR, Material = Enum.Material.DiamondPlate, Parent = rig })
+		part({ Name = "Foot", Size = Vector3.new(3.4, 0.8, 3.4), CFrame = top * CFrame.new(x, 0.4, 0), Color = FRAME_COLOR, Material = Enum.Material.DiamondPlate, Parent = rig })
+		part({ Name = "Brace", Size = Vector3.new(0.6, 5.5, 0.6), CFrame = top * CFrame.new(x * 0.78, beamY - 2.2, 0) * CFrame.Angles(0, 0, math.rad(x > 0 and 40 or -40)), Color = FRAME_COLOR, Parent = rig })
 	end
-	part({ Name = "Beam", Size = Vector3.new(11.5, 1.4, 2), CFrame = top * CFrame.new(0, HOUSING_Y + 2, 0), Color = FRAME_COLOR, Material = Enum.Material.DiamondPlate, Parent = rig })
-	local housing = part({ Name = "Housing", Size = Vector3.new(3, 1.6, 3), CFrame = top * CFrame.new(0, HOUSING_Y + 0.8, 0), Color = Color3.fromRGB(45, 47, 55), Parent = rig })
-	local lamp = part({ Name = "Lamp", Shape = Enum.PartType.Ball, Size = Vector3.new(1, 1, 1), CFrame = top * CFrame.new(0, HOUSING_Y + 2.9, 0), Material = Enum.Material.Neon, Color = LOCKED_COLOR, Parent = rig })
+	part({ Name = "Beam", Size = Vector3.new(POST_X * 2 + 2.2, 2.2, 3), CFrame = top * CFrame.new(0, beamY + 0.6, 0), Color = FRAME_COLOR, Material = Enum.Material.DiamondPlate, Parent = rig })
+	local housing = part({ Name = "Housing", Size = HEAD, CFrame = top * CFrame.new(0, HOUSING_Y + HEAD.Y / 2, 0), Color = HEAD_COLOR, Material = Enum.Material.Metal, Parent = rig })
+	-- habillage de la tête : bande jaune, grilles d'aération, moteur rond sur le dessus, pots d'échappement, collier
+	part({ Name = "Stripe", Size = HEAD + Vector3.new(0.3, -HEAD.Y + 1.1, 0.3), CFrame = housing.CFrame * CFrame.new(0, -HEAD.Y / 2 + 1.3, 0), Color = STRIPE, Parent = rig })
+	part({ Name = "Rim", Size = HEAD + Vector3.new(0.4, -HEAD.Y + 0.6, 0.4), CFrame = housing.CFrame * CFrame.new(0, HEAD.Y / 2 - 0.3, 0), Color = FRAME_COLOR, Material = Enum.Material.DiamondPlate, Parent = rig })
+	for _, sx in { -1, 1 } do
+		for k = -1, 1 do
+			part({ Name = "Vent", Size = Vector3.new(0.3, 0.45, HEAD.Z * 0.6), CFrame = housing.CFrame * CFrame.new(sx * (HEAD.X / 2 + 0.1), 0.6 + k * 0.9, 0), Color = Color3.fromRGB(25, 26, 30), Parent = rig })
+			part({ Name = "Vent", Size = Vector3.new(HEAD.X * 0.6, 0.45, 0.3), CFrame = housing.CFrame * CFrame.new(0, 0.6 + k * 0.9, sx * (HEAD.Z / 2 + 0.1)), Color = Color3.fromRGB(25, 26, 30), Parent = rig })
+		end
+	end
+	local motorTop = HOUSING_Y + HEAD.Y
+	part({ Name = "MotorDrum", Shape = Enum.PartType.Cylinder, Size = Vector3.new(2.4, 5.4, 5.4), CFrame = top * CFrame.new(0, motorTop + 1.2, 0) * ROT, Color = Color3.fromRGB(70, 74, 84), Material = Enum.Material.Metal, Parent = rig })
+	part({ Name = "MotorCap", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 4, 4), CFrame = top * CFrame.new(0, motorTop + 2.7, 0) * ROT, Color = STRIPE, Parent = rig })
+	for _, sx in { -1, 1 } do
+		part({ Name = "Exhaust", Shape = Enum.PartType.Cylinder, Size = Vector3.new(4, 0.9, 0.9), CFrame = top * CFrame.new(sx * (HEAD.X / 2 - 0.9), motorTop + 2, -HEAD.Z / 2 + 0.9) * ROT, Color = Color3.fromRGB(120, 120, 128), Material = Enum.Material.Metal, Parent = rig })
+	end
+	part({ Name = "Collar", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.2, 4.2, 4.2), CFrame = top * CFrame.new(0, HOUSING_Y - 0.6, 0) * ROT, Color = Color3.fromRGB(70, 74, 84), Material = Enum.Material.Metal, Parent = rig })
+	local lamp = part({ Name = "Lamp", Shape = Enum.PartType.Ball, Size = Vector3.new(1.6, 1.6, 1.6), CFrame = top * CFrame.new(0, motorTop + 3.6, 0), Material = Enum.Material.Neon, Color = LOCKED_COLOR, Parent = rig })
 	-- trou de terre où creuse la foreuse
-	local hole = part({ Name = "Hole", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, 6, 6), CFrame = top * CFrame.new(0, 0.12, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = DIRT_COLOR, Material = Enum.Material.Ground, CanCollide = false, Parent = rig })
+	local hole = part({ Name = "Hole", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, HOLE, HOLE), CFrame = top * CFrame.new(0, 0.12, 0) * CFrame.Angles(0, 0, math.rad(90)), Color = DIRT_COLOR, Material = Enum.Material.Ground, CanCollide = false, Parent = rig })
 	local dirt = Instance.new("ParticleEmitter")
 	dirt.Name = "Dirt"
 	dirt.Color = ColorSequence.new(DIRT_COLOR, Color3.fromRGB(150, 110, 70))
@@ -120,12 +146,12 @@ local function buildRig(slot)
 	-- centre de la boîte englobante posé pour que la pointe soit TIP_DEPTH sous le sol
 	local cf, sz = model:GetBoundingBox()
 	model:PivotTo(model:GetPivot() + (top * CFrame.new(0, -TIP_DEPTH + sz.Y / 2, 0)).Position - cf.Position)
-	spinner.CFrame = top * CFrame.new(0, HOUSING_Y - 0.5, 0)
+	spinner.CFrame = top * CFrame.new(0, HOUSING_Y - 1.4, 0)
 	spinner.Parent = model
 	-- arbre qui relie le haut du manche au carter (il tourne avec la foreuse)
 	local shaftBottom = -TIP_DEPTH + sz.Y - 0.5
-	local shaftLen = HOUSING_Y - shaftBottom
-	part({ Name = "Shaft", Shape = Enum.PartType.Cylinder, Size = Vector3.new(shaftLen, 1.2, 1.2), Color = FRAME_COLOR, Material = Enum.Material.Metal,
+	local shaftLen = HOUSING_Y - 1.2 - shaftBottom
+	part({ Name = "Shaft", Shape = Enum.PartType.Cylinder, Size = Vector3.new(shaftLen, 2, 2), Color = FRAME_COLOR, Material = Enum.Material.Metal,
 		CFrame = top * CFrame.new(0, shaftBottom + shaftLen / 2, 0) * CFrame.Angles(0, 0, math.rad(90)), Parent = model }):SetAttribute("BaseColor", FRAME_COLOR)
 	for _, p in model:GetDescendants() do
 		if p:IsA("BasePart") and p ~= spinner then
@@ -142,7 +168,7 @@ local function buildRig(slot)
 	model.PrimaryPart = spinner
 	local up = CFrame.Angles(0, 0, math.rad(90)) -- axe X de l'attache = vertical
 	local a0 = Instance.new("Attachment")
-	a0.CFrame = CFrame.new(0, -0.8, 0) * up
+	a0.CFrame = CFrame.new(0, -HEAD.Y / 2 - 0.9, 0) * up
 	a0.Parent = housing
 	local a1 = Instance.new("Attachment")
 	a1.CFrame = CFrame.new(0, 0.5, 0) * up
@@ -159,7 +185,7 @@ local function buildRig(slot)
 	model.Parent = rig
 
 	-- pupitre bas et incliné devant la foreuse (côté musée = -Z) : lisible debout sans cacher la foreuse
-	local signCf = top * CFrame.new(0, 0, -8.5)
+	local signCf = top * CFrame.new(0, 0, -10)
 	part({ Name = "Leg", Size = Vector3.new(0.8, 2.4, 0.8), CFrame = signCf * CFrame.new(0, 1.2, 0.4), Color = FRAME_COLOR, Parent = rig })
 	local sign = part({ Name = "Sign", Size = Vector3.new(8, 4.4, 0.5), CFrame = signCf * CFrame.new(0, 3.3, 0) * CFrame.Angles(math.rad(40), 0, 0), Color = Color3.fromRGB(30, 32, 40), Parent = rig })
 	local sg = Instance.new("SurfaceGui")
@@ -183,9 +209,10 @@ local function buildRig(slot)
 		t.Parent = sg
 		return t
 	end
-	label("Title", 0.03, 0.17, Color3.fromRGB(255, 200, 60))
-	label("Rarity", 0.2, 0.24, Color3.new(1, 1, 1))
-	label("Info", 0.45, 0.15, Color3.fromRGB(220, 225, 235))
+	-- 3 lignes bien espacées (demande de l'auteur 2026-12-02 : plus de ligne « 📦 6/6 FULL » / monde + cadence,
+	-- la pile et le minuteur au-dessus de la foreuse le montrent déjà)
+	label("Title", 0.05, 0.2, Color3.fromRGB(255, 200, 60))
+	label("Rarity", 0.34, 0.22, Color3.new(1, 1, 1))
 	local btn = Instance.new("Frame")
 	btn.Name = "Button"
 	btn.Position = UDim2.fromScale(0.08, 0.66)
@@ -207,7 +234,7 @@ local function buildRig(slot)
 	price.Parent = btn
 	-- Minuteur 3D : devant la foreuse, au-dessus du pupitre, à mi-hauteur (temps avant la prochaine caisse)
 	local timerSpot = part({ Name = "TimerSpot", Size = Vector3.new(0.2, 0.2, 0.2), Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false,
-		CFrame = top * CFrame.new(0, 8, -4.5), Parent = rig })
+		CFrame = top * CFrame.new(0, 10, -6), Parent = rig })
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "Timer"
 	bb.Size = UDim2.fromScale(7, 2.6)
@@ -380,7 +407,6 @@ local function renderSlot(slot, data, luck)
 		end
 		sg.Rarity.Text = "🔒"
 		timer.Enabled = false
-		sg.Info.Text = ""
 		sg.Button.Visible = false
 		prompt.Enabled = false
 		return
@@ -396,17 +422,11 @@ local function renderSlot(slot, data, luck)
 		pickup.ObjectText = ("📦 %d"):format(#stored)
 	end
 	timer.Enabled = level > 0
-	local interval = Config.Drills.interval[math.max(level, 1)]
-	local worlds = Config.DrillWorlds(i)
-	local worldTag = ("🌍 %d-%d · "):format(worlds[1], worlds[#worlds])
 	if level > 0 then
 		-- pile pleine : « FULL » + nombre de caisses (le joueur vient les ramasser)
 		timer.Time.Text = full and "FULL" or fmtTime(d.at - os.time())
 		timer.Time.TextColor3 = full and Color3.fromRGB(255, 90, 80) or color:Lerp(Color3.new(1, 1, 1), 0.35)
 		timer.Crate.Text = full and ("📦 %d/%d"):format(#stored, Config.Drills.stock) or "📦 Next crate"
-		sg.Info.Text = full and ("📦 %d/%d FULL"):format(#stored, Config.Drills.stock) or (worldTag .. ("1 crate every %s"):format(fmtTime(interval)))
-	else
-		sg.Info.Text = worldTag .. ("1 crate every %s"):format(fmtTime(interval))
 	end
 	local cost = Config.DrillCost(i, level, data.peakIncome)
 	sg.Button.Visible = true

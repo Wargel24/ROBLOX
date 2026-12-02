@@ -59,10 +59,11 @@ local function collectFor(player, plot, data)
 		return nil
 	end
 	local C = Config.Collect
-	local lvl = C.magnet[data.magnet or 0]
+	local level, giantOn = Config.MagnetInUse(data.magnet, data.magnetUse, Collect.HasGiant(player)) -- (aimant choisi dans le menu)
+	local lvl = C.magnet[level]
 	local radius = lvl and lvl.radius > 0 and lvl.radius or C.radius
 	-- Aimant géant ou dernier niveau : tout l'étage, à condition d'être dans la salle (petite marge au bord)
-	local whole = (Collect.HasGiant(player) or (lvl and lvl.radius == 0)) and math.abs(x) <= size.X / 2 + 4 and math.abs(z) <= size.Z / 2 + 4
+	local whole = (giantOn or (lvl and lvl.radius == 0)) and math.abs(x) <= size.X / 2 + 4 and math.abs(z) <= size.Z / 2 + 4
 	return takeBank(player, plot, data, function(p)
 		return p.f == f and (whole or (Vector2.new(p.x - x, p.z - z).Magnitude <= radius))
 	end)
@@ -154,7 +155,30 @@ function Collect.Start()
 		end
 		S.Progression.Spend(data, lvl.price, "magnet")
 		data.magnet = nextLvl
+		data.magnetUse = nil -- (le nouvel aimant sert tout de suite : nil = le meilleur)
 		S.Progression.Notify(player, "🧲 Magnet Lv " .. nextLvl .. "!", "big")
+		S.Progression.MarkDirty(player)
+		return true
+	end
+
+	-- Menu des aimants : choisir l'aimant avec lequel on joue (1 à data.magnet, ou Config.Collect.giantChoice si
+	-- l'aimant géant est possédé). Remote créée ici si la place est plus ancienne que tools/BuildMap.luau
+	if not Remotes:FindFirstChild("UseMagnet") then
+		local r = Instance.new("RemoteFunction")
+		r.Name = "UseMagnet"
+		r.Parent = Remotes
+	end
+	Remotes.UseMagnet.OnServerInvoke = function(player, choice)
+		local data = S.Data.Get(player)
+		if not data or type(choice) ~= "number" or choice ~= math.floor(choice) then
+			return false
+		end
+		local ok = (choice >= 1 and choice <= (data.magnet or 0))
+			or (choice == Config.Collect.giantChoice and Collect.HasGiant(player))
+		if not ok then
+			return false
+		end
+		data.magnetUse = choice
 		S.Progression.MarkDirty(player)
 		return true
 	end
