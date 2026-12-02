@@ -15,12 +15,12 @@ local SoundService = game:GetService("SoundService")
 local RunService = game:GetService("RunService")
 
 local GAME_NAME = "Dig It! Treasure Museum" -- = Config.GameName
-local SFX_SPRITE = "rbxassetid://130504239996401" -- = UIKit.SFX_SPRITE
+local SFX_SPRITE = "rbxassetid://114794987910749" -- = UIKit.SFX_SPRITE
 local SFX = { -- plages du sprite (SfxIndex)
 	ui = { 0.1, 0.34 },
-	coin = { 4.54, 0.85 },
-	found = { 17.9665, 1.25 },
-	lucky = { 16.2399, 1.3266 },
+	coin = { 4.681, 0.1773 },
+	found = { 19.611, 1.25 },
+	lucky = { 17.8845, 1.3266 },
 }
 local MIN_TIME = 1.5 -- s : l'écran reste au moins ce temps (sinon il clignote)
 local MAX_WAIT_CHARACTER = 12 -- s

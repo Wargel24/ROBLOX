@@ -292,10 +292,12 @@ end
 -- SONS : un seul fichier audio (« sprite ») fait par assets/audio/make_sounds.py, chaque son y est
 -- une plage { début, durée } (SfxIndex, généré par le même script). Après un nouvel envoi du sprite
 -- sur Roblox, changer SFX_SPRITE.
-UIKit.SFX_SPRITE = "rbxassetid://130504239996401"
+UIKit.SFX_SPRITE = "rbxassetid://114794987910749"
 local SFX = require(script.Parent:WaitForChild("SfxIndex"))
-local SFX_VARIANTS = { dig = { "dig1", "dig2", "dig3" } } -- tirés au hasard (pas d'effet mitraillette)
-local SFX_MIN_GAP = { coin = 0.07, tick = 0.035, dig = 0.045, ui = 0.05 } -- un même son ne s'empile pas
+-- tirés au hasard (pas d'effet mitraillette) ; place = poser ou reprendre une caisse / un trésor (pick_up 1-3
+-- du Calm Sounds Pack, choix de l'auteur 2026-12-02)
+local SFX_VARIANTS = { place = { "pick1", "pick2", "pick3" } }
+local SFX_MIN_GAP = { coin = 0.07, tick = 0.035, dig = 0.045, ui = 0.05, tabOpen = 0.1, tabClose = 0.1 } -- un même son ne s'empile pas
 local SFX_JITTER = { coin = 0.06, tick = 0.04, dig = 0.08, ui = 0.03, place = 0.03 } -- petite variation de hauteur
 local sfxLast = {}
 local sfxGroup = Instance.new("SoundGroup")
@@ -727,7 +729,7 @@ function UIKit.itemCard(props)
 	return card
 end
 
--- Joue un son du sprite. name : clé de SfxIndex (ou "dig" = une des variantes) ; pitch 1 = hauteur
+-- Joue un son du sprite. name : clé de SfxIndex (ou "place" = une des variantes) ; pitch 1 = hauteur
 -- d'origine (les sons sont déjà accordés : ne s'en servir que pour un effet voulu, ex. roulette qui monte).
 function UIKit.sound(name, pitch, volume)
 	local now = os.clock()

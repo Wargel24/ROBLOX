@@ -3,6 +3,7 @@
 	totem : trésors exposés, ouvriers, prestige), infos d'un objet posé, ascenseur (étages).
 ]]
 local TweenService = game:GetService("TweenService")
+local UIKit = require(script.Parent:WaitForChild("UIKit")) -- (même module que C.UIKit : sons d'onglet)
 
 local Panels = {}
 local current = nil -- { name, dim, content, render, keyFn, key, live }
@@ -37,10 +38,15 @@ local function fitCanvas(scroll)
 	fit()
 end
 
-function Panels.close()
+-- silent == true : pas de son (on rouvre aussitôt un autre menu, ou une fouille commence). Attention :
+-- Activated passe un InputObject en 1er argument, d'où la comparaison stricte.
+function Panels.close(silent)
 	if current then
 		current.dim:Destroy()
 		current = nil
+		if silent ~= true then
+			UIKit.sound("tabClose") -- (sons d'onglet choisis par l'auteur 2026-12-02)
+		end
 	end
 end
 
@@ -1800,11 +1806,12 @@ function Panels.open(C, name, walk)
 	if not C.state or C.busy then
 		return
 	end
-	Panels.close()
+	Panels.close(true)
 	local def = RENDER[name]
 	if not def then
 		return
 	end
+	UIKit.sound("tabOpen")
 	local dim, content
 	if def.open then
 		dim, content = def.open(C)

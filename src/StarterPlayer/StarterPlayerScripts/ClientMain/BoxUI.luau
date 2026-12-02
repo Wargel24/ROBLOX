@@ -308,7 +308,7 @@ function BoxUI.showCard(C, res, sequence)
 			if not levelBox.Parent then
 				return
 			end
-			UIKit.sound("place", 0.9, 0.7)
+			UIKit.sound("slam", 0.9, 0.7)
 			UIKit.burst(overlay, levelBox, rar.color, 12)
 			-- la carte encaisse le choc
 			TweenService:Create(card, TweenInfo.new(0.06, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 1, true), { Position = UDim2.fromOffset(center.X, center.Y - UIKit.px(10)) }):Play()

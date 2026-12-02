@@ -12,6 +12,8 @@ Sortie :
   out/listen.html      page d'écoute (sons intégrés)
 
   python -I assets/audio/make_sounds.py
+
+Quelques sons viennent du « Calm Sounds Pack » de l'auteur (copies dans calm/, voir `calm()`).
 """
 import base64
 import json
@@ -342,15 +344,41 @@ def s_error():  # action impossible : deux notes douces qui descendent
     return finish(b, 0.5, 0.08)
 
 
+# --- Sons choisis par l'auteur dans le « Calm Sounds Pack » (2026-12-02) ---------------------------
+# Copies dans assets/audio/calm/ (sons faits maison, libres) ; source : ROBLOX/Assets Pack/Sons/Calm Sounds Pack.
+
+def read_wav(name):
+    with wave.open(os.path.join(HERE, "calm", f"{name}.wav"), "rb") as w:
+        return np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(float) / 32768
+
+
+def calm(name, peak, first_stroke=False):
+    x = read_wav(name)
+    if first_stroke:  # seulement le 1er coup de crayon (choix de l'auteur pour creuser)
+        env = np.convolve(np.abs(x), np.ones(441) / 441, "same")
+        quiet = np.nonzero(env < env.max() * 0.02)[0]
+        start = np.nonzero(env > env.max() * 0.02)[0][0]
+        after = quiet[quiet > start + int(0.05 * SR)]
+        if len(after):
+            x = x[: after[0]]
+        f = min(len(x), int(0.01 * SR))
+        x = x.copy()
+        x[-f:] *= np.linspace(1, 0, f)
+    return x / (np.max(np.abs(x)) + 1e-9) * peak
+
+
 SOUNDS = {
     "ui": (s_ui, "Bouton appuyé"),
     "open": (s_open, "Menu ouvert / stand"),
+    "tabOpen": (lambda: calm("keyboard_thock_01", 0.6), "Onglet / menu / fouille ouvert"),
+    "tabClose": (lambda: calm("keyboard_thock_02", 0.55), "Onglet / menu / fouille fermé"),
     "tick": (s_tick, "Roulette, compteurs"),
-    "dig1": (lambda: s_dig(1), "Coup de pioche (variante 1)"),
-    "dig2": (lambda: s_dig(2), "Coup de pioche (variante 2)"),
-    "dig3": (lambda: s_dig(3), "Coup de pioche (variante 3)"),
-    "coin": (s_coin, "Argent ramassé"),
-    "place": (s_place, "Objet / caisse posé"),
+    "dig": (lambda: calm("pencil_scratch_01", 0.7, True), "Coup de pioche (1er coup de crayon)"),
+    "coin": (lambda: calm("blip_tiny_03", 0.5), "Argent ramassé"),
+    "pick1": (lambda: calm("pick_up_01", 0.65), "Caisse / trésor posé ou repris (1)"),
+    "pick2": (lambda: calm("pick_up_02", 0.65), "Caisse / trésor posé ou repris (2)"),
+    "pick3": (lambda: calm("pick_up_03", 0.65), "Caisse / trésor posé ou repris (3)"),
+    "slam": (s_place, "Niveau gagné (carte qui frappe)"),
     "success": (s_success, "Réclamé, vendu, ouvrier"),
     "buy": (s_buy, "Achat (caisse, aimant)"),
     "levelup": (s_levelup, "Amélioration, recherche"),
@@ -417,7 +445,7 @@ h1{{font-size:22px}}.g{{display:grid;grid-template-columns:1fr 1fr;gap:10px}}
 button{{width:48px;height:48px;border-radius:50%;border:0;background:#ffc83d;font-size:20px;cursor:pointer}}
 small{{display:block;opacity:.6}}.row{{margin:14px 0}}</style>
 <h1>Nouveaux sons — à écouter</h1>
-<div class="row"><button onclick="seq(['dig1','dig2','dig3','dig2','dig1','found'],180)">⛏</button> enchaînement de fouille
+<div class="row"><button onclick="seq(['dig','dig','dig','dig','dig','found'],180)">⛏</button> enchaînement de fouille
 &nbsp; <button onclick="seq(['coin','coin','coin','coin'],110)">💰</button> ramassage d'argent</div>
 <div class="g">{cards}</div>
 <script>function p(n){{const a=document.getElementById(n);a.currentTime=0;a.play()}}

@@ -1340,8 +1340,7 @@ task.spawn(function()
 				local panel = inside.ShopZone:GetAttribute("Panel")
 				Panels.open(C, panel, true)
 				if Panels.current() == panel then
-					shopZone.panel = panel
-					UIKit.sound("open", 1, 0.45)
+					shopZone.panel = panel -- (son d'ouverture joué par Panels.open)
 				end
 			end
 		end
@@ -1364,7 +1363,7 @@ function C.startDig(fromMap)
 		return
 	end
 	C.busy = true
-	Panels.close()
+	Panels.close(true)
 	Build.deselect()
 	local info, msg = Remotes.StartDig:InvokeServer()
 	if not info then
@@ -1375,10 +1374,12 @@ function C.startDig(fromMap)
 		return
 	end
 	hud.Visible = false
+	UIKit.sound("tabOpen") -- la fouille s'ouvre et se ferme comme un onglet (choix de l'auteur 2026-12-02)
 	local ok, result = pcall(DigUI.run, C, info)
 	if not ok then
 		warn("[DigUI] " .. tostring(result))
 	end
+	UIKit.sound("tabClose")
 	DigUI.restoreChat()
 	C.busy = false
 	C.quiet(5) -- (retour de l'auteur 2026-12-01 : une notification sortait dès la fin de la fouille)
