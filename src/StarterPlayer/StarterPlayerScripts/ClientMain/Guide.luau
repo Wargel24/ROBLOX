@@ -546,9 +546,9 @@ local function notices(st)
 end
 
 -- JOUEUR INACTIF (retour de l'auteur 2026-12-01) : s'il ne fait rien pendant 7 à 10 s, une carte lui propose quelque
--- chose à faire : ce qui est payable ou prêt (recherche, foreuse, caisse…), ramasser l'argent empilé sur ses trésors ;
--- sinon, aller creuser ou aller s'entraîner sur le canapé (à tour de rôle).
-local idle = { last = os.clock(), delay = 8.5, fallback = 0 }
+-- chose à faire : ce qui est payable ou prêt (recherche, foreuse, caisse…), ramasser l'argent empilé sur ses trésors,
+-- aller creuser, aller s'entraîner sur le canapé : à tour de rôle, la moins récemment proposée d'abord.
+local idle = { last = os.clock(), delay = 8.5 }
 local function markActive()
 	idle.last = os.clock()
 	idle.delay = 7 + math.random() * 3
@@ -569,23 +569,41 @@ local function idleNotices(st)
 	return list
 end
 
-local function idleFallback()
-	idle.fallback += 1
-	if idle.fallback % 2 == 1 then
-		return {
-			key = "idle:dig", title = "GO DIG!", sub = "MORE TREASURE IS WAITING", name = "Dig Site",
-			icon = { img = "hud_dig" }, color = UIKit.Vivid.orange, tp = "dig",
-		}
+-- GO DIG! et GO PRACTICE! tournent avec le reste (retour de l'auteur 2026-12-02 : l'argent s'empile sans arrêt,
+-- donc COLLECT MONEY! sortait à chaque fois et les deux autres jamais). Pas proposés si on y est déjà.
+local function posOf(x)
+	if not x then
+		return nil
+	elseif x:IsA("BasePart") then
+		return x.Position
+	elseif x:IsA("Model") then
+		return x:GetPivot().Position
 	end
+	local part = x:FindFirstChildWhichIsA("BasePart", true)
+	return part and part.Position
+end
+
+local function idleGoals()
+	local map = workspace:FindFirstChild("Map")
+	local dig = map and map:FindFirstChild("DigSite")
+	local plot = C.myPlot and C.myPlot()
+	local wing = plot and plot:FindFirstChild("Wing")
+	local gaming = wing and wing:FindFirstChild("Gaming")
 	return {
-		key = "idle:practice", title = "GO PRACTICE!", sub = "PLAY ON YOUR COUCH FOR MORE LUCK", name = "Gaming Setup",
-		icon = { e = "🎮" }, color = UIKit.Vivid.purple, tp = "practice",
+		{
+			key = "idle:dig", title = "GO DIG!", sub = "MORE TREASURE IS WAITING", name = "Dig Site",
+			icon = { img = "hud_dig" }, color = UIKit.Vivid.orange, tp = "dig", near = posOf(dig), nearDist = dig and (dig:GetAttribute("Radius") or 28) + 2, -- (dans le bac seulement)
+		},
+		{
+			key = "idle:practice", title = "GO PRACTICE!", sub = "PLAY ON YOUR COUCH FOR MORE LUCK", name = "Gaming Setup",
+			icon = { e = "🎮" }, color = UIKit.Vivid.purple, tp = "practice", near = posOf(gaming),
+		},
 	}
 end
 
 local function isNear(n)
 	local hrp = hrpOf()
-	return hrp ~= nil and n.near ~= nil and (n.near - hrp.Position).Magnitude < 40
+	return hrp ~= nil and n.near ~= nil and (n.near - hrp.Position).Magnitude < (n.nearDist or 40)
 end
 
 local function closePopup()
@@ -757,16 +775,23 @@ local function updatePopups()
 			end
 		end
 	end
-	-- Inactif depuis 7 à 10 s : la chose à faire la moins récemment proposée, sinon creuser / s'entraîner
+	-- Inactif depuis 7 à 10 s : la chose à faire la moins récemment proposée (prêt / payable, argent à ramasser,
+	-- creuser, s'entraîner), sauf là où il est déjà
 	if now - idle.last >= idle.delay then
+		local list = idleNotices(st)
+		for _, n in idleGoals() do
+			table.insert(list, n)
+		end
 		local best
-		for _, n in idleNotices(st) do
+		for _, n in list do
 			if not isNear(n) and (not best or (pop.last[n.key] or 0) < (pop.last[best.key] or 0)) then
 				best = n
 			end
 		end
-		showPopup(best or idleFallback())
-		pop.idleCard = pop.card
+		if best then
+			showPopup(best)
+			pop.idleCard = pop.card
+		end
 		markActive()
 	end
 end
