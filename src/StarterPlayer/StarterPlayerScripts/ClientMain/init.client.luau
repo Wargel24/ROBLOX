@@ -80,6 +80,28 @@ local luckLabel = UIKit.new("TextLabel", {
 	TextSize = UIKit.textPx(28), AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), LayoutOrder = 5, Parent = researchPill,
 })
 UIKit.outlineText(luckLabel, UIKit.px(3), UIKit.Theme.outline)
+-- Chance ×5 achetée (produit luck5 du Store) : « 🍀 x5 9:42 » en or à la place du pourcentage, le temps qui reste
+-- est décompté ici (le serveur l'envoie dans l'état : st.luckBoostLeft)
+local LUCK_GREEN, LUCK_GOLD = luckLabel.TextColor3, Color3.fromRGB(255, 215, 40)
+local luckPct, luckBoostEnd = 0, 0
+local function updateLuckLabel()
+	local left = luckBoostEnd - os.clock()
+	if left > 0 then
+		luckLabel.Text = ("x%d %d:%02d"):format(Config.StoreById.luck5.mult, left // 60, math.floor(left % 60))
+		luckLabel.TextColor3 = LUCK_GOLD
+	else
+		luckLabel.Text = ("+%d%%"):format(math.floor(luckPct * 100 + 0.5))
+		luckLabel.TextColor3 = LUCK_GREEN
+	end
+end
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		if luckBoostEnd > 0 then
+			updateLuckLabel()
+		end
+	end
+end)
 -- Bonus amis : « 👥 +10% » à droite de la chance, seulement quand un ami est sur le serveur (Config.Friends)
 local friendsGap = UIKit.new("Frame", { Name = "FriendsGap", BackgroundTransparency = 1, Visible = false, Size = UDim2.fromScale(0.25, 1), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = 6, Parent = researchPill })
 local friendsIcon = UIKit.new("ImageLabel", {
@@ -407,9 +429,11 @@ UIKit.new("UIListLayout", {
 local storeBtn = iconButton("🛒", "Store", shopRow, UIKit.Vivid.gold, { LayoutOrder = 1, Size = UDim2.fromScale(0.21, 1) })
 
 -- AIMANTS (demande de l'auteur 2026-12-01) : à côté de Store, au-dessus de l'argent.
--- 🧲 payé en dollars du jeu (prix affiché, « ON » une fois acheté) ; 🧲 géant en Robux (gamepass, « Soon » sans id).
+-- 🧲 payé en dollars du jeu (prix affiché, « ON » une fois acheté) ; 🧲 géant en Robux (gamepass du Store
+-- giantMagnet) : une fois acheté, un toucher ramasse l'argent de tout le musée (remote CollectAll).
 local magnetBtn = iconButton("🧲", "$" .. Config.Format(Config.Collect.magnet[1].price), shopRow, UIKit.Vivid.green, { LayoutOrder = 3, Size = UDim2.fromScale(0.21, 1) })
-local giantBtn = iconButton("🧲", Config.Collect.giantGamepassId > 0 and (Config.Collect.giantPrice .. " R$") or "Soon", shopRow, UIKit.Vivid.purple, { LayoutOrder = 4, Size = UDim2.fromScale(0.21, 1) })
+local GIANT = Config.StoreById.giantMagnet
+local giantBtn = iconButton("🧲", GIANT.gamepassId > 0 and (GIANT.price .. " R$") or "Soon", shopRow, UIKit.Vivid.purple, { LayoutOrder = 4, Size = UDim2.fromScale(0.21, 1) })
 giantBtn.Icon.Size = UDim2.fromScale(0.95, 0.8) -- (aimant plus gros : il couvre tout l'étage)
 
 -- BOUTON CREUSER ----------------------------------------------------------
@@ -986,8 +1010,10 @@ local function refreshHud(st)
 	local t = st.tutorial
 	rollMoney(st.money)
 	researchLabel.Text = tostring(st.research)
-	local luck = st.effects and tonumber(st.effects.luck) or 0
-	luckLabel.Text = ("+%d%%"):format(math.floor(luck * 100 + 0.5))
+	luckPct = st.effects and tonumber(st.effects.luck) or 0
+	local boostLeft = tonumber(st.luckBoostLeft) or 0
+	luckBoostEnd = boostLeft > 0 and os.clock() + boostLeft or 0
+	updateLuckLabel()
 	local friendBonus = st.effects and tonumber(st.effects.friendBonus) or 0
 	friendsGap.Visible, friendsIcon.Visible, friendsLabel.Visible = friendBonus > 0, friendBonus > 0, friendBonus > 0
 	friendsLabel.Text = ("+%d%%"):format(math.floor(friendBonus * 100 + 0.5))
@@ -1002,11 +1028,13 @@ local function refreshHud(st)
 	showButton(storeBtn, t >= TUTORIAL_STEPS)
 	showButton(magnetBtn, t >= TUTORIAL_STEPS)
 	-- Aimant géant caché tant que le gamepass n'existe pas (retour de l'auteur 2026-12-01 : pas de bouton « Soon »)
-	showButton(giantBtn, t >= TUTORIAL_STEPS and (Config.Collect.giantGamepassId > 0 or st.giantMagnet == true))
+	showButton(giantBtn, t >= TUTORIAL_STEPS and (GIANT.gamepassId > 0 or st.giantMagnet == true))
 	-- Aimant à 5 niveaux : prix du niveau suivant, « MAX » au dernier
 	local nextMagnet = Config.Collect.magnet[(st.magnet or 0) + 1]
 	magnetBtn.Caption.Text = nextMagnet and ("$" .. Config.Format(nextMagnet.price)) or "MAX"
-	giantBtn.Caption.Text = st.giantMagnet and "ON" or (Config.Collect.giantGamepassId > 0 and (Config.Collect.giantPrice .. " R$") or "Soon")
+	giantBtn.Caption.Text = st.giantMagnet and "Collect" or (GIANT.gamepassId > 0 and (GIANT.price .. " R$") or "Soon")
+	-- (l'aimant géant bat quand de l'argent attend sur les trésors)
+	UIKit.pulse(giantBtn, st.giantMagnet == true and (st.bank or 0) > 0)
 	-- (l'aimant payable bat dès qu'on peut s'offrir le niveau suivant)
 	UIKit.pulse(magnetBtn, nextMagnet ~= nil and st.money >= nextMagnet.price)
 	topBar.Visible = t >= 1
@@ -1447,9 +1475,14 @@ magnetBtn.Activated:Connect(function()
 	end
 end)
 giantBtn.Activated:Connect(function()
-	local id = Config.Collect.giantGamepassId
+	local id = GIANT.gamepassId
 	if C.state and C.state.giantMagnet then
-		UIKit.jump(giantBtn)
+		local ok = Remotes:WaitForChild("CollectAll"):InvokeServer()
+		if ok then
+			UIKit.jump(giantBtn)
+		else
+			UIKit.shake(giantBtn)
+		end
 	elseif id > 0 then
 		game:GetService("MarketplaceService"):PromptGamePassPurchase(player, id)
 	else

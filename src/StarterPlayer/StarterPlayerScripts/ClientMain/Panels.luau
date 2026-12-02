@@ -567,14 +567,18 @@ local function renderMap(C, content)
 	local colors = UIKit.Light
 	local st = C.state
 	clear(content)
+	-- 9 mondes (2026-12-02) : 2 rangées de 5 au plus, sinon les cartes sont trop étroites sur téléphone
 	local n = #Config.Regions
+	local cols = n > 5 and math.ceil(n / 2) or n
+	local rows = math.ceil(n / cols)
 	for i, r in Config.Regions do
 		local owned = table.find(st.regions, i) ~= nil
 		local isNext = not owned and table.find(st.regions, i - 1) ~= nil
 		local isCurrent = st.currentRegion == i
+		local col, row = (i - 1) % cols, (i - 1) // cols
 		local f = UIKit.new("Frame", {
 			BackgroundColor3 = owned and r.layerColors[1] or colors.panel,
-			Position = UDim2.fromScale((i - 1) / n + 0.008, 0.02), Size = UDim2.fromScale(1 / n - 0.016, 0.96), Parent = content,
+			Position = UDim2.fromScale(col / cols + 0.006, row / rows + 0.01), Size = UDim2.fromScale(1 / cols - 0.012, 1 / rows - 0.02), Parent = content,
 		})
 		UIKit.corner(f, 0.08)
 		UIKit.stroke(f, isCurrent and UIKit.Role.special or UIKit.Theme.outline, UIKit.px(isCurrent and 5 or 3))
@@ -600,8 +604,8 @@ local function renderMap(C, content)
 		local text, color, action
 		if owned then
 			text, color, action = "⛏️ Find treasure here!", isCurrent and UIKit.Role.dig or colors.blue, "dig"
-		elseif isNext and r.minPrestige and (st.prestige or 0) < r.minPrestige then
-			text, color = "🔒 After your first Prestige", colors.panel
+		elseif r.minPrestige and (st.prestige or 0) < r.minPrestige then
+			text, color = r.minPrestige == 1 and "🔒 After your first Prestige" or ("🔒 After Prestige %d"):format(r.minPrestige), colors.panel
 		elseif isNext then
 			text = "🔓 $" .. Config.Format(r.unlockCost)
 			color = st.money >= r.unlockCost and colors.green or colors.panel2
@@ -1514,37 +1518,74 @@ local function renderIndex(C, content)
 end
 
 -- BOUTIQUE ------------------------------------------------------------------------
+-- 8 cartes sur 2 rangées de 4 (Config.Store) : produits qui se rachètent (fond vert) puis gamepasses pour
+-- toujours (fond or). Bouton = prix en Robux, « Owned » pour un pass possédé, « Soon » tant que l'id vaut 0.
+-- x5 Luck caché (« Not here ») là où Roblox interdit de payer pour du hasard (PolicyService) ; Open All Crates
+-- grisé quand aucune caisse posée n'attend.
 local function renderStore(C, content)
 	local UIKit, Config = C.UIKit, C.Config
 	local colors = UIKit.Light
 	clear(content)
-	local items = Config.Store
-	local w = 1 / #items
-	for i, item in items do
+	if C.paidRandomRestricted == nil then
+		C.paidRandomRestricted = false
+		task.spawn(function()
+			local ok, info = pcall(function()
+				return game:GetService("PolicyService"):GetPolicyInfoForPlayerAsync(C.player)
+			end)
+			C.paidRandomRestricted = not ok or info.ArePaidRandomItemsRestricted == true
+			if C.paidRandomRestricted and content.Parent then
+				renderStore(C, content)
+			end
+		end)
+	end
+	local st = C.state or {}
+	local cols, rows = 4, 2
+	local w, h = 1 / cols, 0.88 / rows
+	for i, item in Config.Store do
+		local col, row = (i - 1) % cols, (i - 1) // cols
+		local product = item.kind == "product"
 		local card = UIKit.new("Frame", {
-			BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale((i - 1) * w + 0.01, 0.02), Size = UDim2.fromScale(w - 0.02, 0.84), Parent = content,
+			BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(col * w + 0.008, row * h + 0.01), Size = UDim2.fromScale(w - 0.016, h - 0.02), Parent = content,
 		})
-		UIKit.corner(card, 0.08)
-		UIKit.gradient(card, Color3.fromRGB(255, 215, 40), Color3.fromRGB(255, 145, 0))
+		UIKit.corner(card, 0.1)
+		if product then
+			UIKit.gradient(card, Color3.fromRGB(110, 235, 130), Color3.fromRGB(20, 170, 110))
+		else
+			UIKit.gradient(card, Color3.fromRGB(255, 215, 40), Color3.fromRGB(255, 145, 0))
+		end
 		UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(4), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = card })
-		label(C, { Text = item.emoji, Position = UDim2.fromScale(0.2, 0.04), Size = UDim2.fromScale(0.6, 0.3), Parent = card })
-		label(C, { Text = item.name, Outline = true, OutlinePx = 3, TextColor3 = Color3.new(1, 1, 1), Max = 34, Position = UDim2.fromScale(0.05, 0.36), Size = UDim2.fromScale(0.9, 0.12), Parent = card })
-		smallLabel(C, { Text = item.desc, TextWrapped = true, Outline = true, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.07, 0.5), Size = UDim2.fromScale(0.86, 0.22), Parent = card })
-		local live = (item.gamepassId or 0) > 0
-		local has = C.state and C.state.passes and C.state.passes[item.id]
+		label(C, { Text = item.emoji, Position = UDim2.fromScale(0.25, 0.03), Size = UDim2.fromScale(0.5, 0.3), Parent = card })
+		label(C, { Text = item.name, Outline = true, OutlinePx = 3, TextColor3 = Color3.new(1, 1, 1), Max = 30, Position = UDim2.fromScale(0.05, 0.34), Size = UDim2.fromScale(0.9, 0.14), Parent = card })
+		smallLabel(C, { Text = item.desc, TextWrapped = true, Outline = true, TextColor3 = Color3.new(1, 1, 1), Max = 18, Position = UDim2.fromScale(0.06, 0.49), Size = UDim2.fromScale(0.88, 0.26), Parent = card })
+		local id = product and (item.productId or 0) or (item.gamepassId or 0)
+		local live = id > 0
+		local has = not product and st.passes and st.passes[item.id]
+		local blocked
+		if item.randomOdds and C.paidRandomRestricted then
+			blocked = "Not here"
+		elseif item.id == "openCrates" and (st.deposits or 0) - (st.depositsReady or 0) <= 0 then
+			blocked = "No crates"
+		end
+		local text = has and "Owned" or not live and "Soon" or blocked or (item.price .. " R$")
 		local b = UIKit.roleButton({
-			Role = has and "special" or live and "ok" or "off", Text = has and "Owned" or live and "View" or "Soon",
-			Position = UDim2.fromScale(0.1, 0.77), Size = UDim2.fromScale(0.8, 0.17), Parent = card,
+			Role = has and "special" or (live and not blocked) and "ok" or "off", Text = text, Max = 26,
+			Position = UDim2.fromScale(0.1, 0.78), Size = UDim2.fromScale(0.8, 0.18), Parent = card,
 		})
 		b.Activated:Connect(function()
-			if live and not has then
-				game:GetService("MarketplaceService"):PromptGamePassPurchase(C.player, item.gamepassId)
+			if not live or has or blocked then
+				return
+			end
+			local MarketplaceService = game:GetService("MarketplaceService")
+			if product then
+				MarketplaceService:PromptProductPurchase(C.player, id)
+			else
+				MarketplaceService:PromptGamePassPurchase(C.player, id)
 			end
 		end)
 	end
 	smallLabel(C, {
 		Text = "Crates can only be earned by playing: nothing here gives crates.",
-		Position = UDim2.fromScale(0, 0.89), Size = UDim2.fromScale(1, 0.08), TextColor3 = colors.muted, Parent = content,
+		Position = UDim2.fromScale(0, 0.9), Size = UDim2.fromScale(1, 0.08), TextColor3 = colors.muted, Parent = content,
 	})
 end
 
@@ -1729,6 +1770,17 @@ local function keyMuseum(C)
 	}, ",")
 end
 
+-- Store : redessiné quand un pass est acheté ou que des caisses se mettent à attendre / sont toutes prêtes
+local function keyStore(C)
+	local st = C.state
+	local ids = {}
+	for id in st.passes or {} do
+		table.insert(ids, id)
+	end
+	table.sort(ids)
+	return table.concat(ids, ",") .. "|" .. tostring((st.deposits or 0) - (st.depositsReady or 0) > 0)
+end
+
 local RENDER = {
 	research = { open = openResearch, render = renderResearch, key = keyResearch },
 	map = { title = "🗺️ Where do you dig?", render = renderMap, key = keyMap, w = 1.7, h = 0.8 },
@@ -1737,7 +1789,7 @@ local RENDER = {
 	sell = { title = "💰 Sell", render = renderSell, key = keySell, w = 1.2, h = 0.72 },
 	crates = { title = "📦 Crate Shop", render = renderCrates, key = keyCrates, w = 1.2, h = 0.72 },
 	index = { title = "📖 INDEX", render = renderIndex, key = keyIndex, w = 1.6, h = 0.88 },
-	store = { title = "⭐ Store", render = renderStore, w = 1.3, h = 0.75 },
+	store = { title = "⭐ Store", render = renderStore, key = keyStore, w = 1.4, h = 0.85 },
 	daily = { title = "🎁 Daily Rewards", render = renderDaily, key = keyDaily, w = 1.5, h = 0.86 },
 	prestige = { title = "🔄 Prestige", render = renderPrestige, key = keyPrestige, w = 1.35, h = 0.86 },
 	collection = { title = "🏛️ My Collection", render = renderCollection, key = keyCollection, w = 0.95, h = 0.9 },

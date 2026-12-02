@@ -1198,7 +1198,7 @@ function Build.init(ctx)
 			end
 			-- Fantôme rouge : on dit pourquoi, à la place de la consigne
 			local text = target.why or baseHint
-			if hintLabel.Text ~= text then
+			if UIKit.textOf(hintLabel) ~= text then -- (l'emoji de tête peut être montré en image)
 				hintLabel.Text = text
 				hintLabel.TextColor3 = target.why and BAD or Color3.new(1, 1, 1)
 			end

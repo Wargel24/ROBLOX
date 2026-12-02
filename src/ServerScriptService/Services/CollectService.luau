@@ -4,12 +4,12 @@
 	sur le même étage de SON musée.
 	- Aimant (BuyMagnet, payé en dollars du jeu, data.magnet = niveau 0 à 5, remis à zéro au prestige) :
 	  rayon Config.Collect.magnet[niveau].radius (0 = tout l'étage).
-	- Aimant géant (gamepass Robux Config.Collect.giantGamepassId) : tout l'étage où se trouve le joueur.
+	- Aimant géant (gamepass du Store giantMagnet, possession lue par PassService) : tout l'étage où se trouve
+	  le joueur, et le bouton 🧲 (remote CollectAll) ramasse tout le musée, d'où qu'on soit.
 	Chaque ramassage envoie Remotes.Collected au client (pièces qui volent du trésor vers le joueur).
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
-local MarketplaceService = game:GetService("MarketplaceService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local Visuals = require(ReplicatedStorage:WaitForChild("Visuals"))
@@ -17,33 +17,22 @@ local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local Collect = {}
 local S
-local giant = {} -- [player] = true : possède l'aimant géant (gamepass, ou outil de test dans Studio)
+local giant = {} -- [player] = true : aimant géant donné par l'outil de test dans Studio
 local lastBuy = {}
+local lastAll = {}
 
 function Collect.Init(services)
 	S = services
 end
 
 function Collect.HasGiant(player)
-	return giant[player] == true
+	return giant[player] == true or S.Pass.Owns(player, "giantMagnet")
 end
 
 -- Studio uniquement (StudioDebug) : donner / retirer l'aimant géant sans gamepass
 function Collect.SetGiant(player, on)
 	giant[player] = on or nil
 	S.Progression.MarkDirty(player)
-end
-
-local function checkGamepass(player)
-	local id = Config.Collect.giantGamepassId
-	if id <= 0 then
-		return
-	end
-	local ok, owns = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, id)
-	if ok and owns and player.Parent then
-		giant[player] = true
-		S.Progression.MarkDirty(player)
-	end
 end
 
 -- Position du joueur dans le repère du sol de son musée : x, z locaux et étage (nil s'il n'a pas de corps)
@@ -61,6 +50,8 @@ local function localSpot(plot, player)
 	return lp.X, lp.Z, f, floor.Size
 end
 
+local takeBank
+
 -- Ramasse ce qui est à portée ; renvoie la liste { {p = position monde, a = montant} } ramassée
 local function collectFor(player, plot, data)
 	local x, z, f, size = localSpot(plot, player)
@@ -71,11 +62,18 @@ local function collectFor(player, plot, data)
 	local lvl = C.magnet[data.magnet or 0]
 	local radius = lvl and lvl.radius > 0 and lvl.radius or C.radius
 	-- Aimant géant ou dernier niveau : tout l'étage, à condition d'être dans la salle (petite marge au bord)
-	local whole = (giant[player] or (lvl and lvl.radius == 0)) and math.abs(x) <= size.X / 2 + 4 and math.abs(z) <= size.Z / 2 + 4
+	local whole = (Collect.HasGiant(player) or (lvl and lvl.radius == 0)) and math.abs(x) <= size.X / 2 + 4 and math.abs(z) <= size.Z / 2 + 4
+	return takeBank(player, plot, data, function(p)
+		return p.f == f and (whole or (Vector2.new(p.x - x, p.z - z).Magnitude <= radius))
+	end)
+end
+
+-- Ramasse l'argent des trésors choisis par `pick(p)` ; renvoie la liste envoyée au client (nil si rien)
+function takeBank(player, plot, data, pick)
 	local got, total = nil, 0
 	for uid, p in data.placed do
 		local bank = p.bank or 0
-		if bank > 0 and p.f == f and (whole or (Vector2.new(p.x - x, p.z - z).Magnitude <= radius)) then
+		if bank > 0 and pick(p) then
 			p.bank = 0
 			total += bank
 			got = got or {}
@@ -158,21 +156,43 @@ function Collect.Start()
 		return true
 	end
 
-	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, id, bought)
-		if bought and id == Config.Collect.giantGamepassId and id > 0 then
-			giant[player] = true
-			S.Progression.Notify(player, "🧲 Giant Magnet ON! Every treasure on your floor pays you!", "big")
-			S.Progression.MarkDirty(player)
-		end
-	end)
-
-	Players.PlayerAdded:Connect(checkGamepass)
-	for _, player in Players:GetPlayers() do
-		task.spawn(checkGamepass, player)
+	-- Aimant géant : un toucher sur le bouton 🧲 ramasse l'argent de tous les trésors du musée, tous étages,
+	-- d'où qu'on soit (remote créée ici si la place est plus ancienne que tools/BuildMap.luau)
+	if not Remotes:FindFirstChild("CollectAll") then
+		local r = Instance.new("RemoteFunction")
+		r.Name = "CollectAll"
+		r.Parent = Remotes
 	end
+	Remotes.CollectAll.OnServerInvoke = function(player)
+		local now = os.clock()
+		if lastAll[player] and now - lastAll[player] < Config.Collect.giantCooldown then
+			return false
+		end
+		lastAll[player] = now
+		local data = S.Data.Get(player)
+		local plot = S.Museum.GetPlot(player)
+		if not data or not plot or not Collect.HasGiant(player) then
+			return false
+		end
+		local got = takeBank(player, plot, data, function()
+			return true
+		end)
+		if not got then
+			return false, "Nothing to collect yet"
+		end
+		Remotes.Collected:FireClient(player, got)
+		updateLabels(plot, data)
+		local total = 0
+		for _, g in got do
+			total += g.a
+		end
+		return true, total
+	end
+
 	Players.PlayerRemoving:Connect(function(player)
 		giant[player] = nil
 		lastBuy[player] = nil
+		lastAll[player] = nil
 	end)
 end
 

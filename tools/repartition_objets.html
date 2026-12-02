@@ -1,0 +1,419 @@
+<title>Répartition des trésors</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout : barre de résumé, réserve triée par rareté, puis grille des 9 mondes + « de côté ». Tap = choisir, tap sur un monde = poser ; ou glisser. */
+:root {
+  --bg: #eef3f1; --panel: #ffffff; --panel2: #f6f9f8; --fg: #1d2a27; --muted: #5d6f6a; --line: #d3dfdb;
+  --accent: #0f7f6c; --accent-fg: #ffffff; --warn: #b8560f; --ok: #1d8a3a;
+  --c: #46d73c; --r: #14a0ff; --e: #b43cff; --l: #ffb400;
+  --c-soft: #e3f7e1; --r-soft: #dff1ff; --e-soft: #f2e3ff; --l-soft: #fff1d1;
+  --display: "Fredoka", "Trebuchet MS", system-ui, sans-serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #111816; --panel: #19221f; --panel2: #1f2a27; --fg: #e5eeeb; --muted: #95a8a2; --line: #2e3d39;
+  --accent: #3cc7ad; --accent-fg: #06201b; --warn: #f29a52; --ok: #5fd37a;
+  --c-soft: #1f3a1d; --r-soft: #13304a; --e-soft: #34204a; --l-soft: #45351a; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #111816; --panel: #19221f; --panel2: #1f2a27; --fg: #e5eeeb; --muted: #95a8a2; --line: #2e3d39;
+  --accent: #3cc7ad; --accent-fg: #06201b; --warn: #f29a52; --ok: #5fd37a;
+  --c-soft: #1f3a1d; --r-soft: #13304a; --e-soft: #34204a; --l-soft: #45351a; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 120px; }
+.wrap { max-width: 1280px; margin: 0 auto; display: grid; gap: 18px; }
+h1 { font-family: var(--display); font-weight: 700; font-size: 1.9rem; margin: 0; text-wrap: balance; }
+h2 { font-family: var(--display); font-weight: 600; font-size: 1.2rem; margin: 0; }
+.lead { color: var(--muted); margin: 4px 0 0; max-width: 70ch; line-height: 1.5; }
+.top { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: end; justify-content: space-between; }
+.stats { display: flex; flex-wrap: wrap; gap: 8px; font-variant-numeric: tabular-nums; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; font-size: .85rem; color: var(--muted); }
+.stat b { color: var(--fg); font-size: 1.05rem; margin-right: 4px; }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; }
+button { font: inherit; cursor: pointer; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); padding: 8px 14px; font-weight: 600; font-size: .9rem; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+button:focus-visible, .item:focus-visible, .zone:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.need { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.need div { border-radius: 10px; padding: 8px 10px; font-size: .85rem; font-variant-numeric: tabular-nums; border: 1px solid var(--line); background: var(--panel); }
+.need strong { display: block; font-family: var(--display); font-size: 1.05rem; }
+.need .bad { color: var(--warn); } .need .good { color: var(--ok); }
+
+.pool { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 10px; }
+.pool-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.lanes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.lane { border-radius: 10px; padding: 8px; display: grid; gap: 6px; align-content: start; min-width: 0; }
+.lane[data-r="Common"] { background: var(--c-soft); } .lane[data-r="Rare"] { background: var(--r-soft); }
+.lane[data-r="Epic"] { background: var(--e-soft); } .lane[data-r="Legendary"] { background: var(--l-soft); }
+.lane-title { display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: .85rem; }
+.lane-title button { padding: 3px 8px; font-size: .78rem; }
+
+.list { display: flex; flex-wrap: wrap; gap: 6px; min-height: 40px; align-content: flex-start; }
+.item { display: inline-flex; align-items: center; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-left: 5px solid var(--rc);
+  border-radius: 8px; padding: 5px 8px; font-size: .84rem; cursor: grab; user-select: none; max-width: 100%; touch-action: manipulation; }
+.item .em { font-size: 1.05rem; } .item .nm { overflow-wrap: anywhere; }
+.item .was { color: var(--muted); font-size: .72rem; font-variant-numeric: tabular-nums; }
+.item.new { border-style: dashed; border-left-style: solid; }
+.item.sel { box-shadow: 0 0 0 3px var(--accent); }
+.item.changed .nm::after { content: " ↑"; color: var(--warn); font-weight: 700; }
+.item[data-r="Common"] { --rc: var(--c); } .item[data-r="Rare"] { --rc: var(--r); }
+.item[data-r="Epic"] { --rc: var(--e); } .item[data-r="Legendary"] { --rc: var(--l); }
+.sortable-ghost { opacity: .35; } .sortable-chosen { cursor: grabbing; }
+
+.worlds { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.zone { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: grid; gap: 8px; align-content: start; }
+.zone.target { border-color: var(--accent); border-style: dashed; }
+.zone.done { border-color: var(--ok); }
+.zone-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.zone-head small { color: var(--muted); font-size: .78rem; }
+.count { font-family: var(--display); font-variant-numeric: tabular-nums; font-size: 1rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip { font-size: .74rem; font-weight: 600; padding: 2px 7px; border-radius: 99px; font-variant-numeric: tabular-nums; border: 1px solid transparent; }
+.chip[data-r="Common"] { background: var(--c-soft); } .chip[data-r="Rare"] { background: var(--r-soft); }
+.chip[data-r="Epic"] { background: var(--e-soft); } .chip[data-r="Legendary"] { background: var(--l-soft); }
+.chip.over, .chip.under { border-color: var(--warn); color: var(--warn); }
+.chip.ok { border-color: var(--ok); }
+.zone .list { min-height: 56px; border-radius: 8px; background: var(--panel2); padding: 6px; }
+.aside { background: var(--panel2); }
+
+.selbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--panel); border-top: 2px solid var(--accent);
+  padding: 10px max(16px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.selbar .who { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.selbar .grp { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.selbar .grp span { color: var(--muted); font-size: .8rem; margin-right: 2px; }
+.selbar button { padding: 5px 10px; font-size: .82rem; }
+.selbar button.on { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.selbar input { font: inherit; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: var(--fg); width: 180px; max-width: 100%; }
+.hint { color: var(--muted); font-size: .8rem; }
+
+.out { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 8px; }
+.out textarea { width: 100%; box-sizing: border-box; min-height: 220px; font-family: ui-monospace, Consolas, monospace; font-size: .8rem;
+  background: var(--panel2); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; resize: vertical; }
+.toast { color: var(--ok); font-size: .85rem; font-weight: 600; }
+
+@media (max-width: 760px) { .lanes, .need { grid-template-columns: repeat(2, minmax(0, 1fr)); } h1 { font-size: 1.5rem; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Répartition des trésors</h1>
+      <p class="lead">Glisse un objet vers un monde, ou touche-le puis touche le monde. Chaque monde affiche le nombre visé par rareté (vert = juste, orange = trop ou pas assez). Le choix est gardé dans ce navigateur.</p>
+    </div>
+    <div class="tools">
+      <button id="btnUndo" type="button">↶ Annuler</button>
+      <button id="btnProp" type="button">Charger la proposition de Claude</button>
+      <button id="btnReset" type="button">Tout remettre en réserve</button>
+    </div>
+  </div>
+
+  <div class="stats" id="stats"></div>
+  <div class="need" id="need"></div>
+
+  <section class="pool" id="poolBox">
+    <div class="pool-head">
+      <h2>Réserve (pas encore placés)</h2>
+      <span class="hint">« + Nouveau » ajoute un modèle à fournir. Le chiffre gris = monde actuel dans le jeu.</span>
+    </div>
+    <div class="lanes" id="lanes"></div>
+  </section>
+
+  <div class="worlds" id="worlds"></div>
+
+  <section class="out">
+    <div class="pool-head">
+      <h2>Résultat</h2>
+      <div class="tools"><button class="primary" id="btnCopy" type="button">Copier</button><span class="toast" id="toast"></span></div>
+    </div>
+    <textarea id="outText" readonly aria-label="Résultat à copier"></textarea>
+  </section>
+</div>
+
+<div class="selbar" id="selbar" hidden>
+  <div class="who" id="selName"></div>
+  <div class="grp" id="selRar"><span>Rareté</span></div>
+  <div class="grp" id="selRename" hidden><span>Nom</span><input id="renameInput" type="text" aria-label="Nom du nouvel objet"></div>
+  <button id="selDelete" type="button" hidden>Supprimer</button>
+  <button id="selPool" type="button">Remettre en réserve</button>
+  <span class="hint">Touche un monde pour l'y poser.</span>
+  <button id="selClose" type="button">Fermer</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
+<script>
+const RAR = ["Common", "Rare", "Epic", "Legendary"];
+const SHORT = { Common: "C", Rare: "R", Epic: "E", Legendary: "L" };
+// Objets actuels (Config.Artifacts au 2026-12-02) : id, nom, rareté, emoji, monde actuel
+const BASE = [
+  ["r1_manette","INT ENDO Controller","Common","🎮",1],["r1_pad","Patatstion Controller","Common","🎮",1],
+  ["r1_bois","TATARI 2026","Common","🕹️",1],["r1_joystick","Arcade Joystick","Common","🕹️",1],
+  ["r1_grise","Patatstion","Common","💿",1],["r1_mouvement","INT ENDO Motion Console","Rare","🎮",1],
+  ["r1_poche","INT ENDO Pocket Console","Rare","📟",1],["r1_noire","Patatstion 2","Epic","📀",1],
+  ["r1_croix","TIBOX 360 Controller","Common","🎮",2],["r1_boite","TIBOX 360","Common","💡",2],
+  ["r1_portable","Patatstion Vita","Common","📱",2],["r1_media","TIBOX One S","Common","📦",2],
+  ["r3_brique","PAPLE Phone 6","Common","📱",2],["r1_gros","TIBOX","Rare","❎",2],
+  ["r1_blanche","Patatstion 4","Epic","🎮",2],["r1_tour","Patatstion 5","Legendary","🗼",2],
+  ["r3_portable","Office Laptop","Common","💻",3],["r3_clavier","Rainbow Keyboard","Common","⌨️",3],
+  ["r3_clapet","Flip Phone","Common","📞",3],["r3_notch","PAPLE Phone X","Rare","📱",3],
+  ["r3_terminal","Vintage Terminal","Rare","🖥️",3],["r3_ecran","Curved Monitor","Rare","🖥️",3],
+  ["r3_ordi","PAPLE Bubble Computer","Epic","🖥️",3],["r3_alu","PAPLE Book","Epic","💻",3],
+  ["r3_tablette","PAPLE Pad Pro","Epic","📲",3],["r3_triple","PAPLE Phone 18 Pro","Legendary","📱",3],
+  ["r1_pro","TIBOX Controller","Common","🎮",4],["r4_souris","Gamer Mouse","Common","🖱️",4],
+  ["r4_casque","Gamer Headset","Common","🎧",4],["r4_canette","Volt Energy Can","Common","🥤",4],
+  ["r4_disque","Hard Drive","Common","💾",4],["r1_vague","Patatstion 5 Controller","Rare","🎮",4],
+  ["r3_fauteuil","Gamer Chair","Rare","🪑",4],["r4_micro","Retro Studio Mic","Rare","🎙️",4],
+  ["r3_tour","Gamer Tower","Epic","🖥️",4],["r4_tele","Flat TV","Epic","📺",4],
+  ["r1_monolithe","TIBOX Series X","Legendary","⬛",4],
+  ["r5_tablette","Touch Tablet","Rare","📲",5],["r5_galaxy","BLOXSUNG Galaxy Ultra","Rare","📱",5],
+  ["r5_drone","Sky Drone","Epic","🚁",5],["r3_carte","Monster Graphics Card","Legendary","🟩",5],
+  ["r5_vr","BLOXSUNG VR Headset","Legendary","🥽",5],["r5_robot","AI Robot","Legendary","🤖",5],
+];
+// Plan de l'auteur : nombre visé par monde [C, R, E, L]
+const PLAN = [[2,1,0,0],[2,1,1,0],[3,1,2,0],[0,1,2,1],[1,1,1,2],[0,1,2,1],[1,1,2,2],[1,1,1,2],[0,0,0,3]];
+const WNAMES = ["Pixel Beach","Console Forest","Tech Quarry","Gamer Town","Legend Volcano","Nouveau monde","Nouveau monde","Nouveau monde","Nouveau monde"];
+// Proposition de Claude (message précédent) ; "new:Rareté" = modèle à fournir
+const PROPOSAL = {
+  1: ["r1_bois","r1_joystick","r1_poche"],
+  2: ["r1_grise","r1_manette","r1_mouvement","r1_noire"],
+  3: ["r3_portable","r3_clavier","r3_clapet","r3_terminal","r3_ordi","r3_alu"],
+  4: ["r3_fauteuil","r3_tour","r4_tele","r3_carte"],
+  5: ["r3_brique","r3_notch","r3_tablette","r3_triple","new:Legendary"],
+  6: ["r1_gros","r1_blanche","new:Epic","r1_tour"],
+  7: ["r4_casque","r4_micro","r5_drone","new:Epic","r1_monolithe","new:Legendary"],
+  8: ["r4_canette","r5_tablette","new:Epic","r5_vr","new:Legendary"],
+  9: ["r5_robot","new:Legendary","new:Legendary"],
+  aside: ["r1_pad","r1_croix","r1_boite","r1_portable","r1_media","r1_pro","r4_souris","r4_disque","r3_ecran","r1_vague","r5_galaxy"],
+};
+const KEY = "repartition-tresors-v1";
+
+let state = fresh();
+let selected = null;
+let newCounter = 1;
+
+function fresh() {
+  const items = {};
+  for (const [id, name, rarity, em, world] of BASE) items[id] = { id, name, rarity, orig: rarity, em, world, loc: "pool", isNew: false };
+  return { items };
+}
+function addNew(rarity, loc) {
+  const id = "new_" + Date.now().toString(36) + "_" + (newCounter++);
+  const n = Object.values(state.items).filter(i => i.isNew).length + 1;
+  state.items[id] = { id, name: "Nouveau " + n, rarity, orig: rarity, em: "🆕", world: 0, loc: loc || "pool", isNew: true };
+  return id;
+}
+// Historique pour « Annuler » (gardé avec la sauvegarde, 200 étapes au plus)
+let history = [], lastSaved = null;
+function save() {
+  const s = JSON.stringify(state);
+  if (lastSaved !== null && s !== lastSaved) { history.push(lastSaved); if (history.length > 200) history.shift(); }
+  lastSaved = s;
+  try { localStorage.setItem(KEY, s); localStorage.setItem(KEY + "-hist", JSON.stringify(history)); } catch (e) {}
+  const u = document.getElementById("btnUndo"); if (u) u.disabled = !history.length;
+}
+function undo() {
+  if (!history.length) return;
+  const prev = history.pop();
+  state = JSON.parse(prev); lastSaved = prev; selected = null; render();
+}
+try { history = JSON.parse(localStorage.getItem(KEY + "-hist") || "[]") || []; } catch (e) { history = []; }
+// Boutons qui effacent tout : deuxième clic pour confirmer
+function confirmClick(btn, label, action) {
+  let armed = null;
+  btn.onclick = () => {
+    if (armed) { clearTimeout(armed); armed = null; btn.textContent = label; action(); return; }
+    btn.textContent = "Sûr ? Clique encore"; btn.classList.add("primary");
+    armed = setTimeout(() => { armed = null; btn.textContent = label; btn.classList.remove("primary"); }, 3000);
+  };
+}
+function load() {
+  try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s && s.items) { state = s; return true; } } catch (e) {}
+  return false;
+}
+const byRar = (a, b) => RAR.indexOf(a.rarity) - RAR.indexOf(b.rarity) || a.name.localeCompare(b.name);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function itemHTML(it) {
+  const cls = ["item"]; if (it.isNew) cls.push("new"); if (selected === it.id) cls.push("sel");
+  if (!it.isNew && it.rarity !== it.orig) cls.push("changed");
+  const was = it.isNew ? "à fournir" : "M" + it.world;
+  return `<div class="${cls.join(" ")}" data-id="${it.id}" data-r="${it.rarity}" tabindex="0" title="${esc(it.name)} · ${it.rarity}${!it.isNew && it.rarity !== it.orig ? " (avant : " + it.orig + ")" : ""}">`
+    + `<span class="em">${it.em}</span><span class="nm">${esc(it.name)}</span><span class="was">${was}</span></div>`;
+}
+
+function buildShell() {
+  const lanes = document.getElementById("lanes");
+  lanes.innerHTML = RAR.map(r => `<div class="lane" data-r="${r}"><div class="lane-title"><span>${r} <span class="hint" data-cnt="${r}"></span></span>`
+    + `<button type="button" data-add="${r}">+ Nouveau</button></div><div class="list" data-loc="pool" data-lane="${r}"></div></div>`).join("");
+  const worlds = document.getElementById("worlds");
+  let h = "";
+  for (let w = 1; w <= 9; w++) {
+    h += `<section class="zone" data-zone="${w}" tabindex="0"><div class="zone-head"><div><h2>Monde ${w}</h2><small>${WNAMES[w - 1]}</small></div>`
+      + `<span class="count" data-wc="${w}"></span></div><div class="chips" data-chips="${w}"></div><div class="list" data-loc="${w}"></div></section>`;
+  }
+  h += `<section class="zone aside" data-zone="aside" tabindex="0"><div class="zone-head"><div><h2>De côté</h2><small>Gardés pour plus tard (monde 10, événement…)</small></div>`
+    + `<span class="count" data-wc="aside"></span></div><div class="list" data-loc="aside"></div></section>`;
+  worlds.innerHTML = h;
+
+  if (window.Sortable) document.querySelectorAll(".list").forEach(el => {
+    new Sortable(el, {
+      group: "items", animation: 150, delay: 120, delayOnTouchOnly: true, ghostClass: "sortable-ghost",
+      onEnd: ev => {
+        const it = state.items[ev.item.dataset.id];
+        if (it) it.loc = ev.to.dataset.loc;
+        selected = null; render();
+      },
+    });
+  });
+}
+
+function render() {
+  const items = Object.values(state.items).sort(byRar);
+  document.querySelectorAll(".list").forEach(l => l.innerHTML = "");
+  for (const it of items) {
+    const sel = it.loc === "pool" ? `.list[data-lane="${it.rarity}"]` : `.list[data-loc="${it.loc}"]`;
+    const list = document.querySelector(sel);
+    if (list) list.insertAdjacentHTML("beforeend", itemHTML(it));
+  }
+  // compteurs de la réserve
+  for (const r of RAR) {
+    const n = items.filter(i => i.loc === "pool" && i.rarity === r).length;
+    document.querySelector(`[data-cnt="${r}"]`).textContent = "(" + n + ")";
+  }
+  // mondes
+  for (let w = 1; w <= 9; w++) {
+    const inW = items.filter(i => i.loc === String(w));
+    const plan = PLAN[w - 1], total = plan.reduce((a, b) => a + b, 0);
+    let allOk = inW.length === total;
+    document.querySelector(`[data-chips="${w}"]`).innerHTML = RAR.map((r, k) => {
+      const have = inW.filter(i => i.rarity === r).length, want = plan[k];
+      if (have !== want) allOk = false;
+      if (!want && !have) return "";
+      const cls = have === want ? "ok" : have > want ? "over" : "under";
+      return `<span class="chip ${cls}" data-r="${r}">${SHORT[r]} ${have}/${want}</span>`;
+    }).join("");
+    document.querySelector(`[data-wc="${w}"]`).textContent = inW.length + " / " + total;
+    document.querySelector(`[data-zone="${w}"]`).classList.toggle("done", allOk);
+  }
+  document.querySelector(`[data-wc="aside"]`).textContent = items.filter(i => i.loc === "aside").length;
+  document.querySelectorAll(".zone").forEach(z => z.classList.toggle("target", !!selected));
+
+  // résumé
+  const placed = items.filter(i => /^\d$/.test(i.loc));
+  const totalPlan = PLAN.flat().reduce((a, b) => a + b, 0);
+  const news = items.filter(i => i.isNew);
+  const promoted = items.filter(i => !i.isNew && i.rarity !== i.orig);
+  document.getElementById("stats").innerHTML =
+    `<span class="stat"><b>${placed.length}/${totalPlan}</b>placés</span>`
+    + `<span class="stat"><b>${items.filter(i => i.loc === "pool").length}</b>en réserve</span>`
+    + `<span class="stat"><b>${items.filter(i => i.loc === "aside").length}</b>de côté</span>`
+    + `<span class="stat"><b>${news.length}</b>nouveaux à fournir</span>`
+    + `<span class="stat"><b>${promoted.length}</b>rareté changée</span>`;
+  // besoin par rareté : plan vs objets existants
+  document.getElementById("need").innerHTML = RAR.map((r, k) => {
+    const want = PLAN.reduce((a, p) => a + p[k], 0);
+    const have = items.filter(i => i.rarity === r && !i.isNew).length;
+    const nw = items.filter(i => i.rarity === r && i.isNew).length;
+    const d = have + nw - want;
+    const txt = d === 0 ? `<span class="good">juste</span>` : d > 0 ? `<span class="bad">${d} de trop</span>` : `<span class="bad">il en manque ${-d}</span>`;
+    return `<div><strong>${r}</strong>visé ${want} · on a ${have}${nw ? " + " + nw + " nouv." : ""} · ${txt}</div>`;
+  }).join("");
+
+  renderSelbar();
+  document.getElementById("outText").value = exportText(items);
+  save();
+}
+
+function renderSelbar() {
+  const bar = document.getElementById("selbar");
+  const it = selected && state.items[selected];
+  bar.hidden = !it;
+  if (!it) return;
+  document.getElementById("selName").textContent = it.em + " " + it.name;
+  const grp = document.getElementById("selRar");
+  grp.innerHTML = "<span>Rareté</span>" + RAR.map(r => `<button type="button" data-setr="${r}" class="${it.rarity === r ? "on" : ""}">${SHORT[r]}</button>`).join("");
+  document.getElementById("selRename").hidden = !it.isNew;
+  document.getElementById("selDelete").hidden = !it.isNew;
+  if (it.isNew) { const inp = document.getElementById("renameInput"); if (document.activeElement !== inp) inp.value = it.name; }
+}
+
+function exportText(items) {
+  let t = "RÉPARTITION DES TRÉSORS\n\n";
+  for (let w = 1; w <= 9; w++) {
+    const inW = items.filter(i => i.loc === String(w));
+    t += `Monde ${w} (${inW.length}) : ` + (inW.map(i => `${i.name} [${SHORT[i.rarity]}]${i.isNew ? " (nouveau)" : ""}`).join(", ") || "—") + "\n";
+  }
+  const aside = items.filter(i => i.loc === "aside"), pool = items.filter(i => i.loc === "pool");
+  t += `\nDe côté (${aside.length}) : ` + (aside.map(i => i.name).join(", ") || "—") + "\n";
+  if (pool.length) t += `Pas encore placés (${pool.length}) : ` + pool.map(i => i.name).join(", ") + "\n";
+  const promo = items.filter(i => !i.isNew && i.rarity !== i.orig);
+  if (promo.length) t += `\nRareté changée : ` + promo.map(i => `${i.name} ${i.orig} → ${i.rarity}`).join(", ") + "\n";
+  t += "\n-- Config.Artifacts (id = monde, rareté)\n";
+  for (const i of items.filter(i => !i.isNew)) {
+    const reg = /^\d$/.test(i.loc) ? i.loc : (i.loc === "aside" ? "aside" : "?");
+    t += `${i.id} = { region = ${reg === "aside" ? "nil --[[de côté]]" : reg}, rarity = "${i.rarity}" },\n`;
+  }
+  const nw = items.filter(i => i.isNew);
+  if (nw.length) t += "\n-- À fournir : " + nw.map(i => `${i.name} (${i.rarity}, monde ${/^\d$/.test(i.loc) ? i.loc : "?"})`).join(", ") + "\n";
+  return t;
+}
+
+function placeSelected(loc) {
+  const it = selected && state.items[selected];
+  if (!it) return;
+  it.loc = loc; selected = null; render();
+}
+
+document.addEventListener("click", e => {
+  const add = e.target.closest("[data-add]");
+  if (add) { selected = addNew(add.dataset.add, "pool"); render(); return; }
+  const setr = e.target.closest("[data-setr]");
+  if (setr && selected) { state.items[selected].rarity = setr.dataset.setr; render(); return; }
+  const item = e.target.closest(".item");
+  if (item) { selected = selected === item.dataset.id ? null : item.dataset.id; render(); return; }
+  const zone = e.target.closest(".zone");
+  if (zone && selected) { placeSelected(zone.dataset.zone); return; }
+  const lane = e.target.closest(".pool");
+  if (lane && selected && !e.target.closest("button")) { placeSelected("pool"); }
+});
+document.addEventListener("keydown", e => {
+  if (e.key !== "Enter" && e.key !== " ") return;
+  const item = e.target.closest && e.target.closest(".item");
+  const zone = e.target.closest && e.target.closest(".zone");
+  if (item) { e.preventDefault(); selected = selected === item.dataset.id ? null : item.dataset.id; render(); document.querySelector(`.item[data-id="${item.dataset.id}"]`)?.focus(); }
+  else if (zone && selected && e.target === zone) { e.preventDefault(); placeSelected(zone.dataset.zone); }
+});
+document.getElementById("selClose").onclick = () => { selected = null; render(); };
+document.getElementById("selPool").onclick = () => placeSelected("pool");
+document.getElementById("selDelete").onclick = () => { delete state.items[selected]; selected = null; render(); };
+document.getElementById("renameInput").addEventListener("input", e => {
+  const it = selected && state.items[selected]; if (!it) return;
+  it.name = e.target.value || "Nouveau";
+  document.getElementById("selName").textContent = it.em + " " + it.name;
+  const el = document.querySelector(`.item[data-id="${it.id}"] .nm`); if (el) el.textContent = it.name;
+  document.getElementById("outText").value = exportText(Object.values(state.items).sort(byRar)); save();
+});
+document.getElementById("btnUndo").onclick = undo;
+confirmClick(document.getElementById("btnReset"), "Tout remettre en réserve", () => { state = fresh(); selected = null; render(); });
+confirmClick(document.getElementById("btnProp"), "Charger la proposition de Claude", () => {
+  state = fresh(); selected = null;
+  for (const [loc, ids] of Object.entries(PROPOSAL)) for (const id of ids) {
+    if (id.startsWith("new:")) addNew(id.slice(4), loc); else state.items[id].loc = loc;
+  }
+  render();
+});
+document.getElementById("btnCopy").onclick = () => {
+  const ta = document.getElementById("outText"), toast = document.getElementById("toast");
+  const done = () => { toast.textContent = "Copié"; setTimeout(() => toast.textContent = "", 2000); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(done, () => { ta.select(); toast.textContent = "Ctrl+C pour copier"; });
+  else { ta.select(); toast.textContent = "Ctrl+C pour copier"; }
+};
+
+buildShell();
+if (load()) lastSaved = JSON.stringify(state);
+render();
+</script>

@@ -344,15 +344,168 @@ function UIKit.stroke(parent, color, thickness)
 	})
 end
 
+-- ICÔNES À LA PLACE DES EMOJIS (Free Icon Pack, 2026-12-02) : un emoji n'a pas le même dessin sur
+-- téléphone, PC et console, et jure avec le style du jeu. Tout texte fait par UIKit.label / UIKit.text
+-- qui est un emoji de cette table (seul, ou suivi d'une espace en début de texte) montre l'image à la
+-- place : en entier si le texte n'est que l'emoji, sinon à gauche du reste du texte. Un emoji au milieu
+-- d'une phrase reste un emoji (Roblox ne sait pas mettre une image dans un texte).
+UIKit.EMOJI_ICONS = {
+	["💰"] = "ui_cash", ["🔒"] = "ui_lock", ["🔓"] = "ui_unlock", ["⬆"] = "ui_upgrade", ["🔄"] = "ui_rebirth",
+	["🎁"] = "ui_gift", ["🧲"] = "ui_magnet", ["🍀"] = "ui_clover", ["⛏"] = "ui_shovel", ["📖"] = "ui_book",
+	["📜"] = "ui_scroll", ["🏆"] = "ui_trophy", ["⭐"] = "ui_star", ["👥"] = "ui_friend", ["⚙"] = "ui_gear",
+	["✅"] = "ui_check", ["✔"] = "ui_check", ["🛒"] = "ui_cart", ["📦"] = "ui_box", ["🧰"] = "ui_chest",
+	["🧪"] = "ui_potion", ["🎯"] = "ui_target", ["⚡"] = "ui_bolt", ["🎒"] = "ui_backpack", ["🗺"] = "ui_pin",
+}
+
+-- Image d'un emoji (nil si aucune) ; accepte l'emoji avec ou sans le sélecteur U+FE0F
+function UIKit.emojiImage(e)
+	if type(e) ~= "string" then
+		return nil
+	end
+	local key = UIKit.EMOJI_ICONS[(e:gsub("\u{FE0F}", ""))]
+	return key and UIKit.icon(key) or nil
+end
+
+-- Emoji en tête de texte : renvoie l'image et le reste du texte (ou nil)
+local function leadingGlyph(text)
+	local first, rest = text:match("^([^%s]+)%s+(.+)$")
+	local img = first and UIKit.emojiImage(first)
+	if img then
+		return img, rest
+	end
+	return nil
+end
+
+-- Texte d'origine d'un label (avec son emoji), même quand l'emoji est montré en image
+function UIKit.textOf(label)
+	return label:GetAttribute("GlyphSource") or label.Text
+end
+
+local function glyphs(l)
+	local img, pad, shown, mode
+	local own = 0 -- changements de Text faits ici (signaux différés : on les reconnaît à leur valeur)
+	local function place()
+		if mode ~= "lead" or not img then
+			return
+		end
+		local W, H = l.AbsoluteSize.X, l.AbsoluteSize.Y
+		local tb = l.TextBounds
+		if W < 1 or H < 1 then
+			return
+		end
+		-- Icône de la hauteur d'une ligne de texte (plafonnée à la hauteur du label)
+		local c = l:FindFirstChildOfClass("UITextSizeConstraint")
+		local lineH = math.min(H, (tb.Y > 1 and tb.Y or H), c and c.MaxTextSize * 1.25 or H)
+		local h = math.floor(lineH * 1.2 + 0.5)
+		local gap = math.floor(h * 0.18 + 0.5)
+		local P = h + gap
+		if math.abs(pad.PaddingLeft.Offset - P) >= 2 then
+			pad.PaddingLeft = UDim.new(0, P)
+		end
+		P = pad.PaddingLeft.Offset
+		local tw = tb.X
+		local xa, ya = l.TextXAlignment, l.TextYAlignment
+		local textLeft = xa == Enum.TextXAlignment.Left and P or xa == Enum.TextXAlignment.Right and (W - tw) or (P + (W - P - tw) / 2)
+		local textTop = ya == Enum.TextYAlignment.Top and 0 or ya == Enum.TextYAlignment.Bottom and (H - tb.Y) or ((H - tb.Y) / 2)
+		img.Size = UDim2.fromOffset(h, h)
+		-- (les enfants sont décalés par le UIPadding : position comptée depuis P)
+		img.Position = UDim2.fromOffset(math.floor(textLeft - gap - h - P + 0.5), math.floor(textTop + tb.Y / 2 - h / 2 + 0.5))
+	end
+	local function apply()
+		local text = l.Text
+		if own > 0 and text == shown then
+			own -= 1
+			return
+		end
+		local full = UIKit.emojiImage(text)
+		local lead, rest
+		if not full then
+			lead, rest = leadingGlyph(text)
+		end
+		if not (full or lead) then
+			-- Texte sans emoji connu : on remet tout comme avant
+			if mode then
+				mode = nil
+				l:SetAttribute("GlyphSource", nil)
+				if img then
+					img.Visible = false
+				end
+				if pad then
+					pad.PaddingLeft = UDim.new(0, 0)
+				end
+			end
+			shown = nil
+			return
+		end
+		if not img then
+			img = UIKit.new("ImageLabel", {
+				Name = "Glyph", BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, ZIndex = l.ZIndex, Parent = l,
+			})
+		end
+		l:SetAttribute("GlyphSource", text)
+		img.Visible = true
+		if full then
+			mode = "full"
+			img.Image = full
+			img.AnchorPoint = Vector2.new(0.5, 0.5)
+			img.Position = UDim2.fromScale(0.5, 0.5)
+			img.Size = UDim2.fromScale(1, 1)
+			if pad then
+				pad.PaddingLeft = UDim.new(0, 0)
+			end
+			shown = " " -- (pas "" : un appelant qui vide ensuite le texte doit déclencher un changement)
+		else
+			mode = "lead"
+			img.Image = lead
+			img.AnchorPoint = Vector2.new(0, 0)
+			if not pad then
+				pad = UIKit.new("UIPadding", { Name = "GlyphPad", Parent = l })
+			end
+			shown = rest
+		end
+		if l.Text ~= shown then
+			own += 1
+			l.Text = shown
+		end
+		place()
+	end
+	l:GetPropertyChangedSignal("Text"):Connect(apply)
+	l:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+	l:GetPropertyChangedSignal("TextBounds"):Connect(place)
+	l:GetPropertyChangedSignal("ZIndex"):Connect(function()
+		if img then
+			img.ZIndex = l.ZIndex
+		end
+	end)
+	-- Le texte transparent (fondu) rend l'icône transparente aussi
+	l:GetPropertyChangedSignal("TextTransparency"):Connect(function()
+		if img then
+			img.ImageTransparency = l.TextTransparency
+		end
+	end)
+	apply()
+end
+
+-- props.NoGlyph = true : garder l'emoji tel quel
+local function maybeGlyphs(l, props)
+	if props.NoGlyph then
+		return
+	end
+	glyphs(l)
+end
+
 function UIKit.label(props)
 	local p = {
 		BackgroundTransparency = 1, TextColor3 = UIKit.Colors.text, Font = Enum.Font.FredokaOne,
 		TextScaled = true, Text = "",
 	}
 	for k, v in props do
-		p[k] = v
+		if k ~= "NoGlyph" then
+			p[k] = v
+		end
 	end
 	local l = UIKit.new("TextLabel", p)
+	maybeGlyphs(l, props)
 	return l
 end
 
@@ -427,7 +580,7 @@ function UIKit.text(props)
 		TextColor3 = outline and Color3.new(1, 1, 1) or UIKit.Theme.ink,
 	}
 	for k, v in props do
-		if k ~= "Max" and k ~= "Outline" and k ~= "OutlinePx" then
+		if k ~= "Max" and k ~= "Outline" and k ~= "OutlinePx" and k ~= "NoGlyph" then
 			p[k] = v
 		end
 	end
@@ -436,6 +589,7 @@ function UIKit.text(props)
 	if outline then
 		UIKit.outlineText(l, UIKit.px(props.OutlinePx or 2.5), UIKit.Theme.outline)
 	end
+	maybeGlyphs(l, props)
 	return l
 end
 

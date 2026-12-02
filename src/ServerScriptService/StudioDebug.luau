@@ -26,6 +26,7 @@
 		item "<id>"                      donne un objet (comme s'il sortait d'une box)
 		magnet (n | false)               aimant payé en dollars au niveau n (1 à 5 ; false = 0)
 		giantMagnet (false)              donne (retire) l'aimant géant sans gamepass
+		product "<id>"                   donne un produit du Store sans Robux (money1h, luck5, openCrates)
 		bank [n]                         ajoute n dollars à ramasser sur chaque trésor posé
 ]]
 local Players = game:GetService("Players")
@@ -589,6 +590,13 @@ return function(S)
 				return "pass inconnu : " .. tostring(value)
 			end
 			S.Pass.SetPass(player, id, not off)
+		elseif cmd == "product" then
+			-- comme un achat Robux d'un produit du Store (money1h / luck5 / openCrates), sans Robux
+			local item = Config.StoreById[value]
+			if not item or item.kind ~= "product" then
+				return "produit inconnu : " .. tostring(value)
+			end
+			S.Pass.GrantProduct(player, data, item)
 		elseif cmd == "friends" then
 			S.Pass.SetFriends(player, tonumber(value)) -- nil = vrai calcul
 		elseif cmd == "receiptX2" then

@@ -234,8 +234,9 @@ Config.Museum = {
 -- « 💰 $X » au-dessus, « +$X/s » dessous) ; le joueur le ramasse en passant à moins de `radius` studs du trésor
 -- (même étage). Aimant (payé en dollars du jeu, 5 niveaux, remis à zéro au prestige ; demande de l'auteur
 -- 2026-12-01) : le corps du joueur attire l'argent de tous les trésors à moins de `magnet[n].radius` studs ;
--- le dernier niveau (radius = 0) prend tout l'étage. Aimant géant (gamepass Robux, `giantGamepassId`,
--- 0 = « Soon ») : tout l'étage du musée où se trouve le joueur.
+-- le dernier niveau (radius = 0) prend tout l'étage. Aimant géant (gamepass du Store `giantMagnet`, 2026-12-02) :
+-- tout l'étage où l'on est en passant, et un toucher sur le bouton 🧲 ramasse tout le musée, d'où qu'on soit
+-- (remote CollectAll, au plus une fois par `giantCooldown` s).
 Config.Collect = {
 	radius = 7,
 	tick = 0.15, -- secondes entre deux vérifications côté serveur
@@ -246,9 +247,7 @@ Config.Collect = {
 		{ price = 1e9, radius = 30 },
 		{ price = 1e12, radius = 0 }, -- tout l'étage
 	},
-	giantGamepassId = 0,
-	-- Prix affiché du gamepass (le vrai prix se règle sur le Creator Hub) : 80 Robux ≈ 0,99 € (plus petit pack de Robux)
-	giantPrice = 80,
+	giantCooldown = 1,
 }
 
 -- RETOUR APRÈS UNE DÉCONNEXION (décisions de l'auteur 2026-12-01) : l'argent gagné hors ligne (Museum.offlineCapHours à
@@ -525,8 +524,8 @@ end
 
 -- OUVRIERS (décision de l'auteur 2026-12-01) : ils se débloquent avec le monde `unlockRegion` (plus de point dans
 -- l'arbre de recherche), le 1er arrive au début du monde 3. `costs[n]` = prix du n-ième ouvrier (fixe ; remis à zéro au prestige).
--- Prix : le 1er dès le monde 3, le 2e au prix du monde 4, le 3e au prix du monde 5.
-Config.Workers = { max = 3, unlockRegion = 3, costs = { 2e7, 2e16, 2e19 }, hitInterval = 1 }
+-- Prix (2026-12-02, 9 mondes) : le 1er au cinquième du prix du monde 3, le 2e au prix du monde 5, le 3e au prix du monde 7.
+Config.Workers = { max = 3, unlockRegion = 3, costs = { 1.9e6, 3e15, 6e22 }, hitInterval = 1 }
 -- Prestige (v2, décision de l'auteur 2026-12-01) : seul le prix compte : avoir GAGNÉ `need[n]` dans la partie en
 -- cours (au-delà de la liste : × `needStep` à chaque fois). Il remet TOUT à zéro, arbre de compétences, recherche
 -- et foreuses compris, et donne des bonus définitifs (cumulés à chaque prestige) : argent par visiteur
@@ -535,12 +534,12 @@ Config.Workers = { max = 3, unlockRegion = 3, costs = { 2e7, 2e16, 2e19 }, hitIn
 -- qu'après au moins ce nombre de prestiges. visitorMult = 1,3 : même rythme qu'avant la remise à zéro de l'arbre
 -- (tools/sim/milestones.py --visitor1 --p2=1.3).
 Config.Prestige = {
-	-- $20K, $10 Trillion, $20 Sextillion, $40 Septillion, puis × needStep. Rythme voulu par l'auteur (2026-12-01, soir) :
-	-- les 5 mondes et le prestige 3 en 8 h, le prestige 4 en 12 h, un jeu un peu dur au milieu. Simulation v4
-	-- (tools/sim/economy_sim_v4.py), joueur moyen : monde 2 à 8 min, P1 à 12 min, monde 3 à 23 min, P2 à 1 h 14,
-	-- monde 4 à 2 h 26, monde 5 à 4 h 45, P3 vers 7 h 35, P4 vers 11 h 35
-	need = { 2e4, 1e13, 2e22, 4e25 },
-	needStep = 2e3, -- après le prestige 4 : P5 vers 15 h 45, P6 vers 20 h 45, P7 vers 26 h 30 (écarts qui grandissent)
+	-- 9 mondes et 4 prestiges (décision de l'auteur 2026-12-02) : $25K, $10T, $600Qi, $10Oc, puis × needStep. Prix des
+	-- mondes et des prestiges calés par tools/sim/tune_v5.py (simulation v5), joueur moyen, temps de jeu actif :
+	-- monde 2 à $2K (choix de l'auteur) vers 15 min, P1 à 14 min, monde 3 à 25 min, monde 4 à 53 min, P2 à 1 h 27, monde 5 à 2 h 16, monde 6 à
+	-- 3 h 11, P3 à 5 h, monde 7 à 5 h 50, monde 8 à 7 h 30, P4 à 9 h 15, monde 9 à 10 h 45
+	need = { 2.5e4, 1e13, 6e20, 1e28 },
+	needStep = 3e3, -- après le prestige 4 (plus de nouveau monde) : P5 à 10 h 15, P6 11 h, P7 12 h, P8 16 h 30 (écarts qui grandissent ; 5e3 et plus : mur dès P7)
 	incomeMult = 600,
 	visitorMult = 1.3, -- +30 % de visiteurs par prestige
 	research = 5,
@@ -568,14 +567,31 @@ Config.Upgrades = {
 Config.UpgradeMaxLevel = 5000 -- garde-fou (le prix est astronomique bien avant)
 Config.UpgradeMinRef = 10 -- revenu/s de référence au plus bas (rien d'exposé encore : prix jamais à $0)
 
--- BOUTIQUE (gamepasses) : gamepassId = 0 → affiché « Soon ». Effets codés côté serveur (PassService →
--- Progression.GetEffects) : `effect` = ce que le pass ajoute. Jamais de box payantes (garde-fou public jeune).
+-- BOUTIQUE (décisions de l'auteur 2026-12-02). Deux sortes :
+-- - kind "pass" (gamepass, pour toujours) : gamepassId = 0 → « Soon ». Effets codés côté serveur (PassService →
+--   Progression.GetEffects) : `effect` = ce que le pass ajoute (vipWorker s'additionne, le reste se multiplie).
+-- - kind "product" (developer product, se rachète) : productId = 0 → « Soon ». Effet donné par
+--   PassService.GrantProduct à la réception du paiement (ProcessReceipt, un reçu n'est payé qu'une fois).
+-- `price` = prix affiché en Robux (le vrai prix se règle sur le Creator Hub : garder les deux égaux).
+-- Repères : 80 R$ ≈ 0,99 € (plus petit paquet) ; le créateur touche ≈ 0,27 centime par Robux.
+-- Jamais de box payantes (garde-fou public jeune) : on paie du temps ou de la chance, pas des caisses.
 Config.Store = {
-	{ id = "income2", name = "2x Money", emoji = "💰", desc = "Your museum earns twice as much, forever.", gamepassId = 0,
+	-- Petits achats (15 à 40 R$, ≈ 0,20 à 0,50 € pour le joueur)
+	{ id = "money1h", kind = "product", name = "1 Hour of Money", emoji = "💵", desc = "Get 1 hour of museum income now!", productId = 0, price = 25,
+		hours = 1, min = 1000 }, -- revenu/s (au moins le meilleur de la partie) × 3600, au moins $min
+	{ id = "luck5", kind = "product", name = "x5 Luck", emoji = "🍀", desc = "x5 luck for 10 minutes. Buy again to add time!", productId = 0, price = 25,
+		minutes = 10, mult = 5, randomOdds = true }, -- chance : (1 + chance) × mult − 1 ; le temps ne file qu'en jeu
+	{ id = "openCrates", kind = "product", name = "Open All Crates", emoji = "⚡", desc = "Every crate on your drop zone is ready now!", productId = 0, price = 15 },
+	-- Pour toujours
+	{ id = "fastCrates", kind = "pass", name = "Fast Crates", emoji = "⏱️", desc = "Crates open 2x faster, forever.", gamepassId = 0, price = 99,
+		effect = { crateSpeed = 2 } }, -- minuteur des caisses posées ÷ 2
+	{ id = "giantMagnet", kind = "pass", name = "Giant Magnet", emoji = "🧲", desc = "Tap the magnet: collect money from your whole museum!", gamepassId = 0, price = 99,
+		effect = {} }, -- (CollectService : tout l'étage en passant + bouton CollectAll)
+	{ id = "income2", kind = "pass", name = "2x Money", emoji = "💰", desc = "Your museum earns twice as much, forever.", gamepassId = 0,
 		effect = { passIncome = 2 } }, -- revenus × 2
-	{ id = "goldShovel", name = "Golden Shovel", emoji = "⛏️", desc = "Every shovel hit counts double.", gamepassId = 0,
+	{ id = "goldShovel", kind = "pass", name = "Golden Shovel", emoji = "⛏️", desc = "Every shovel hit counts double.", gamepassId = 0,
 		effect = { shovelMult = 2 } }, -- éclats 2 fois plus grands (coups du joueur, pas des ouvriers)
-	{ id = "vipWorker", name = "VIP Worker", emoji = "👷", desc = "One extra worker digs with you.", gamepassId = 0,
+	{ id = "vipWorker", kind = "pass", name = "VIP Worker", emoji = "👷", desc = "One extra worker digs with you.", gamepassId = 0,
 		effect = { vipWorker = 1 } }, -- un ouvrier de plus pendant les fouilles, même avant le monde 3
 }
 
@@ -605,20 +621,43 @@ Config.Regions = {
 		boxWeights = { Basic = 62, Rare = 28, Epic = 9, Legendary = 1 },
 		layerColors = { rgb(166, 120, 80), rgb(122, 84, 52), rgb(86, 58, 36) }, hole = rgb(50, 34, 22) },
 	{ id = 3, name = "Tech Quarry", theme = "Phones & Computers", emoji = "⛰️", soil = "Gravel", minPrestige = 1,
-		layers = 3, layerHp = 3.5, unlockCost = 1e8, valueMult = 2e2, boxCount = { 3, 4 },
+		layers = 3, layerHp = 3.5, unlockCost = 9.5e6, valueMult = 2e2, boxCount = { 3, 4 },
 		shape = { ".######.", "########", "########", "########", ".######.", "..####.." }, -- carrière, 40 blocs
 		boxWeights = { Basic = 48, Rare = 33, Epic = 15, Legendary = 4 },
 		layerColors = { rgb(180, 180, 175), rgb(135, 135, 132), rgb(95, 95, 96) }, hole = rgb(45, 45, 48) },
 	{ id = 4, name = "Gamer Town", theme = "Gaming Setup", emoji = "🏙️", soil = "Cobblestone", minPrestige = 1,
-		layers = 4, layerHp = 4, unlockCost = 2e16, valueMult = 2e4, boxCount = { 3, 5 },
+		layers = 4, layerHp = 4, unlockCost = 1e10, valueMult = 2e4, boxCount = { 3, 5 },
 		shape = { "...####...", "##########", "##########", "##########", "##########", "..######.." }, -- croix, 50 blocs
 		boxWeights = { Basic = 36, Rare = 35, Epic = 21, Legendary = 8 },
 		layerColors = { rgb(190, 110, 90), rgb(160, 88, 72), rgb(120, 66, 56) }, hole = rgb(48, 30, 28) },
-	{ id = 5, name = "Legend Volcano", theme = "Legendary Tech", emoji = "🌋", soil = "Rock", minPrestige = 1,
-		layers = 4, layerHp = 4.5, unlockCost = 2e19, valueMult = 2e6, boxCount = { 4, 5 },
+	{ id = 5, name = "Legend Volcano", theme = "Legendary Tech", emoji = "🌋", soil = "Rock", minPrestige = 2,
+		layers = 4, layerHp = 4.5, unlockCost = 3e15, valueMult = 2e6, boxCount = { 4, 5 },
 		shape = { "...######...", "..########..", ".##########.", "############", "############", "############" }, -- volcan, 60 blocs
 		boxWeights = { Basic = 0, Rare = 40, Epic = 35, Legendary = 25 }, -- pas de Common dans ce monde
 		layerColors = { rgb(95, 80, 80), rgb(70, 55, 58), rgb(50, 36, 40) }, hole = rgb(140, 40, 20) },
+	-- Mondes 6 à 9 (2026-12-02, 9 mondes et 4 prestiges : mondes 1-2 au départ, 3-4 après P1, 5-6 après P2, 7-8 après P3,
+	-- 9 après P4). NOMS, THÈMES ET EMOJIS PROVISOIRES : à remplacer par ceux de l'auteur. Pas encore de fond de fouille
+	-- (Config.Textures.digBg) : la fouille s'affiche sur un fond uni.
+	{ id = 6, name = "Frozen Peaks", theme = "Console Legends", emoji = "❄️", soil = "Ice", minPrestige = 2,
+		layers = 4, layerHp = 4.5, unlockCost = 1.5e18, valueMult = 2e8, boxCount = { 4, 5 },
+		shape = { "..########..", ".##########.", "############", "############", ".##########.", "..########.." }, -- cristal de glace, 60 blocs
+		boxWeights = { Basic = 0, Rare = 35, Epic = 38, Legendary = 27 },
+		layerColors = { rgb(225, 240, 250), rgb(170, 205, 230), rgb(115, 160, 200) }, hole = rgb(40, 70, 110) },
+	{ id = 7, name = "Crystal Caves", theme = "Mobile & Gear", emoji = "💎", soil = "Crystal", minPrestige = 3,
+		layers = 4, layerHp = 5, unlockCost = 6e22, valueMult = 2e10, boxCount = { 4, 6 },
+		shape = { ".##########.", "############", "############", "############", "############", ".##########." }, -- grotte, 68 blocs
+		boxWeights = { Basic = 0, Rare = 30, Epic = 40, Legendary = 30 },
+		layerColors = { rgb(190, 150, 235), rgb(145, 105, 200), rgb(100, 70, 150) }, hole = rgb(40, 25, 70) },
+	{ id = 8, name = "Sky Islands", theme = "Retro Relics", emoji = "☁️", soil = "Cloud", minPrestige = 3,
+		layers = 4, layerHp = 5, unlockCost = 3e25, valueMult = 2e12, boxCount = { 5, 6 },
+		shape = { "#####..#####", "############", "############", "############", "############", "#####..#####" }, -- deux îles, 68 blocs
+		boxWeights = { Basic = 0, Rare = 25, Epic = 40, Legendary = 35 },
+		layerColors = { rgb(240, 245, 255), rgb(200, 215, 240), rgb(150, 170, 210) }, hole = rgb(60, 80, 130) },
+	{ id = 9, name = "Golden Temple", theme = "Ultimate Tech", emoji = "🏛️", soil = "Gold", minPrestige = 4,
+		layers = 4, layerHp = 5.5, unlockCost = 3e29, valueMult = 2e14, boxCount = { 5, 6 },
+		shape = { "############", "############", "############", "############", "############", "############" }, -- temple, 72 blocs
+		boxWeights = { Basic = 0, Rare = 15, Epic = 40, Legendary = 45 }, -- ce monde n'a que des Legendary : toute caisse en donne un
+		layerColors = { rgb(250, 220, 120), rgb(220, 180, 70), rgb(170, 130, 40) }, hole = rgb(80, 55, 15) },
 }
 
 -- ARTEFACTS ------------------------------------------------------------------
@@ -626,55 +665,57 @@ Config.Regions = {
 -- Patatstion, TIBOX, INT ENDO, BLOXSUNG, PAPLE ; jamais les vraies marques ni leurs logos.
 Config.Artifacts = {
 	-- Seulement les modèles 3D fournis par l'auteur. L'id garde son ancien préfixe (r1_, r3_…) : il est sauvegardé ;
-	-- c'est `region` qui place l'objet dans un monde.
-	-- Monde 1 : rétro (doit aller vite) : 5 Common, 2 Rare, 1 Epic
-	{ id = "r1_manette", region = 1, rarity = "Common", name = "INT ENDO Controller", size = 0.15, emoji = "🎮" },
-	{ id = "r1_pad", region = 1, rarity = "Common", name = "Patatstion Controller", size = 0.15, emoji = "🎮" },
-	{ id = "r1_bois", region = 1, rarity = "Common", name = "TATARI 2026", size = 0.36, emoji = "🕹️" },
+	-- c'est `region` qui place l'objet dans un monde. Répartition et raretés choisies par l'auteur le 2026-12-02
+	-- (docs/REPARTITION_9_MONDES.md) : 40 objets sur 9 mondes ; Office Laptop, Rainbow Keyboard et Vintage Terminal retirés.
+	-- Monde 1 : 2 Common, 1 Rare
 	{ id = "r1_joystick", region = 1, rarity = "Common", name = "Arcade Joystick", size = 0.3, emoji = "🕹️" },
-	{ id = "r1_grise", region = 1, rarity = "Common", name = "Patatstion", size = 0.27, emoji = "💿" },
-	{ id = "r1_mouvement", region = 1, rarity = "Rare", name = "INT ENDO Motion Console", size = 0.22, emoji = "🎮" },
-	{ id = "r1_poche", region = 1, rarity = "Rare", name = "INT ENDO Pocket Console", size = 0.15, emoji = "📟" },
-	{ id = "r1_noire", region = 1, rarity = "Epic", name = "Patatstion 2", size = 0.3, emoji = "📀" },
-	-- Monde 2 : consoles : 5 Common, 1 Rare, 1 Epic, 1 Legendary (prestige à la fin du monde 2)
-	{ id = "r1_croix", region = 2, rarity = "Common", name = "TIBOX 360 Controller", size = 0.16, emoji = "🎮" },
-	{ id = "r1_boite", region = 2, rarity = "Common", name = "TIBOX 360", size = 0.31, emoji = "💡" },
-	{ id = "r1_portable", region = 2, rarity = "Common", name = "Patatstion Vita", size = 0.18, emoji = "📱" },
-	{ id = "r1_media", region = 2, rarity = "Common", name = "TIBOX One S", size = 0.27, emoji = "📦" },
+	{ id = "r1_pad", region = 1, rarity = "Common", name = "Patatstion Controller", size = 0.15, emoji = "🎮" },
+	{ id = "r3_notch", region = 1, rarity = "Rare", name = "PAPLE Phone X", size = 0.145, emoji = "📱" },
+	-- Monde 2 : 2 Common, 1 Rare, 1 Epic
+	{ id = "r1_manette", region = 2, rarity = "Common", name = "INT ENDO Controller", size = 0.15, emoji = "🎮" },
 	{ id = "r3_brique", region = 2, rarity = "Common", name = "PAPLE Phone 6", size = 0.14, emoji = "📱" },
-	{ id = "r1_gros", region = 2, rarity = "Rare", name = "TIBOX", size = 0.32, emoji = "❎" },
-	{ id = "r1_blanche", region = 2, rarity = "Epic", name = "Patatstion 4", size = 0.3, emoji = "🎮" },
-	{ id = "r1_tour", region = 2, rarity = "Legendary", name = "Patatstion 5", size = 0.39, emoji = "🗼" },
-	-- Monde 3 (après le prestige) : téléphones et ordinateurs : 3 Common, 3 Rare, 3 Epic, 1 Legendary
-	{ id = "r3_portable", region = 3, rarity = "Common", name = "Office Laptop", size = 0.38, emoji = "💻" },
-	{ id = "r3_clavier", region = 3, rarity = "Common", name = "Rainbow Keyboard", size = 0.36, emoji = "⌨️" },
-	{ id = "r3_clapet", region = 3, rarity = "Common", name = "Flip Phone", size = 0.1, emoji = "📞" },
-	{ id = "r3_notch", region = 3, rarity = "Rare", name = "PAPLE Phone X", size = 0.145, emoji = "📱" },
-	{ id = "r3_terminal", region = 3, rarity = "Rare", name = "Vintage Terminal", size = 0.6, emoji = "🖥️" },
-	{ id = "r3_ecran", region = 3, rarity = "Rare", name = "Curved Monitor", size = 0.8, emoji = "🖥️" },
-	{ id = "r3_ordi", region = 3, rarity = "Epic", name = "PAPLE Bubble Computer", size = 0.4, emoji = "🖥️" },
-	{ id = "r3_alu", region = 3, rarity = "Epic", name = "PAPLE Book", size = 0.31, emoji = "💻" },
-	{ id = "r3_tablette", region = 3, rarity = "Epic", name = "PAPLE Pad Pro", size = 0.28, emoji = "📲" },
-	{ id = "r3_triple", region = 3, rarity = "Legendary", name = "PAPLE Phone 18 Pro", size = 0.165, emoji = "📱" },
-	-- Monde 4 : setup de joueur. Prévu : 5 Common, 3 Rare, 2 Epic, 2 Legendary — manque 1 Legendary
-	{ id = "r1_pro", region = 4, rarity = "Common", name = "TIBOX Controller", size = 0.155, emoji = "🎮" },
-	{ id = "r4_souris", region = 4, rarity = "Common", name = "Gamer Mouse", size = 0.13, emoji = "🖱️" },
-	{ id = "r4_casque", region = 4, rarity = "Common", name = "Gamer Headset", size = 0.2, emoji = "🎧" },
-	{ id = "r4_canette", region = 4, rarity = "Common", name = "Volt Energy Can", size = 0.17, emoji = "🥤" },
-	{ id = "r4_disque", region = 4, rarity = "Common", name = "Hard Drive", size = 0.15, emoji = "💾" },
-	{ id = "r1_vague", region = 4, rarity = "Rare", name = "Patatstion 5 Controller", size = 0.16, emoji = "🎮" },
-	{ id = "r3_fauteuil", region = 4, rarity = "Rare", name = "Gamer Chair", size = 1.3, emoji = "🪑" },
-	{ id = "r4_micro", region = 4, rarity = "Rare", name = "Retro Studio Mic", size = 0.3, emoji = "🎙️" },
-	{ id = "r3_tour", region = 4, rarity = "Epic", name = "Gamer Tower", size = 0.45, emoji = "🖥️" },
+	{ id = "r1_grise", region = 2, rarity = "Rare", name = "Patatstion", size = 0.27, emoji = "💿" },
+	{ id = "r1_boite", region = 2, rarity = "Epic", name = "TIBOX 360", size = 0.31, emoji = "💡" },
+	-- Monde 3 : 3 Common, 1 Rare, 2 Epic
+	{ id = "r4_casque", region = 3, rarity = "Common", name = "Gamer Headset", size = 0.2, emoji = "🎧" },
+	{ id = "r4_souris", region = 3, rarity = "Common", name = "Gamer Mouse", size = 0.13, emoji = "🖱️" },
+	{ id = "r1_portable", region = 3, rarity = "Common", name = "Patatstion Vita", size = 0.18, emoji = "📱" },
+	{ id = "r1_mouvement", region = 3, rarity = "Rare", name = "INT ENDO Motion Console", size = 0.22, emoji = "🎮" },
+	{ id = "r3_ecran", region = 3, rarity = "Epic", name = "Curved Monitor", size = 0.8, emoji = "🖥️" },
+	{ id = "r1_blanche", region = 3, rarity = "Epic", name = "Patatstion 4", size = 0.3, emoji = "🎮" },
+	-- Monde 4 : 1 Rare, 2 Epic, 1 Legendary
+	{ id = "r1_poche", region = 4, rarity = "Rare", name = "INT ENDO Pocket Console", size = 0.15, emoji = "📟" },
 	{ id = "r4_tele", region = 4, rarity = "Epic", name = "Flat TV", size = 1.2, emoji = "📺" },
-	{ id = "r1_monolithe", region = 4, rarity = "Legendary", name = "TIBOX Series X", size = 0.3, emoji = "⬛" },
-	-- Monde 5 : légendes. Prévu : 2 Rare, 2 Epic, 4 Legendary — manquent 1 Epic, 1 Legendary
+	{ id = "r3_alu", region = 4, rarity = "Epic", name = "PAPLE Book", size = 0.31, emoji = "💻" },
+	{ id = "r1_tour", region = 4, rarity = "Legendary", name = "Patatstion 5", size = 0.39, emoji = "🗼" },
+	-- Monde 5 : 1 Common, 1 Rare, 1 Epic, 2 Legendary
+	{ id = "r1_croix", region = 5, rarity = "Common", name = "TIBOX 360 Controller", size = 0.16, emoji = "🎮" },
 	{ id = "r5_tablette", region = 5, rarity = "Rare", name = "Touch Tablet", size = 0.25, emoji = "📲" },
-	{ id = "r5_galaxy", region = 5, rarity = "Rare", name = "BLOXSUNG Galaxy Ultra", size = 0.165, emoji = "📱" },
-	{ id = "r5_drone", region = 5, rarity = "Epic", name = "Sky Drone", size = 0.35, emoji = "🚁" },
-	{ id = "r3_carte", region = 5, rarity = "Legendary", name = "Monster Graphics Card", size = 0.32, emoji = "🟩" },
-	{ id = "r5_vr", region = 5, rarity = "Legendary", name = "BLOXSUNG VR Headset", size = 0.2, emoji = "🥽" },
-	{ id = "r5_robot", region = 5, rarity = "Legendary", name = "AI Robot", size = 1.2, emoji = "🤖" },
+	{ id = "r3_tour", region = 5, rarity = "Epic", name = "Gamer Tower", size = 0.45, emoji = "🖥️" },
+	{ id = "r3_triple", region = 5, rarity = "Legendary", name = "PAPLE Phone 18 Pro", size = 0.165, emoji = "📱" },
+	{ id = "r4_canette", region = 5, rarity = "Legendary", name = "Volt Energy Can", size = 0.17, emoji = "🥤" },
+	-- Monde 6 : 1 Rare, 2 Epic, 1 Legendary
+	{ id = "r4_micro", region = 6, rarity = "Rare", name = "Retro Studio Mic", size = 0.3, emoji = "🎙️" },
+	{ id = "r1_noire", region = 6, rarity = "Epic", name = "Patatstion 2", size = 0.3, emoji = "📀" },
+	{ id = "r1_monolithe", region = 6, rarity = "Epic", name = "TIBOX Series X", size = 0.3, emoji = "⬛" },
+	{ id = "r1_media", region = 6, rarity = "Legendary", name = "TIBOX One S", size = 0.27, emoji = "📦" },
+	-- Monde 7 : 1 Common, 1 Rare, 2 Epic, 2 Legendary
+	{ id = "r3_clapet", region = 7, rarity = "Common", name = "Flip Phone", size = 0.1, emoji = "📞" },
+	{ id = "r1_vague", region = 7, rarity = "Rare", name = "Patatstion 5 Controller", size = 0.16, emoji = "🎮" },
+	{ id = "r5_galaxy", region = 7, rarity = "Epic", name = "BLOXSUNG Galaxy Ultra", size = 0.165, emoji = "📱" },
+	{ id = "r3_tablette", region = 7, rarity = "Epic", name = "PAPLE Pad Pro", size = 0.28, emoji = "📲" },
+	{ id = "r3_fauteuil", region = 7, rarity = "Legendary", name = "Gamer Chair", size = 1.3, emoji = "🪑" },
+	{ id = "r5_drone", region = 7, rarity = "Legendary", name = "Sky Drone", size = 0.35, emoji = "🚁" },
+	-- Monde 8 : 1 Common, 1 Rare, 1 Epic, 2 Legendary
+	{ id = "r4_disque", region = 8, rarity = "Common", name = "Hard Drive", size = 0.15, emoji = "💾" },
+	{ id = "r1_pro", region = 8, rarity = "Rare", name = "TIBOX Controller", size = 0.155, emoji = "🎮" },
+	{ id = "r3_ordi", region = 8, rarity = "Epic", name = "PAPLE Bubble Computer", size = 0.4, emoji = "🖥️" },
+	{ id = "r1_bois", region = 8, rarity = "Legendary", name = "TATARI 2026", size = 0.36, emoji = "🕹️" },
+	{ id = "r1_gros", region = 8, rarity = "Legendary", name = "TIBOX", size = 0.32, emoji = "❎" },
+	-- Monde 9 : 3 Legendary
+	{ id = "r5_robot", region = 9, rarity = "Legendary", name = "AI Robot", size = 1.2, emoji = "🤖" },
+	{ id = "r5_vr", region = 9, rarity = "Legendary", name = "BLOXSUNG VR Headset", size = 0.2, emoji = "🥽" },
+	{ id = "r3_carte", region = 9, rarity = "Legendary", name = "Monster Graphics Card", size = 0.32, emoji = "🟩" },
 }
 
 -- ARBRE DE RECHERCHE (refonte 2026-11-30, décision de l'auteur)
@@ -804,6 +845,33 @@ Config.Icons = {
 	hud_safe = "rbxassetid://111272865716639",
 	hud_research = "rbxassetid://110956947117246",
 	hud_store = "rbxassetid://78670453006118",
+	-- Icônes d'interface du « Free Icon Pack v3.1 » (@gvesster, licence : usage en jeu, pas de redistribution ;
+	-- fichiers dans assets/icon_pack/ui, hors git). Remplacent les emojis : table UIKit.EMOJI_ICONS.
+	ui_backpack = "rbxassetid://102170549517848",
+	ui_bolt = "rbxassetid://88929261235031",
+	ui_book = "rbxassetid://82896939628298",
+	ui_box = "rbxassetid://134453365102890",
+	ui_cart = "rbxassetid://90529539348441",
+	ui_cash = "rbxassetid://115191393949606",
+	ui_check = "rbxassetid://120792206018748",
+	ui_chest = "rbxassetid://93046426652299",
+	ui_close = "rbxassetid://118083853237681",
+	ui_clover = "rbxassetid://87979045720531",
+	ui_friend = "rbxassetid://98503954761204",
+	ui_gear = "rbxassetid://110672172523634",
+	ui_gift = "rbxassetid://108378033534170",
+	ui_lock = "rbxassetid://109769513515894",
+	ui_magnet = "rbxassetid://132583201446164",
+	ui_pin = "rbxassetid://133836857453835",
+	ui_potion = "rbxassetid://110338817139290",
+	ui_rebirth = "rbxassetid://109051281081065",
+	ui_scroll = "rbxassetid://94991253246067",
+	ui_shovel = "rbxassetid://120123659205587",
+	ui_star = "rbxassetid://139679466065378",
+	ui_target = "rbxassetid://111639341902976",
+	ui_trophy = "rbxassetid://108390996739706",
+	ui_unlock = "rbxassetid://86179570261216",
+	ui_upgrade = "rbxassetid://72590746085148",
 	r1_blanche = "rbxassetid://108939483568854",
 	r1_bois = "rbxassetid://93004543138708",
 	r1_boite = "rbxassetid://98613189093817",
@@ -908,7 +976,8 @@ end
 -- d'un cube blanc quand on tient un trésor). Chaque étage a autant de places qu'il y a d'objets dans ses
 -- mondes : rez-de-chaussée = mondes 1 et 2, étage 1 = mondes 3 et 4, étage 2 = monde 5 (paires de mondes,
 -- choix de l'auteur) ; un étage au-delà n'a pas de place. Un trésor va dans n'importe quelle place libre.
-Config.FloorWorlds = { { 1, 2 }, { 3, 4 }, { 5 } }
+-- 2026-12-02 (9 mondes, 4 prestiges) : un étage par prestige, mondes ouverts par paires, le 9 seul au dernier étage.
+Config.FloorWorlds = { { 1, 2 }, { 3, 4 }, { 5, 6 }, { 7, 8 }, { 9 } }
 -- Répartition (retour de l'auteur 2026-12-01 : utiliser tout le sol) : les places s'étalent en colonnes de part
 -- et d'autre de l'allée centrale (|x| de xMin à xMax) et en rangées de l'avant au fond (z de -zMax à zMax) ;
 -- 6 ou 4 colonnes, le nombre de rangées qu'il faut, le choix qui laisse le plus d'écart entre les socles.

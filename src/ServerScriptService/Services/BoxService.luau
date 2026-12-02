@@ -163,7 +163,34 @@ function Box.OpenTime(data, kind)
 		return Config.Deposit.tutorialTime
 	end
 	local e = S.Progression.GetEffects(data)
-	return math.max(1, math.ceil(Config.Boxes[kind].openTime / (1 + e.openSpeed)))
+	-- (gamepass Fast Crates : e.crateSpeed = 2)
+	return math.max(1, math.ceil(Config.Boxes[kind].openTime / (1 + e.openSpeed) / e.crateSpeed))
+end
+
+-- Achat « Open All Crates » : toutes les caisses posées sont prêtes ; renvoie combien l'étaient pas encore
+function Box.FinishAll(player, data)
+	local now, n = os.time(), 0
+	for _, d in data.deposits do
+		if d.at > now then
+			d.at = now
+			n += 1
+		end
+	end
+	S.Museum.Refresh(player)
+	S.Progression.MarkDirty(player)
+	return n
+end
+
+-- Gamepass Fast Crates acheté pendant que des caisses attendent : leur temps restant est divisé d'autant
+function Box.SpeedUpWaiting(player, data, factor)
+	local now = os.time()
+	for _, d in data.deposits do
+		if d.at > now then
+			d.at = now + math.ceil((d.at - now) / factor)
+		end
+	end
+	S.Museum.Refresh(player)
+	S.Progression.MarkDirty(player)
 end
 
 -- Pose une box du sac sur la zone de dépôt (x, z : repère local de BoxDeposit)
@@ -217,7 +244,13 @@ function Box.Drop(player, key, x, z)
 	local b = table.remove(data.boxes, index)
 	local uid = tostring(data.nextUid)
 	data.nextUid += 1
-	data.deposits[uid] = { k = b.k, r = b.r, x = x, z = z, at = os.time() + Box.OpenTime(data, b.k) }
+	local at = os.time() + Box.OpenTime(data, b.k)
+	-- Open All Crates payé alors qu'aucune caisse n'attendait : la prochaine posée est prête tout de suite
+	if type(data.boosts) == "table" and (tonumber(data.boosts.skips) or 0) > 0 then
+		data.boosts.skips -= 1
+		at = os.time()
+	end
+	data.deposits[uid] = { k = b.k, r = b.r, x = x, z = z, at = at }
 	if data.tutorial == 1 then
 		data.tutorial = 2
 	end
@@ -242,7 +275,7 @@ function Box.OpenDeposit(player, uid)
 	data.deposits[uid] = nil
 	local id, pityUsed
 	if data.tutorial == 2 then
-		id, pityUsed = "r1_manette", false -- première box du tutoriel : toujours la manette
+		id, pityUsed = "r1_pad", false -- première box du tutoriel : toujours une manette du monde 1 (Patatstion Controller)
 	else
 		id, pityUsed = Box.RollArtifact(data, d.k, d.r)
 	end

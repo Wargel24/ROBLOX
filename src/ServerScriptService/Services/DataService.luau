@@ -71,6 +71,9 @@ local function defaultData()
 		liked = {}, -- ["<UserId du propriétaire>"] = jour (os.time() // 86400) : musées likés aujourd'hui (un like par musée et par jour)
 		statsStep = 0, -- dernière étape du funnel d'onboarding envoyée (StatsService ; 99 = partie d'avant les stats)
 		magnet = 0, -- niveau de l'aimant de récolte acheté en dollars (0 à 5, remis à zéro au prestige)
+		-- achats Robux à effet durable (PassService, gardés au prestige) : luck = secondes de chance ×5 restantes
+		-- (ne filent qu'en jeu) ; skips = caisses à ouvrir tout de suite (Open All Crates payé sans caisse posée)
+		boosts = { luck = 0, skips = 0 },
 	}
 end
 
@@ -428,6 +431,11 @@ function Data.Load(player)
 			data.magnet = data.magnet == true and 1 or 0
 		end
 		data.magnet = math.clamp(math.floor(data.magnet), 0, #Config.Collect.magnet)
+		if type(data.boosts) ~= "table" then
+			data.boosts = { luck = 0, skips = 0 }
+		end
+		data.boosts.luck = math.max(0, math.floor(tonumber(data.boosts.luck) or 0))
+		data.boosts.skips = math.max(0, math.floor(tonumber(data.boosts.skips) or 0))
 		if not hadSeen then
 			-- Ancienne partie : tout ce qui est déjà trouvé compte comme vu (pas de pluie de « ! »)
 			for id in data.artifacts do

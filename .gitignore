@@ -18,3 +18,8 @@ __pycache__/
 
 # Sons générés (assets/audio/make_sounds.py)
 assets/audio/out/
+
+# Pack d'icônes acheté (@gvesster) : licence = usage dans le jeu, pas de redistribution (dépôt public)
+assets/icon_pack/
+Free Icon Pack*.zip
+Currency_Icons*.zip

@@ -35,49 +35,46 @@ local RARITY = { -- = Config.Rarity (couleurs), poids du tirage, taille, son
 local RARITY_ORDER = { "Common", "Rare", "Epic", "Legendary" }
 
 local ITEMS = { -- { icône, rareté } de chaque objet de Config.Artifacts
-	{ "rbxassetid://77628996970955", "Common" }, -- r1_manette
-	{ "rbxassetid://130470831956124", "Common" }, -- r1_pad
-	{ "rbxassetid://93004543138708", "Common" }, -- r1_bois
 	{ "rbxassetid://133641562219196", "Common" }, -- r1_joystick
-	{ "rbxassetid://96632091892131", "Common" }, -- r1_grise
-	{ "rbxassetid://98769043066731", "Rare" }, -- r1_mouvement
-	{ "rbxassetid://104478718562935", "Rare" }, -- r1_poche
-	{ "rbxassetid://133895418704690", "Epic" }, -- r1_noire
-	{ "rbxassetid://108718499172978", "Common" }, -- r1_croix
-	{ "rbxassetid://98613189093817", "Common" }, -- r1_boite
-	{ "rbxassetid://96790873398382", "Common" }, -- r1_portable
-	{ "rbxassetid://93016082553182", "Common" }, -- r1_media
-	{ "rbxassetid://75581852001073", "Common" }, -- r3_brique
-	{ "rbxassetid://87270192189081", "Rare" }, -- r1_gros
-	{ "rbxassetid://108939483568854", "Epic" }, -- r1_blanche
-	{ "rbxassetid://121286258960794", "Legendary" }, -- r1_tour
-	{ "rbxassetid://132429745223449", "Common" }, -- r3_portable
-	{ "rbxassetid://121712153395585", "Common" }, -- r3_clavier
-	{ "rbxassetid://110963128257347", "Common" }, -- r3_clapet
+	{ "rbxassetid://130470831956124", "Common" }, -- r1_pad
 	{ "rbxassetid://109089592474500", "Rare" }, -- r3_notch
-	{ "rbxassetid://85992180602203", "Rare" }, -- r3_terminal
-	{ "rbxassetid://100335457347766", "Rare" }, -- r3_ecran
-	{ "rbxassetid://132696857571704", "Epic" }, -- r3_ordi
-	{ "rbxassetid://115164588801705", "Epic" }, -- r3_alu
-	{ "rbxassetid://89243850805436", "Epic" }, -- r3_tablette
-	{ "rbxassetid://99229680084384", "Legendary" }, -- r3_triple
-	{ "rbxassetid://78156447830993", "Common" }, -- r1_pro
-	{ "rbxassetid://80064810324394", "Common" }, -- r4_souris
+	{ "rbxassetid://77628996970955", "Common" }, -- r1_manette
+	{ "rbxassetid://75581852001073", "Common" }, -- r3_brique
+	{ "rbxassetid://96632091892131", "Rare" }, -- r1_grise
+	{ "rbxassetid://98613189093817", "Epic" }, -- r1_boite
 	{ "rbxassetid://71527381378597", "Common" }, -- r4_casque
-	{ "rbxassetid://87542856278970", "Common" }, -- r4_canette
-	{ "rbxassetid://102142269956728", "Common" }, -- r4_disque
-	{ "rbxassetid://96187930041937", "Rare" }, -- r1_vague
-	{ "rbxassetid://97459746116881", "Rare" }, -- r3_fauteuil
-	{ "rbxassetid://80600964258052", "Rare" }, -- r4_micro
-	{ "rbxassetid://118349196820304", "Epic" }, -- r3_tour
+	{ "rbxassetid://80064810324394", "Common" }, -- r4_souris
+	{ "rbxassetid://96790873398382", "Common" }, -- r1_portable
+	{ "rbxassetid://98769043066731", "Rare" }, -- r1_mouvement
+	{ "rbxassetid://100335457347766", "Epic" }, -- r3_ecran
+	{ "rbxassetid://108939483568854", "Epic" }, -- r1_blanche
+	{ "rbxassetid://104478718562935", "Rare" }, -- r1_poche
 	{ "rbxassetid://126650996623012", "Epic" }, -- r4_tele
-	{ "rbxassetid://80128186878588", "Legendary" }, -- r1_monolithe
+	{ "rbxassetid://115164588801705", "Epic" }, -- r3_alu
+	{ "rbxassetid://121286258960794", "Legendary" }, -- r1_tour
+	{ "rbxassetid://108718499172978", "Common" }, -- r1_croix
 	{ "rbxassetid://135356672107254", "Rare" }, -- r5_tablette
-	{ "rbxassetid://77181707283618", "Rare" }, -- r5_galaxy
-	{ "rbxassetid://101022027193329", "Epic" }, -- r5_drone
-	{ "rbxassetid://70611880228888", "Legendary" }, -- r3_carte
-	{ "rbxassetid://117841902659696", "Legendary" }, -- r5_vr
+	{ "rbxassetid://118349196820304", "Epic" }, -- r3_tour
+	{ "rbxassetid://99229680084384", "Legendary" }, -- r3_triple
+	{ "rbxassetid://87542856278970", "Legendary" }, -- r4_canette
+	{ "rbxassetid://80600964258052", "Rare" }, -- r4_micro
+	{ "rbxassetid://133895418704690", "Epic" }, -- r1_noire
+	{ "rbxassetid://80128186878588", "Epic" }, -- r1_monolithe
+	{ "rbxassetid://93016082553182", "Legendary" }, -- r1_media
+	{ "rbxassetid://110963128257347", "Common" }, -- r3_clapet
+	{ "rbxassetid://96187930041937", "Rare" }, -- r1_vague
+	{ "rbxassetid://77181707283618", "Epic" }, -- r5_galaxy
+	{ "rbxassetid://89243850805436", "Epic" }, -- r3_tablette
+	{ "rbxassetid://97459746116881", "Legendary" }, -- r3_fauteuil
+	{ "rbxassetid://101022027193329", "Legendary" }, -- r5_drone
+	{ "rbxassetid://102142269956728", "Common" }, -- r4_disque
+	{ "rbxassetid://78156447830993", "Rare" }, -- r1_pro
+	{ "rbxassetid://132696857571704", "Epic" }, -- r3_ordi
+	{ "rbxassetid://93004543138708", "Legendary" }, -- r1_bois
+	{ "rbxassetid://87270192189081", "Legendary" }, -- r1_gros
 	{ "rbxassetid://80736871401023", "Legendary" }, -- r5_robot
+	{ "rbxassetid://117841902659696", "Legendary" }, -- r5_vr
+	{ "rbxassetid://70611880228888", "Legendary" }, -- r3_carte
 }
 local byRarity = {}
 for _, it in ITEMS do

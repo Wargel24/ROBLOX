@@ -4,7 +4,10 @@
 	  à l'arrivée (UserOwnsGamePassAsync) et à l'achat (PromptGamePassPurchaseFinished).
 	- Bonus amis (Config.Friends) : nombre d'amis Roblox présents sur le serveur.
 	Résultat posé dans Progression.Extra[data] ; Progression.GetEffects en tire passIncome, shovelMult,
-	vipWorker, friendBonus.
+	vipWorker, crateSpeed, friendBonus (l'aimant géant, pass giantMagnet, est lu par CollectService).
+	- Produits du Store (Config.Store kind "product", productId > 0) : GrantProduct, appelé par le ProcessReceipt
+	  de ProgressionService (un reçu n'est payé qu'une fois). 1 Hour of Money, x5 Luck (data.boosts.luck =
+	  secondes restantes, décomptées ici seulement quand le joueur est en jeu), Open All Crates.
 ]]
 local Players = game:GetService("Players")
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -115,6 +118,45 @@ function Pass.OwnedList(player)
 	return out
 end
 
+-- Produit du Store correspondant à un id de developer product (nil si ce n'en est pas un)
+function Pass.ProductById(productId)
+	if type(productId) ~= "number" or productId <= 0 then
+		return nil
+	end
+	for _, item in Config.Store do
+		if item.kind == "product" and item.productId == productId then
+			return item
+		end
+	end
+	return nil
+end
+
+-- Donne l'effet d'un produit payé (le reçu est vérifié par l'appelant)
+function Pass.GrantProduct(player, data, item)
+	data.boosts = type(data.boosts) == "table" and data.boosts or { luck = 0, skips = 0 }
+	if item.id == "money1h" then
+		-- revenu du musée (au moins le meilleur revenu de la partie : ranger ses trésors ne fait pas baisser l'achat)
+		local inc = math.max(S.Progression.IncomePerSecond(data), tonumber(data.peakIncome) or 0)
+		local amount = math.max(item.min, math.floor(inc * 3600 * item.hours))
+		S.Progression.Earn(data, amount, "robux")
+		S.Progression.Notify(player, ("💵 +$%s!"):format(Config.Format(amount)), "big")
+	elseif item.id == "luck5" then
+		data.boosts.luck = (tonumber(data.boosts.luck) or 0) + item.minutes * 60
+		S.Progression.Notify(player, ("🍀 x%d Luck!"):format(item.mult), "big")
+		if S.Museum.GetPlot(player) then
+			S.Museum.Refresh(player) -- « 🍀 +X% » au-dessus des caisses posées
+		end
+	elseif item.id == "openCrates" then
+		local n = S.Box.FinishAll(player, data)
+		if n == 0 then
+			data.boosts.skips = (tonumber(data.boosts.skips) or 0) + 1 -- rien n'attendait : la prochaine caisse posée
+		end
+		S.Progression.Notify(player, "⚡ Crates ready!", "big")
+	end
+	S.Stats.Event(player, "StoreProduct", item.price, { item.id })
+	S.Progression.MarkDirty(player)
+end
+
 -- Studio uniquement (StudioDebug) : donner / retirer un pass, forcer un nombre d'amis (nil = vrai calcul)
 function Pass.SetPass(player, id, on)
 	owned[player] = owned[player] or {}
@@ -157,6 +199,10 @@ function Pass.Start()
 				owned[player][item.id] = true
 				S.Progression.Notify(player, ("%s %s ON!"):format(item.emoji, item.name), "big")
 				apply(player)
+				local data = S.Data.Get(player)
+				if item.id == "fastCrates" and data then
+					S.Box.SpeedUpWaiting(player, data, item.effect.crateSpeed) -- les caisses qui attendent aussi
+				end
 			end
 		end
 	end)
@@ -166,6 +212,31 @@ function Pass.Start()
 			task.wait(2)
 			for _, p in Players:GetPlayers() do
 				apply(p)
+			end
+		end
+	end)
+	-- Chance ×5 : le temps ne file que quand le joueur est en jeu
+	task.spawn(function()
+		local last = os.clock()
+		while true do
+			task.wait(1)
+			local now = os.clock()
+			local dt = now - last
+			last = now
+			for _, p in Players:GetPlayers() do
+				local data = S.Data.Get(p)
+				local b = data and type(data.boosts) == "table" and data.boosts
+				local left = b and tonumber(b.luck) or 0
+				if left > 0 then
+					b.luck = math.max(0, left - dt)
+					if b.luck <= 0 then
+						b.luck = 0
+						S.Progression.MarkDirty(p)
+						if S.Museum.GetPlot(p) then
+							S.Museum.Refresh(p)
+						end
+					end
+				end
 			end
 		end
 	end)

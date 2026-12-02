@@ -45,7 +45,15 @@ function Progression.GetEffects(data)
 	-- Bonus liés au joueur et non sauvegardés (gamepasses du Store, amis sur le serveur) : posés par
 	-- PassService dans Progression.Extra[data]
 	local extra = Progression.Extra[data]
-	e.passIncome, e.shovelMult, e.vipWorker, e.friendBonus = 1, 1, 0, 0
+	e.passIncome, e.shovelMult, e.vipWorker, e.friendBonus, e.crateSpeed = 1, 1, 0, 0, 1
+	-- Chance ×5 achetée (produit luck5, data.boosts.luck = secondes restantes, ne file qu'en jeu) :
+	-- chance = (1 + chance) × mult − 1, donc ×mult sur le poids des Epic (Config.LuckFactor)
+	local boosts = type(data.boosts) == "table" and data.boosts or nil
+	if boosts and (tonumber(boosts.luck) or 0) > 0 then
+		local mult = Config.StoreById.luck5.mult
+		e.luckBoost = mult
+		e.luck = (1 + e.luck) * mult - 1
+	end
 	if extra then
 		for id in extra.passes or {} do
 			local item = Config.StoreById[id]
@@ -444,6 +452,7 @@ function Progression.BuildState(player, data)
 		magnet = data.magnet or 0,
 		giantMagnet = S.Collect.HasGiant(player),
 		passes = S.Pass.OwnedList(player), -- gamepasses du Store possédés (« Owned »)
+		luckBoostLeft = type(data.boosts) == "table" and tonumber(data.boosts.luck) or 0, -- secondes de chance ×5 restantes
 		daily =(function()
 			local day, ready, left = Progression.DailyStatus(data)
 			local money = {}
@@ -937,7 +946,10 @@ function Progression.Start()
 		if data.receipts[info.PurchaseId] then
 			return Enum.ProductPurchaseDecision.PurchaseGranted
 		end
-		if info.ProductId == Config.Offline.doubleProductId and Config.Offline.doubleProductId > 0 then
+		local storeItem = S.Pass.ProductById(info.ProductId)
+		if storeItem then
+			S.Pass.GrantProduct(player, data, storeItem)
+		elseif info.ProductId == Config.Offline.doubleProductId and Config.Offline.doubleProductId > 0 then
 			S.Stats.Event(player, "OfflineX2", 1)
 			local amount = closeOffline(data, true)
 			if amount > 0 then

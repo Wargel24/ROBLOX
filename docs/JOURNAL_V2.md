@@ -1434,3 +1434,81 @@ Retour de l'auteur : la foreuse montait trop vite (niveau 10 en 56 min de revenu
 
 Vérifié dans Studio (vrai `Config`) : chiffres identiques ; partie neuve : foreuse LV 2 = $2.1K, LV 3 = $3.1K (revenu de référence au plus bas
 10 $/s), gaming LV 1 = $100 ; selftest PASS. Non vérifié : rythme en vraie partie (simulation d'économie v4 à refaire).
+
+## 2026-12-02 — 9 mondes, 4 prestiges
+
+Demande de l'auteur : allonger la durée de vie, mondes 1 et 2 plus courts (on y passe peu de temps), plus de mondes après.
+Plan de l'auteur : 9 mondes (C/R/E/L : 2/1/0/0 · 2/1/1/0 · 3/1/2/0 · 0/1/2/1 · 1/1/1/2 · 0/1/2/1 · 1/1/2/2 · 1/1/1/2 · 0/0/0/3),
+40 objets ; répartition faite par l'auteur dans `tools/repartition_objets.html` (artifact) → `docs/REPARTITION_9_MONDES.md`.
+Aucun nouveau modèle : 11 raretés changées, Office Laptop, Rainbow Keyboard et Vintage Terminal retirés. 4 prestiges, pas 6
+(décision de l'auteur) : mondes 1-2 au départ, 3-4 après P1, 5-6 après P2, 7-8 après P3, 9 après P4 ; un étage par prestige
+(`FloorWorlds` 1+2, 3+4, 5+6, 7+8, 9 → 7 / 10 / 9 / 11 / 3 places).
+
+- `Config.Artifacts` : mondes et raretés de l'auteur ; `Loading` (écran de chargement) suit. 1re caisse du tutoriel :
+  Patatstion Controller (`r1_pad`, monde 1) au lieu de l'INT ENDO Controller (passée au monde 2).
+- `Config.Regions` 6 à 9 : noms, thèmes, emojis PROVISOIRES (Frozen Peaks, Crystal Caves, Sky Islands, Golden Temple),
+  zones de 60 à 72 blocs, 4 couches ; pas de fond de fouille (`digBg`) : fond uni. valueMult × 100 par monde.
+- Carte des mondes (`Panels.renderMap`) : 2 rangées (5 + 4) ; « 🔒 After Prestige N » sur tout monde fermé par le prestige.
+- Simulation v5 (`tools/sim/economy_sim_v5.py`) : la v4 ne tournait plus (améliorations, foreuses, canapé au prix commun
+  `Config.LevelCost`, prestige payé avec l'argent en poche). `tools/sim/tune_v5.py` cale par dichotomie le prix de chaque
+  monde et prestige sur un rythme visé (joueur moyen, temps actif). Ouvriers : 1/5 du monde 3, prix du monde 5, du monde 7.
+
+| Étape (joueur moyen) | Prix | Temps |
+|---|---|---|
+| Monde 2 | $2K (choix de l'auteur) | 14 min |
+| P1 | $25K | 23 min |
+| Monde 3 / 4 | $9.5M / $10B | 33 min / 1 h 04 |
+| P2 | $10T | 1 h 29 |
+| Monde 5 / 6 | $3Qa / $1.5Qi | ≈ 2 h 15 / 3 h |
+| P3 | $600Qi | 4 h 55 |
+| Monde 7 / 8 | $60Sx / $30Sp | ≈ 5 h 45 / 7 h 10 |
+| P4 | $10Oc | 9 h 07 |
+| Monde 9 | $300Oc | ≈ 9 h 50 |
+| P5 / P6 / P7 / P8 | × needStep 3e3 | 10 h 02 / 10 h 34 / 11 h 29 / 16 h 30 |
+
+Enfant sur téléphone : P1 28 min, P2 2 h, P3 6 h 30, P4 11 h 30. needStep : 5e3 et plus font un mur (P7 à 17 h 40 ou jamais) ;
+3e3 garde des écarts qui grandissent. Correction de la simulation : la 1re foreuse s'achète avant le monde 2 (tutoriel), sinon
+le cadeau du jour 1 payait le monde 2 et le faisait arriver à 3 min (faux).
+
+Tests (Play, FreshSave) : selftest PASS ; digTest PASS dans les 9 mondes (coups par fouille, dégâts +6 : monde 5 ≈ 350,
+mondes 7-9 réduits à 4 couches) ; carte des 9 mondes vérifiée à l'écran. Non vérifié : partie réelle jusqu'aux mondes 6-9,
+joueur « actif (PC) » plus lent que le moyen dans la simulation (il dépense plus au Crate Shop).
+
+## 2026-12-02 — Boutique : 3 produits + 2 gamepasses (décision de l'auteur)
+
+Prix visés par l'auteur : 0,20 à 0,50 € pour les petits achats (15 à 40 R$ ; 80 R$ ≈ 0,99 €, le créateur touche
+≈ 0,27 centime par Robux). `Config.Store` a maintenant `kind` ("pass" / "product") et `price` (Robux affichés).
+
+| Achat | Type | Prix | Effet |
+|---|---|---|---|
+| 💵 1 Hour of Money | produit | 25 R$ | revenu/s (au moins le meilleur de la partie) × 3600, au moins $1000 |
+| 🍀 x5 Luck | produit | 25 R$ | 10 min (cumulables), chance = (1 + chance) × 5 − 1 ; le temps ne file qu'en jeu ; caché si `ArePaidRandomItemsRestricted` |
+| ⚡ Open All Crates | produit | 15 R$ | caisses posées toutes prêtes (grisé s'il n'y en a pas) |
+| ⏱️ Fast Crates | gamepass | 99 R$ | minuteur des caisses ÷ 2 |
+| 🧲 Giant Magnet | gamepass | 99 R$ | tout l'étage en passant + bouton « Collect » = tout le musée, d'où qu'on soit (remote `CollectAll`) |
+
+Store : 8 cartes sur 2 rangées (produits en vert, passes en or). Exemple de chance ×5 pour un débutant : caisse Common
+82 / 15 / 3 % → 58 / 32 / 11 % ; Legendary Crate 72 / 28 → 65 / 35 %.
+
+Tests (Play, FreshSave) : selftest PASS ; chacun des 3 produits (`StudioDebug product`) et des 2 passes vérifié :
+caisses posées 300 s → 0 avec Open All Crates, Legendary 600 s → 300 s avec Fast Crates, caisse prête tout de suite
+quand Open All Crates est payé sans caisse posée, ramassage de tout le musée depuis la zone de fouille ; Store et HUD
+(« 🍀 x5 18:28 ») vus à l'écran. Non vérifié : vrais achats Robux (IDs à créer sur le Creator Hub), téléphone.
+
+
+## 2026-12-02 — Icônes du Free Icon Pack à la place des emojis (accord de l'auteur)
+
+L'auteur a fourni deux packs (`assets/icon_pack/`, hors git car le dépôt est public) : « Free Icon Pack v3.1 » (130 icônes
+cartoon à contour sombre, licence @gvesster : usage en jeu, pas de redistribution) et « Currency Icons » (140 icônes
+d'argent en 512 px, coffres-forts compris ; pas de fichier de licence : à confirmer avant usage).
+
+25 icônes du premier pack envoyées sur Roblox (`Config.Icons.ui_*`) et reliées à leur emoji dans `UIKit.EMOJI_ICONS` :
+💰 billets, 🔒/🔓 cadenas, ⬆️ flèche verte, 🔄 rebirth, 🎁 cadeau, 🧲 aimant, 🍀 trèfle, ⛏️ pelle, 📖 livre, 📜 parchemin,
+🏆 trophée, ⭐ étoile, 👥 ami, ⚙️ engrenage, ✅/✔ coche, 🛒 caddie, 📦 carton, 🧰 coffre, 🧪 potion, 🎯 cible, ⚡ éclair,
+🎒 sac, 🗺️ repère. `UIKit.label` et `UIKit.text` remplacent tout seuls un texte qui est cet emoji (image en entier) ou qui
+commence par lui (image à gauche du reste, centrée avec le texte) ; un emoji au milieu d'une phrase reste un emoji.
+Restent en emoji (rien d'adapté dans le pack) : 🔬, 🏛️, 👷, 🎮, 🛗, 🚶, 💡, ✨.
+
+Tests (Play, FreshSave) : selftest PASS ; HUD (potion, trèfle, parchemin, Store, aimant), menus Upgrades, My Museum,
+Daily Rewards vus à l'écran ; 11 icônes posées, aucune image vide ; console sans erreur du jeu. Non vérifié : fouille,
+notifications du Guide, Index, téléphone.
