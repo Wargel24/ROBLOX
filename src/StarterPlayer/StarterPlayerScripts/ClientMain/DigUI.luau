@@ -213,6 +213,72 @@ function DigUI.run(C, info)
 		end
 	end
 
+	-- OUVRIERS (demande de l'auteur 2026-12-02 : « un ouvrier qui apparaît et se déplace pour creuser ») : un petit
+	-- ouvrier par ouvrier possédé (info.workers : achetés au monde 3 + VIP Worker). Il arrive par le bas de la zone
+	-- (petit saut + poussière), puis à chaque coup d'ouvrier du serveur (DigUpdate `w`) l'ouvrier suivant (à tour de
+	-- rôle) marche jusqu'à l'éclat que le serveur vient de casser et donne son coup de pioche. Purement visuel : le
+	-- serveur décide des coups ; on ne voit que ce qu'il a déjà cassé (rien ne trahit les caisses). Petits, posés au
+	-- coin de l'éclat, ils laissent les touches passer (Interactable = false).
+	local workers, nextWorker = {}, 1
+	do
+		local n = math.clamp(tonumber(info.workers) or 0, 0, 6)
+		local wsize = math.max(26, math.floor(step * 0.62))
+		for k = 1, n do
+			local holder = UIKit.new("Frame", {
+				Name = "Worker" .. k, BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), ZIndex = 7,
+				Size = UDim2.fromOffset(wsize, wsize), Position = UDim2.fromOffset(step * gw * k / (n + 1), step * gh + wsize),
+				Active = false, Interactable = false, Parent = grid,
+			})
+			local body = UIKit.new("TextLabel", {
+				Name = "Body", Text = "👷", TextScaled = true, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1),
+				ZIndex = 7, Active = false, Interactable = false, Parent = holder,
+			})
+			local pick = UIKit.new("TextLabel", {
+				Name = "Pick", Text = "⛏️", TextScaled = true, BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.2, 0.9),
+				Position = UDim2.fromScale(0.75, 0.55), Size = UDim2.fromScale(0.6, 0.6), Rotation = -20, ZIndex = 8,
+				Active = false, Interactable = false, Parent = holder,
+			})
+			table.insert(workers, { holder = holder, body = body, pick = pick, busy = false })
+			-- Arrivée : il monte dans la zone en sautillant, l'un après l'autre
+			task.delay(0.3 + k * 0.25, function()
+				if not holder.Parent then
+					return
+				end
+				local spot = UDim2.fromOffset(step * gw * k / (n + 1), step * gh - 2)
+				TweenService:Create(holder, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = spot }):Play()
+				UIKit.burst(grid, holder, Color3.fromRGB(210, 180, 130), 6)
+			end)
+		end
+	end
+	local function workerHit(u)
+		local w = workers[nextWorker]
+		if not w then
+			return
+		end
+		nextWorker = nextWorker % #workers + 1
+		-- coin bas-gauche de l'éclat (en pixels de la grille) : il ne cache pas l'endroit cassé
+		local tx = gp(u.x0 - 1)
+		local ty = gp(u.y1)
+		local from = w.holder.Position
+		local dist = math.abs(from.X.Offset - tx) + math.abs(from.Y.Offset - ty)
+		local walk = math.clamp(dist / (step * 6), 0.12, 0.35)
+		w.body.Rotation = tx < from.X.Offset and -8 or 8 -- penché dans le sens de la marche
+		TweenService:Create(w.holder, TweenInfo.new(walk, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), { Position = UDim2.fromOffset(tx, ty) }):Play()
+		task.delay(walk, function()
+			if not w.holder.Parent then
+				return
+			end
+			w.body.Rotation = 0
+			w.pick.Rotation = -70
+			TweenService:Create(w.pick, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Rotation = 25 }):Play()
+			task.delay(0.14, function()
+				if w.pick.Parent then
+					TweenService:Create(w.pick, TweenInfo.new(0.1), { Rotation = -20 }):Play()
+				end
+			end)
+		end)
+	end
+
 	-- Caisse découverte : l'icône 3D de la caisse à la couleur de sa rareté (Config.Icons.box_<type>), avec
 	-- l'emoji du monde où l'on creuse en coin (retour de l'auteur 2026-12-01 : plus d'emoji 📦)
 	local function crateImage(kind, parent, transparency)
@@ -240,7 +306,7 @@ function DigUI.run(C, info)
 	-- couleur de la rareté au niveau III (kind), sinon doré pâle. Effacée quand la caisse sort.
 	local senses = {}
 	local function senseGlow(sn)
-		local color = sn.kind and Config.Rarity[Config.Boxes[sn.kind].rarity].color or Color3.fromRGB(255, 236, 170)
+		local color = Color3.fromRGB(255, 236, 170) -- (toujours la même couleur : la rareté reste une surprise)
 		local pos, size = blockRect(sn.cells)
 		local f = UIKit.new("Frame", { Name = "Sense", Position = pos, Size = size, BackgroundColor3 = color, BackgroundTransparency = 0.8, ZIndex = 4, Parent = grid })
 		UIKit.corner(f, 0.12)
@@ -358,6 +424,9 @@ function DigUI.run(C, info)
 				open[g] = true
 				grains[g].BackgroundTransparency = 1
 			end
+		end
+		if u.w then
+			workerHit(u)
 		end
 		if bx0 then
 			flyChunk(bx0, by0, bx1, by1, layerColor(u.l))

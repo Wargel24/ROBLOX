@@ -980,7 +980,7 @@ function Build.init(ctx)
 	bar:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeAbove)
 	actions:GetPropertyChangedSignal("Visible"):Connect(placeAbove)
 	placeAbove()
-	local rotateBtn = UIKit.roleButton({ Name = "Rotate", Role = "go", Text = "🔄 Rotate", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromScale(0.3, 1), Parent = actions })
+	local rotateBtn = UIKit.roleButton({ Name = "Rotate", Role = "go", Text = "🔃 Rotate", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromScale(0.3, 1), Parent = actions })
 	UIKit.minTouch(rotateBtn)
 	rotateBtn.Activated:Connect(Build.rotate)
 	C.rotateBtn = rotateBtn

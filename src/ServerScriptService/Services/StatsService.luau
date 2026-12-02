@@ -64,6 +64,7 @@ function Stats.Check(player, data)
 	if done < 1 then
 		safe(AnalyticsService.LogOnboardingFunnelStepEvent, player, 1, "Joined")
 		note("funnel 1 Joined")
+		S.PlayLog.Event(player, "Joined", "funnel")
 		done = 1
 	end
 	local last = Config.TutorialDone
@@ -86,6 +87,7 @@ function Stats.Check(player, data)
 		local name = Stats.Steps[step - 1] or ("Step " .. step)
 		safe(AnalyticsService.LogOnboardingFunnelStepEvent, player, step, name)
 		note(("funnel %d %s"):format(step, name))
+		S.PlayLog.Event(player, step .. " " .. name, "funnel")
 		done = step
 	end
 	data.statsStep = done
@@ -103,6 +105,7 @@ function Stats.Money(data, amount, source)
 	end
 	local key = (amount > 0 and "Source:" or "Sink:") .. source
 	p[key] = (p[key] or 0) + math.abs(amount)
+	S.PlayLog.Money(data, amount, source)
 end
 
 local function flush(player)
@@ -134,6 +137,7 @@ function Stats.Event(player, name, value, fields)
 	end
 	safe(AnalyticsService.LogCustomEvent, player, name, value or 1, custom)
 	note(("event %s %s"):format(name, tostring(value or 1)))
+	S.PlayLog.Event(player, name .. " " .. tostring(value or 1) .. (fields and (" " .. table.concat(fields, ",")) or ""), "stat")
 end
 
 function Stats.Start()

@@ -55,12 +55,13 @@ local function tierOf(data)
 	return Config.SetupTier(levelOf(data))
 end
 
--- Prix pour passer au niveau suivant (en secondes du meilleur revenu, Config.SetupCost)
+-- Prix pour passer au niveau suivant (level = 0 : déblocage) : prix fixes de la partie (Config.SetupCost, 2026-12-02)
 local function nextCost(data, level)
-	if data then
-		S.Progression.NotePeak(data)
-	end
-	return Config.SetupCost(level, data and data.peakEver or 0)
+	return Config.SetupCost(level, data and data.prestige or 0)
+end
+-- Installation verrouillée (après un prestige, 2026-12-02) : elle se rachète au prix de son 1er niveau
+local function isLocked(data)
+	return data ~= nil and type(data.practice) == "table" and data.practice.locked == true
 end
 
 local function ownerOf(plot)
@@ -198,7 +199,7 @@ end
 
 -- Étiquette de la pastille (retour de l'auteur 2026-12-01 : « on ne comprend pas ce qu'elle fait ») :
 -- « Upgrade Gaming Setup », niveau actuel → suivant, points d'entraînement par seconde actuels → suivants,
--- chance de l'entraînement actuelle → après l'achat (2026-12-02 : chaque niveau la multiplie, Config.SetupLuckMult),
+-- (plus de ligne de chance depuis le 2026-12-02 : l'installation ne donne que des points ; verrouillée : « 🔒 »),
 -- prix (vert si payable, rouge sinon), ▼
 local PAD_ROWS = {
 	-- nom, haut, hauteur (fraction de l'étiquette), couleur, épaisseur du contour
@@ -213,10 +214,6 @@ local PAD_ROWS = {
 local function pctText(x)
 	local pct = x * 100
 	return pct % 1 == 0 and ("%d"):format(pct) or ("%.1f"):format(pct)
-end
--- Multiplicateur de chance de l'installation : « 1.4 »
-local function multText(level)
-	return ("%g"):format(math.floor(Config.SetupLuckMult(level) * 10 + 0.5) / 10)
 end
 local function padLabel(plot)
 	local gaming = plot.Wing.Gaming
@@ -292,17 +289,29 @@ local function updateLabels(plot, data)
 	end
 	local P = Config.Practice
 	local prompt = gaming.UpgradePad:FindFirstChild("UpgradePrompt")
-	if lv < P.setupMax then
+	if isLocked(data) then
+		local price = nextCost(data, 0)
+		bb.Title.Text = "🔒 Gaming Setup"
+		bb.Level.Text = "Lv 1"
+		bb.Gain.Text = ("🎮 +%s/s"):format(Config.Format(Config.SetupGain(1)))
+		bb.Luck.Text = ""
+		bb.Price.Text = "$" .. Config.Format(price)
+		bb.Price.TextColor3 = data.money >= price and Color3.fromRGB(120, 255, 120) or Color3.fromRGB(255, 70, 70)
+		bb.Arrow.Visible = true
+		if prompt then
+			prompt.Enabled = true
+			prompt.ActionText = "Unlock"
+			prompt.ObjectText = "Gaming Setup"
+		end
+	elseif lv < P.setupMax then
+		if prompt then
+			prompt.ActionText = "Upgrade"
+		end
 		local price = nextCost(data, lv)
 		bb.Title.Text = "Upgrade Gaming Setup"
 		bb.Level.Text = ("Lv %d ▶ Lv %d"):format(lv, lv + 1)
 		bb.Gain.Text = ("🎮 +%s/s ▶ +%s/s"):format(Config.Format(Config.SetupGain(lv)), Config.Format(Config.SetupGain(lv + 1)))
-		-- Chance de l'entraînement : tout de suite plus haute après l'achat (avant d'avoir joué : le multiplicateur)
-		if Config.PracticeLevel(points) > 0 then
-			bb.Luck.Text = ("🍀 +%s%% ▶ +%s%%"):format(pctText(Config.PracticeLuck(points, lv)), pctText(Config.PracticeLuck(points, lv + 1)))
-		else
-			bb.Luck.Text = ("🍀 x%s ▶ x%s"):format(multText(lv), multText(lv + 1))
-		end
+		bb.Luck.Text = "" -- (l'installation ne donne plus de chance, seulement des points : 2026-12-02)
 		bb.Price.Text = "$" .. Config.Format(price)
 		bb.Price.TextColor3 = (data and data.money >= price) and Color3.fromRGB(120, 255, 120) or Color3.fromRGB(255, 70, 70)
 		bb.Arrow.Visible = true
@@ -314,7 +323,7 @@ local function updateLabels(plot, data)
 		bb.Title.Text = "Gaming Setup"
 		bb.Level.Text = ("Lv %d"):format(lv)
 		bb.Gain.Text = ("🎮 +%s/s"):format(Config.Format(Config.SetupGain(lv)))
-		bb.Luck.Text = ("🍀 x%s"):format(multText(lv))
+		bb.Luck.Text = ""
 		bb.Price.Text = "MAX"
 		bb.Price.TextColor3 = Color3.fromRGB(255, 220, 60)
 		bb.Arrow.Visible = false
@@ -331,6 +340,21 @@ function Practice.Upgrade(player, plot)
 		return false, "This isn't your gaming zone!"
 	end
 	local lv = levelOf(data)
+	if isLocked(data) then
+		-- Déblocage après un prestige : prix du 1er niveau, l'installation repart au niveau 1
+		local price = nextCost(data, 0)
+		if data.money < price then
+			S.Progression.Notify(player, ("Not enough money: $%s needed"):format(Config.Format(price)))
+			return false
+		end
+		S.Progression.Spend(data, price, "gaming")
+		data.practice.locked = nil
+		data.practice.setup, data.practice.tier = 1, 1
+		updateLabels(plot, data)
+		S.Progression.Notify(player, "🎮 Gaming Setup unlocked!", "big")
+		S.Progression.MarkDirty(player)
+		return true
+	end
 	if lv >= Config.Practice.setupMax then
 		return false, "Already maxed!"
 	end
@@ -347,7 +371,7 @@ function Practice.Upgrade(player, plot)
 		buildSetup(plot, data.practice.tier) -- nouveau décor tous les setupPerTier niveaux
 	end
 	updateLabels(plot, data)
-	S.Progression.Notify(player, ("🎮 Gaming Setup Lv %d! +%s/s, luck x%s"):format(lv + 1, Config.Format(Config.SetupGain(lv + 1)), multText(lv + 1)), "big")
+	S.Progression.Notify(player, ("🎮 Gaming Setup Lv %d! +%s/s"):format(lv + 1, Config.Format(Config.SetupGain(lv + 1))), "big")
 	S.Progression.MarkDirty(player)
 	return true
 end
@@ -420,10 +444,18 @@ local function step()
 		local char = player and player.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		-- Installation verrouillée (après un prestige) : on ne peut pas s'asseoir (même en touchant le siège)
+		if seat then
+			local locked = isLocked(data)
+			seat.Disabled = locked
+			if locked and seat.Occupant then
+				seat.Occupant.Sit = false
+			end
+		end
 		if not (seat and data and hum and hrp and hum.Health > 0) then
 			continue
 		end
-		if hum.SeatPart == seat then
+		if hum.SeatPart == seat and not isLocked(data) then
 			-- Il joue : un gain par seconde
 			local now = os.clock()
 			if now - (lastTick[player] or 0) >= P.tick then
@@ -442,7 +474,7 @@ local function step()
 			-- Dans le cercle (et pas juste sauté du canapé) : on l'assoit
 			local ring = gaming:FindFirstChild("SeatRing")
 			local disc = ring and ring.PrimaryPart
-			if disc and hum.SeatPart == nil and not seat.Occupant and os.clock() - (leftSeat[player] or 0) > P.seatCooldown then
+			if disc and hum.SeatPart == nil and not seat.Occupant and not isLocked(data) and os.clock() - (leftSeat[player] or 0) > P.seatCooldown then
 				local d = hrp.Position - disc.Position
 				if Vector2.new(d.X, d.Z).Magnitude <= (ring:GetAttribute("Radius") or P.ringRadius) and math.abs(d.Y) < 8 then
 					seat:Sit(hum)

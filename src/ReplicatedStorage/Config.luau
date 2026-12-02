@@ -89,10 +89,22 @@ function Config.BoxOddsText(kind, luck)
 	return table.concat(parts, " · ")
 end
 
--- NIVEAUX DES TRÉSORS (décision de l'auteur 2026-12-01) : il faut accumuler des doubles pour monter :
--- 3 doubles → niveau 2, 4 de plus → niveau 3, 5 de plus → niveau 4 (max). Au max, un double est vendu.
-Config.MaxLevel = 4
-Config.LevelCopies = { 3, 4, 5 } -- [niveau actuel] = doubles à réunir pour passer au suivant
+-- NIVEAUX DES TRÉSORS (décision de l'auteur 2026-12-02, remplace celle du 2026-12-01 : 3 / 4 / 5 doubles, max 4) :
+-- 1 double → niveau 2 (affiché « 2/2 » : 2 exemplaires sur 2), puis 3 nouveaux doubles → niveau 3 (« 0/3 » → « 3/3 »),
+-- qui est le maximum. Le niveau monte tout seul quand la copie sort d'une caisse. Au max, un double est vendu.
+Config.MaxLevel = 3
+Config.LevelCopies = { 1, 3 } -- [niveau actuel] = doubles à réunir pour passer au suivant
+-- Avancement vers le niveau suivant tel qu'on l'affiche : au niveau 1 on compte les exemplaires (1/2, 2/2), ensuite
+-- les nouveaux doubles (0/3 … 3/3). nil, nil au niveau max.
+function Config.LevelProgress(level, copies)
+	level = tonumber(level) or 1
+	local need = Config.LevelCopies[level]
+	if not need or level >= Config.MaxLevel then
+		return nil, nil
+	end
+	local extra = level == 1 and 1 or 0
+	return (tonumber(copies) or 0) + extra, need + extra
+end
 Config.Pity = 30 -- Épique garantie toutes les 30 box sans Épique
 -- RÉCOMPENSES QUOTIDIENNES (cadeau géant de la place, Map.Stalls.Daily ; fenêtre des 7 jours) : on réclame une fois par jour (après
 -- `cooldownHours`) ; manquer plus de `streakHours` depuis la dernière réclamation remet au jour 1.
@@ -113,7 +125,29 @@ Config.Daily = {
 		{ kind = "crate", crate = "Legendary", title = "Legendary Crate!" },
 	},
 }
-Config.CollectionBonus = 0.10 -- +10 % de revenus par collection complète
+-- BONUS DE L'INDEX PAR MONDE (décision de l'auteur 2026-12-02, remplace « +10 % de tout le revenu par collection ») :
+-- tous les trésors d'un monde trouvés (data.collections["n"]) = +10 % d'argent sur les trésors DE CE MONDE ; tous au
+-- niveau max (data.worldMaxed["n"]) = +25 % de plus (+35 % en tout). Gagnés pour toujours (gardés au prestige).
+Config.IndexBonus = { found = 0.10, maxed = 0.25 }
+function Config.WorldBonus(collections, maxed, region)
+	local k = tostring(region)
+	return 1 + ((collections and collections[k]) and Config.IndexBonus.found or 0)
+		+ ((maxed and maxed[k]) and Config.IndexBonus.maxed or 0)
+end
+-- Tous les trésors du monde `region` sont-ils au niveau max dans `artifacts` ?
+function Config.WorldAllMaxed(artifacts, region)
+	local list = Config.ArtifactsByRegion and Config.ArtifactsByRegion[region]
+	if not list or #list.all == 0 then
+		return false
+	end
+	for _, id in list.all do
+		local a = artifacts[id]
+		if not a or (a.level or 1) < Config.MaxLevel then
+			return false
+		end
+	end
+	return true
+end
 -- INDEX : par monde et par rareté, les N premiers objets pas encore trouvés sont montrés (image + nom +
 -- « To Dig ») au lieu d'un « ? », pour donner envie (retour de l'auteur 2026-12-01)
 Config.IndexTeaser = 1
@@ -191,11 +225,12 @@ Config.City = {
 -- Basic $150, Rare $600, Epic $4K, Legendary $55K).
 -- Prix « ronds » des stands (retour de l'auteur 2026-12-01) : 2 chiffres significatifs, le 2e valant 0 ou 5
 -- (556 → 550, 1 202 → 1 000, 3 744 → 3 500, 14 400 → 15 000). En dessous de 10 : entier.
-function Config.RoundPrice(x)
+function Config.RoundPrice(x, fine)
 	if x < 10 then
 		return math.max(1, math.floor(x + 0.5))
 	end
-	local step = 10 ^ math.floor(math.log10(x)) / 2 -- 5 sur le 2e chiffre
+	-- 5 sur le 2e chiffre ; `fine` : 2 chiffres pleins (le prix qui monte de 15 % se voit à chaque achat)
+	local step = 10 ^ math.floor(math.log10(x)) / (fine and 10 or 2)
 	return math.max(step, math.floor(x / step + 0.5) * step)
 end
 
@@ -230,6 +265,9 @@ Config.Museum = {
 	crowdPerDouble = 6,
 	maxVisibleVisitors = 36,
 	visitorSpeed = 7,
+	-- Visiteurs MONTRÉS : un toutes les `showEvery` s, toujours le même rythme (retour de l'auteur 2026-12-02 : ils
+	-- arrivaient par vagues) ; les autres paient sans être affichés (le revenu ne change pas)
+	showEvery = 1,
 	wishInterval = 12,
 	-- Joueur assis au canapé de la zone gaming : une bulle toutes les 6 s au lieu de 12 (demande de l'auteur
 	-- 2026-12-02 : ça donne envie d'aller s'entraîner)
@@ -237,7 +275,7 @@ Config.Museum = {
 	wishReward = 50, -- secondes de revenu de l'artefact voulu (au rythme de base)
 	boostMult = 2,
 	boostTime = 20,
-	levelMult = 1.34, -- valeur × 1,34 par niveau (niveau 4 = × 2,4, comme l'ancien niveau 5)
+	levelMult = 1.55, -- valeur × 1,55 par niveau : niveau 3 (max) = × 2,4, comme l'ancien niveau 4 (2026-12-02 : max 3 au lieu de 4)
 	sellSeconds = 20, -- un doublon d'un objet déjà au max se vend 20 s de son revenu
 	offlineCapHours = 4,
 	offlineRate = 0.5,
@@ -328,15 +366,21 @@ Config.Queue = {
 	z0 = -33,
 	laneGap = 3.4,
 	door = { x = 0, z = -28 },
-	refill = 0.15, -- secondes entre deux arrivées dans la file (plus vite que les visiteurs n'en sortent)
+	-- 2026-12-02 (retour de l'auteur : « pas de vagues, c'est constant ; la file se remplit petit à petit ») : une
+	-- personne de plus dans la file au plus toutes les `refill` s (deux fois plus vite qu'il n'en sort : `showEvery`)
+	refill = 0.5,
+	base = 8, -- personnes dans la file sans bonus de visiteurs
+	perTenPct = 1, -- + 1 personne par tranche de +10 % de visiteurs
 }
--- Longueur de la file pour `vpm` visiteurs par minute : 240/min (le début) = 16 personnes (une rangée),
--- +5 à chaque doublement (pleine vers 20 000/min)
+-- Longueur de la file : elle MONTRE le % de visiteurs en plus (décision de l'auteur 2026-12-02) : 8 personnes sans
+-- bonus, +1 par tranche de +10 % (rythme de base = 60 / Config.Museum.visitorInterval visiteurs/min), 48 au plus
 function Config.QueueLength(vpm)
 	if not vpm or vpm <= 0 then
 		return 0
 	end
-	return math.clamp(math.floor(6 + 5 * math.log(vpm / 60, 2)), 1, Config.Queue.maxPeople)
+	local Q = Config.Queue
+	local bonusPct = (vpm / (60 / Config.Museum.visitorInterval) - 1) * 100
+	return math.clamp(Q.base + math.floor(math.max(0, bonusPct) / 10 * Q.perTenPct + 0.5), 1, Q.maxPeople)
 end
 -- Nombre de visiteurs montrés en même temps dans le musée : 240/min = 22, +6 à chaque doublement (36 au plus)
 function Config.MuseumCrowd(vpm)
@@ -401,11 +445,19 @@ Config.Practice = {
 	-- 24 achats : 69 s → 39 min de revenu, au lieu de 16 s → 9 min), nouveau décor tous les 4 niveaux, et chaque niveau
 	-- multiplie la chance de l'entraînement : × (1 + setupLuck × (niveau - 1)) (4 achats : × 1,4 ; Lv 25 : × 3,4),
 	-- visible aussitôt sur la télé. Anciennes parties (100 niveaux) converties à gain égal (`sv` = 2, PracticeService).
+	-- 2026-12-02, décision de l'auteur (remplace la ligne ci-dessus sur la chance et le meilleur revenu de toutes les
+	-- parties) : l'installation ne donne QUE des points d'entraînement par seconde (la chance ne monte qu'en jouant :
+	-- plus de multiplicateur, setupLuck = 0) ; prix FIXES (`price` ci-dessous, Config.SetupCost) ; au prestige elle est
+	-- verrouillée (data.practice.locked) et se rachète (déblocage = `base` de la partie), comme une foreuse.
 	setupMax = 25,
 	setupPerTier = 4,
 	setupGain = 1.25,
-	setupLuck = 0.1,
-	setupMin = 2, -- revenu/s de référence au plus bas : 1er achat ≈ $140
+	setupLuck = 0,
+	-- PRIX FIXES (2026-12-02, Config.SetupCost) : partie avant le prestige 1 = $70 × 2^niveau ($140, $280, $560, $1.1K…,
+	-- 4 ou 5 achats dans la 1re partie) ; à partir du prestige 1 : MÊME COURBE (× 2 par niveau), départ calé sur le revenu
+	-- du début de cette partie (retour de l'auteur 2026-12-02 : ≈ $4K/s au début du prestige 1, $1B était inabordable) :
+	-- déblocage $60K, puis $120K, $240K, $480K… ($1T au niveau 25).
+	price = { { base = 70, growth = 2 }, { base = 60e3, growth = 2 } },
 	tiers = {
 		{ name = "Old TV", gain = 20, price = 0, couch = Color3.fromRGB(150, 96, 70), neon = Color3.fromRGB(255, 200, 120), screen = 5 },
 		{ name = "Flat Screen", gain = 60, price = 1e3, couch = Color3.fromRGB(70, 110, 200), neon = Color3.fromRGB(80, 200, 255), screen = 6 },
@@ -440,9 +492,13 @@ function Config.SetupGain(level)
 	local P = Config.Practice
 	return math.floor(P.tiers[1].gain * P.setupGain ^ (level - 1) + 0.5)
 end
-function Config.SetupCost(level, ref)
+-- Prix pour passer du niveau `level` au suivant (level = 0 : déblocage après un prestige), PRIX FIXES (décision de
+-- l'auteur 2026-12-02 : « pas indexé sur le revenu, sa propre courbe ») : Config.Practice.price[run] = { base, growth }
+-- (run = partie du prestige, Config.PriceRun) × Config.RunScale(prestige) au-delà.
+function Config.SetupCost(level, prestige)
 	local P = Config.Practice
-	return Config.LevelCost(level - 1, P.setupMax - 1, math.max(P.setupMin, tonumber(ref) or 0))
+	local c = P.price[Config.PriceRun(prestige)]
+	return Config.RoundPrice(c.base * c.growth ^ math.max(0, tonumber(level) or 0) * Config.RunScale(prestige), true)
 end
 -- Multiplicateur de la chance d'entraînement donné par le niveau de l'installation (1 au niveau 1)
 function Config.SetupLuckMult(setup)
@@ -501,11 +557,11 @@ Config.Textures = {
 -- 7-8), même pas encore débloqués. Taux : au niveau 1 ceux de la fouille de son 1er monde, au niveau 10 ceux de son
 -- dernier monde, en ligne droite (Config.DrillWeights) : une foreuse ne fait jamais mieux que la fouille de ses mondes.
 -- Legendary LV 1 → LV 10 : foreuse 1 0 → 1 %, foreuse 2 4 → 8 %, foreuse 3 25 → 27 %, foreuse 4 30 → 35 %.
--- Combien de foreuses : la 1re s'achète pendant le tutoriel (`unlock`, payée par le cadeau du jour 1), puis
--- UNE DE PLUS PAR PRESTIGE (prestige n → 1 + n foreuses, 4 au plus), données gratuitement au niveau 1.
--- Le prestige remet tout à zéro : niveaux à 1, piles vidées (décision de l'auteur 2026-12-02).
--- Amélioration : règle commune (Config.LevelCost, 9 achats du niveau 1 au 10, meilleur revenu/s de la partie) :
--- 3, 5, 8, 11, 17, 25, 37, 54, 80 min de revenu ; du niveau 1 au 10 = 4 h de revenu par foreuse.
+-- ACHAT ET PRIX (décision de l'auteur 2026-12-02, remplace « une foreuse offerte par prestige » et la règle commune
+-- des améliorations pour les foreuses) : CHAQUE foreuse s'achète pour être débloquée, même après un prestige ; la
+-- foreuse n° i devient achetable au prestige i - 1. Le prestige remet tout à zéro (plus aucune foreuse, piles vidées) :
+-- on les rachète. Prix FIXES en dollars (Config.Drills.prices), qui ne suivent pas le revenu : juste après le
+-- déblocage, un joueur moyen peut faire 1 ou 2 améliorations en 10 min (détail des prix : commentaire de `first`).
 -- Cadence : 1 caisse toutes les 90 s jusqu'au niveau 7, 60 s aux niveaux 8 à 10 (décision de l'auteur 2026-12-02).
 -- La foreuse continue quand le joueur est AFK ou hors ligne (pile de `stock` caisses au plus devant elle) ;
 -- le joueur ramasse la pile avec l'invite « Collect » (vers son sac, au plus `maxBag` caisses).
@@ -516,34 +572,37 @@ Config.Drills = {
 	interval = { 90, 90, 90, 90, 90, 90, 90, 60, 60, 60 }, -- secondes entre deux caisses, par niveau
 	maxBag = 25,
 	stock = 6, -- caisses empilées devant une foreuse au plus (2 × 2 au sol, 2 par-dessus, à gauche du pupitre)
-	-- Prix des améliorations × costPerDrill ^ (n° - 1) (retour de l'auteur 2026-12-02 : la foreuse 2 donne de bien
-	-- meilleures caisses que la 1 pour le même prix) : foreuse 2 × 10, 3 × 100, 4 × 1 000
-	costPerDrill = 10,
+	-- PRIX FIXES (2026-12-02 soir, retour de l'auteur « on peut les améliorer trop vite ») : avant le prestige 1,
+	-- foreuse 1 = `first` (déblocage $1.2K puis × 3 par niveau : 1 ou 2 achats dans les 10 min) ; à partir du prestige 1,
+	-- la plus récente foreuse de la partie se débloque à `unlockRun` ($1B au prestige 1, × RunScale ensuite), chaque
+	-- foreuse plus ancienne 4 fois moins cher ; niveau 2 = 5 × son déblocage, puis × `levelGrowth` (1,94) par niveau :
+	-- LV 10 ≈ 1 h de jeu après le prestige 1 (simulation v5).
+	first = { 1200, 2500, 8000, 25e3, 75e3, 230e3, 700e3, 2e6, 6e6, 18e6 },
+	unlockRun = 1e9,
+	olderDiscount = 4,
+	levelGrowth = 1.94,
 }
 
--- Nombre de foreuses du joueur : 1 + prestiges (4 au plus), la 1re seulement une fois achetée (hors prestige)
-function Config.DrillsOwned(prestige, boughtFirst)
-	prestige = tonumber(prestige) or 0
-	if prestige <= 0 then
-		return boughtFirst and 1 or 0
-	end
-	return math.min(Config.Drills.count, 1 + prestige)
-end
-
--- Prix de la foreuse n° i au niveau `level` (0 = pas encore là) : la 1re s'achète (`unlock`), les autres
--- arrivent avec le prestige (nil) ; ensuite prix du niveau suivant en secondes de revenu (`ref` = revenu/s
--- de référence, comme Config.UpgradeCost) ; nil au niveau maximal.
-function Config.DrillCost(i, level, ref)
+-- Prix de la foreuse n° i au niveau `level` (0 = pas encore là : prix du déblocage), nil au niveau maximal ou si elle
+-- n'est pas encore achetable (foreuse i au prestige i - 1 ; `prestige` absent = 0). `_ref` ignoré (ancien revenu de
+-- référence : prix fixes depuis le 2026-12-02).
+function Config.DrillCost(i, level, _ref, prestige)
 	level = tonumber(level) or 0
-	if level <= 0 then
-		return i == 1 and Config.Drills.unlock or nil
-	end
+	i = tonumber(i) or 1
+	prestige = tonumber(prestige) or 0
 	local D = Config.Drills
-	if level >= D.maxLevel then
+	if i < 1 or i > D.count or level >= D.maxLevel or i - 1 > prestige then
 		return nil
 	end
-	local mult = (D.costPerDrill or 1) ^ math.max(0, (tonumber(i) or 1) - 1)
-	return Config.LevelCost(level - 1, D.maxLevel - 1, math.max(Config.UpgradeMinRef or 10, tonumber(ref) or 0)) * mult
+	if prestige <= 0 then
+		return D.first[level + 1]
+	end
+	local newest = math.min(D.count, prestige + 1)
+	local unlock = D.unlockRun * Config.RunScale(prestige) / D.olderDiscount ^ (newest - i)
+	if level <= 0 then
+		return Config.RoundPrice(unlock)
+	end
+	return Config.RoundPrice(unlock * 5 * D.levelGrowth ^ (level - 1))
 end
 
 -- Mondes de la foreuse n° i : ceux du prestige i - 1 (Config.Regions[r].minPrestige), dans l'ordre
@@ -632,8 +691,12 @@ Config.Upgrades = {
 	-- Lv 0 = 8 s de revenu, Lv 100 = 47 s, Lv 200 = 4 min ; Lv 0 → 50 = 10 min, → 100 = 35 min, → 200 = 4 h.
 	-- 2026-12-02 : prix = règle commune (Config.LevelCost), `steps` = niveaux comptés comme « le bout » (200 = +65 %) ;
 	-- la courbe continue au-delà (pas de maximum).
-	ticket = { name = "Money per Visitor", emoji = "💵", desc = "+0.25% money per visitor", value = 1.0025, steps = 200, minPrestige = 1 },
-	flow = { name = "More Visitors", emoji = "🚶", desc = "+0.25% visitors", visitors = 1.0025, steps = 200, minPrestige = 1 },
+	-- 2026-12-02 (soir), décision de l'auteur : « Buy an Upgrade n'est pas censé monter avec le revenu, il a sa propre
+	-- courbe » : prix FIXES (Config.UpgradeCost) = base × growth ^ niveau. Départ abordable au début du prestige 1
+	-- (revenu ≈ $4K/s, retour de l'auteur) : $20K, puis × 1,12 par niveau (Lv 10 $62K, Lv 50 $5.8M, Lv 100 $1.7B,
+	-- Lv 200 $140T). (L'auteur veut repenser ce stand et sa place dans le parcours : réglage provisoire.)
+	ticket = { name = "Money per Visitor", emoji = "💵", desc = "+0.25% money per visitor", value = 1.0025, steps = 200, minPrestige = 1, base = 20e3, growth = 1.12 },
+	flow = { name = "More Visitors", emoji = "🚶", desc = "+0.25% visitors", visitors = 1.0025, steps = 200, minPrestige = 1, base = 20e3, growth = 1.12 },
 }
 Config.UpgradeMaxLevel = 5000 -- garde-fou (le prix est astronomique bien avant)
 Config.UpgradeMinRef = 10 -- revenu/s de référence au plus bas (rien d'exposé encore : prix jamais à $0)
@@ -815,7 +878,8 @@ Config.TreeRoot = { id = "root", name = "Dig Camp", emoji = "🏕️", pos = { 0
 -- Permis supprimés (décision de l'auteur 2026-12-02 : plus aucun point de l'arbre ne les utilisait) : ce qui donnait
 -- un permis donne `perCollection` / `firstLegendary` points de recherche ; les permis des sauvegardes deviennent
 -- `perOldPermit` points chacun (DataService, sauvegardes v6).
-Config.Research = { perNewItem = 1, perLevelUp = 1, perCollection = 3, firstLegendary = 3, perOldPermit = 3 }
+-- perNewEpic (2026-12-02, décision de l'auteur) : un objet Epic trouvé pour la 1re fois donne 2 points au lieu de 1
+Config.Research = { perNewItem = 1, perNewEpic = 2, perLevelUp = 1, perCollection = 3, firstLegendary = 3, perOldPermit = 3 }
 
 -- Suites d'améliorations : une suite de N niveaux donne N points `<id>_1` .. `<id>_N`, alignés à partir de
 -- `start` dans la direction `dir`. Le 1er point dépend de `parent` (nil = le Camp), les suivants du précédent.
@@ -826,51 +890,51 @@ Config.TreeSeries = {
 	-- (arbre v4, décisions de l'auteur 2026-12-01 : départ vers le haut = musée ; Stronger Shovel à 2, Longer
 	-- Digs à 1 ; Golden Pickaxe, Rich Deposit et Keeper retirés ; Workers retiré le 2026-12-01 : débloqués par le monde 3, Config.Workers)
 	{ id = "shovel", tag = "+", branch = "dig", name = "Stronger Shovel", emoji = "⛏️", desc = "+0.25 shovel damage", effect = { damage = 0.25 },
-		costs = { 2, 2, 2, 2, 3 }, start = { 1, 0 }, dir = { 1, 0 } },
+		costs = { 2, 2, 2, 2, 2 }, start = { 1, 0 }, dir = { 1, 0 } },
 	{ id = "time", tag = "+2s", branch = "dig", name = "Longer Digs", emoji = "⏱️", desc = "+2 seconds per dig", effect = { time = 2 },
-		costs = { 1, 1, 2, 3, 3 }, start = { 0, -1 }, dir = { 0, -1 } },
-	-- Treasure Sense : une caisse brille quand il ne reste qu'une couche au-dessus d'elle (DigService) ;
-	-- niveau I = le bloc touché, II = toute la caisse, III = à la couleur de sa rareté
+		costs = { 1, 1, 1, 2, 2 }, start = { 0, -1 }, dir = { 0, -1 } },
+	-- Treasure Sense (2026-12-02) : UN carré par caisse, jamais sa taille ni sa rareté (DigService) ; I = 1 couche
+	-- au-dessus, II = aussi en creusant juste à côté, III = dès 2 couches au-dessus
 	{ id = "hint", branch = "dig", name = "Treasure Sense", emoji = "👁️", desc = "Crates glow when you're close", effect = { hints = 1 },
-		costs = { 2, 3, 4 }, parent = "shovel_2", start = { 2, 1 }, dir = { 0, 1 } },
+		costs = { 1, 2, 2 }, parent = "shovel_2", start = { 2, 1 }, dir = { 0, 1 } },
 	{ id = "power", tag = "++", branch = "dig", name = "Power Dig", emoji = "💪", desc = "+0.25 shovel damage", effect = { damage = 0.25 },
-		costs = { 1, 2, 3, 4 }, parent = "time_2", start = { 1, -2 }, dir = { 1, 0 } },
+		costs = { 1, 1, 2, 2 }, parent = "time_2", start = { 1, -2 }, dir = { 1, 0 } },
 	{ id = "crit", tag = "%", branch = "dig", name = "Lucky Strike", emoji = "⚡", desc = "+8% chance of a mega hit that digs to the bottom", effect = { crit = 0.08 },
-		costs = { 3, 4, 5 }, parent = "shovel_4", start = { 4, 1 }, dir = { 0, 1 } },
+		costs = { 2, 2, 2 }, parent = "shovel_4", start = { 4, 1 }, dir = { 0, 1 } },
 
 	-- MUSÉE : la porte se montre après Longer Digs II
 	{ id = "museum", tag = "+10%", branch = "museum", gate = true, name = "Museum Wing", emoji = "🏛️", desc = "Opens museum research. +10% visitors", effect = { visitorMult = 0.1 },
-		costs = { 2 }, parent = "time_2", start = { -2, -2 } },
+		costs = { 1 }, parent = "time_2", start = { -2, -2 } },
 	{ id = "visit", tag = "+20%", branch = "museum", name = "Posters", emoji = "📢", desc = "+20% visitors", effect = { visitorMult = 0.2 },
-		costs = { 1, 2, 2, 3, 3 }, parent = "museum", start = { -3, -2 }, dir = { -1, 0 } },
+		costs = { 1, 1, 2, 2, 2 }, parent = "museum", start = { -3, -2 }, dir = { -1, 0 } },
 	{ id = "value", tag = "+20%", branch = "museum", name = "Pro Lighting", emoji = "💡", desc = "+20% item value", effect = { valueMult = 0.2 },
-		costs = { 1, 2, 2, 3, 3 }, parent = "museum", start = { -2, -1 }, dir = { 0, 1 } },
+		costs = { 1, 1, 2, 2, 2 }, parent = "museum", start = { -2, -1 }, dir = { 0, 1 } },
 	{ id = "wish", tag = "+50%", branch = "museum", name = "Friendly Guide", emoji = "💬", desc = "+50% wish rewards", effect = { wishMult = 0.5 },
-		costs = { 2, 3, 3, 4 }, parent = "visit_2", start = { -4, -3 }, dir = { 0, -1 } },
+		costs = { 1, 2, 2, 2 }, parent = "visit_2", start = { -4, -3 }, dir = { 0, -1 } },
 	{ id = "benches", tag = "+10%", branch = "museum", name = "Comfy Benches", emoji = "🪑", desc = "+10% visitors", effect = { visitorMult = 0.1 },
-		costs = { 2, 2, 3 }, parent = "value_3", start = { -3, 1 }, dir = { -1, 0 } },
+		costs = { 1, 2, 2 }, parent = "value_3", start = { -3, 1 }, dir = { -1, 0 } },
 	{ id = "gift", tag = "+10%", branch = "museum", name = "Gift Shop", emoji = "🛍️", desc = "+10% item value", effect = { valueMult = 0.1 },
-		costs = { 2, 3, 3 }, parent = "visit_5", start = { -7, -1 }, dir = { 0, 1 } },
+		costs = { 1, 2, 2 }, parent = "visit_5", start = { -7, -1 }, dir = { 0, 1 } },
 
 	-- CHANCE : la porte se montre après Treasure Sense III
 	{ id = "lucky", tag = "+5%", branch = "luck", gate = true, name = "Lucky Charm", emoji = "🧿", desc = "Opens luck research. Rarer crates and items", effect = { luck = 0.05 },
-		costs = { 3 }, parent = "hint_3", start = { 2, 5 } },
+		costs = { 2 }, parent = "hint_3", start = { 2, 5 } },
 	{ id = "luck", tag = "+15%", branch = "luck", name = "Luck", emoji = "🍀", desc = "Rarer crates and items", effect = { luck = 0.15 },
-		costs = { 2, 3, 3, 4, 5 }, parent = "lucky", start = { 1, 5 }, dir = { -1, 0 } },
+		costs = { 1, 2, 2, 2, 2 }, parent = "lucky", start = { 1, 5 }, dir = { -1, 0 } },
 	{ id = "nose", tag = "+10%", branch = "luck", name = "Treasure Nose", emoji = "👃", desc = "Rarer crates in the ground", effect = { luck = 0.1 },
-		costs = { 3, 4, 5 }, parent = "lucky", start = { 2, 6 }, dir = { 0, 1 } },
+		costs = { 2, 2, 2 }, parent = "lucky", start = { 2, 6 }, dir = { 0, 1 } },
 	{ id = "double", tag = "x2", branch = "luck", name = "Double Find", emoji = "✌️", desc = "+5% chance to get a 2nd item from a crate", effect = { doubleFind = 0.05 },
-		costs = { 3, 4, 4, 5 }, parent = "luck_3", start = { -1, 6 }, dir = { 0, 1 } },
+		costs = { 2, 2, 2, 2 }, parent = "luck_3", start = { -1, 6 }, dir = { 0, 1 } },
 	{ id = "pity", tag = "-4", branch = "luck", name = "Better Pity", emoji = "🎯", desc = "Epic guaranteed 4 crates sooner", effect = { pityReduce = 4 },
-		costs = { 3, 4, 4, 5 }, parent = "luck_5", start = { -4, 5 }, dir = { -1, 0 } },
+		costs = { 2, 2, 2, 2 }, parent = "luck_5", start = { -4, 5 }, dir = { -1, 0 } },
 
 	-- BOX : la porte se montre après Stronger Shovel V
 	{ id = "boxes", tag = "+5%", branch = "box", gate = true, name = "Crate Workshop", emoji = "🧰", desc = "Opens crate research. Crates open 5% faster", effect = { openSpeed = 0.05 },
-		costs = { 3 }, parent = "shovel_5", start = { 7, 0 } },
+		costs = { 2 }, parent = "shovel_5", start = { 7, 0 } },
 	{ id = "quick", tag = "+15%", branch = "box", name = "Quick Unboxing", emoji = "⏩", desc = "Crates open 15% faster", effect = { openSpeed = 0.15 },
-		costs = { 2, 3, 3, 4 }, parent = "boxes", start = { 8, 0 }, dir = { 1, 0 } },
+		costs = { 1, 2, 2, 2 }, parent = "boxes", start = { 8, 0 }, dir = { 1, 0 } },
 	{ id = "slots", tag = "+2", branch = "box", name = "Bigger Drop Zone", emoji = "🧱", desc = "+2 crate spots behind your museum (15 max)", effect = { depositSlots = 2 },
-		costs = { 2, 3, 4 }, parent = "boxes", start = { 7, -1 }, dir = { 0, -1 } },
+		costs = { 1, 2, 2 }, parent = "boxes", start = { 7, -1 }, dir = { 0, -1 } },
 }
 
 -- Points de l'arbre, générés à partir des suites (index Config.NodesById en bas du fichier)
@@ -1057,12 +1121,16 @@ end
 -- d'un cube blanc quand on tient un trésor). Chaque étage a autant de places qu'il y a d'objets dans ses
 -- mondes : rez-de-chaussée = mondes 1 et 2, étage 1 = mondes 3 et 4, étage 2 = monde 5 (paires de mondes,
 -- choix de l'auteur) ; un étage au-delà n'a pas de place. Un trésor va dans n'importe quelle place libre.
--- 2026-12-02 (9 mondes, 4 prestiges) : un étage par prestige, mondes ouverts par paires, le 9 seul au dernier étage.
-Config.FloorWorlds = { { 1, 2 }, { 3, 4 }, { 5, 6 }, { 7, 8 }, { 9 } }
+-- 2026-12-02 (9 mondes, 4 prestiges) : un étage par prestige.
+-- 2026-12-02, décision de l'auteur : le rez-de-chaussée garde les mondes 1 à 3 (le monde 3, ouvert au prestige 1, y
+-- trouve de la place) ; on monte à l'étage pour le monde 4 : le joueur prend l'habitude d'aller en haut (parcours
+-- « Go to Floor 1 » après le prestige 1) avant d'y poser ses objets. La suite est décalée d'un monde.
+Config.FloorWorlds = { { 1, 2, 3 }, { 4, 5 }, { 6, 7 }, { 8, 9 } }
 -- Répartition (retour de l'auteur 2026-12-02 : pas aux extrémités) : deux lignes de l'avant au fond, au 1/4 et
 -- aux 3/4 de la largeur du sol (x = -x et +x), rangées centrées sur le milieu de la salle, écart `step` entre
 -- deux rangées (au plus `maxStep`, resserré pour tenir entre -zMax et zMax).
-Config.TreasureSlotGrid = { x = 16, zMax = 20, maxStep = 16 }
+-- Plus de `wide` objets sur un étage (rez-de-chaussée : mondes 1 à 3) : trois lignes (x = -x3, 0, +x3) au lieu de deux.
+Config.TreasureSlotGrid = { x = 16, zMax = 20, maxStep = 16, wide = 10, x3 = 24 }
 
 -- Nombre de places de l'étage f (0 = rez-de-chaussée)
 function Config.FloorCapacity(f)
@@ -1096,7 +1164,8 @@ function Config.TreasureSlots(f)
 			-- Deux lignes (x = -G.x et +G.x), rangées centrées ; l'écart reste sur la grille (multiple de 2 pas
 			-- quand le nombre de rangées est pair, pour que les rangées tombent sur des cases)
 			local g = Config.Place.grid
-			local rows = math.ceil(n / 2)
+			local cols = n > (G.wide or math.huge) and 3 or 2
+			local rows = math.ceil(n / cols)
 			local unit = rows % 2 == 0 and 2 * g or g
 			local step = rows > 1 and math.min(G.maxStep, 2 * G.zMax / (rows - 1)) or 0
 			step = math.max(unit, math.floor(step / unit) * unit)
@@ -1104,13 +1173,13 @@ function Config.TreasureSlots(f)
 			for i = 1, rows do
 				zs[i] = snap((i - (rows + 1) / 2) * step)
 			end
-			local best = { xs = { -snap(G.x), snap(G.x) }, zs = zs }
+			local best = { xs = cols == 3 and { -snap(G.x3), 0, snap(G.x3) } or { -snap(G.x), snap(G.x) }, zs = zs }
 			-- Cellules ; une case réservée (ascenseur, Prestige…) se décale d'un cran vers le centre
 			local all, used = {}, {}
 			for _, z in best.zs do
 				for _, x in best.xs do
 					local tries = {
-						{ x, z }, { x - math.sign(x) * 4, z }, { x - math.sign(x) * 8, z },
+						{ x, z }, { x - math.sign(x) * 4, z }, { x - math.sign(x) * 8, z }, { x + 4, z }, { x - 4, z },
 						{ x, z - math.sign(z) * 4 }, { x, z - math.sign(z) * 8 },
 					}
 					for _, t in tries do
@@ -1207,15 +1276,27 @@ function Config.WorkerCost(owned)
 	return Config.Workers.costs[(owned or 0) + 1]
 end
 
--- Prix du prochain niveau d'une amélioration du stand Upgrades ; `ref` = meilleur revenu/s de la partie
--- (data.peakIncome côté serveur, state.priceRef côté client)
-function Config.UpgradeCost(id, level, ref)
+-- PRIX FIXES PAR PARTIE (décision de l'auteur 2026-12-02 : Buy an Upgrade, gaming et foreuses ont chacun leur
+-- propre courbe, jamais liée au revenu ni à l'argent du joueur). Le revenu fait un bond énorme à chaque prestige
+-- (× 600 sur la valeur des objets, nouveaux mondes) : chaque courbe a ses prix pour la partie d'avant le prestige 1
+-- et pour la partie du prestige 1 (Config.PriceRun = 1 ou 2), puis × RunScale (× 1 000 par prestige au-delà du 1er,
+-- estimé : la simulation ne va pas encore jusqu'au prestige 2).
+Config.RunScaleStep = 1000
+function Config.PriceRun(prestige)
+	return math.clamp((tonumber(prestige) or 0) + 1, 1, 2)
+end
+function Config.RunScale(prestige)
+	return Config.RunScaleStep ^ math.max(0, (tonumber(prestige) or 0) - 1)
+end
+
+-- Prix du prochain niveau d'une amélioration du stand Upgrades (prix fixe : Config.Upgrades[id].base × growth ^ niveau,
+-- × RunScale ; les améliorations n'existent qu'à partir du prestige 1)
+function Config.UpgradeCost(id, level, prestige)
 	local u = Config.Upgrades[id]
 	if not u then
 		return math.huge
 	end
-	ref = math.max(Config.UpgradeMinRef, tonumber(ref) or 0)
-	return Config.LevelCost(level or 0, u.steps, ref)
+	return Config.RoundPrice(u.base * u.growth ^ math.max(0, tonumber(level) or 0) * Config.RunScale(prestige), true)
 end
 
 -- Prix du prestige n° (prestiges + 1) : le joueur doit avoir cette somme et la paie (décision de l'auteur 2026-12-01)

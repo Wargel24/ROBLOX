@@ -107,7 +107,19 @@ function Box.CheckCollection(player, data, regionId)
 	S.Stats.Event(player, "CollectionComplete", regionId, { "World " .. regionId })
 	data.research += Config.Research.perCollection
 	local region = Config.Regions[regionId]
-	S.Progression.Notify(player, ("🏆 %s collection complete! +%d research and +10%% money forever"):format(region.theme, Config.Research.perCollection), "big")
+	S.Progression.Notify(player, ("🏆 %s collection complete! +%d research and +%d%% money from this world"):format(region.theme, Config.Research.perCollection, math.floor(Config.IndexBonus.found * 100 + 0.5)), "big")
+end
+
+-- 2e palier de l'Index : tous les trésors du monde au niveau max → +Config.IndexBonus.maxed pour toujours
+function Box.CheckMaxed(player, data, regionId)
+	local key = tostring(regionId)
+	data.worldMaxed = data.worldMaxed or {}
+	if data.worldMaxed[key] or not Config.WorldAllMaxed(data.artifacts, regionId) then
+		return
+	end
+	data.worldMaxed[key] = true
+	S.Stats.Event(player, "WorldMaxed", regionId, { "World " .. regionId })
+	S.Progression.Notify(player, ("⭐ World %d maxed! +%d%% money from this world"):format(regionId, math.floor(Config.IndexBonus.maxed * 100 + 0.5)), "big")
 end
 
 -- Donne un artefact : nouveau, doublon (compte vers le niveau suivant) ou vendu s'il est déjà au max
@@ -119,8 +131,9 @@ function Box.Grant(player, data, id)
 		data.artifacts[id] = { level = 1, copies = 0, sold = 0 }
 		res.isNew = true
 		res.level = 1
-		data.research += Config.Research.perNewItem
-		res.research = Config.Research.perNewItem
+		local pts = def.rarity == "Epic" and Config.Research.perNewEpic or Config.Research.perNewItem
+		data.research += pts
+		res.research = pts
 		table.insert(data.inventory, id)
 		S.Progression.HotbarAdd(data, "i:" .. id)
 		if def.rarity == "Legendary" and not data.firstLegendary then
@@ -150,6 +163,7 @@ function Box.Grant(player, data, id)
 				res.research = Config.Research.perLevelUp
 				if owned.level >= Config.MaxLevel then
 					res.maxed = true
+					Box.CheckMaxed(player, data, def.region)
 				end
 			end
 		end
@@ -290,6 +304,13 @@ function Box.OpenDeposit(player, uid)
 		return nil, ("Ready in %ds"):format(d.at - os.time())
 	end
 	data.deposits[uid] = nil
+	return Box.OpenCrate(player, data, d.k, d.r)
+end
+
+-- Tire et donne l'objet d'une caisse (type `kind`, monde `region`) : caisse posée prête ou caisse achetée au Crate
+-- Shop, ouverte tout de suite au comptoir (2026-12-02). Même tirage, pity, chance, coups de pouce et Double Find.
+function Box.OpenCrate(player, data, kind, region)
+	local d = { k = kind, r = region }
 	local id, pityUsed
 	local G = Config.StartGifts
 	if data.tutorial == 2 then

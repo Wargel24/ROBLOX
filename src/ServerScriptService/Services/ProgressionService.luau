@@ -209,7 +209,6 @@ function Progression.IncomeMultiplier(data)
 	return (1 + e.valueMult)
 		* Config.Upgrades.ticket.value ^ Progression.UpgradeLevel(data, "ticket")
 		* Config.Prestige.incomeMult ^ data.prestige
-		* (1 + Progression.CollectionCount(data) * Config.CollectionBonus)
 		* e.passIncome * (1 + e.friendBonus)
 end
 
@@ -222,6 +221,7 @@ function Progression.ArtifactValue(data, id)
 	local owned = data.artifacts[id]
 	local level = owned and owned.level or 1
 	return def.value * Config.Museum.levelMult ^ (level - 1) * Config.Museum.visitorPay * Progression.IncomeMultiplier(data)
+		* Config.WorldBonus(data.collections, data.worldMaxed, def.region) -- bonus de l'Index de son monde
 end
 
 -- Ce que les trésors posés rapportent par seconde sans aucune amélioration (niveaux compris, rythme de
@@ -308,7 +308,9 @@ function Progression.CratePrice(data, key)
 	ev = total > 0 and ev / total or 0
 	local CS = Config.CrateShop
 	local bought = data.crateBuys and tonumber(data.crateBuys[key]) or 0
-	return Config.RoundPrice(ev * reg.valueMult * Progression.IncomeMultiplier(data) * (CS.priceFactor[kind] or 60) * CS.growth ^ bought)
+	-- (arrondi fin, 2 chiffres : avec l'arrondi des autres prix, +15 % ne se voyait pas sur les premiers achats,
+	-- retour de l'auteur 2026-12-02 « je n'ai pas vu le prix monter »)
+	return Config.RoundPrice(ev * reg.valueMult * Progression.IncomeMultiplier(data) * (CS.priceFactor[kind] or 60) * CS.growth ^ bought, true)
 end
 
 function Progression.IncomePerSecond(data)
@@ -461,6 +463,7 @@ function Progression.BuildState(player, data)
 		depositMax = Config.Deposit.max + e.depositSlots,
 		boxes = boxes,
 		collections = data.collections,
+		worldMaxed = data.worldMaxed,
 		pity = data.pity,
 		pityMax = Config.Pity - e.pityReduce,
 		effects = e,
@@ -492,7 +495,6 @@ function Progression.BuildState(player, data)
 		nextWorkerCost = Config.WorkerCost(data.workers) or 0,
 		offline = data.offlineGain or 0, -- argent gagné hors ligne, en attente dans la fenêtre « Welcome back! »
 		upgrades = data.upgrades,
-		priceRef = data.peakIncome or 0, -- revenu/s de référence des prix du stand Upgrades (Config.UpgradeCost)
 		drills = data.drills, -- ["1".."4"] = { level, at, crates } (le tracé mène à la 1re foreuse quand on peut la payer)
 		sellPrices = sellPrices,
 		crateShop = crateShop,
@@ -664,8 +666,9 @@ local function doPrestige(player, data)
 	S.Drill.Ensure(data)
 	-- (aimant gardé : un niveau de plus s'achète à chaque prestige, Config.Collect.magnet[n].minPrestige)
 	-- Zone gaming : points d'entraînement (donc sa chance) et installation remis au niveau 1 (retour de l'auteur
-	-- 2026-12-02 : ils restaient après le prestige) ; le décor se refait tout seul (PracticeService, step)
-	data.practice = { points = 0, tier = 1, setup = 1, sv = 2 }
+	-- 2026-12-02 : ils restaient après le prestige) ; l'installation est verrouillée et se rachète (2026-12-02, comme
+	-- une foreuse) ; le décor se refait tout seul (PracticeService, step)
+	data.practice = { points = 0, tier = 1, setup = 1, sv = 2, locked = true }
 	data.crateBuys = {}
 	data.money = 0
 	data.artifacts = {}
@@ -800,7 +803,7 @@ function Progression.Start()
 			return false, "Max level!"
 		end
 		Progression.NotePeak(data)
-		local cost = Config.UpgradeCost(id, level, data.peakIncome)
+		local cost = Config.UpgradeCost(id, level, data.prestige)
 		if data.money < cost then
 			return false, "Not enough money"
 		end
@@ -859,7 +862,8 @@ function Progression.Start()
 		return Progression.ClaimDaily(player, data)
 	end
 
-	-- Stand Crate Shop : key = "type:monde" d'une caisse déjà obtenue ; elle va dans le sac (barre)
+	-- Stand Crate Shop : key = "type:monde" d'une caisse déjà obtenue ; elle s'ouvre tout de suite au comptoir (décision de
+	-- l'auteur 2026-12-02 : plus de passage par le sac ni de minuteur) → renvoie le résultat du tirage (roulette côté client)
 	local lastCrate = {}
 	Remotes.BuyCrate.OnServerInvoke = function(player, key)
 		local now = os.clock()
@@ -878,9 +882,6 @@ function Progression.Start()
 		if not price then
 			return false, "Find this crate by digging first!"
 		end
-		if #data.boxes >= Config.CrateShop.maxBag then
-			return false, "Your bag is full: drop crates behind your museum first!"
-		end
 		if data.money < price then
 			return false, "Not enough money"
 		end
@@ -888,10 +889,9 @@ function Progression.Start()
 		Progression.Spend(data, price, "crate")
 		data.crateBuys = data.crateBuys or {}
 		data.crateBuys[key] = (tonumber(data.crateBuys[key]) or 0) + 1 -- la prochaine coûte × growth
-		table.insert(data.boxes, { k = kind, r = region })
-		Progression.HotbarAdd(data, "b:" .. Config.BoxKey(kind, region))
+		local res = S.Box.OpenCrate(player, data, kind, region)
 		Progression.MarkDirty(player)
-		return true, price
+		return true, res
 	end
 	game:GetService("Players").PlayerRemoving:Connect(function(player)
 		lastCrate[player] = nil

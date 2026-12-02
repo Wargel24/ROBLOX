@@ -1657,3 +1657,76 @@ Plus aucun point de l'arbre ne se payait en permis depuis le retrait de Workers 
 Tests : `selftest` PASS (15 groupes) ; partie existante chargée en v6 sans champ `permits` ; 1er Legendary donné
 (`item r5_robot`) : recherche 9 → 13 (1 nouvel objet + 3) ; aucun élément « permit » ni 📜 dans le PlayerGui ;
 aucune erreur de script. Non vérifié : l'écran DAYPASS du jour 6, la fin d'une collection en jeu.
+
+## 2026-12-02 — Retours de la grosse session de jeu de l'auteur (15 corrections)
+
+Scripts de départ : `docs/retours/2026-12-02-session-de-jeu/` (un par problème, décisions prises avec l'auteur).
+
+| # | Avant | Maintenant |
+|---|---|---|
+| 01 Roulette | ≈ 2 s, 34 cartes, Quart | ≈ 4 s, 72 cartes, Quint (départ presque flou, long ralentissement), tic du son limité à 1 / 45 ms |
+| 06 Piles des foreuses | sursaut côté client ; position de départ gardée dans une table à clés faibles, perdue → la caisse repartait de sa hauteur en plein saut et montait | plus de sursaut ; caisses ancrées, alignées sur une plaque en fer (`DiamondPlate` + rebord) |
+| 07 Bulles d'envie | 3,3 studs | × 1,4 quand le joueur est assis sur SON canapé (côté client, transition 0,2 s) |
+| 03 Textes qui frétillent | `UIKit.glyphs` : marge ↔ TextBounds en boucle (DIG, DRILLS : 180 changements en 3 s, immobile) | marge recalculée seulement si la taille du label change (4 réajustements puis figée) ; même icône + texte qui change = marge gardée |
+| 05 Niveaux des trésors | 3 / 4 / 5 doubles, max 4, × 1,34 par niveau | 1 double → Lv 2 (« 2/2 »), 3 de plus → Lv 3 = max ; × 1,55 par niveau (Lv 3 = ancien Lv 4 : × 2,4) ; sauvegardes : Lv 4 → 3, doubles en trop → niveaux + recherche |
+| 11 Buy an Upgrade | « +0.25% money per visitor · now +2.5% » | « +2.50% ▶ +2.75% » + « +$X/s » (revenu gagné par ce clic, vert, saute après l'achat) |
+| 08 Recherche | nœuds jusqu'à 5 🧪, total 191 | 2 🧪 au plus, total 115 ; 1er Epic = 2 points ; sauvegardes v7 : différence remboursée ; `tools/arbre_recherche.html` à jour (DATA_VERSION 7, **artifact pas encore republié**) |
+| 04 Fin de fouille | défilé caisse par caisse, `C.busy` (TP bloqués) | une carte par type, compteur x1 → xN, ≈ 1,5 s ; ne bloque rien (TP utilisables, l'animation finit par-dessus) |
+| 16 Crate Shop | +15 % par achat, mais arrondi à un demi-chiffre ($1 200 → 1 380 affiché $1K) ; caisse dans le sac | arrondi à 2 chiffres ($270 → $310) ; caisse ouverte tout de suite au comptoir (`Box.OpenCrate`, roulette, le menu revient) |
+| 02 Index | +10 % de TOUT le revenu par collection | par monde, sur ses trésors seulement : +10 % (tous trouvés) puis +25 % (tous au max), gardés au prestige ; onglet 🏆 / ⭐ dans l'Index |
+| 12 Treasure Sense | I = un bloc, II = toute la caisse, III = + rareté | toujours UN bloc par caisse, une fois, même couleur ; II = aussi en creusant à côté (choix provisoire, à valider) ; III = dès 2 couches |
+| 13 Étages | RDC mondes 1-2, étages 3-4, 5-6, 7-8, 9 ; murs invisibles aux bords | RDC mondes 1-3 (13 places, 3 lignes), puis 4-5, 6-7, 8-9 ; plus de murs invisibles (aucune vraie vitre trouvée : c'était sûrement eux) |
+| 09 Gaming | prix sur `peakEver` (ne redescend jamais) ; chaque niveau × la chance | prix sur `peakIncome` (comme Upgrades) ; l'installation ne donne que des points/s ; au prestige verrouillée (siège désactivé) et à racheter (« Unlock ») |
+| 10 Foreuses | 1 offerte par prestige ; règle commune × 10 / 100 / 1 000 | chacune s'achète (n° i dès le prestige i - 1), même après prestige ; prix fixes `Config.Drills.prices` (D1 $1,2K → $3,8M, D2 $20K → $500B, D3/D4 estimés) |
+| 14 Ouvriers | invisibles | un 👷 par ouvrier, arrive par le bas, marche jusqu'à l'éclat cassé par le serveur et pioche |
+
+Simulation v5 réparée (elle plantait : ancien format des foreuses) puis mise aux nouvelles règles (niveaux, Epic,
+bonus d'Index, gaming verrouillé, foreuses à prix fixes). Joueur moyen : prestige 1 à 16 min (inchangé), foreuse 1 LV3
+8 min après son achat, foreuse 2 LV3 3 min après la sienne ; 1 Qa gagné à 3 h 33.
+
+Tests (Play, FreshSave, retiré à la fin) : roulette 4,4 s ; piles immobiles 6 s ; bulles 3,3 → 4,6 ; 0 changement des
+glyphes en 3 s ; niveaux 1 → 2 → 3 → vendu et migration simulée ; Epic +2, coût max 2 ; flyCrates (attribut
+`TestFlyCrates`) 2 cartes x3 / x1 ; Crate Shop $270 → $310 + roulette au comptoir ; bonus monde 1 ×1,10 puis ×1,35 +
+capture de l'Index ; `digTest` PASS ; 13 trésors au RDC ; gaming verrouillé après prestige, déblocage $138 ; foreuses
+(achat, LV2, LV3 refusé, D2 🔒 PRESTIGE 1, après prestige 0 foreuse, D2 $20K) ; ouvriers ×2 en fouille (capture) ;
+`selftest` / `saveTest` PASS ; `check_texts` 0. Non vérifié : téléphone réel, ouverture d'une vraie sauvegarde ancienne
+(migrations v7 testées sur données simulées), foreuses 3 et 4 en partie réelle, le Legendary du monde 3 (attend l'export
+de l'auteur).
+
+## 2026-12-02 (soir) — 2e retour de l'auteur : prix fixes, foreuses, Index, My Collection
+
+Vérifié d'abord : Studio avait bien toutes les modifications (16 fichiers à l'octet près). Partie de l'auteur (prestige 1,
+$489B, 2B/s) : le gaming coûtait 69 s de revenu par niveau ($138B → $288B), les foreuses à prix fixes étaient presque
+gratuites (foreuse 1 LV10, foreuse 2 LV8).
+
+| Retour | Avant | Maintenant |
+|---|---|---|
+| « Buy an Upgrade a sa propre courbe », gaming et foreuses aussi | prix = secondes × revenu de la partie (Upgrades, gaming) ; foreuses à prix fixes calés sur la 1re partie | prix FIXES par partie (`Config.PriceRun`, `RunScale` × 1 000 au-delà du prestige 1) : Upgrades $2.4B × 1,036^niveau (prestige 1+) ; gaming $70 × 2^niveau (1re partie), déblocage $1B puis × 1,535 (prestige 1) ; foreuse 1 $1.2K → $18M ×3 (1re partie), puis la plus récente de la partie $1B (anciennes ÷ 4), LV2 = 5 × déblocage, × 1,94 par niveau |
+| Foreuse 2 donnait le monde 4 pas débloqué | mondes de la foreuse même verrouillés | seulement ses mondes débloqués (sinon le meilleur monde débloqué) |
+| Bulles pas assez grosses assis | × 1,4 | × 2 |
+| Index | « 🏆 +10% » | « 🏆 Complete! » + pastille dorée « +10% » / « +35% » qui bat, à droite de l'onglet |
+| My Collection | triée par revenu | rangée par étage : en-tête « 🛗 FLOOR n · nombre · $/s », puis par revenu |
+
+Simulation v5 (8 joueurs moyens, 12 h) : prestige 1 à 16 min ; après le prestige 1, foreuse 2 achetée vers 19-25 min,
+LV3 9 min plus tard, LV10 vers 1 h ; gaming Lv10 vers 46 min ; Upgrades Lv200 vers 2 h ; 1 Qa vers 3 h.
+Tests (Play, FreshSave) : tableau des prix lus dans Config ; foreuse 2 au prestige 1 avec mondes 1-3 → caisses du monde 3
+seulement ; My Collection FLOOR 1 (3) / FLOOR 2 (1) ; pastille de l'Index (capture) ; `selftest` PASS. Non vérifié : prix
+des prestiges 2 et plus (estimés), un vrai téléphone.
+
+## 2026-12-02 (nuit) — 3e retour : visiteurs, Rotate, prix du début du prestige 1
+
+Sauvegarde Studio de l'auteur ramenée au début du prestige 1 à sa demande (prestige rejoué : collections, caisses connues,
+tutoriel gardés ; copie de l'ancienne partie dans le dossier temporaire de la session).
+
+| Retour | Avant | Maintenant |
+|---|---|---|
+| Visiteurs par vagues | un visiteur montré à chaque paiement tant que le musée n'est pas plein → la file se vidait d'un coup quand un groupe repartait, puis se remplissait d'un coup | un visiteur montré par seconde (`Config.Museum.showEvery`), les autres paient sans être affichés : ≈ 1 entrée/s mesurée sur 40 s |
+| File d'attente | longueur selon les visiteurs/min (16 au début), refill 0,15 s | elle montre le % de visiteurs en plus : 8 sans bonus, +1 par +10 % (+100 % = 18), arrivées toutes les 0,5 s (se remplit peu à peu) |
+| Bouton Rotate | 🔄 = icône du prestige | 🔃 |
+| Prix au début du prestige 1 (revenu ≈ $4K/s) | gaming $1B, Upgrades $2.4B | gaming : même courbe que la 1re partie (× 2), départ $60K ($120K, $240K…) ; Upgrades $20K × 1,12 par niveau (réglage provisoire : l'auteur veut repenser ce stand) |
+
+Simulation v5 : elle n'économisait jamais pour le monde suivant (achetait toute petite amélioration) ; elle met maintenant
+de côté si le monde suivant coûte moins de 2 h de revenu. Constat : depuis que la foreuse 2 ne sort plus de caisses du
+monde 4 avant son déblocage, le revenu plafonne vers $250M/s pendant ~1 h avant le monde 4 ($1T) ; prestige 1 à 14 min,
+monde 4 à 1 h 45, 1 Qa à 3 h 49. **À décider avec l'auteur : baisser le prix du monde 4.**
+Tests (Play, FreshSave) : file 8 personnes stable, entrées ≈ 1/s ; prix gaming / Upgrades du prestige 1 lus dans Config.

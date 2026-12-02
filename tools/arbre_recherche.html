@@ -228,7 +228,7 @@ form.ed .chkrow input { width: auto; }
 // v4 : Rich Deposit retiré ; Lucky Strike 3,4,5 ; Treasure Sense = lueur quand il ne reste qu'une couche
 //      au-dessus d'une caisse (I : le bloc touché, II : toute la caisse, III : couleur de sa rareté).
 // v5 : Keeper retiré. Cet arbre est maintenant celui de Config.luau.
-const DATA_VERSION = 6; // v6 : point Workers retiré (ouvriers débloqués par le monde 3)
+const DATA_VERSION = 7; // v7 (2026-12-02) : aucun point au-dessus de 2 🧪 (décision de l'auteur)
 const BRANCHES = {
   dig:    { name: "Digging", color: "#ff9614" },
   museum: { name: "Museum",  color: "#00c8b9" },
@@ -240,28 +240,28 @@ const BRANCH_ORDER = ["dig", "museum", "luck", "box", "permit"];
 const ROOT = { id: "root", name: "Dig Camp", emoji: "🏕️", pos: [0, 0], desc: "Your research starts here!" };
 const ORIGINAL = [
   // FOUILLE
-  { section: "dig", id: "shovel", tag: "+", branch: "dig", name: "Stronger Shovel", emoji: "⛏️", desc: "+0.25 shovel damage", effect: { damage: 0.25 }, costs: [2, 2, 2, 2, 3], start: [1, 0], dir: [1, 0] },
-  { section: "dig", id: "time", tag: "+2s", branch: "dig", name: "Longer Digs", emoji: "⏱️", desc: "+2 seconds per dig", effect: { time: 2 }, costs: [1, 1, 2, 3, 3], start: [0, -1], dir: [0, -1] },
-  { section: "dig", id: "hint", branch: "dig", name: "Treasure Sense", emoji: "👁️", desc: "Crates glow when you're close", effect: { hints: 1 }, costs: [2, 3, 4], parent: "shovel_2", start: [2, 1], dir: [0, 1] },
-  { section: "dig", id: "power", tag: "++", branch: "dig", name: "Power Dig", emoji: "💪", desc: "+0.25 shovel damage", effect: { damage: 0.25 }, costs: [1, 2, 3, 4], parent: "time_2", start: [1, -2], dir: [1, 0] },
-  { section: "dig", id: "crit", tag: "%", branch: "dig", name: "Lucky Strike", emoji: "⚡", desc: "+8% chance of a mega hit that digs to the bottom", effect: { crit: 0.08 }, costs: [3, 4, 5], parent: "shovel_4", start: [4, 1], dir: [0, 1] },
+  { section: "dig", id: "shovel", tag: "+", branch: "dig", name: "Stronger Shovel", emoji: "⛏️", desc: "+0.25 shovel damage", effect: { damage: 0.25 }, costs: [2, 2, 2, 2, 2], start: [1, 0], dir: [1, 0] },
+  { section: "dig", id: "time", tag: "+2s", branch: "dig", name: "Longer Digs", emoji: "⏱️", desc: "+2 seconds per dig", effect: { time: 2 }, costs: [1, 1, 1, 2, 2], start: [0, -1], dir: [0, -1] },
+  { section: "dig", id: "hint", branch: "dig", name: "Treasure Sense", emoji: "👁️", desc: "Crates glow when you're close", effect: { hints: 1 }, costs: [1, 2, 2], parent: "shovel_2", start: [2, 1], dir: [0, 1] },
+  { section: "dig", id: "power", tag: "++", branch: "dig", name: "Power Dig", emoji: "💪", desc: "+0.25 shovel damage", effect: { damage: 0.25 }, costs: [1, 1, 2, 2], parent: "time_2", start: [1, -2], dir: [1, 0] },
+  { section: "dig", id: "crit", tag: "%", branch: "dig", name: "Lucky Strike", emoji: "⚡", desc: "+8% chance of a mega hit that digs to the bottom", effect: { crit: 0.08 }, costs: [2, 2, 2], parent: "shovel_4", start: [4, 1], dir: [0, 1] },
   // MUSÉE
-  { section: "museum", id: "museum", tag: "+10%", branch: "museum", gate: true, name: "Museum Wing", emoji: "🏛️", desc: "Opens museum research. +10% visitors", effect: { visitorMult: 0.1 }, costs: [2], parent: "time_2", start: [-2, -2] },
-  { section: "museum", id: "visit", tag: "+20%", branch: "museum", name: "Posters", emoji: "📢", desc: "+20% visitors", effect: { visitorMult: 0.2 }, costs: [1, 2, 2, 3, 3], parent: "museum", start: [-3, -2], dir: [-1, 0] },
-  { section: "museum", id: "value", tag: "+20%", branch: "museum", name: "Pro Lighting", emoji: "💡", desc: "+20% item value", effect: { valueMult: 0.2 }, costs: [1, 2, 2, 3, 3], parent: "museum", start: [-2, -1], dir: [0, 1] },
-  { section: "museum", id: "wish", tag: "+50%", branch: "museum", name: "Friendly Guide", emoji: "💬", desc: "+50% wish rewards", effect: { wishMult: 0.5 }, costs: [2, 3, 3, 4], parent: "visit_2", start: [-4, -3], dir: [0, -1] },
-  { section: "museum", id: "benches", tag: "+10%", branch: "museum", name: "Comfy Benches", emoji: "🪑", desc: "+10% visitors", effect: { visitorMult: 0.1 }, costs: [2, 2, 3], parent: "value_3", start: [-3, 1], dir: [-1, 0] },
-  { section: "museum", id: "gift", tag: "+10%", branch: "museum", name: "Gift Shop", emoji: "🛍️", desc: "+10% item value", effect: { valueMult: 0.1 }, costs: [2, 3, 3], parent: "visit_5", start: [-7, -1], dir: [0, 1] },
+  { section: "museum", id: "museum", tag: "+10%", branch: "museum", gate: true, name: "Museum Wing", emoji: "🏛️", desc: "Opens museum research. +10% visitors", effect: { visitorMult: 0.1 }, costs: [1], parent: "time_2", start: [-2, -2] },
+  { section: "museum", id: "visit", tag: "+20%", branch: "museum", name: "Posters", emoji: "📢", desc: "+20% visitors", effect: { visitorMult: 0.2 }, costs: [1, 1, 2, 2, 2], parent: "museum", start: [-3, -2], dir: [-1, 0] },
+  { section: "museum", id: "value", tag: "+20%", branch: "museum", name: "Pro Lighting", emoji: "💡", desc: "+20% item value", effect: { valueMult: 0.2 }, costs: [1, 1, 2, 2, 2], parent: "museum", start: [-2, -1], dir: [0, 1] },
+  { section: "museum", id: "wish", tag: "+50%", branch: "museum", name: "Friendly Guide", emoji: "💬", desc: "+50% wish rewards", effect: { wishMult: 0.5 }, costs: [1, 2, 2, 2], parent: "visit_2", start: [-4, -3], dir: [0, -1] },
+  { section: "museum", id: "benches", tag: "+10%", branch: "museum", name: "Comfy Benches", emoji: "🪑", desc: "+10% visitors", effect: { visitorMult: 0.1 }, costs: [1, 2, 2], parent: "value_3", start: [-3, 1], dir: [-1, 0] },
+  { section: "museum", id: "gift", tag: "+10%", branch: "museum", name: "Gift Shop", emoji: "🛍️", desc: "+10% item value", effect: { valueMult: 0.1 }, costs: [1, 2, 2], parent: "visit_5", start: [-7, -1], dir: [0, 1] },
   // CHANCE
-  { section: "luck", id: "lucky", tag: "+5%", branch: "luck", gate: true, name: "Lucky Charm", emoji: "🧿", desc: "Opens luck research. Rarer crates and items", effect: { luck: 0.05 }, costs: [3], parent: "hint_3", start: [2, 5] },
-  { section: "luck", id: "luck", tag: "+15%", branch: "luck", name: "Luck", emoji: "🍀", desc: "Rarer crates and items", effect: { luck: 0.15 }, costs: [2, 3, 3, 4, 5], parent: "lucky", start: [1, 5], dir: [-1, 0] },
-  { section: "luck", id: "nose", tag: "+10%", branch: "luck", name: "Treasure Nose", emoji: "👃", desc: "Rarer crates in the ground", effect: { luck: 0.1 }, costs: [3, 4, 5], parent: "lucky", start: [2, 6], dir: [0, 1] },
-  { section: "luck", id: "double", tag: "x2", branch: "luck", name: "Double Find", emoji: "✌️", desc: "+5% chance to get a 2nd item from a crate", effect: { doubleFind: 0.05 }, costs: [3, 4, 4, 5], parent: "luck_3", start: [-1, 6], dir: [0, 1] },
-  { section: "luck", id: "pity", tag: "-4", branch: "luck", name: "Better Pity", emoji: "🎯", desc: "Epic guaranteed 4 crates sooner", effect: { pityReduce: 4 }, costs: [3, 4, 4, 5], parent: "luck_5", start: [-4, 5], dir: [-1, 0] },
+  { section: "luck", id: "lucky", tag: "+5%", branch: "luck", gate: true, name: "Lucky Charm", emoji: "🧿", desc: "Opens luck research. Rarer crates and items", effect: { luck: 0.05 }, costs: [2], parent: "hint_3", start: [2, 5] },
+  { section: "luck", id: "luck", tag: "+15%", branch: "luck", name: "Luck", emoji: "🍀", desc: "Rarer crates and items", effect: { luck: 0.15 }, costs: [1, 2, 2, 2, 2], parent: "lucky", start: [1, 5], dir: [-1, 0] },
+  { section: "luck", id: "nose", tag: "+10%", branch: "luck", name: "Treasure Nose", emoji: "👃", desc: "Rarer crates in the ground", effect: { luck: 0.1 }, costs: [2, 2, 2], parent: "lucky", start: [2, 6], dir: [0, 1] },
+  { section: "luck", id: "double", tag: "x2", branch: "luck", name: "Double Find", emoji: "✌️", desc: "+5% chance to get a 2nd item from a crate", effect: { doubleFind: 0.05 }, costs: [2, 2, 2, 2], parent: "luck_3", start: [-1, 6], dir: [0, 1] },
+  { section: "luck", id: "pity", tag: "-4", branch: "luck", name: "Better Pity", emoji: "🎯", desc: "Epic guaranteed 4 crates sooner", effect: { pityReduce: 4 }, costs: [2, 2, 2, 2], parent: "luck_5", start: [-4, 5], dir: [-1, 0] },
   // BOX
-  { section: "box", id: "boxes", tag: "+5%", branch: "box", gate: true, name: "Crate Workshop", emoji: "🧰", desc: "Opens crate research. Crates open 5% faster", effect: { openSpeed: 0.05 }, costs: [3], parent: "shovel_5", start: [7, 0] },
-  { section: "box", id: "quick", tag: "+15%", branch: "box", name: "Quick Unboxing", emoji: "⏩", desc: "Crates open 15% faster", effect: { openSpeed: 0.15 }, costs: [2, 3, 3, 4], parent: "boxes", start: [8, 0], dir: [1, 0] },
-  { section: "box", id: "slots", tag: "+2", branch: "box", name: "Bigger Drop Zone", emoji: "🧱", desc: "+2 crate spots behind your museum (15 max)", effect: { depositSlots: 2 }, costs: [2, 3, 4], parent: "boxes", start: [7, -1], dir: [0, -1] },
+  { section: "box", id: "boxes", tag: "+5%", branch: "box", gate: true, name: "Crate Workshop", emoji: "🧰", desc: "Opens crate research. Crates open 5% faster", effect: { openSpeed: 0.05 }, costs: [2], parent: "shovel_5", start: [7, 0] },
+  { section: "box", id: "quick", tag: "+15%", branch: "box", name: "Quick Unboxing", emoji: "⏩", desc: "Crates open 15% faster", effect: { openSpeed: 0.15 }, costs: [1, 2, 2, 2], parent: "boxes", start: [8, 0], dir: [1, 0] },
+  { section: "box", id: "slots", tag: "+2", branch: "box", name: "Bigger Drop Zone", emoji: "🧱", desc: "+2 crate spots behind your museum (15 max)", effect: { depositSlots: 2 }, costs: [1, 2, 2], parent: "boxes", start: [7, -1], dir: [0, -1] },
 ];
 const SECTION_LABEL = { dig: "FOUILLE", museum: "MUSÉE", luck: "CHANCE", box: "BOX" };
 const EFFECTS = {

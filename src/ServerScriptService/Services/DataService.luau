@@ -32,10 +32,11 @@ Data.Timing = {
 
 local function defaultData()
 	return {
-		version = 6,
+		version = 7,
 		money = 0,
 		research = 0,
 		prestige = 0,
+		worldMaxed = {}, -- ["n"] = true : tous les trésors du monde n au niveau max (bonus de l'Index, gardé au prestige)
 		artifacts = {}, -- [id] = { level, copies (doubles vers le niveau suivant), sold, out (vendu au stand Sell : ni posé ni en inventaire) }
 		inventory = {}, -- ids des objets possédés pas encore posés
 		placed = {}, -- ["<uid>"] = { id, f (étage), x, z, r (quart de tour 0..3), bank (argent empilé à ramasser) } : objets posés au sol
@@ -149,6 +150,14 @@ local function migrateTreeV4(data)
 	data.version = 4
 end
 
+-- Prix de l'arbre jusqu'au 2026-12-02 (v6), pour rembourser la baisse (v7)
+local OLD_COSTS_V6 = {
+	shovel = { 2, 2, 2, 2, 3 }, time = { 1, 1, 2, 3, 3 }, hint = { 2, 3, 4 }, power = { 1, 2, 3, 4 }, crit = { 3, 4, 5 },
+	museum = { 2 }, visit = { 1, 2, 2, 3, 3 }, value = { 1, 2, 2, 3, 3 }, wish = { 2, 3, 3, 4 }, benches = { 2, 2, 3 },
+	gift = { 2, 3, 3 }, lucky = { 3 }, luck = { 2, 3, 3, 4, 5 }, nose = { 3, 4, 5 }, double = { 3, 4, 4, 5 },
+	pity = { 3, 4, 4, 5 }, boxes = { 3 }, quick = { 2, 3, 3, 4 }, slots = { 2, 3, 4 },
+}
+
 -- v1 -> v2 : objets exposés remis dans l'inventaire, anciens nœuds renommés
 local function migrateV1(data)
 	for _, id in data.displayed or {} do
@@ -197,6 +206,22 @@ local function migrate(data)
 		data.research = (tonumber(data.research) or 0) + (tonumber(data.permits) or 0) * Config.Research.perOldPermit
 		data.permits = nil
 		data.version = 6
+	end
+	-- v6 -> v7 (2026-12-02, décision de l'auteur : « la recherche devient trop dure ») : plus aucun point de l'arbre
+	-- au-dessus de 2 🧪 ; chaque point déjà acheté rend la différence entre son ancien prix et le nouveau
+	if data.version == 6 then
+		local refund = 0
+		for series, costs in OLD_COSTS_V6 do
+			for i, old in costs do
+				local id = #costs == 1 and series or (series .. "_" .. i)
+				local node = Config.NodesById[id]
+				if type(data.nodes) == "table" and data.nodes[id] and node then
+					refund += math.max(0, old - node.cost)
+				end
+			end
+		end
+		data.research = (tonumber(data.research) or 0) + refund
+		data.version = 7
 	end
 	return data
 end
@@ -460,11 +485,29 @@ function Data.Load(player)
 				data.seen[id] = true
 			end
 		end
-		-- Niveaux par doubles (2026-12-01) : max 4 au lieu de 5 ; les anciens niveaux 5 deviennent 4
+		-- Niveaux par doubles : niveau ramené au max du moment (2026-12-02 : max 3, les niveaux 4 deviennent 3 ; leur
+		-- valeur ne baisse pas, levelMult a été relevé pour que le niveau 3 vaille l'ancien niveau 4). Les doubles déjà
+		-- réunis suivent la règle du moment (Config.LevelCopies : 1 puis 3) : ils font monter le niveau tout de suite,
+		-- avec les points de recherche du niveau gagné (rien n'est perdu, rien n'est donné deux fois : doubles consommés).
 		for _, owned in data.artifacts do
 			if type(owned) == "table" then
 				owned.level = math.clamp(math.floor(tonumber(owned.level) or 1), 1, Config.MaxLevel)
-				owned.copies = owned.level < Config.MaxLevel and (tonumber(owned.copies) or 0) or nil
+				owned.copies = owned.level < Config.MaxLevel and math.max(0, math.floor(tonumber(owned.copies) or 0)) or nil
+				while owned.copies and owned.copies >= Config.LevelCopies[owned.level] do
+					owned.copies -= Config.LevelCopies[owned.level]
+					owned.level += 1
+					data.research = (tonumber(data.research) or 0) + Config.Research.perLevelUp
+					if owned.level >= Config.MaxLevel then
+						owned.copies = nil
+					end
+				end
+			end
+		end
+		-- 2e palier de l'Index (2026-12-02) : mondes déjà tous au max dans une ancienne partie
+		data.worldMaxed = type(data.worldMaxed) == "table" and data.worldMaxed or {}
+		for r in Config.Regions do
+			if Config.WorldAllMaxed(data.artifacts, r) then
+				data.worldMaxed[tostring(r)] = true
 			end
 		end
 	else

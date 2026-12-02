@@ -476,7 +476,7 @@ local function notices(st)
 	for i = 1, Config.Drills.count do
 		local d = st.drills and st.drills[tostring(i)]
 		local level = d and d.level or 0
-		local cost = Config.DrillCost(i, level, st.priceRef)
+		local cost = Config.DrillCost(i, level, nil, st.prestige)
 		if cost and st.money >= cost and (not bestCost or cost < bestCost) then
 			bestI, bestCost, bestLevel = i, cost, level
 		end
@@ -497,7 +497,7 @@ local function notices(st)
 	local cheapest, cheapestCost
 	for _, id in Config.UpgradeOrder do
 		local level = st.upgrades and st.upgrades[id] or 0
-		local cost = Config.UpgradeCost(id, level, st.priceRef)
+		local cost = Config.UpgradeCost(id, level, st.prestige)
 		local open = (st.prestige or 0) >= (Config.Upgrades[id].minPrestige or 0)
 		if open and level < Config.UpgradeMaxLevel and st.money >= cost and (not cheapestCost or cost < cheapestCost) then
 			cheapest, cheapestCost = id, cost

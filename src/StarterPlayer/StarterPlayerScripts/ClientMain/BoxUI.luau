@@ -38,7 +38,8 @@ function BoxUI.flash(C, parent, color)
 	game:GetService("Debris"):AddItem(f, 0.7)
 end
 
--- Roulette d'environ 2 secondes (raccourcie, retour de l'auteur 2026-12-01), son qui monte, arrêt sur le résultat du serveur
+-- Roulette d'environ 4 secondes (retour de l'auteur 2026-12-02 : plus longue, très rapide au début puis long
+-- ralentissement) : beaucoup de cartes + courbe Quint Out, son qui monte, arrêt sur le résultat du serveur
 function BoxUI.roulette(C, res)
 	local UIKit, Config = C.UIKit, C.Config
 	local colors = UIKit.Colors
@@ -61,8 +62,8 @@ function BoxUI.roulette(C, res)
 	local slot = winH * 0.8 -- largeur d'une carte (un peu plus haute que large)
 	local slotH = winH * 0.86
 	local gap = slot * 0.08
-	local count = 34
-	local winIndex = 29
+	local count = 72
+	local winIndex = 66 -- 65 cartes à faire défiler en 4 s : la bande part presque floue
 	local strip = UIKit.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(count * (slot + gap), winH), Parent = window })
 
 	local pool = Config.ArtifactsByRegion[res.region] or Config.ArtifactsByRegion[1]
@@ -104,19 +105,26 @@ function BoxUI.roulette(C, res)
 
 	local step = slot + gap
 	local targetX = -((winIndex - 1) * step + slot / 2) + winW / 2 + (math.random() - 0.5) * slot * 0.6
-	local duration = 1.9 + Config.Rarity[res.rarity].rank * 0.1
+	local duration = 3.8 + Config.Rarity[res.rarity].rank * 0.1 -- 3,9 s (Common) à 4,2 s (Legendary)
 	UIKit.sound("open")
-	local tween = TweenService:Create(strip, TweenInfo.new(duration, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(targetX, 0) })
+	local tween = TweenService:Create(strip, TweenInfo.new(duration, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(targetX, 0) })
 	tween:Play()
 	local lastIdx = -1
+	local lastTick = 0
 	local t0 = os.clock()
 	local conn = RunService.RenderStepped:Connect(function()
 		local x = strip.Position.X.Offset
 		local idx = math.floor((-x + winW / 2) / step)
 		if idx ~= lastIdx then
 			lastIdx = idx
-			local progress = math.clamp((os.clock() - t0) / duration, 0, 1)
-			UIKit.sound("tick", 1 + progress * 0.35, 0.4)
+			-- Au début les cartes passent plus vite que le son : un tic toutes les 45 ms au plus (crépitement), puis
+			-- un tic par carte quand la bande ralentit
+			local now = os.clock()
+			if now - lastTick >= 0.045 then
+				lastTick = now
+				local progress = math.clamp((now - t0) / duration, 0, 1)
+				UIKit.sound("tick", 1 + progress * 0.35, 0.4)
+			end
 		end
 	end)
 	local function skip()
@@ -281,7 +289,7 @@ function BoxUI.showCard(C, res, sequence)
 	-- du 2e exemplaire (retour de l'auteur 2026-12-01) : il arrive en rebondissant pour montrer qu'on peut monter de niveau.
 	local levelBox
 	if not isNew then
-		local need = Config.LevelCopies[res.level]
+		local have, need = Config.LevelProgress(res.level, res.copies)
 		local boxY = center.Y + S * 0.48 + UIKit.px(14)
 		levelBox = UIKit.new("Frame", {
 			BackgroundColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0.5, 0),
@@ -327,7 +335,7 @@ function BoxUI.showCard(C, res, sequence)
 			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.86, 0.8), ZIndex = 4, Parent = chip,
 		})
 		UIKit.text({
-			Text = need and ('%d/%d before <font color="#FFE13C">Lv %d</font>'):format(res.copies or 0, need, res.level + 1) or '<font color="#FFE13C">MAX LEVEL</font>',
+			Text = need and ('%d/%d before <font color="#FFE13C">Lv %d</font>'):format(have, need, res.level + 1) or '<font color="#FFE13C">MAX LEVEL</font>',
 			RichText = true, Outline = true, OutlinePx = 3, Max = 30, TextXAlignment = Enum.TextXAlignment.Left,
 			Position = UDim2.fromScale(0.38, 0.2), Size = UDim2.fromScale(0.58, 0.6), ZIndex = 3, Parent = levelBox,
 		})

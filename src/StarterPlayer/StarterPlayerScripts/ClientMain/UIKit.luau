@@ -510,7 +510,13 @@ local function glyphs(l, forceKey)
 	l:SetAttribute("Glyphs", true)
 	local img, pad, shown, mode
 	local own = 0 -- changements de Text faits ici (signaux différés : on les reconnaît à leur valeur)
-	local function place()
+	local wasLead = false -- (apply) l'icône de tête était déjà la même avant ce changement de texte
+	local settle = 0 -- réajustements de la marge encore permis après un changement de taille / de texte
+	-- resize = true : on recalcule aussi la marge à gauche (nouveau texte, nouvelle taille du label). Un simple
+	-- changement de TextBounds ne fait que replacer l'icône (retour de l'auteur 2026-12-02 : « DIG », « DRILLS » et les
+	-- stats frétillaient : la marge change la place du texte, donc TextBounds (TextScaled), donc la marge… à chaque
+	-- image, même immobile).
+	local function place(resize)
 		if mode ~= "lead" or not img then
 			return
 		end
@@ -524,11 +530,23 @@ local function glyphs(l, forceKey)
 		local lineH = math.min(H, (tb.Y > 1 and tb.Y or H), c and c.MaxTextSize * 1.25 or H)
 		local h = math.floor(lineH * 1.2 + 0.5)
 		local gap = math.floor(h * 0.18 + 0.5)
-		local P = h + gap
-		if math.abs(pad.PaddingLeft.Offset - P) >= 2 then
-			pad.PaddingLeft = UDim.new(0, P)
+		if resize then
+			settle = 4
+		elseif settle > 0 then
+			settle -= 1 -- le texte a changé de taille à cause de la marge : on suit encore un peu, puis on fige
+			resize = true
 		end
-		P = pad.PaddingLeft.Offset
+		if resize or pad.PaddingLeft.Offset == 0 then
+			local P = h + gap
+			if math.abs(pad.PaddingLeft.Offset - P) >= 2 then
+				pad.PaddingLeft = UDim.new(0, P)
+			end
+		else
+			-- marge figée : l'icône suit la hauteur du texte (sans dépasser la place réservée), collée au texte
+			h = math.min(h, math.floor(pad.PaddingLeft.Offset / 1.18 + 0.5))
+			gap = math.floor(h * 0.18 + 0.5)
+		end
+		local P = pad.PaddingLeft.Offset
 		local tw = tb.X
 		local xa, ya = l.TextXAlignment, l.TextYAlignment
 		local textLeft = xa == Enum.TextXAlignment.Left and P or xa == Enum.TextXAlignment.Right and (W - tw) or (P + (W - P - tw) / 2)
@@ -585,6 +603,7 @@ local function glyphs(l, forceKey)
 			end
 			shown = " " -- (pas "" : un appelant qui vide ensuite le texte doit déclencher un changement)
 		else
+			wasLead = mode == "lead" and img.Image == lead
 			mode = "lead"
 			img.Image = lead
 			img.AnchorPoint = Vector2.new(0, 0)
@@ -597,11 +616,18 @@ local function glyphs(l, forceKey)
 			own += 1
 			l.Text = shown
 		end
-		place()
+		-- Même icône, texte qui change (argent, $/s qui montent) : la marge reste où elle est, seule l'icône suit le
+		-- texte ; sinon les stats du musée se décalaient à chaque mise à jour (retour de l'auteur 2026-12-02)
+		place(not wasLead)
+		wasLead = false
 	end
 	l:GetPropertyChangedSignal("Text"):Connect(apply)
-	l:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
-	l:GetPropertyChangedSignal("TextBounds"):Connect(place)
+	l:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		place(true)
+	end)
+	l:GetPropertyChangedSignal("TextBounds"):Connect(function()
+		place(false)
+	end)
 	l:GetPropertyChangedSignal("ZIndex"):Connect(function()
 		if img then
 			img.ZIndex = l.ZIndex

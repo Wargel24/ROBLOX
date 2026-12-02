@@ -806,6 +806,7 @@ local function itemIncome(C, st, id)
 	local owned = st.artifacts[id]
 	local level = owned and owned.level or 1
 	return def.value * C.Config.Museum.levelMult ^ (level - 1) * C.Config.Museum.visitorPay * (st.multiplier or 1) * (st.visitorsPerMin or 0) / 60
+		* C.Config.WorldBonus(st.collections, st.worldMaxed, def.region)
 end
 
 local function renderCollection(C, content)
@@ -821,12 +822,23 @@ local function renderCollection(C, content)
 			table.insert(list, { uid = uid, id = p.id, f = p.f or 0, income = inc })
 		end
 	end
+	-- Rangés par étage (demande de l'auteur 2026-12-02), puis du plus rentable au moins rentable
 	table.sort(list, function(a, b)
+		if a.f ~= b.f then
+			return a.f < b.f
+		end
 		if a.income ~= b.income then
 			return a.income > b.income
 		end
 		return a.uid < b.uid
 	end)
+	local perFloor = {}
+	for _, e in list do
+		local pf = perFloor[e.f] or { n = 0, income = 0 }
+		pf.n += 1
+		pf.income += e.income
+		perFloor[e.f] = pf
+	end
 
 	label(C, {
 		Text = ("On display: %d   ·   $%s/s"):format(#list, Config.Format(total)), Outline = true, OutlinePx = 3, Max = 30,
@@ -847,11 +859,27 @@ local function renderCollection(C, content)
 	UIKit.new("UIPadding", { PaddingTop = UDim.new(0, UIKit.px(6)), PaddingBottom = UDim.new(0, UIKit.px(6)), PaddingLeft = UDim.new(0, UIKit.px(6)), PaddingRight = UDim.new(0, UIKit.px(16)), Parent = scroll })
 	UIKit.new("UIListLayout", { Padding = UDim.new(0, UIKit.px(8)), SortOrder = Enum.SortOrder.LayoutOrder, Parent = scroll })
 	fitCanvas(scroll)
-	for i, e in list do
+	local order, lastFloor = 0, nil
+	for _, e in list do
+		-- En-tête d'étage : « 🛗 FLOOR 1 · 7 · $X/s »
+		if e.f ~= lastFloor then
+			lastFloor = e.f
+			order += 1
+			local pf = perFloor[e.f]
+			local head = UIKit.new("Frame", { BackgroundColor3 = UIKit.Theme.goldDark or UIKit.Theme.gold, LayoutOrder = order, Size = UDim2.fromScale(1, 0), Parent = scroll })
+			UIKit.new("UIAspectRatioConstraint", { AspectRatio = 9, AspectType = Enum.AspectType.ScaleWithParentSize, DominantAxis = Enum.DominantAxis.Width, Parent = head })
+			UIKit.corner(head, 0.35)
+			UIKit.stroke(head, UIKit.Theme.outline, UIKit.px(2.5))
+			label(C, {
+				Text = ("🛗 FLOOR %d   ·   %d   ·   $%s/s"):format(e.f + 1, pf.n, Config.Format(pf.income)), Outline = true, OutlinePx = 2.5, Max = 24,
+				TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.03, 0.1), Size = UDim2.fromScale(0.94, 0.8), Parent = head,
+			})
+		end
+		order += 1
 		local def = Config.ArtifactsById[e.id]
 		local rar = Config.Rarity[def.rarity]
 		local owned = st.artifacts[e.id]
-		local row = UIKit.tile({ LayoutOrder = i, Size = UDim2.fromScale(1, 0), Round = 0.12, Parent = scroll })
+		local row = UIKit.tile({ LayoutOrder = order, Size = UDim2.fromScale(1, 0), Round = 0.12, Parent = scroll })
 		UIKit.new("UIAspectRatioConstraint", { AspectRatio = 3.6, AspectType = Enum.AspectType.ScaleWithParentSize, DominantAxis = Enum.DominantAxis.Width, Parent = row })
 		-- Vignette à la couleur de la rareté
 		local thumb = UIKit.new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.02, 0.08), Size = UDim2.fromScale(0.84, 0.84), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = row })
@@ -869,7 +897,7 @@ local function renderCollection(C, content)
 			TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.28, 0.42), Size = UDim2.fromScale(0.42, 0.28), Parent = row,
 		})
 		smallLabel(C, {
-			Text = ("%s  ·  Lv %d  ·  Floor %d"):format(rar.name, owned and owned.level or 1, e.f + 1), Max = 16, TextColor3 = UIKit.Light.muted,
+			Text = ("%s  ·  Lv %d"):format(rar.name, owned and owned.level or 1), Max = 16, TextColor3 = UIKit.Light.muted,
 			TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.28, 0.7), Size = UDim2.fromScale(0.42, 0.22), Parent = row,
 		})
 		local store = UIKit.roleButton({ Role = "go", Text = "STORE", Max = 26, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.98, 0.5), Size = UDim2.fromScale(0.26, 0.62), Parent = row })
@@ -1153,10 +1181,16 @@ local function renderCrates(C, content)
 			})
 			table.insert(buttons, { b = b, price = e.price })
 			b.Activated:Connect(function()
+				if C.busy then
+					return -- (une roulette tourne déjà)
+				end
 				local ok, msg = C.Remotes.BuyCrate:InvokeServer(e.key)
 				if ok then
 					UIKit.sound("buy", 1, 0.65)
-					C.toast(("📦 %s bought! Drop it behind your museum."):format(box.name), "big")
+					-- Ouverte tout de suite au comptoir (décision de l'auteur 2026-12-02) : roulette puis carte de l'objet
+					if type(msg) == "table" then
+						task.spawn(C.showOpened, msg)
+					end
 				else
 					C.toast(msg or "You can't buy that", "error")
 				end
@@ -1261,18 +1295,34 @@ local function renderMuseum(C, content)
 end
 
 -- STAND UPGRADES : améliorations payées en argent, prix qui montent vite (économie « incrémental »)
+-- Chaque case montre ce que rapporte le prochain clic (retour de l'auteur 2026-12-02 : « qu'on comprenne bien ce que ça
+-- apporte, avec le pourcentage en plus et l'argent en plus à chaque clic ») : bonus total maintenant ▶ après le clic,
+-- et « +$X/s » = revenu gagné par ce clic. Les deux améliorations multiplient tout le revenu (argent par visiteur ou
+-- nombre de visiteurs) : gain = revenu/s × (facteur − 1), même calcul que le serveur.
+local upgradeJustBought -- id acheté au dernier clic : son gain saute au prochain affichage
+local function bonusText(Config, total)
+	local pct = (total - 1) * 100
+	return total >= 10 and ("x" .. Config.Format(total))
+		or pct < 10 and ("+%.2f%%"):format(pct)
+		or pct < 100 and ("+%.1f%%"):format(pct)
+		or ("+%d%%"):format(math.floor(pct + 0.5))
+end
 local function renderUpgrades(C, content)
 	local UIKit, Config = C.UIKit, C.Config
 	local colors = UIKit.Light
 	local st = C.state
 	clear(content)
 	local stats = smallLabel(C, { Name = "Stats", Size = UDim2.fromScale(1, 0.1), TextColor3 = colors.muted, Parent = content })
-	local buttons = {}
+	local buttons, gains = {}, {}
 	if current then
 		current.live = function(s)
 			stats.Text = ("💰 $%s   ·   +$%s/s"):format(Config.Format(s.money), Config.Format(s.income))
+			for id, g in gains do
+				local u = Config.Upgrades[id]
+				g.Text = ("+$%s/s"):format(Config.Format((s.income or 0) * ((u.value or u.visitors) - 1)))
+			end
 			for id, b in buttons do
-				local cost = Config.UpgradeCost(id, (s.upgrades or {})[id] or 0, s.priceRef)
+				local cost = Config.UpgradeCost(id, (s.upgrades or {})[id] or 0, s.prestige)
 				local locked = (s.prestige or 0) < (Config.Upgrades[id].minPrestige or 0)
 				UIKit.recolor(b, (s.money >= cost and not locked) and colors.green or colors.panel2)
 			end
@@ -1281,19 +1331,24 @@ local function renderUpgrades(C, content)
 	for i, id in Config.UpgradeOrder do
 		local u = Config.Upgrades[id]
 		local level = (st.upgrades or {})[id] or 0
-		local cost = Config.UpgradeCost(id, level, st.priceRef)
+		local cost = Config.UpgradeCost(id, level, st.prestige)
 		local total = (u.value or u.visitors) ^ level
 		local f = UIKit.tile({ Position = UDim2.fromScale(0, 0.13 + (i - 1) * 0.3), Size = UDim2.fromScale(1, 0.26), Round = 0.2, Parent = content })
 		label(C, { Text = u.emoji, Position = UDim2.fromScale(0.01, 0.12), Size = UDim2.fromScale(0.1, 0.76), Parent = f })
 		label(C, { Text = ("%s  Lv %d"):format(u.name, level), TextXAlignment = Enum.TextXAlignment.Left,
 			Position = UDim2.fromScale(0.12, 0.1), Size = UDim2.fromScale(0.52, 0.45), Parent = f })
-		-- Bonus total : « +2.5% » au début (petits paliers de 0,25 %), « +21% », puis « x12 »
-		local pct = (total - 1) * 100
-		local now = total >= 10 and ("x" .. Config.Format(total))
-			or pct < 10 and ("+%.1f%%"):format(pct)
-			or ("+%d%%"):format(math.floor(pct + 0.5))
-		smallLabel(C, { Text = ("%s  ·  now %s"):format(u.desc, now), TextXAlignment = Enum.TextXAlignment.Left,
-			TextColor3 = colors.muted, Position = UDim2.fromScale(0.12, 0.56), Size = UDim2.fromScale(0.52, 0.34), Parent = f })
+		-- Bonus total maintenant ▶ après ce clic (« +2.50% ▶ +2.75% », puis « +21.3% », « x12 »), et l'argent gagné
+		local factor = u.value or u.visitors
+		smallLabel(C, { Text = ("%s ▶ %s"):format(bonusText(Config, total), bonusText(Config, total * factor)),
+			TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = colors.muted, Position = UDim2.fromScale(0.12, 0.56),
+			Size = UDim2.fromScale(0.3, 0.34), Parent = f })
+		local gain = smallLabel(C, { Name = "Gain", Text = "", Outline = true, TextXAlignment = Enum.TextXAlignment.Left,
+			TextColor3 = Color3.fromRGB(110, 230, 90), Position = UDim2.fromScale(0.43, 0.54), Size = UDim2.fromScale(0.22, 0.38), Parent = f })
+		gains[id] = gain
+		if upgradeJustBought == id then
+			upgradeJustBought = nil
+			UIKit.popIn(gain, 0.25)
+		end
 		-- Amélioration réservée aux joueurs qui ont fait un prestige (Config.Upgrades[id].minPrestige)
 		local need = u.minPrestige or 0
 		local locked = st.prestige < need
@@ -1308,6 +1363,7 @@ local function renderUpgrades(C, content)
 			end
 			local ok, msg = C.Remotes.BuyUpgrade:InvokeServer(id)
 			if ok then
+				upgradeJustBought = id
 				UIKit.sound("levelup", 1 + math.min(level, 20) * 0.01, 0.65)
 				UIKit.popIn(b, 0.15)
 			elseif msg then
@@ -1330,7 +1386,7 @@ local function renderUpgrades(C, content)
 		end
 	end
 	smallLabel(C, {
-		Text = "💡 Prices grow with your income. Upgrades reset when you Prestige.",
+		Text = "💡 Upgrades reset when you Prestige.",
 		Position = UDim2.fromScale(0, 0.76), Size = UDim2.fromScale(1, 0.08), TextColor3 = colors.muted, Parent = content,
 	})
 	if current and current.live then
@@ -1340,13 +1396,60 @@ end
 
 local function keyUpgrades(C)
 	local u = C.state.upgrades or {}
-	-- (+ revenu de référence : les prix suivent le meilleur revenu/s, Config.UpgradeCost)
-	return tostring(u.ticket or 0) .. "," .. tostring(u.flow or 0) .. "," .. C.Config.Format(C.state.priceRef or 0)
+	return tostring(u.ticket or 0) .. "," .. tostring(u.flow or 0) .. "," .. tostring(C.state.prestige or 0)
 end
 
 -- INDEX façon livre / « pokédex » (retour de l'auteur, 2026-11-30) : page de gauche = les mondes
 -- (onglets), page de droite = les objets du monde choisi, dans un encadré qu'on fait défiler.
 local indexRegion -- monde ouvert dans le livre (garde la page entre deux ouvertures)
+
+-- Barre de progression de l'Index (retour de l'auteur 2026-12-02) : rail foncé en ovale, remplissage brillant,
+-- texte dans la bulle. o = { Position, Size, AnchorPoint, ratio (0-1), fill (Color3), text, Max, ZIndex }
+local BAR_GREEN = Color3.fromRGB(95, 215, 95)
+local BAR_GOLD = Color3.fromRGB(255, 205, 40)
+local function indexBar(C, parent, o)
+	local UIKit = C.UIKit
+	local z = o.ZIndex or 3
+	local track = UIKit.new("Frame", {
+		Name = o.Name or "Bar", BackgroundColor3 = Color3.fromRGB(60, 40, 26), BackgroundTransparency = 0.1,
+		Position = o.Position, Size = o.Size, AnchorPoint = o.AnchorPoint, ZIndex = z, Parent = parent,
+	})
+	UIKit.corner(track, 0.5)
+	UIKit.stroke(track, UIKit.Theme.outline, UIKit.px(2))
+	local r = math.clamp(o.ratio or 0, 0, 1)
+	if r > 0 then
+		local fill = UIKit.new("Frame", { Name = "Fill", BackgroundColor3 = Color3.new(1, 1, 1), Size = UDim2.fromScale(r, 1), ZIndex = z + 1, Parent = track })
+		UIKit.corner(fill, 0.5)
+		UIKit.gradient(fill, o.fill:Lerp(Color3.new(1, 1, 1), 0.4), o.fill)
+	end
+	UIKit.text({
+		Text = o.text or "", Outline = true, OutlinePx = 2, Max = o.Max or 14, AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.9, 0.82), ZIndex = z + 2, Parent = track,
+	})
+	return track
+end
+
+-- Pastille ovale « 💵 +10% » (bonus d'argent d'un monde) : dorée si gagnée, grise sinon
+local function bonusPill(C, parent, pct, got, o)
+	local UIKit = C.UIKit
+	local z = o.ZIndex or 3
+	local pill = UIKit.new("Frame", {
+		Name = o.Name or "BonusPill", BackgroundColor3 = Color3.new(1, 1, 1), AnchorPoint = o.AnchorPoint,
+		Position = o.Position, Size = o.Size, ZIndex = z, Parent = parent,
+	})
+	UIKit.corner(pill, 0.5)
+	if got then
+		UIKit.gradient(pill, Color3.fromRGB(255, 232, 110), Color3.fromRGB(255, 170, 20))
+	else
+		UIKit.gradient(pill, Color3.fromRGB(225, 215, 190), Color3.fromRGB(190, 178, 150))
+	end
+	UIKit.stroke(pill, got and UIKit.Theme.outline or Color3.fromRGB(160, 145, 110), UIKit.px(2))
+	UIKit.text({
+		Text = ("💵 +%d%% /item"):format(pct), Outline = true, OutlinePx = 2, Max = o.Max or 14, AnchorPoint = Vector2.new(0.5, 0.5),
+		TextTransparency = got and 0 or 0.15, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.86, 0.78), ZIndex = z + 1, Parent = pill,
+	})
+	return pill
+end
 
 local function renderIndex(C, content)
 	local UIKit, Config = C.UIKit, C.Config
@@ -1392,14 +1495,10 @@ local function renderIndex(C, content)
 		return false
 	end
 
-	-- PAGE DE GAUCHE : les mondes
-	local found, total = 0, #Config.Artifacts
-	for _ in st.artifacts do
-		found += 1
-	end
-	label(C, { Text = ("📖 %d / %d"):format(found, total), Max = 30, Position = UDim2.fromScale(0.05, 0.02), Size = UDim2.fromScale(0.9, 0.09), Parent = left })
+	-- PAGE DE GAUCHE : les mondes (plus de compteur « 3 / 40 » en haut : retour de l'auteur 2026-12-02)
 	local n = #Config.Regions
-	local tabH = 0.86 / n
+	local tabH = 0.96 / n
+	local LOCKED_GREY = Color3.fromRGB(150, 150, 150)
 	for i, r in Config.Regions do
 		local unlocked = table.find(st.regions, i) ~= nil
 		local done = st.collections[tostring(i)]
@@ -1410,23 +1509,37 @@ local function renderIndex(C, content)
 			end
 		end
 		local chosen = i == indexRegion
+		-- Monde pas débloqué : onglet gris (pas seulement le cadenas)
+		local tabColor = chosen and r.layerColors[1] or Color3.fromRGB(240, 228, 200)
+		if not unlocked then
+			tabColor = chosen and r.layerColors[1]:Lerp(LOCKED_GREY, 0.65) or Color3.fromRGB(196, 194, 190)
+		end
 		local tab = UIKit.new("TextButton", {
-			Text = "", AutoButtonColor = false, BackgroundColor3 = chosen and r.layerColors[1] or Color3.fromRGB(240, 228, 200),
-			Position = UDim2.fromScale(0.05, 0.12 + (i - 1) * tabH), Size = UDim2.fromScale(chosen and 0.95 or 0.9, tabH - 0.02), Parent = left,
+			Text = "", AutoButtonColor = false, BackgroundColor3 = tabColor,
+			Position = UDim2.fromScale(0.05, 0.02 + (i - 1) * tabH), Size = UDim2.fromScale(chosen and 0.95 or 0.9, tabH - 0.015), Parent = left,
 		})
 		UIKit.corner(tab, 0.22)
 		UIKit.stroke(tab, chosen and UIKit.Theme.outline or Color3.fromRGB(200, 180, 140), UIKit.px(chosen and 3 or 2))
 		label(C, { Text = unlocked and r.emoji or "🔒", Position = UDim2.fromScale(0.03, 0.12), Size = UDim2.fromScale(0.2, 0.76), Parent = tab })
 		label(C, {
-			Text = r.name, Outline = chosen, Max = 22, TextXAlignment = Enum.TextXAlignment.Left,
+			Text = r.name, Outline = chosen, Max = 20, TextXAlignment = Enum.TextXAlignment.Left,
 			TextColor3 = chosen and Color3.new(1, 1, 1) or (unlocked and colors.text or colors.muted),
-			Position = UDim2.fromScale(0.26, 0.08), Size = UDim2.fromScale(0.72, 0.5), Parent = tab,
+			Position = UDim2.fromScale(0.24, 0.06), Size = UDim2.fromScale(0.5, 0.48), Parent = tab,
 		})
-		smallLabel(C, {
-			Text = done and "🏆 Complete!" or ("%d / %d"):format(have, #Config.ArtifactsByRegion[i].all), Max = 16,
-			TextXAlignment = Enum.TextXAlignment.Left, Outline = chosen, TextColor3 = chosen and Color3.new(1, 1, 1) or colors.muted,
-			Position = UDim2.fromScale(0.26, 0.58), Size = UDim2.fromScale(0.72, 0.34), Parent = tab,
+		-- Barre de découverte du monde (retour de l'auteur 2026-12-02) : trésors trouvés / total, dorée une fois complet
+		local count = #Config.ArtifactsByRegion[i].all
+		indexBar(C, tab, {
+			Name = "Discovery", Position = UDim2.fromScale(0.24, 0.58), Size = UDim2.fromScale(0.4, 0.32),
+			ratio = count > 0 and have / count or 0, fill = done and BAR_GOLD or BAR_GREEN,
+			text = done and "🏆 Complete!" or ("%d/%d"):format(have, count), Max = 12,
 		})
+		-- Bonus gagné : petite pastille ovale « 💵 +10% » à droite de l'onglet
+		local bonus = math.floor((Config.WorldBonus(st.collections, st.worldMaxed, i) - 1) * 100 + 0.5)
+		if bonus > 0 then
+			bonusPill(C, tab, bonus, true, {
+				AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.97, 0.5), Size = UDim2.fromScale(0.31, 0.5), Max = 12,
+			})
+		end
 		if regionUnseen(i) then
 			tabBangs[i] = bang(tab, 0.5)
 		end
@@ -1444,13 +1557,46 @@ local function renderIndex(C, content)
 	local list = Config.ArtifactsByRegion[indexRegion].all
 	local done = st.collections[tostring(indexRegion)]
 	label(C, { Text = r.emoji .. " " .. r.name, Max = 32, Position = UDim2.fromScale(0.03, 0.02), Size = UDim2.fromScale(0.94, 0.09), Parent = right })
-	smallLabel(C, {
-		Text = done and "🏆 Collection complete: +" .. math.floor(Config.CollectionBonus * 100 + 0.5) .. "% money!"
-			or ("Find all %d to get +%d%% money!"):format(#list, math.floor(Config.CollectionBonus * 100 + 0.5)),
-		Max = 16, TextColor3 = done and colors.accent or colors.muted, Position = UDim2.fromScale(0.03, 0.11), Size = UDim2.fromScale(0.94, 0.06), Parent = right,
-	})
+	-- Onglet des bonus du monde (demande de l'auteur 2026-12-02) : deux paliers, tous trouvés (+10 %) puis tous au max
+	-- (+25 %), sur l'argent des trésors de ce monde. Gagné = doré ; sinon gris avec l'avancement (5/7, 2/7).
+	do
+		local maxedCount = 0
+		for _, id in list do
+			local a = st.artifacts[id]
+			if a and (a.level or 1) >= Config.MaxLevel then
+				maxedCount += 1
+			end
+		end
+		local foundCount = 0
+		for _, id in list do
+			if st.artifacts[id] then
+				foundCount += 1
+			end
+		end
+		local key = tostring(indexRegion)
+		-- Chaque palier = pastille ovale « 💵 +10% /item » + barre de progression du monde (retour de l'auteur 2026-12-02 :
+		-- plus grosses, « /item », cadenas ouvert sur la 1re barre = c'est découvrir les trésors qui donne le bonus)
+		local steps = {
+			{ icon = "🔓", pct = Config.IndexBonus.found, got = st.collections[key] ~= nil, have = foundCount },
+			{ icon = "⭐", pct = Config.IndexBonus.maxed, got = (st.worldMaxed or {})[key] ~= nil, have = maxedCount, tag = " MAX" },
+		}
+		for k, sp in steps do
+			local row = UIKit.new("Frame", {
+				Name = "WorldBonus" .. k, BackgroundTransparency = 1,
+				Position = UDim2.fromScale(0.03 + (k - 1) * 0.48, 0.11), Size = UDim2.fromScale(0.46, 0.085), Parent = right,
+			})
+			bonusPill(C, row, math.floor(sp.pct * 100 + 0.5), sp.got, {
+				AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.fromScale(0.45, 0.9), Max = 16,
+			})
+			indexBar(C, row, {
+				AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.47, 0.5), Size = UDim2.fromScale(0.53, 0.76),
+				ratio = #list > 0 and sp.have / #list or 0, fill = sp.got and BAR_GOLD or BAR_GREEN,
+				text = ("%s %d/%d%s"):format(sp.icon, sp.have, #list, sp.tag or ""), Max = 16,
+			})
+		end
+	end
 	local scroll = UIKit.new("ScrollingFrame", {
-		BackgroundColor3 = Color3.fromRGB(246, 236, 210), BorderSizePixel = 0, Position = UDim2.fromScale(0.03, 0.19), Size = UDim2.fromScale(0.94, 0.78),
+		BackgroundColor3 = Color3.fromRGB(246, 236, 210), BorderSizePixel = 0, Position = UDim2.fromScale(0.03, 0.21), Size = UDim2.fromScale(0.94, 0.76),
 		CanvasSize = UDim2.fromScale(1, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y,
 		ScrollBarThickness = UIKit.px(10), ScrollBarImageColor3 = LEATHER, Parent = right,
 	})
@@ -1484,11 +1630,49 @@ local function renderIndex(C, content)
 		UIKit.stroke(card, owned and UIKit.Theme.outline or rar.color, UIKit.px(owned and 3 or 2.5))
 		smallLabel(C, { Text = ("#%03d"):format(def.number), Max = 14, Outline = owned ~= nil, TextColor3 = owned and Color3.new(1, 1, 1) or rar.color, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.06, 0.02), Size = UDim2.fromScale(0.5, 0.1), Parent = card })
 		if owned then
-			UIKit.image({ Image = UIKit.icon(id), Position = UDim2.fromScale(0.12, 0.1), Size = UDim2.fromScale(0.76, 0.6), Parent = card })
-			label(C, { Text = def.name, Outline = true, Max = 18, TextWrapped = true, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.04, 0.68), Size = UDim2.fromScale(0.92, 0.17), Parent = card })
-			local need = Config.LevelCopies[owned.level]
-			local lvText = need and ("Lv. %d  ·  %d/%d"):format(owned.level, owned.copies or 0, need) or ("Lv. %d MAX"):format(owned.level)
-			smallLabel(C, { Text = rar.name .. "  ·  " .. lvText, Outline = true, Max = 14, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.04, 0.85), Size = UDim2.fromScale(0.92, 0.12), Parent = card })
+			-- Carte (retour de l'auteur 2026-12-02) : modèle 3D, nom, puis barre « Lv 1 [1/2] Lv 2 »
+			UIKit.image({ Image = UIKit.icon(id), Position = UDim2.fromScale(0.12, 0.1), Size = UDim2.fromScale(0.76, 0.54), Parent = card })
+			label(C, { Text = def.name, Outline = true, Max = 18, TextWrapped = true, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.04, 0.64), Size = UDim2.fromScale(0.92, 0.15), Parent = card })
+			local lv = owned.level or 1
+			local have, need = Config.LevelProgress(lv, owned.copies)
+			local lvRow = UIKit.new("Frame", { Name = "Level", BackgroundTransparency = 1, Position = UDim2.fromScale(0.04, 0.81), Size = UDim2.fromScale(0.92, 0.14), Parent = card })
+			local function lvChip(text, x)
+				local chip = UIKit.new("Frame", {
+					BackgroundColor3 = Color3.fromRGB(30, 20, 12), AnchorPoint = Vector2.new(x, 0.5),
+					Position = UDim2.fromScale(x, 0.5), Size = UDim2.fromScale(0.26, 1), ZIndex = 6, Parent = lvRow,
+				})
+				UIKit.corner(chip, 0.5)
+				UIKit.stroke(chip, BAR_GOLD, UIKit.px(2))
+				UIKit.text({ Text = text, Outline = true, OutlinePx = 2, Max = 12, TextColor3 = BAR_GOLD, AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.84, 0.78), ZIndex = 7, Parent = chip })
+			end
+			lvChip("Lv " .. lv, 0)
+			if need then
+				-- Le niveau suivant est le max : « ⭐ MAX » au bout de la barre (lien avec le 2e bonus du monde)
+				lvChip(lv + 1 >= Config.MaxLevel and "⭐ MAX" or ("Lv " .. (lv + 1)), 1)
+				indexBar(C, lvRow, { Position = UDim2.fromScale(0.2, 0.14), Size = UDim2.fromScale(0.6, 0.72), ratio = have / need, fill = BAR_GOLD, text = ("%d/%d"):format(have, need), Max = 12 })
+			else
+				indexBar(C, lvRow, { Position = UDim2.fromScale(0.2, 0.14), Size = UDim2.fromScale(0.8, 0.72), ratio = 1, fill = BAR_GOLD, text = "⭐ MAX", Max = 12 })
+				-- Objet au max : pastille « ⭐ +35% » en haut à droite (les 2 bonus du monde), dorée une fois le monde
+				-- entièrement au max, grise avant
+				local worldMax = (st.worldMaxed or {})[tostring(indexRegion)] ~= nil
+				local star = UIKit.new("Frame", {
+					Name = "MaxStar", BackgroundColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(1, 0),
+					Position = UDim2.fromScale(0.97, 0.03), Size = UDim2.fromScale(0.44, 0.12), ZIndex = 6, Parent = card,
+				})
+				UIKit.corner(star, 0.5)
+				if worldMax then
+					UIKit.gradient(star, Color3.fromRGB(255, 232, 110), Color3.fromRGB(255, 170, 20))
+				else
+					UIKit.gradient(star, Color3.fromRGB(225, 215, 190), Color3.fromRGB(190, 178, 150))
+				end
+				UIKit.stroke(star, UIKit.Theme.outline, UIKit.px(2))
+				UIKit.text({
+					Text = ("⭐ +%d%%"):format(math.floor((Config.IndexBonus.found + Config.IndexBonus.maxed) * 100 + 0.5)),
+					Outline = true, OutlinePx = 2, Max = 13, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+					Size = UDim2.fromScale(0.86, 0.78), ZIndex = 7, Parent = star,
+				})
+			end
 			-- Nouveau : « ! » jusqu'à ce qu'on passe la souris dessus (ou qu'on le touche)
 			if C.isUnseen(id) then
 				local b = bang(card, 0.22)
@@ -1859,6 +2043,9 @@ local function keyIndex(C)
 	table.sort(parts)
 	for k in st.collections do
 		table.insert(parts, "c" .. k)
+	end
+	for k in st.worldMaxed or {} do
+		table.insert(parts, "m" .. k)
 	end
 	table.insert(parts, #st.regions)
 	return table.concat(parts, ",")

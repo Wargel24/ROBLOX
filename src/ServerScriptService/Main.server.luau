@@ -20,6 +20,7 @@ local S = {
 	Practice = require(Services:WaitForChild("PracticeService")),
 	Pass = require(Services:WaitForChild("PassService")),
 	Stats = require(Services:WaitForChild("StatsService")),
+	PlayLog = require(Services:WaitForChild("PlaylogService")), -- journal de test (Studio seulement)
 }
 
 for _, service in S do

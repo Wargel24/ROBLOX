@@ -43,7 +43,8 @@ BOXES = {
     "Legendary": dict(w=3, h=2, open=120, weights={"Common": 0, "Rare": 0, "Epic": 72, "Legendary": 28}),
 }
 LUCK_FACTOR = {"Rare": 0.5, "Epic": 1, "Legendary": 1.5}
-MAX_LEVEL, LEVEL_COPIES, LEVEL_MULT, PITY, COLLECTION_BONUS = 4, [3, 4, 5], 1.34, 30, 0.10
+MAX_LEVEL, LEVEL_COPIES, LEVEL_MULT, PITY = 3, [1, 3], 1.55, 30  # niveaux 2026-12-02
+INDEX_FOUND, INDEX_MAXED = 0.10, 0.25  # Config.IndexBonus
 DIG = dict(baseTime=15, damage=1.25, grains=4, maxSide=10, critArea=2.5, reveal=0.8, maxHps=14, rareAt=6)
 MUSEUM = dict(wishInterval=12, wishReward=50, boostMult=2, boostTime=20, sellSeconds=20,
               offlineCap=4 * 3600, offlineRate=0.5)
@@ -90,15 +91,48 @@ _dr = _block(r"Config\.Drills")
 DRILLS = dict(count=int(re.search(r"count = (\d+)", _dr).group(1)), unlock=float(re.search(r"unlock = ([\d.e]+)", _dr).group(1)),
               maxLevel=int(re.search(r"maxLevel = (\d+)", _dr).group(1)), stock=int(re.search(r"stock = (\d+)", _dr).group(1)),
               interval=_nums(re.search(r"interval = \{([^}]*)\}", _dr).group(1)),
-              weights=[dict(zip(BOX_ORDER, map(float, w))) for w in re.findall(
-                  r"\{ Basic = ([\d.]+), Rare = ([\d.]+), Epic = ([\d.]+), Legendary = ([\d.]+) \}", _dr)])
+              # prix fixes (2026-12-02) : `first` avant le prestige 1, puis déblocage `unlockRun` et × `levelGrowth`
+              first=_nums(re.search(r"first = \{([^}]*)\}", _dr).group(1)),
+              unlockRun=float(re.search(r"unlockRun = ([\de.]+)", _dr).group(1)),
+              older=float(re.search(r"olderDiscount = ([\d.]+)", _dr).group(1)),
+              growth=float(re.search(r"levelGrowth = ([\d.]+)", _dr).group(1)))
+# PRIX FIXES PAR PARTIE (Config.PriceRun / RunScale / UpgradeCost / SetupCost / DrillCost, 2026-12-02)
+RUN_STEP = float(re.search(r"Config.RunScaleStep = ([\de.]+)", CONFIG).group(1))
+_up = re.search(r'ticket = \{[^\n]*base = ([\de.]+), growth = ([\d.]+)', CONFIG)
+UP_BASE, UP_GROWTH = float(_up.group(1)), float(_up.group(2))
+_sp = re.search(r"price = \{ \{ base = ([\de.]+), growth = ([\d.]+) \}, \{ base = ([\de.]+), growth = ([\d.]+) \} \}", CONFIG)
+SETUP_PRICE = [(float(_sp.group(1)), float(_sp.group(2))), (float(_sp.group(3)), float(_sp.group(4)))]
+
+
+def run_scale(prestige):
+    return RUN_STEP ** max(0, prestige - 1)
+
+
+def upgrade_cost(level, prestige):
+    return UP_BASE * UP_GROWTH ** level * run_scale(prestige)
+
+
+def setup_cost(level, prestige):
+    b, g = SETUP_PRICE[min(max(prestige, 0), 1)]
+    return b * g ** level * run_scale(prestige)
+
+
+def drill_cost(i, level, prestige):
+    """i à partir de 1 ; level 0 = déblocage ; None = pas achetable / max."""
+    if i - 1 > prestige or level >= DRILLS["maxLevel"]:
+        return None
+    if prestige <= 0:
+        return DRILLS["first"][level]
+    newest = min(DRILLS["count"], prestige + 1)
+    unlock = DRILLS["unlockRun"] * run_scale(prestige) / DRILLS["older"] ** (newest - i)
+    return unlock if level <= 0 else unlock * 5 * DRILLS["growth"] ** (level - 1)
 _pr = _block(r"Config\.Practice")
 PRACTICE = dict(levelBase=float(re.search(r"levelBase = ([\d.]+)", _pr).group(1)),
                 levelGrowth=float(re.search(r"levelGrowth = ([\d.]+)", _pr).group(1)),
                 luckPerLevel=float(re.search(r"luckPerLevel = ([\d.]+)", _pr).group(1)),
                 setupMax=int(re.search(r"setupMax = (\d+)", _pr).group(1)),
                 setupGain=float(re.search(r"setupGain = ([\d.]+)", _pr).group(1)),
-                setupMin=float(re.search(r"setupMin = ([\d.]+)", _pr).group(1)), gain1=20,
+                gain1=20,
                 setupLuck=float((re.search(r"setupLuck = ([\d.]+)", _pr) or re.search(r"()", "")).group(1) or 0))
 _bx = _block(r"Config\.Boxes")
 for _k in BOX_ORDER:
@@ -120,8 +154,9 @@ def practice_level(points):
     return math.floor(math.log(1 + max(0, points) * (g - 1) / b) / math.log(g) + 1e-9)
 
 
-def drills_owned(prestige, bought):
-    return (1 if bought else 0) if prestige <= 0 else min(DRILLS["count"], 1 + prestige)
+def drills_buyable(prestige):
+    # foreuse n° i achetable à partir du prestige i - 1 (2026-12-02 : plus de foreuse offerte)
+    return min(DRILLS["count"], 1 + prestige)
 _wk = re.search(r"Config\.Workers = \{ max = (\d+), unlockRegion = (\d+), costs = \{([^}]*)\}", CONFIG)
 if _wk:
     WORKERS.update(max=int(_wk.group(1)), region=int(_wk.group(2)), costs=_nums(_wk.group(3)))
@@ -138,6 +173,19 @@ for m in re.finditer(r'\{ id = (\d+), name = "([^"]+)".*?\n\s*layers = (\d+), la
                      shape=re.findall(r'"([.#]+)"', m.group(9)), prestige=int(pre.group(1)) if pre else 0,
                      weights=dict(zip(BOX_ORDER, (int(m.group(k)) for k in range(10, 14)))))
 assert len(WORLDS) == len(re.findall(r"\n\t\{ id = \d+, name = ", CONFIG)), WORLDS.keys()
+
+# Foreuses (Config.DrillWorlds / DrillWeights, 2026-12-02) : la foreuse n sort les mondes du prestige n - 1 ; taux du
+# 1er monde au niveau 1, du dernier au niveau max, en ligne droite
+def drill_worlds(n):
+    return sorted(i for i, w in WORLDS.items() if w["prestige"] == n - 1) or [max(WORLDS)]
+
+
+def drill_weights(level, n):
+    ws = drill_worlds(n)
+    t = (min(max(level, 1), DRILLS["maxLevel"]) - 1) / (DRILLS["maxLevel"] - 1)
+    a, b = WORLDS[ws[0]]["weights"], WORLDS[ws[-1]]["weights"]
+    return {k: a[k] + (b[k] - a[k]) * t for k in BOX_ORDER}
+
 
 # Objets : relus dans Config.Artifacts (seulement ceux qui existent : pas d'objets prévus fictifs)
 ARTIFACTS = {}
@@ -224,10 +272,12 @@ class Player:
         self.prestige = 0
         self.nodes = set()
         self.collections = set()
+        self.world_maxed = set()  # mondes tout au niveau max (bonus de l'Index, gardé au prestige)
         self.first_leg = False
         self.rare_gift = False
         self.magnet = False
         self.practice_points, self.setup = 0.0, 1
+        self.setup_locked = False  # installation gaming verrouillée après un prestige (2026-12-02)
         self.peak_ever = 0.0
         self.drill_bought = False
         self.tutorial = 0
@@ -274,13 +324,16 @@ class Player:
 
     def income_mult(self, e):
         return ((1 + e["valueMult"]) * UPGRADES["ticket"]["mult"] ** self.up["ticket"]
-                * PRESTIGE["income"] ** self.prestige * (1 + len(self.collections) * COLLECTION_BONUS))
+                * PRESTIGE["income"] ** self.prestige)
 
     def visit_mult(self, e):
         return (1 + e["visitorMult"]) * UPGRADES["flow"]["mult"] ** self.up["flow"] * PRESTIGE["visit"] ** self.prestige
 
     def item_base(self, a):
-        return VALUE[a] * LEVEL_MULT ** (self.artifacts[a][0] - 1)
+        # bonus de l'Index (2026-12-02) : +10 % si le monde de l'objet est complet, +25 % de plus s'il est tout au max
+        r = ARTIFACTS[a][0]
+        bonus = 1 + (INDEX_FOUND if r in self.collections else 0) + (INDEX_MAXED if r in self.world_maxed else 0)
+        return VALUE[a] * LEVEL_MULT ** (self.artifacts[a][0] - 1) * bonus
 
     def ips(self, e=None):
         e = e or self.eff()
@@ -331,7 +384,7 @@ class Player:
                     a = self.rng.choice(self.placed)
                     self.earn(MUSEUM["wishReward"] * self.item_base(a) * self.income_mult(e) * (1 + e["wishMult"]))
                     self.boost_until = self.clock + self.rng.uniform(0, dt) + MUSEUM["boostTime"]
-        if on_couch:
+        if on_couch and not self.setup_locked:
             self.practice_points += PRACTICE["gain1"] * PRACTICE["setupGain"] ** (self.setup - 1) * dt
         self.tick_drills(self.clock + dt)
         self.t += dt
@@ -347,12 +400,13 @@ class Player:
 
     def tick_drills(self, now):
         luck = self.eff()["luck"] if self.drills else 0
-        for d in self.drills:
+        for n, d in enumerate(self.drills, start=1):
             level, at, pile = d
             iv = DRILLS["interval"][level - 1]
-            w = {k: v * (1 + LUCK_FACTOR.get(k, 0) * luck) for k, v in DRILLS["weights"][level - 1].items()}
+            worlds = [r for r in drill_worlds(n) if r in self.regions] or [max(self.regions)]  # débloqués seulement
+            w = {k: v * (1 + LUCK_FACTOR.get(k, 0) * luck) for k, v in drill_weights(level, n).items()}
             while now >= d[1] and len(pile) < DRILLS["stock"]:
-                pile.append((self.rng.choices(list(w), weights=list(w.values()))[0], self.rng.choice(self.regions)))
+                pile.append((self.rng.choices(list(w), weights=list(w.values()))[0], self.rng.choice(worlds)))
                 d[1] += iv
             if now >= d[1]:
                 d[1] = now + iv
@@ -581,7 +635,7 @@ class Player:
         o = self.artifacts.get(aid)
         if not o:
             self.artifacts[aid] = [1, 0]
-            self.research += 1
+            self.research += 2 if ra == "Epic" else 1  # Config.Research.perNewEpic (2026-12-02)
             self.mark(f"1er objet {ra}")
             if ra == "Legendary" and not self.first_leg:
                 self.first_leg = True
@@ -597,6 +651,10 @@ class Player:
                 o[0] += 1
                 o[1] = 0
                 self.research += 1
+                if o[0] >= MAX_LEVEL and r not in self.world_maxed and all(
+                        a in self.artifacts and self.artifacts[a][0] >= MAX_LEVEL for a in ARTIFACTS if ARTIFACTS[a][0] == r):
+                    self.world_maxed.add(r)
+                    self.mark(f"Monde {r} au max")
         else:
             self.earn(self.item_base(aid) * self.income_mult(e) * self.visit_mult(e) * MUSEUM["sellSeconds"])
         return False
@@ -672,10 +730,11 @@ class Player:
     def shop_backroom(self):
         """Foreuses (dans l'arrière-boutique), monde suivant, aimant, ouvriers : sans détour."""
         # 1re foreuse avant tout (étape « Buy a Drill » du tutoriel, payée par le cadeau du jour 1)
-        if not self.drill_bought and self.money >= DRILLS["unlock"]:
-            self.money -= DRILLS["unlock"]
+        if not self.drills and self.money >= drill_cost(1, 0, self.prestige):
+            self.money -= drill_cost(1, 0, self.prestige)
+            self.drills.append([1, self.clock + DRILLS["interval"][0], []])
             self.drill_bought = True
-            self.mark("Foreuse 1")
+            self.mark("Foreuse 1" + self.suffix())
         # monde suivant dès qu'il est payable
         while True:
             nxt = self.regions[-1] + 1
@@ -689,20 +748,28 @@ class Player:
             self.money -= MAGNET_PRICE
             self.magnet = True
             self.mark("Aimant")
-        # foreuses : une de plus par prestige ; améliorations au prix commun
-        while len(self.drills) < drills_owned(self.prestige, self.drill_bought):
-            self.drills.append([1, self.clock + DRILLS["interval"][0], []])
-        ref = max(UPGRADE_MIN_REF, self.peak)
+        # foreuses (2026-12-02) : chacune s'achète, dans l'ordre, prix fixes ; puis la moins chère des améliorations
         while not self.saving():
-            up = [d for d in self.drills if d[0] < DRILLS["maxLevel"]]
-            if not up:
+            opts = []
+            n = len(self.drills)
+            if 0 < n < drills_buyable(self.prestige):
+                opts.append((drill_cost(n + 1, 0, self.prestige), None))
+            for i, d in enumerate(self.drills):
+                if d[0] < DRILLS["maxLevel"]:
+                    opts.append((drill_cost(i + 1, d[0], self.prestige), d))
+            if not opts:
                 break
-            d = min(up, key=lambda d: d[0])
-            c = level_cost(d[0] - 1, DRILLS["maxLevel"] - 1, ref)
+            c, d = min(opts, key=lambda o: o[0])
             if self.money < c:
                 break
             self.money -= c
-            d[0] += 1
+            if d is None:
+                self.drills.append([1, self.clock + DRILLS["interval"][0], []])
+                self.mark(f"Foreuse {len(self.drills)}" + self.suffix())
+            else:
+                d[0] += 1
+                if d[0] in (3, 10):
+                    self.mark(f"Foreuse {self.drills.index(d) + 1} LV{d[0]}" + self.suffix())
         e = self.eff()
         while e["workers"] and self.workers < WORKERS["max"]:
             c = (WORKERS["costs"][self.workers] if WORKERS["costs"]
@@ -715,12 +782,20 @@ class Player:
             if self.workers == WORKERS["max"]:
                 self.mark("3 ouvriers" + self.suffix())
         # canapé : améliorer l'installation (pastille jaune, à côté du musée)
-        while self.setup < PRACTICE["setupMax"] and not self.saving():
-            c = level_cost(self.setup - 1, PRACTICE["setupMax"] - 1, max(PRACTICE["setupMin"], self.peak_ever))
+        # (2026-12-02 : prix sur le revenu de la partie ; après un prestige, déblocage au prix du 1er niveau)
+        if self.setup_locked and not self.saving():
+            c = setup_cost(0, self.prestige)
+            if self.money >= c:
+                self.money -= c
+                self.setup_locked = False
+        while not self.setup_locked and self.setup < PRACTICE["setupMax"] and not self.saving():
+            c = setup_cost(self.setup, self.prestige)
             if self.money < c:
                 break
             self.money -= c
             self.setup += 1
+            if self.setup in (3, 6, 10, 15, 25):
+                self.mark(f"Gaming Lv{self.setup}" + self.suffix())
 
     def shop_center(self):
         """Stands du centre : améliorations, Crate Shop."""
@@ -732,11 +807,13 @@ class Player:
             if self.saving():
                 break
             k = min(ups, key=lambda k: self.up[k])
-            c = level_cost(self.up[k], UPGRADES[k]["steps"], max(UPGRADE_MIN_REF, self.peak))
+            c = upgrade_cost(self.up[k], self.prestige)
             if self.money < c:
                 break
             self.money -= c
             self.up[k] += 1
+            if self.up[k] in (10, 50, 100, 150, 200):
+                self.mark(f"Upgrade {k} Lv{self.up[k]}" + self.suffix())
         free = DEPOSIT_MAX + e["depositSlots"] - len(self.deposits) - len(self.bag)
         budget = self.money * self.p["crate_budget"]
         region = self.regions[-1]
@@ -751,7 +828,7 @@ class Player:
                 free -= 1
 
     def cheapest_upgrade(self):
-        return min((level_cost(self.up[k], u["steps"], max(UPGRADE_MIN_REF, self.peak)) for k, u in UPGRADES.items()
+        return min((upgrade_cost(self.up[k], self.prestige) for k, u in UPGRADES.items()
                     if self.prestige >= UPGRADE_MIN_PRESTIGE.get(k, 0)), default=math.inf)
 
     def saving(self):
@@ -760,7 +837,9 @@ class Player:
         need = prestige_need(self.prestige)
         nxt = WORLDS.get(self.regions[-1] + 1)
         if nxt and self.prestige >= nxt["prestige"] and nxt["cost"] < need:
-            return False
+            # (2026-12-02) monde suivant à moins de 2 h de revenu : le joueur met de côté pour lui plutôt que
+            # d'acheter des petites améliorations à prix fixe
+            return nxt["cost"] <= self.ips() * 7200 and self.money < nxt["cost"]
         return self.money >= need * 0.5
 
     def suffix(self):
@@ -774,6 +853,8 @@ class Player:
         self.nodes = set()
         self.eff_cache = None
         self.research = PRESTIGE["research"]
+        # zone gaming : points et installation remis à zéro, installation à racheter (comme dans le jeu, 2026-12-02)
+        self.practice_points, self.setup, self.setup_locked = 0.0, 1, True
         self.reset_run()
 
     # --- tutoriel (11 étapes) ---
@@ -819,8 +900,8 @@ class Player:
         self.daily_last = self.clock
         r = DAILY[(self.daily_streak - 1) % len(DAILY)]
         if r[0] == "money":
-            if r[3] and not self.drill_bought:
-                amount = max(r[2], math.ceil(DRILLS["unlock"] - self.money))
+            if r[3] and not self.drills:
+                amount = max(r[2], math.ceil(DRILLS["first"][0] - self.money))
             else:
                 amount = max(r[2], math.floor(self.ips() * 60 * r[1]))
             self.earn(amount)

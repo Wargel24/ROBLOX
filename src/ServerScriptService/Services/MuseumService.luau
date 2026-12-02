@@ -25,6 +25,7 @@ local boosts = {}
 local visitorsByPlot = {}
 local queues = {} -- [plot] = { modèles de la file d'attente, [1] = tête }
 local queueLast = {} -- [plot] = os.clock() de la dernière arrivée dans la file
+local lastShown = {} -- [plot] = os.clock() du dernier visiteur montré (Config.Museum.showEvery)
 local clearQueue, updateQueueSign -- (définies avec la file d'attente, plus bas)
 local accum = {}
 local liked = {}
@@ -147,7 +148,7 @@ end
 
 -- ÉTAGES ------------------------------------------------------------------------------
 -- Étage k (gagné par la renaissance) : plancher à tenons posé sur le toit du dessous, piliers de
--- couleur (on passe au travers), garde-corps invisible pour ne pas tomber, ascenseur.
+-- couleur (on passe au travers), bords ouverts (pas de mur invisible), ascenseur.
 local function buildFloor(plot, k)
 	local floor = plot.Floor
 	local w, d = floor.Size.X, floor.Size.Z
@@ -164,10 +165,8 @@ local function buildFloor(plot, k)
 			newPart({ Name = "Pillar", Size = Vector3.new(1.6, h, 1.6), CFrame = base * CFrame.new(x, h / 2, z), Color = STEEL, Material = Enum.Material.Metal, CanCollide = false, CanQuery = false }, folder)
 		end
 	end
-	-- Garde-corps invisibles (seulement en hauteur : au rez-de-chaussée on passe partout)
-	for _, g in { { 0, -d / 2, w, 0.5 }, { 0, d / 2, w, 0.5 }, { -w / 2, 0, 0.5, d }, { w / 2, 0, 0.5, d } } do
-		newPart({ Name = "Guard", Size = Vector3.new(g[3], 6, g[4]), CFrame = base * CFrame.new(g[1], 3, g[2]), Transparency = 1, CanQuery = false }, folder)
-	end
+	-- (Plus de garde-corps invisibles : retour de l'auteur 2026-12-02, « pas de vitre à l'étage » ; on peut sauter
+	-- d'un étage, on retombe sur la pelouse autour du musée)
 	-- Poutres d'acier en haut (le prochain étage ou le toit se pose dessus)
 	for _, z in { -d / 2 + 1, d / 2 - 1 } do
 		newPart({ Name = "RoofBeam", Size = Vector3.new(w + 1, 1, 2), CFrame = base * CFrame.new(0, h + 0.5, z), Color = STEEL_DARK, Material = Enum.Material.Metal, CanCollide = false, CanQuery = false }, folder)
@@ -1154,13 +1153,16 @@ local function spawnVisitor(player, plot, count)
 	for _, uid in upper do
 		payAt(player, uid, count)
 	end
-	if #list >= Config.MuseumCrowd(60 / S.Progression.VisitorInterval(data)) or #ground == 0 then
+	local now = os.clock()
+	if #list >= Config.MuseumCrowd(60 / S.Progression.VisitorInterval(data)) or #ground == 0
+		or now - (lastShown[plot] or 0) < Config.Museum.showEvery then
 		-- Visiteurs « invisibles » : ils paient quand même
 		for _, uid in ground do
 			payAt(player, uid, count)
 		end
 		return
 	end
+	lastShown[plot] = now
 	-- Les autres du lot paient tout de suite ; le visiteur montré paie en passant devant chaque objet
 	for _, uid in ground do
 		payAt(player, uid, count - 1)

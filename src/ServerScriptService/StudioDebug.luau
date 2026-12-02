@@ -363,6 +363,7 @@ local function digTest(S)
 				local e = { damage = case[1], crit = case[2], luck = 0, hints = 3 }
 				local s = S.Dig.NewSession(data, e, region, tutorial and run == 1)
 				s.test = true
+				local sensedBox = {} -- caisses déjà signalées par Treasure Sense dans cette fouille
 				local where = ("monde %d dégâts +%g crit %g"):format(region.id, case[1], case[2])
 				local hits = 0
 				while not s.done and hits < 5000 do
@@ -383,9 +384,14 @@ local function digTest(S)
 						for _, sn in upd.sense or {} do
 							senses += 1
 							check(not s.tutorial, where .. " : lueur pendant le tutoriel")
-							check(#sn.cells > 0 and sn.kind ~= nil, where .. " : lueur vide ou sans rareté (niveau III)")
+							-- (2026-12-02) un seul bloc par caisse, jamais la rareté ni la taille, une fois par caisse
+							check(#sn.cells == 1 and sn.kind == nil, where .. " : lueur qui trahit la caisse (plus d'un bloc ou rareté)")
 							local k = s.occupied[sn.cells[1]]
-							check(k ~= nil and s.boxes[k].cells == sn.cells, where .. " : lueur qui n'est pas une caisse entière")
+							check(k ~= nil and table.find(s.boxes[k].cells, sn.cells[1]) ~= nil, where .. " : lueur hors d'une caisse")
+							check(k == nil or not sensedBox[k], where .. " : caisse signalée deux fois")
+							if k then
+								sensedBox[k] = true
+							end
 						end
 					end
 				end
@@ -658,6 +664,9 @@ return function(S)
 			local n = tonumber(value) or 30
 			local log = S.Stats.Log
 			return table.concat(log, string.char(10), math.max(1, #log - n + 1), #log)
+		elseif cmd == "playlog" then
+			-- journal de test en cours (PlaylogService) : n dernières photos (20 s) et événements
+			return S.PlayLog.Dump(player, value)
 		elseif cmd == "effects" then
 			-- effets calculés (arbre, canapé, gamepasses, amis) + multiplicateur d'argent et revenu par seconde
 			local e = S.Progression.GetEffects(data)

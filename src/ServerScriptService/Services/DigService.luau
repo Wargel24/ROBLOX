@@ -188,7 +188,7 @@ end
 -- x0..x1, y0..y1 = rectangle de l'éclat (grains), l = couche cassée (les grains du rectangle qui en étaient
 -- à cette couche en perdent une), k = coup chanceux (tout le rectangle s'ouvre), o = grains ouverts,
 -- see = caisses aperçues pour la 1re fois, extracted = caisses sorties, artifact = objet trouvé,
--- sense = blocs qui se mettent à briller (Treasure Sense : { cells, kind = rareté montrée au niveau III }).
+-- sense = caisses qui se mettent à briller (Treasure Sense : { cells = { UN bloc } }, jamais la taille ni la rareté).
 function Dig.Hit(player, s, g, byWorker)
 	if s.ended then
 		return nil
@@ -236,7 +236,6 @@ function Dig.Hit(player, s, g, byWorker)
 	end
 
 	local opened, changed = {}, false
-	local near = {} -- blocs où un grain n'a plus qu'une couche (Treasure Sense)
 	for y = y0, y1 do
 		for x = x0, x1 do
 			local j = (y - 1) * W + x
@@ -247,8 +246,6 @@ function Dig.Hit(player, s, g, byWorker)
 				if s.gr[j] >= nj then
 					table.insert(opened, j)
 					s.blockOpen[s.gb[j]] += 1
-				elseif s.sense > 0 and s.gr[j] == nj - 1 then
-					near[s.gb[j]] = true
 				end
 			end
 		end
@@ -274,26 +271,33 @@ function Dig.Hit(player, s, g, byWorker)
 			table.insert(upd.see, { kind = box.kind, cells = box.cells })
 		end
 	end
-	-- Treasure Sense (arbre v4, idée de l'auteur 2026-12-01) : rien au départ ; une caisse brille seulement
-	-- quand un coup laisse une seule couche au-dessus d'elle. Niveau I = ce bloc-là, II = toute la caisse,
-	-- III = toute la caisse à la couleur de sa rareté. Une caisse déjà aperçue par un trou ne brille plus.
-	for bi in near do
-		local k = s.occupied[bi]
-		local box = k and s.boxes[k]
-		if box and not box.found and not box.seen then
-			local cells
-			if s.sense >= 2 then
-				if not box.sensed then
-					box.sensed = true
-					cells = box.cells
+	-- Treasure Sense (refait le 2026-12-02, demande de l'auteur : « 1 seul carré par crate, qu'importe la taille, pour ne
+	-- pas dire si c'est une Legendary ou une normale ») : une caisse se signale par UN seul carré (le 1er de ses blocs
+	-- repéré), une seule fois, toujours de la même couleur. Le message n'envoie que ce bloc : rien ne trahit la taille
+	-- ni la rareté. Niveaux : I = quand le coup laisse 1 couche au-dessus d'un bloc de la caisse ; II = aussi quand on
+	-- creuse juste à côté (un bloc autour) ; III = dès 2 couches au-dessus (1 couche plus tôt, choix de l'auteur).
+	-- Une caisse déjà aperçue par un trou ne se signale plus.
+	if s.sense > 0 then
+		local left = s.sense >= 3 and 2 or 1 -- couches restantes au-dessus qui suffisent
+		local pad = s.sense >= 2 and s.G or 0 -- II : un bloc autour de l'éclat
+		local near = {}
+		for y = math.max(1, y0 - pad), math.min(H, y1 + pad) do
+			for x = math.max(1, x0 - pad), math.min(W, x1 + pad) do
+				local j = (y - 1) * W + x
+				local nj = s.gn[j]
+				if nj and s.gr[j] < nj and nj - s.gr[j] <= left then
+					local bi = s.gb[j]
+					if not near[bi] then
+						near[bi] = true
+						local k = s.occupied[bi]
+						local box = k and s.boxes[k]
+						if box and not box.found and not box.seen and not box.sensed then
+							box.sensed = true
+							upd.sense = upd.sense or {}
+							table.insert(upd.sense, { cells = { bi } })
+						end
+					end
 				end
-			elseif not s.sensed[bi] then
-				s.sensed[bi] = true
-				cells = { bi }
-			end
-			if cells then
-				upd.sense = upd.sense or {}
-				table.insert(upd.sense, { cells = cells, kind = s.sense >= 3 and box.kind or nil })
 			end
 		end
 	end
@@ -352,7 +356,7 @@ function Dig.NewSession(data, e, region, tutorial)
 		damage = (Config.Dig.baseDamage + e.damage) * (e.shovelMult or 1), shovelMult = e.shovelMult or 1, layerHp = region.layerHp, crit = math.min(0.5, e.crit),
 		ended = false, hitWindowStart = os.clock(), hitCount = 0,
 		tutorial = tutorial,
-		sense = (not tutorial) and math.clamp(e.hints or 0, 0, 3) or 0, sensed = {}, -- Treasure Sense
+		sense = (not tutorial) and math.clamp(e.hints or 0, 0, 3) or 0, -- Treasure Sense
 	}
 	if s.tutorial then
 		-- Première fouille scriptée : 3×3, sol tendre, pas de chrono, un bloc brille

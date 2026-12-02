@@ -48,6 +48,12 @@
         "Lighting": {
           "$path": "tools/Lighting.luau"
         },
+        "AnalyzePlaylog": {
+          "$path": "tools/AnalyzePlaylog.luau"
+        },
+        "ReadPlaylog": {
+          "$path": "tools/ReadPlaylog.luau"
+        },
         "ImportItemModels": {
           "$path": "tools/ImportItemModels.luau"
         }

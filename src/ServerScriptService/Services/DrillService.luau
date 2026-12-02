@@ -1,13 +1,13 @@
 --[[
 	DrillService : les 4 foreuses de l'arrière-boutique (Backroom.DrillSlots.D1..D4).
 	Refonte 2026-12-02 (décision de l'auteur) : une foreuse marche comme la fouille. À chaque tour elle tire une
-	caisse Common / Rare / Epic / Legendary d'un de SES mondes (Config.DrillWorlds : foreuse 1 = mondes 1-2,
+	caisse Common / Rare / Epic / Legendary d'un de SES mondes déjà débloqués (Config.DrillWorlds : foreuse 1 = mondes 1-2,
 	2 = 3-4, 3 = 5-6, 4 = 7-8), selon son niveau (Config.DrillWeights : niveau 1 = fouille de son 1er monde,
 	niveau 10 = fouille de son dernier monde),
 	chance du joueur comprise, d'un monde débloqué tiré au hasard, et l'empile devant elle (au plus
 	Config.Drills.stock) : elle tourne même quand le joueur est AFK ou hors ligne (rattrapage à l'arrivée).
-	La 1re foreuse s'achète (tutoriel), puis une de plus par prestige (Config.DrillsOwned) ; on améliore chaque
-	foreuse au pupitre (prix en secondes de revenu, Config.DrillCost). Le prestige remet niveaux et piles à zéro.
+	Chaque foreuse s'achète (la 1re au tutoriel, la n° i à partir du prestige i - 1, rachetée après chaque prestige) ; on améliore chaque
+	foreuse au pupitre (prix fixes, Config.DrillCost / Config.Drills.prices). Le prestige retire toutes les foreuses.
 	Le joueur ramasse la pile en appuyant sur l'invite « Collect » posée dessus (vers son sac, au plus maxBag).
 	Rendu : un portique, la foreuse (modèle ReplicatedStorage.ItemModels.drill) pointée dans un trou et
 	tournée par un moteur (HingeConstraint, rien à animer côté client), de la terre qui gicle, un pupitre
@@ -309,7 +309,8 @@ local function slotsOf(plot)
 	return folder and folder:GetChildren() or {}
 end
 
--- Caisses empilées devant la foreuse : 3 au sol, 3 par-dessus (rendu refait seulement si la pile change)
+-- Caisses empilées devant la foreuse, sur une plaque en fer : 2 × 2 au sol, 2 par-dessus (rendu refait seulement si la
+-- pile change ; caisses ancrées, positions calculées depuis la plaque, jamais depuis leur position actuelle)
 local function renderPile(slot, rig, crates)
 	local sig = {}
 	for _, b in crates do
@@ -327,6 +328,17 @@ local function renderPile(slot, rig, crates)
 	pile = Instance.new("Model")
 	pile.Name = "Pile"
 	local top = slot.CFrame * CFrame.new(0, slot.Size.Y / 2, 0)
+	-- Plaque en fer sous la pile (demande de l'auteur 2026-12-02) : tôle striée + rebord, toujours là même vide
+	local PLATE_Y = 0.3
+	local plateW = PILE_CRATE * 2 + 1.6
+	part({ Name = "Plate", Size = Vector3.new(plateW, PLATE_Y, plateW), CFrame = top * CFrame.new(PILE_X, PLATE_Y / 2, PILE_Z),
+		Color = Color3.fromRGB(120, 124, 132), Material = Enum.Material.DiamondPlate, CanCollide = false, CanQuery = false, CanTouch = false, Parent = pile })
+	for i, e in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+		local along = e[1] == 0
+		part({ Name = "Rim" .. i, Size = Vector3.new(along and plateW or 0.25, 0.35, along and 0.25 or plateW),
+			CFrame = top * CFrame.new(PILE_X + e[1] * (plateW / 2 - 0.125), PLATE_Y + 0.05, PILE_Z + e[2] * (plateW / 2 - 0.125)),
+			Color = Color3.fromRGB(80, 84, 92), Material = Enum.Material.Metal, CanCollide = false, CanQuery = false, CanTouch = false, Parent = pile })
+	end
 	for n, b in crates do
 		if n > Config.Drills.stock then
 			break
@@ -335,8 +347,13 @@ local function renderPile(slot, rig, crates)
 		local box = Visuals.box(b.k, b.r, { cube = true, solid = true })
 		local h = box:GetAttribute("Height") or 3
 		box:ScaleTo(box:GetScale() * PILE_CRATE / math.max(h, 0.01))
-		box:PivotTo(top * CFrame.new(PILE_X + spot[1] * 1.15, spot[3] * PILE_CRATE, PILE_Z + spot[2] * 1.15)
-			* CFrame.Angles(0, math.rad((n * 37) % 16 - 8), 0))
+		-- bien empilées : alignées, posées sur la plaque, sans rotation au hasard
+		box:PivotTo(top * CFrame.new(PILE_X + spot[1] * (PILE_CRATE / 2 + 0.05), PLATE_Y + spot[3] * PILE_CRATE, PILE_Z + spot[2] * (PILE_CRATE / 2 + 0.05)))
+		for _, p in box:GetDescendants() do
+			if p:IsA("BasePart") then
+				p.Anchored = true
+			end
+		end
 		box.Parent = pile
 	end
 	pile.Parent = rig
@@ -428,7 +445,7 @@ local function renderSlot(slot, data, luck)
 		timer.Time.TextColor3 = full and Color3.fromRGB(255, 90, 80) or color:Lerp(Color3.new(1, 1, 1), 0.35)
 		timer.Crate.Text = full and ("📦 %d/%d"):format(#stored, Config.Drills.stock) or "📦 Next crate"
 	end
-	local cost = Config.DrillCost(i, level, data.peakIncome)
+	local cost = Config.DrillCost(i, level, nil, data.prestige)
 	sg.Button.Visible = true
 	if cost then
 		local can = data.money >= cost
@@ -452,8 +469,8 @@ function Drill.Render(plot, data)
 	end
 end
 
--- Foreuses du joueur à jour : anciennes sauvegardes (rareté fixe `rank`) ramenées au niveau 1, et une
--- foreuse de plus par prestige (Config.DrillsOwned) donnée au niveau 1. Renvoie true si quelque chose a changé.
+-- Foreuses du joueur à jour : anciennes sauvegardes (rareté fixe `rank`) ramenées au niveau 1. (Plus de foreuse
+-- offerte au prestige depuis le 2026-12-02 : chacune s'achète.) Renvoie true si quelque chose a changé.
 function Drill.Ensure(data)
 	local changed = false
 	for _, d in data.drills do
@@ -466,18 +483,10 @@ function Drill.Ensure(data)
 		d.crates = d.crates or {}
 		d.at = tonumber(d.at) or os.time()
 	end
-	local owned = Config.DrillsOwned(data.prestige, data.drills["1"] ~= nil)
-	for i = 1, owned do
-		local key = tostring(i)
-		if not data.drills[key] then
-			data.drills[key] = { level = 1, at = os.time() + Config.Drills.interval[1], crates = {} }
-			changed = true
-		end
-	end
 	return changed
 end
 
--- Pupitre d'une foreuse : débloque la 1re (achat du tutoriel) ou monte une foreuse d'un niveau
+-- Pupitre d'une foreuse : la débloque (achat) ou la monte d'un niveau
 function Drill.Buy(player, i, slot)
 	local data = S.Data.Get(player)
 	if not data or typeof(i) ~= "number" or i ~= math.floor(i) or i < 1 or i > Config.Drills.count then
@@ -496,7 +505,7 @@ function Drill.Buy(player, i, slot)
 	local key = tostring(i)
 	local d = data.drills[key]
 	local level = d and d.level or 0
-	local cost = Config.DrillCost(i, level, data.peakIncome)
+	local cost = Config.DrillCost(i, level, nil, data.prestige)
 	if not cost then
 		return false
 	end
@@ -535,12 +544,26 @@ function Drill.Tick(player, data)
 	for key, d in data.drills do
 		local interval = Config.Drills.interval[d.level]
 		local i = tonumber(key) or 1
-		local worlds = Config.DrillWorlds(i)
+		-- Mondes de la foreuse que le joueur a débloqués (retour de l'auteur 2026-12-02 : pas de caisse d'un monde pas
+		-- encore ouvert) ; aucun encore : son meilleur monde débloqué
+		local worlds = {}
+		for _, r in Config.DrillWorlds(i) do
+			if table.find(data.regions, r) then
+				table.insert(worlds, r)
+			end
+		end
+		if #worlds == 0 then
+			local best = 1
+			for _, r in data.regions do
+				best = math.max(best, r)
+			end
+			worlds = { best }
+		end
 		while now >= d.at and #d.crates < Config.Drills.stock do
 			luck = luck or S.Progression.GetEffects(data).luck
 			local weights = Config.DrillWeights(d.level, i)
 			local kind = S.Box.WeightedPick(Config.ApplyLuck(weights, luck)) or "Basic"
-			-- monde tiré parmi ceux de la foreuse (même pas encore débloqués, décision de l'auteur 2026-12-02)
+			-- monde tiré parmi ceux de la foreuse déjà débloqués
 			table.insert(d.crates, { k = kind, r = worlds[rng:NextInteger(1, #worlds)] })
 			d.at += interval
 			found += 1

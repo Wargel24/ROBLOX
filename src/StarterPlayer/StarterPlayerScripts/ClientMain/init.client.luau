@@ -486,47 +486,109 @@ function C.quiet(seconds)
 	C.quietUntil = math.max(C.quietUntil, os.clock() + seconds)
 end
 
--- Caisses trouvées en fouille (retour de l'auteur 2026-12-01 : plus de « +1 CRATE! ») : chaque caisse apparaît
--- en grand au centre (image, numéro du monde), puis file vers sa case de la barre d'objets. Bloque C.busy le temps
--- de l'animation : rien d'autre ne s'affiche en même temps.
+-- Caisses trouvées en fouille (retour de l'auteur 2026-12-02, remplace le défilé une par une) : UNE carte par type de
+-- caisse, toutes ensemble au centre (de la plus commune à la plus rare, la plus rare un peu plus grande), avec un
+-- compteur « x1 » qui monte jusqu'au nombre trouvé (rebond + son à chaque +1), puis chaque carte file vers sa case de la
+-- barre d'objets. Moins de 2 s en tout. Ne bloque rien (pas de C.busy) : les boutons de téléport restent utilisables,
+-- le joueur part et l'animation finit par-dessus (les caisses sont déjà dans le sac, données par le serveur).
 function C.flyCrates(kinds, region)
-	C.busy = true
-	local vp = gui.AbsoluteSize
-	local side = math.min(vp.Y * 0.32, vp.X * 0.4)
-	for n, kind in kinds do
-		local def = Config.Boxes[kind]
-		local rar = def and Config.Rarity[def.rarity]
-		local holder = UIKit.new("Frame", {
-			Name = "FoundCrate", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.45), Size = UDim2.fromOffset(side, side), ZIndex = 80, Parent = gui,
-		})
-		local img = UIKit.image({ Image = UIKit.icon("box_" .. kind) or "", Size = UDim2.fromScale(1, 1), ZIndex = 81, Parent = holder })
-		UIKit.text({
-			Text = tostring(region or 1), TextColor3 = Color3.new(0, 0, 0), Max = 120, AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.42, 0.58), Size = UDim2.fromScale(0.5, 0.5), ZIndex = 82, Parent = img,
-		})
-		UIKit.popIn(holder, 0.2)
-		TweenService:Create(img, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Rotation = 6 }):Play()
-		UIKit.burst(gui, holder, rar and rar.color or UIKit.Theme.gold, 14)
-		UIKit.sound("found", 1, 0.7)
-		task.wait(0.75)
-		local target = Build.slotFor("b:" .. Config.BoxKey(kind, region or 1))
-		if target and target.AbsoluteSize.X > 0 then
-			local dest = target.AbsolutePosition + target.AbsoluteSize / 2 - gui.AbsolutePosition
-			local s = math.min(target.AbsoluteSize.X, target.AbsoluteSize.Y)
-			local fly = TweenService:Create(holder, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
-				Position = UDim2.fromOffset(dest.X, dest.Y), Size = UDim2.fromOffset(s, s),
-			})
-			fly:Play()
-			fly.Completed:Wait()
-			UIKit.jump(target)
-			UIKit.burst(gui, target, rar and rar.color or UIKit.Theme.gold, 8)
-			UIKit.sound("place", 1.15, 0.5)
+	region = region or 1
+	local counts, order = {}, {}
+	for _, kind in kinds do
+		if Config.Boxes[kind] then
+			if not counts[kind] then
+				table.insert(order, kind)
+			end
+			counts[kind] = (counts[kind] or 0) + 1
 		end
-		holder:Destroy()
 	end
-	C.busy = false
+	table.sort(order, function(x, y)
+		return Config.Rarity[Config.Boxes[x].rarity].rank < Config.Rarity[Config.Boxes[y].rarity].rank
+	end)
+	if #order == 0 then
+		return
+	end
 	C.quiet(4)
+	task.spawn(function()
+		local vp = gui.AbsoluteSize
+		local side = math.min(vp.Y * 0.26, vp.X * 0.8 / (#order + 0.4))
+		local gap = side * 0.15
+		local width = #order * side + (#order - 1) * gap
+		local cards = {}
+		for i, kind in order do
+			local rar = Config.Rarity[Config.Boxes[kind].rarity]
+			local big = i == #order and #order > 1
+			local sz = big and side * 1.15 or side
+			local holder = UIKit.new("Frame", {
+				Name = "FoundCrate", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Active = false,
+				Position = UDim2.new(0.5, -width / 2 + (i - 1) * (side + gap) + side / 2, 0.42, 0),
+				Size = UDim2.fromOffset(sz, sz), ZIndex = 80, Parent = gui,
+			})
+			local img = UIKit.image({ Image = UIKit.icon("box_" .. kind) or "", Size = UDim2.fromScale(1, 1), ZIndex = 81, Parent = holder })
+			UIKit.text({
+				Text = tostring(region), TextColor3 = Color3.new(0, 0, 0), Max = 120, AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.42, 0.58), Size = UDim2.fromScale(0.5, 0.5), ZIndex = 82, Parent = img,
+			})
+			local count = UIKit.text({
+				Text = "x1", Outline = true, OutlinePx = 4, Max = 70, TextColor3 = rar.color:Lerp(Color3.new(1, 1, 1), 0.35),
+				AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.92), Size = UDim2.fromScale(0.9, 0.34), ZIndex = 83, Parent = holder,
+			})
+			UIKit.popIn(holder, 0.2)
+			UIKit.burst(gui, holder, rar.color, big and 16 or 10)
+			table.insert(cards, { kind = kind, holder = holder, count = count, rar = rar, n = counts[kind] })
+		end
+		UIKit.sound("found", 1, 0.7)
+		task.wait(0.25)
+		-- Compteurs : tous en même temps, un +1 toutes les `step` secondes (plus vite s'il y en a beaucoup)
+		local most = 1
+		for _, c in cards do
+			most = math.max(most, c.n)
+		end
+		local step = math.clamp(0.8 / most, 0.06, 0.16)
+		for k = 2, most do
+			for _, c in cards do
+				if k <= c.n then
+					c.count.Text = "x" .. k
+					UIKit.jump(c.count)
+				end
+			end
+			UIKit.sound("tick", 1 + k * 0.04, 0.5)
+			task.wait(step)
+		end
+		task.wait(0.35)
+		-- Chaque carte file vers sa case de la barre d'objets
+		for _, c in cards do
+			local target = Build.slotFor("b:" .. Config.BoxKey(c.kind, region))
+			if target and target.AbsoluteSize.X > 0 then
+				local dest = target.AbsolutePosition + target.AbsoluteSize / 2 - gui.AbsolutePosition
+				local sz = math.min(target.AbsoluteSize.X, target.AbsoluteSize.Y)
+				TweenService:Create(c.holder, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
+					Position = UDim2.fromOffset(dest.X, dest.Y), Size = UDim2.fromOffset(sz, sz),
+				}):Play()
+				task.delay(0.4, function()
+					UIKit.jump(target)
+					UIKit.burst(gui, target, c.rar.color, 8)
+					c.holder:Destroy()
+				end)
+			else
+				TweenService:Create(c.holder, TweenInfo.new(0.3), { Size = UDim2.fromOffset(0, 0) }):Play()
+				task.delay(0.3, function()
+					c.holder:Destroy()
+				end)
+			end
+		end
+		UIKit.sound("place", 1.15, 0.5)
+	end)
+end
+
+-- Studio seulement (tests) : player:SetAttribute("TestFlyCrates", "Basic,Basic,Rare") rejoue l'animation de fin de fouille
+if game:GetService("RunService"):IsStudio() then
+	player:GetAttributeChangedSignal("TestFlyCrates"):Connect(function()
+		local v = player:GetAttribute("TestFlyCrates")
+		if type(v) == "string" and v ~= "" then
+			C.flyCrates(string.split(v, ","), C.state and C.state.currentRegion or 1)
+		end
+	end)
 end
 
 function C.bigMessage(title, sub, color)
@@ -643,7 +705,7 @@ function C.cheapestUpgrade(st)
 	for _, id in Config.UpgradeOrder do
 		local level = st.upgrades and st.upgrades[id] or 0
 		if (st.prestige or 0) >= (Config.Upgrades[id].minPrestige or 0) and level < Config.UpgradeMaxLevel then
-			local cost = Config.UpgradeCost(id, level, st.priceRef)
+			local cost = Config.UpgradeCost(id, level, st.prestige)
 			if not best or cost < best then
 				best = cost
 			end
@@ -1497,8 +1559,13 @@ function C.openDeposit(model)
 		C.toast(msg or "You can't open this crate", "error")
 		return
 	end
-	-- Une caisse (ou un trésor) en main n'empêche pas d'ouvrir une caisse prête : on la lâche, elle reste
-	-- dans la barre (retour de l'auteur 2026-12-01)
+	C.showOpened(res)
+end
+
+-- Roulette + carte de l'objet obtenu (caisse posée prête, ou achetée au Crate Shop et ouverte au comptoir).
+-- C.busy pendant l'animation ; une caisse (ou un trésor) en main est lâchée, elle reste dans la barre (2026-12-01).
+function C.showOpened(res)
+	C.busy = true
 	if Build.active() then
 		Build.deselect()
 	end
@@ -1515,6 +1582,14 @@ function C.openDeposit(model)
 	C.quiet(3) -- (pas de notification dès la fermeture de la carte)
 	hud.Visible = true
 	C.refresh()
+	-- Toujours devant le comptoir du Crate Shop : son menu revient (on peut en racheter une)
+	local zone = shopZone.stall and shopZone.stall:FindFirstChild("ShopZone")
+	if zone and zone:GetAttribute("Panel") == "crates" and not Panels.current() then
+		Panels.open(C, "crates", true)
+		if Panels.current() == "crates" then
+			shopZone.panel = "crates"
+		end
+	end
 end
 
 function C.onVisitorClicked(model)
@@ -1755,58 +1830,10 @@ game:GetService("RunService").RenderStepped:Connect(function()
 	end
 end)
 
--- CAISSES QUI ATTENDENT devant les foreuses de son terrain : petit sursaut régulier (retour de l'auteur
--- 2026-12-01), en vague ; les caisses d'une même colonne sautent ensemble (pas de caisse qui en traverse une
--- autre). Purement visuel, côté client (le serveur ne bouge jamais une caisse posée : sa place de départ reste bonne).
-do
-	local HOP_EVERY, HOP_TIME, HOP_HEIGHT = 2.6, 0.34, 0.8
-	local base = setmetatable({}, { __mode = "k" }) -- caisse → CFrame de départ
-	local lifted = setmetatable({}, { __mode = "k" })
-	local piles, nextScan = {}, 0
-	game:GetService("RunService").RenderStepped:Connect(function()
-		local now = os.clock()
-		if now >= nextScan then
-			nextScan = now + 1
-			table.clear(piles)
-			local plot = myPlot()
-			local slots = plot and plot:FindFirstChild("Backroom") and plot.Backroom:FindFirstChild("DrillSlots")
-			for _, slot in slots and slots:GetChildren() or {} do
-				local pile = slot:FindFirstChild("Rig") and slot.Rig:FindFirstChild("Pile")
-				if pile then
-					table.insert(piles, pile)
-				end
-			end
-		end
-		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		for _, pile in piles do
-			if pile.Parent then
-				for _, crate in pile:GetChildren() do
-					if crate:IsA("Model") then
-						local cf = base[crate]
-						if not cf then
-							cf = crate:GetPivot()
-							base[crate] = cf
-						end
-						-- de loin, rien ne bouge (économie)
-						if hrp and (hrp.Position - cf.Position).Magnitude < 120 then
-							local col = (math.floor(cf.X + 0.5) * 7 + math.floor(cf.Z + 0.5) * 13) % 6
-							local u = ((now - col * 0.09) % HOP_EVERY) / HOP_TIME
-							if u < 1 then
-								local up = math.sin(u * math.pi) * HOP_HEIGHT
-								local tilt = math.sin(u * math.pi * 2) * math.rad(5)
-								crate:PivotTo(cf * CFrame.new(0, up, 0) * CFrame.Angles(tilt, 0, tilt * 0.6))
-								lifted[crate] = true
-							elseif lifted[crate] then
-								crate:PivotTo(cf)
-								lifted[crate] = nil
-							end
-						end
-					end
-				end
-			end
-		end
-	end)
-end
+-- (CAISSES DES FOREUSES : le petit sursaut côté client a été retiré le 2026-12-02. Retour de l'auteur : « à force
+-- de gigoter, elles montent de plus en plus haut ». Cause : la position de départ était gardée dans une table à clés
+-- faibles ; Roblox peut en jeter l'entrée alors que la caisse existe encore, et la caisse repartait de sa hauteur en
+-- plein saut. Elles restent maintenant fixes, posées sur une plaque en fer : DrillService.renderPile.)
 
 -- Barre de téléportation : le serveur vérifie et déplace le personnage
 function C.teleport(where)
@@ -1848,6 +1875,24 @@ local function hookClick(cd)
 end
 -- Bulle d'envie cliquable (retour de l'auteur 2026-12-01) : une BillboardGui du monde ne reçoit pas les clics ;
 -- on en met une copie dans PlayerGui (Adornee = le visiteur) avec un bouton invisible par-dessus.
+local WISH_SEATED = 2 -- (1,4 pas assez visible, retour de l'auteur 2026-12-02)
+local wishCopies = {} -- copie cliquable → { size, offset } d'origine
+local wishSeated = false -- joueur assis sur son canapé de jeu (bulles agrandies)
+local function sizeWish(copy, animate)
+	local base = wishCopies[copy]
+	if not base then
+		return
+	end
+	local k = wishSeated and WISH_SEATED or 1
+	local size = UDim2.new(base.size.X.Scale * k, base.size.X.Offset * k, base.size.Y.Scale * k, base.size.Y.Offset * k)
+	-- le bas de la bulle reste au même endroit : on remonte le centre de la moitié de ce qu'elle grandit
+	local offset = base.offset + Vector3.new(0, base.size.Y.Scale * (k - 1) / 2, 0)
+	if animate then
+		TweenService:Create(copy, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = size, StudsOffset = offset }):Play()
+	else
+		copy.Size, copy.StudsOffset = size, offset
+	end
+end
 local function hookWish(bb)
 	if bb.Name ~= "WishGui" or not bb:IsA("BillboardGui") then
 		return
@@ -1872,13 +1917,32 @@ local function hookWish(bb)
 		C.onVisitorClicked(visitor)
 	end)
 	bb.Enabled = false
+	wishCopies[copy] = { size = copy.Size, offset = copy.StudsOffset }
+	sizeWish(copy, false)
 	copy.Parent = player:WaitForChild("PlayerGui")
 	bb.AncestryChanged:Connect(function()
 		if not bb:IsDescendantOf(workspace) then
+			wishCopies[copy] = nil
 			copy:Destroy()
 		end
 	end)
 end
+-- Bulles plus grosses quand le joueur est assis sur son canapé de jeu (demande de l'auteur 2026-12-02 : on les voit
+-- et on les touche mieux de loin pendant l'entraînement). × WISH_SEATED, transition courte ; seulement pour ce joueur.
+local function practiceSeated()
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	local seat = hum and hum.SeatPart
+	return seat ~= nil and seat.Name == "PracticeSeat"
+end
+game:GetService("RunService").Heartbeat:Connect(function()
+	local now = practiceSeated()
+	if now ~= wishSeated then
+		wishSeated = now
+		for copy in wishCopies do
+			sizeWish(copy, true)
+		end
+	end
+end)
 for _, d in plotsFolder:GetDescendants() do
 	hookClick(d)
 	hookWish(d)
