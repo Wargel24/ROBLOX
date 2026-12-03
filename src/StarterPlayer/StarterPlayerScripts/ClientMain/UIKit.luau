@@ -1088,8 +1088,18 @@ end
 -- sombre en haut qui prend la couleur de la rareté vers le bas. bar = true : barre vive de la rareté tout en bas.
 UIKit.CardStroke = Color3.fromRGB(20, 23, 42)
 local CARD_BOTTOM = Color3.fromRGB(42, 46, 69)
--- color = nil : ardoise unie (case vide de la barre d'objets)
-local function raritySeq(color)
+-- Légendaire « tout doré » de la roulette (demande de l'auteur 2026-12-03, comme les caisses de CS:GO) : même
+-- carte, mais l'or prend toute la carte, de l'or sombre en haut à l'or vif en bas ; barre et mot en or clair
+UIKit.GoldLight = Color3.fromRGB(255, 240, 160)
+-- color = nil : ardoise unie (case vide de la barre d'objets) ; strong = dégradé doré fort
+local function raritySeq(color, strong)
+	if strong and color then
+		return ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(59, 65, 98):Lerp(color, 0.45)),
+			ColorSequenceKeypoint.new(0.4, Color3.fromRGB(54, 59, 88):Lerp(color, 0.7)),
+			ColorSequenceKeypoint.new(1, color:Lerp(Color3.fromRGB(255, 225, 90), 0.35)),
+		})
+	end
 	return ColorSequence.new({
 		ColorSequenceKeypoint.new(0, Color3.fromRGB(59, 65, 98)),
 		ColorSequenceKeypoint.new(0.35, Color3.fromRGB(54, 59, 88)),
@@ -1112,11 +1122,11 @@ function UIKit.rarityBar(frame, color, y)
 	end
 	return b
 end
-function UIKit.rarityFill(frame, color, bar)
+function UIKit.rarityFill(frame, color, bar, strong)
 	frame.BackgroundColor3 = Color3.new(1, 1, 1)
-	UIKit.new("UIGradient", { Color = raritySeq(color), Rotation = 90, Parent = frame })
+	UIKit.new("UIGradient", { Color = raritySeq(color, strong), Rotation = 90, Parent = frame })
 	if bar then
-		UIKit.rarityBar(frame, color)
+		UIKit.rarityBar(frame, strong and UIKit.GoldLight or color)
 	end
 end
 -- Bouton jouet (UIKit.chunky) habillé en carte sombre, sans reflets : case de la barre d'objets.
@@ -1148,7 +1158,7 @@ function UIKit.itemCard(props)
 		Parent = props.Parent,
 	})
 	UIKit.corner(card, 0.12)
-	UIKit.rarityFill(card, color, true)
+	UIKit.rarityFill(card, color, true, props.Gold) -- (props.Gold : légendaire tout doré)
 	UIKit.new("UIStroke", { Color = UIKit.CardStroke, Thickness = UIKit.px(3.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = card })
 	if props.Image then
 		UIKit.image({ Image = props.Image, Position = UDim2.fromScale(0.14, 0.06), Size = UDim2.fromScale(0.72, 0.54), Parent = card })
@@ -1161,7 +1171,7 @@ function UIKit.itemCard(props)
 	})
 	if props.Subtitle then
 		UIKit.text({
-			Text = props.Subtitle, Outline = true, Max = 20, TextColor3 = props.SubtitleColor or color,
+			Text = props.Subtitle, Outline = true, Max = 20, TextColor3 = props.SubtitleColor or (props.Gold and UIKit.GoldLight) or color,
 			Position = UDim2.fromScale(0.05, 0.795), Size = UDim2.fromScale(0.9, 0.12), ZIndex = card.ZIndex + 1, Parent = card,
 		})
 	end

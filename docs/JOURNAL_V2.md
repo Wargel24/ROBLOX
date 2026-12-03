@@ -2234,3 +2234,11 @@ le penche comme s'il creusait, mèche or vif, poignée gris-bleu, cailloux qui v
 contour sombre épais (comme les icônes du pack) et 3 étincelles. Envoyée : `Config.Icons.ui_drill`
 (rbxassetid://80559077751401). `import_glb.py` ne lance plus son traitement quand on l'importe (`__main__`).
 Les autres foreuses du jeu (⚙️ du tutoriel « Buy a Drill », notifications, carte d'amélioration) gardent l'engrenage.
+
+## 2026-12-03 : légendaire tout doré dans la roulette
+
+Demande de l'auteur (« comme dans CS:GO ») : quand la bande défile, une carte Legendary doit se repérer à l'œil. Même
+design, mais toute la carte est dorée : or sombre (147, 117, 54) en haut → or vif (255, 196, 32) en bas, barre et mot
+« Legendary » en or clair (255, 240, 160). Aussi sur la carte gagnée et son encadré du niveau (la carte où s'arrête
+l'aiguille garde son look). Les autres raretés, l'Index et la barre d'objets ne changent pas.
+Vu en aperçu navigateur avec les couleurs du code ; non vérifié en jeu (Studio en Play, test de l'auteur).

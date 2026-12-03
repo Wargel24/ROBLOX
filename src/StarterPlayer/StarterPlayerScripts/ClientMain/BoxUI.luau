@@ -85,6 +85,7 @@ function BoxUI.roulette(C, res)
 		-- Revenu par seconde affiché en phase 5 (argent par objet) ; d'ici là : la rareté
 		local f = UIKit.itemCard({
 			Color = rar.color, Title = def.name, Image = UIKit.icon(def.id), Icon = def.emoji, Subtitle = rar.name,
+			Gold = def.rarity == "Legendary", -- (légendaire tout doré : il se repère quand la bande défile, 2026-12-03)
 			Position = UDim2.fromOffset((i - 1) * (slot + gap), (winH - slotH) / 2), Size = UDim2.fromOffset(slot, slotH), Parent = strip,
 		})
 		if i == winIndex then
@@ -257,7 +258,8 @@ function BoxUI.showCard(C, res, sequence)
 		Position = UDim2.fromOffset(center.X, center.Y), Size = UDim2.fromOffset(S, S * 0.96), ZIndex = 2, Visible = not isNew, Parent = overlay,
 	})
 	UIKit.corner(card, 0.1)
-	UIKit.rarityFill(card, rar.color, true) -- (carte sombre + barre de la rareté, choix de l'auteur 2026-12-03)
+	local gold = def.rarity == "Legendary" -- (même carte toute dorée que dans la roue)
+	UIKit.rarityFill(card, rar.color, true, gold) -- (carte sombre + barre de la rareté, choix de l'auteur 2026-12-03)
 	UIKit.new("UIStroke", { Color = UIKit.CardStroke, Thickness = UIKit.px(6), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = card })
 	if not isNew then
 		UIKit.popIn(card, 0.4)
@@ -271,7 +273,7 @@ function BoxUI.showCard(C, res, sequence)
 	})
 	-- Rareté en bas à gauche, revenu en bas à droite
 	UIKit.text({
-		Text = string.upper(rar.name), Outline = true, OutlinePx = 3, Max = 30, TextColor3 = rar.color, TextXAlignment = Enum.TextXAlignment.Left,
+		Text = string.upper(rar.name), Outline = true, OutlinePx = 3, Max = 30, TextColor3 = gold and UIKit.GoldLight or rar.color, TextXAlignment = Enum.TextXAlignment.Left,
 		Position = UDim2.fromScale(0.07, 0.775), Size = UDim2.fromScale(0.42, 0.13), ZIndex = 3, Parent = card,
 	})
 	local money = "$" .. Config.Format(res.income or 0) .. "/s"
@@ -313,7 +315,7 @@ function BoxUI.showCard(C, res, sequence)
 			Position = UDim2.fromOffset(center.X, boxY), Size = UDim2.fromOffset(S * 0.82, S * 0.2), ZIndex = 4, Parent = overlay,
 		})
 		UIKit.corner(levelBox, 0.3)
-		UIKit.rarityFill(levelBox, rar.color)
+		UIKit.rarityFill(levelBox, rar.color, false, gold)
 		UIKit.new("UIStroke", { Color = UIKit.CardStroke, Thickness = UIKit.px(4.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = levelBox })
 		-- « Slam » (retour de l'auteur 2026-12-01) : elle tombe de très grand sur l'écran, s'écrase, puis rebondit
 		levelBox.Position = UDim2.fromOffset(center.X, boxY)

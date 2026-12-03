@@ -373,6 +373,9 @@ Un menu se redessine quand sa clé (`key`) change.
   blanches). `UIKit.rarityButton(bouton, couleur)` habille une case de la barre d'objets de la même façon (sans reflets ;
   `nil` = case vide en ardoise unie) ; fond de la barre = celui de la roulette (35, 40, 60). Le panneau de recherche de
   `BoxUI` garde l'ancien dégradé clair (`rarityFill` local).
+- **Légendaire tout doré** (roulette, carte gagnée et son encadré du niveau) : `rarityFill(frame, couleur, barre, true)`
+  / `itemCard{ Gold = true }` = même carte, mais dégradé d'or sombre en haut à or vif en bas, barre et mot en or clair
+  `UIKit.GoldLight`. L'Index et la barre d'objets gardent le dégradé normal.
 - **Style « cartoon »** (`UIKit.CARTOON = true`, choix de l'auteur : forme de l'« Essential Cartoon UI Pack » de Viral
   Templates, couleurs du jeu sable / turquoise / or) : boutons en dégradé, moitié basse ombrée, reflets diagonaux, double
   contour (`UIKit.doubleStroke`), coins peu arrondis ; panneaux = corps sable marbré + bandeau `UIKit.band` + titre à gauche
