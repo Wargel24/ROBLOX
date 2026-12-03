@@ -421,6 +421,12 @@ end
 -- `doubleProductId`, 0 = bouton caché ; `doublePrice` = prix affiché, à régler aussi sur le Creator Hub).
 Config.Offline = { minSeconds = 60, doubleProductId = 0, doublePrice = 15 }
 
+-- DEMANDE DE FAVORI (demande de l'auteur 2026-12-03) : fenêtre Roblox « ajouter aux favoris »
+-- (AvatarEditorService:PromptSetFavorite), une seule fois par moment fort, jamais si le jeu est déjà en favori :
+-- prestige `prestige` acheté, premier trésor Legendary posé au musée, monde `world` débloqué (1T $).
+-- Affichée quand l'écran est calme (pas de fouille, caisse, menu, cérémonie) depuis `delay` s ; abandonnée après `maxWait` s.
+Config.Favorite = { prestige = 1, world = 4, delay = 2.5, maxWait = 180 }
+
 -- OBJETS POSÉS « échelle musée » : les proportions réelles sont gardées (un fauteuil reste plus grand qu'un téléphone),
 -- mais tout est agrandi (studsPerMeter) et chaque objet a une taille minimale selon sa rareté (index = rang 1..4),
 -- pour qu'on le reconnaisse depuis l'entrée du musée. maxSize : plus grande dimension maximale.
@@ -546,7 +552,12 @@ Config.Practice = {
 	-- parties) : l'installation ne donne QUE des points d'entraînement par seconde (la chance ne monte qu'en jouant :
 	-- plus de multiplicateur, setupLuck = 0) ; prix FIXES (`price` ci-dessous, Config.SetupCost) ; au prestige elle est
 	-- verrouillée (data.practice.locked) et se rachète (déblocage = `base` de la partie), comme une foreuse.
-	setupMax = 25,
+	-- 2026-12-03, décision de l'auteur (remplace la ligne ci-dessus) : l'installation est GARDÉE au prestige (plus de
+	-- rachat) et chaque prestige ouvre `setupMax` niveaux de plus (Config.SetupMax : 25 au prestige 1, 50 au 2, 75 au
+	-- 3…), même rythme (× setupGain points/s et × 2 de prix par niveau, prix × RunScale : voir Config.SetupCost). Les
+	-- points d'entraînement (la chance) repartent toujours à zéro au prestige. Le décor reste le dernier (Golden Setup).
+	setupMax = 25, -- niveaux ouverts par prestige
+	setupMaxCap = 200, -- garde-fou
 	setupPerTier = 4,
 	setupGain = 1.25,
 	setupLuck = 0,
@@ -607,12 +618,20 @@ function Config.SetupCost(level, prestige)
 		return Config.RoundPrice(P.unlock * Config.RunScale(prestige), true) -- déblocage (2026-12-03)
 	end
 	local c = P.price[Config.PriceRun(prestige)]
-	return Config.RoundPrice(c.base * c.growth ^ math.max(0, tonumber(level) or 0) * Config.RunScale(prestige), true)
+	-- niveaux ouverts par CE prestige : même courbe que ceux du prestige 1 (niveau 26 au prestige 2 = prix du niveau 1
+	-- au prestige 1 × RunScale) ; un niveau d'avant pas encore acheté coûte moins (exposant négatif)
+	local k = (tonumber(level) or 0) - P.setupMax * math.max(0, (tonumber(prestige) or 0) - 1)
+	return Config.RoundPrice(c.base * c.growth ^ k * Config.RunScale(prestige), true)
+end
+-- Niveau maximal de l'installation à ce prestige : setupMax niveaux par prestige (25, 50, 75…)
+function Config.SetupMax(prestige)
+	local P = Config.Practice
+	return math.min(P.setupMaxCap, P.setupMax * math.max(1, tonumber(prestige) or 0))
 end
 -- Multiplicateur de la chance d'entraînement donné par le niveau de l'installation (1 au niveau 1)
 function Config.SetupLuckMult(setup)
 	local P = Config.Practice
-	local lv = math.clamp(math.floor(tonumber(setup) or 1), 1, P.setupMax)
+	local lv = math.clamp(math.floor(tonumber(setup) or 1), 1, P.setupMaxCap)
 	return 1 + P.setupLuck * (lv - 1)
 end
 -- Chance gagnée sur le canapé : niveau d'entraînement × luckPerLevel × multiplicateur de l'installation
@@ -627,16 +646,20 @@ end
 -- permanent, gardé au prestige (data.gaming.beaten["i"] = true). Noms parodiques choisis par l'auteur.
 -- Seuils calés sur tools/sim/economy_sim_v5.py (joueur moyen 30 min/jour, ~40 s de canapé toutes les 10 min) :
 -- 20K ≈ jour 2, 250K ≈ jour 4, 1M ≈ jour 8, 5M ≈ jour 21-29 (vers le prestige 4).
+-- 2026-12-03, décision de l'auteur (session de jeu : THARNOS battu dès le prestige 1) : boss n battable PENDANT le
+-- prestige n, avec l'installation qui gagne 25 niveaux par prestige (Config.SetupMax) : seuil ≈ 30 min de canapé au
+-- milieu de la partie n (installation au niveau 25 × (n − 1) + 12), soit 6 à 7 h de canapé au maximum de la partie
+-- d'avant. Les boss ne reviennent pas.
 -- reward.kind : visitors (× visiteurs), luck (× chance, comme le boost x5 : (1 + chance) × mult − 1), drillLuck (× chance
 -- des foreuses seulement : leurs taux de rareté), worker (+ n ouvriers pendant les fouilles, même avant le monde 3)
 Config.Bosses = {
 	{ name = "BOWSBLOX", difficulty = "EASY", color = Color3.fromRGB(120, 230, 90), need = 20e3,
 		reward = { kind = "visitors", mult = 1.25, text = "🚶 Visitors x1.25" } },
-	{ name = "THARNOS", difficulty = "MEDIUM", color = Color3.fromRGB(255, 170, 40), need = 250e3,
+	{ name = "THARNOS", difficulty = "MEDIUM", color = Color3.fromRGB(255, 170, 40), need = 1e8,
 		reward = { kind = "luck", mult = 1.25, text = "🍀 Luck x1.25" } },
-	{ name = "JOKKER", difficulty = "HARD", color = Color3.fromRGB(255, 90, 90), need = 1e6,
+	{ name = "JOKKER", difficulty = "HARD", color = Color3.fromRGB(255, 90, 90), need = 3e10,
 		reward = { kind = "drillLuck", mult = 1.25, text = "⚙️ Drill stats x1.25" } },
-	{ name = "CUBEMAN", difficulty = "BOSS", color = Color3.fromRGB(180, 140, 255), need = 5e6,
+	{ name = "CUBEMAN", difficulty = "BOSS", color = Color3.fromRGB(180, 140, 255), need = 8e12,
 		reward = { kind = "worker", add = 1, text = "👷 +1 Worker" } },
 }
 Config.Boss = {

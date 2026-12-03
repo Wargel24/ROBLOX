@@ -2294,3 +2294,27 @@ Vu en aperçu navigateur avec les couleurs du code ; non vérifié en jeu (Studi
   trésors du monde 1 sont au niveau 4, Index « +45% » doré et « +55% » sur l'onglet ; P2 : cartes « 1/5 → ⭐ MAX »,
   pastille « +65% » grise, « 0/3 MAX ». `saveTest` (2 cas ajoutés : ancienne partie au P1, niveau 5 ramené à 3) et
   `selftest` PASS. Pas refait : simulation d'économie (`tools/sim`, ne compte pas ces niveaux).
+
+## 2026-12-03 — Zone gaming sans plafond et boss un par prestige (session de l'auteur, 1 h 41 au prestige 1)
+
+- Analyse (`AnalyzePlaylog` sur 12 parties) : 54 B$/s à la fin (monde 4 = 97 %), installation au niveau 25 dès 1 h 39
+  (dernier niveau = 18 s de revenu), THARNOS battu dès le prestige 1. Prestige 2 : ≈ 4 h 40 de jeu actif sans monter les
+  trésors du monde 4, 1 h 40 avec les 4 au niveau 2, 28 min au max ; hors ligne ≈ 3 absences de 4 h.
+- Décisions de l'auteur : l'installation est gardée au prestige (à partir du prestige 2) et chaque prestige ouvre 25
+  niveaux de plus (`Config.SetupMax`, prix `Config.SetupCost` : même courbe × RunScale) ; boss n battable pendant le
+  prestige n (seuils 20K, 100M, 30B, 8T), les boss ne reviennent pas. SUPER BOSS caché (easter egg) : plus tard.
+- Simulation v5 mise au même calcul (marques « Boss n battu ») : joueur moyen, boss 1 à +36 min du prestige 1, boss 2 à
+  +1 h 09 du prestige 2, boss 3 à +1 h 11 du prestige 3, boss 4 à +1 h 06 du prestige 4 ; installation au max de la
+  partie 20 à 40 min après chaque prestige.
+- Testé dans Studio (FreshSave) : selftest PASS ; prestige 1 → déblocage $1K ; prestige 2 → installation gardée au 25,
+  niveau 26 à $60M, plafond 50.
+
+## 2026-12-03 — Demande de favori (demande de l'auteur)
+
+- Fenêtre Roblox standard « ajouter aux favoris » à trois moments forts, une fois chacun (retenu dans la sauvegarde,
+  `favAsks`) : prestige 1 acheté, premier trésor Legendary posé au musée, monde 4 débloqué (1T $). Affichée seulement
+  quand l'écran est calme depuis 2,5 s (après la cérémonie de prestige, jamais pendant une fouille, une caisse ou un
+  menu). Pas de texte à nous : c'est la fenêtre de Roblox. Réglages : `Config.Favorite` ; client : `ClientMain/Favorite.luau`.
+- Testé dans Studio (FreshSave) : prestige 1 → `prestige1`, mondes 2-4 → `world4` (rien aux mondes 2 et 3), objet
+  Common posé → rien, Legendary posé → `legendary` ; fenêtre « Veux-tu ajouter … à tes préférés ? Oui / Non » ouverte
+  dans le CoreGui. `selftest` et `saveTest` PASS. Pas testé sur téléphone.

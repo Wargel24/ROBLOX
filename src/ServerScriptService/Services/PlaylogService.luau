@@ -224,7 +224,7 @@ local function prices(data, e)
 		end
 	end
 	local setup = data.practice and tonumber(data.practice.setup) or 1
-	if setup < Config.Practice.setupMax then
+	if setup < Config.SetupMax(data.prestige) then
 		try("gaming", function()
 			return Config.SetupCost(setup, data.prestige) -- (prix fixes, 2026-12-02)
 		end)

@@ -1626,6 +1626,10 @@ function Museum.Start()
 		lastPlace[player] = now
 		local ok, res = Museum.Place(player, data, id, f, x, z, r)
 		if ok then
+			local def = Config.ArtifactsById[id]
+			if def and def.rarity == "Legendary" then
+				S.Progression.AskFavorite(player, data, "legendary") -- (premier Legendary posé : Config.Favorite)
+			end
 			Museum.Refresh(player)
 			S.Progression.MarkDirty(player)
 		end

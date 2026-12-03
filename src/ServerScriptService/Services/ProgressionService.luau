@@ -480,6 +480,19 @@ function Progression.MarkDirty(player)
 	dirty[player] = true
 end
 
+-- Demande de favori (Config.Favorite) : une seule fois par moment (`key`), retenue dans la sauvegarde. L'attribut
+-- AskFavorite du joueur prévient le client (Favorite.luau), qui attend un écran calme pour ouvrir la fenêtre Roblox.
+function Progression.AskFavorite(player, data, key)
+	if type(data.favAsks) ~= "table" then
+		data.favAsks = {}
+	end
+	if data.favAsks[key] then
+		return
+	end
+	data.favAsks[key] = true
+	player:SetAttribute("AskFavorite", key)
+end
+
 -- Tutoriel : saute « Collect Money » s'il n'y a aucun trésor posé, « Claim the Gift » si le cadeau n'est
 -- pas prêt (déjà pris) et « Buy a Drill » si la foreuse 1 est déjà là (le joueur ne reste jamais bloqué
 -- sur une étape impossible)
@@ -833,7 +846,17 @@ local function doPrestige(player, data)
 	-- Zone gaming : points d'entraînement (donc sa chance) et installation remis au niveau 1 (retour de l'auteur
 	-- 2026-12-02 : ils restaient après le prestige) ; l'installation est verrouillée et se rachète (2026-12-02, comme
 	-- une foreuse) ; le décor se refait tout seul (PracticeService, step)
-	data.practice = { points = 0, tier = 1, setup = 1, sv = 2, locked = true }
+	-- 2026-12-03, décision de l'auteur (remplace les lignes ci-dessus pour l'installation) : à partir du prestige 2,
+	-- l'installation est GARDÉE (niveau, décor, déverrouillée) et le prestige ouvre 25 niveaux de plus
+	-- (Config.SetupMax) ; seuls les points d'entraînement repartent à zéro. Au prestige 1, la zone (fermée avant) se
+	-- débloque pour presque rien (étape « Go Practice »).
+	local old = type(data.practice) == "table" and data.practice or {}
+	if data.prestige >= 2 and old.locked ~= true then
+		local setup = math.max(1, math.floor(tonumber(old.setup) or 1))
+		data.practice = { points = 0, tier = Config.SetupTier(setup), setup = setup, sv = 2 }
+	else
+		data.practice = { points = 0, tier = 1, setup = 1, sv = 2, locked = true }
+	end
 	data.crateBuys = {}
 	data.money = 0
 	data.artifacts = {}
@@ -1008,6 +1031,9 @@ function Progression.Start()
 		data.currentRegion = regionId
 		Progression.Notify(player, ("%s New region: %s!"):format(region.emoji, region.name), "big")
 		S.Stats.Event(player, "RegionUnlocked", regionId, { "World " .. regionId, "Prestige " .. data.prestige })
+		if regionId == Config.Favorite.world then
+			Progression.AskFavorite(player, data, "world" .. regionId)
+		end
 		Progression.MarkDirty(player)
 		return true
 	end
@@ -1190,6 +1216,9 @@ function Progression.Start()
 		Progression.Spend(data, Progression.PrestigeNeed(data), "prestige") -- on paie le prix (le reste repart aussi à zéro)
 		doPrestige(player, data)
 		S.Stats.Event(player, "Prestige", data.prestige, { "Prestige " .. data.prestige })
+		if data.prestige == Config.Favorite.prestige then
+			Progression.AskFavorite(player, data, "prestige" .. data.prestige)
+		end
 		S.Museum.Refresh(player)
 		Progression.MarkDirty(player)
 		return true, data.prestige

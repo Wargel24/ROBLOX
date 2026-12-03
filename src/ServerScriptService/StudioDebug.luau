@@ -698,9 +698,9 @@ return function(S)
 		elseif cmd == "tutorial" then
 			data.tutorial = math.clamp(math.floor(tonumber(value) or 0), 0, Config.TutorialDone) -- saute à une étape
 		elseif cmd == "gaming" then
-			-- installation de la zone gaming au niveau n (1 à Config.Practice.setupMax) ; "n:points" fixe aussi les points
+			-- installation de la zone gaming au niveau n (1 à Config.SetupMax(prestige)) ; "n:points" fixe aussi les points
 			local lv, pts = tostring(value or "1"):match("^(%d+):?(%d*)$")
-			data.practice.setup = math.clamp(tonumber(lv) or 1, 1, Config.Practice.setupMax)
+			data.practice.setup = math.clamp(tonumber(lv) or 1, 1, Config.SetupMax(data.prestige))
 			data.practice.tier = Config.SetupTier(data.practice.setup)
 			data.practice.sv = 2
 			if pts and pts ~= "" then

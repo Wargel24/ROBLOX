@@ -203,14 +203,17 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
   d'entraînement par seconde assis (`data.practice.points`) → niveaux (`Config.PracticeLevel`) ; chance par niveau
   d'entraînement (`Config.PracticeLuck`, ajoutée dans `GetEffects` ; l'installation ne donne plus de chance, `setupLuck` = 0).
 - Barre du niveau sur la télé et dans le HUD au-dessus du EXIT (`Gamer`) ; pastille jaune « Upgrade » (niveau, points/s
-  avant ▶ après, prix fixe `Config.SetupCost`, `Config.Practice.price`). Installation à 25 niveaux, décor tous les 4 niveaux (anciennes parties à
-  100 niveaux converties à gain égal, `practice.sv` = 2).
+  avant ▶ après, prix fixe `Config.SetupCost`, `Config.Practice.price`). 25 niveaux de plus par prestige
+  (`Config.SetupMax` : 25 au prestige 1, 50 au 2, 75 au 3…, même rythme : ×1,25 points/s et ×2 de prix par niveau,
+  × RunScale), décor tous les 4 niveaux puis le dernier (anciennes parties à 100 niveaux converties à gain égal,
+  `practice.sv` = 2).
 - **Fermée avant le prestige 1** (`Config.Practice.minPrestige`, 2026-12-03) : pastille « 🔒 Gaming Setup / 🔒 Prestige 1 »,
   invite désactivée, siège désactivé ; bouton Gaming bleu avec cadenas dans le menu Museum (pas gris : on croyait qu'il ne
   marchait pas), pas de rappel GO PRACTICE!.
-- Au prestige l'installation est verrouillée (`data.practice.locked`, siège désactivé) et se rachète (« Unlock ») pour
-  presque rien : `Config.SetupCost(0)` = `Config.Practice.unlock` × RunScale ($1K au prestige 1). S'asseoir fait avancer
-  l'étape « Go Practice » du parcours après P1.
+- Au prestige 1 l'installation est verrouillée (`data.practice.locked`, siège désactivé) et se débloque (« Unlock ») pour
+  presque rien : `Config.SetupCost(0)` = `Config.Practice.unlock` ($1K). S'asseoir fait avancer l'étape « Go Practice »
+  du parcours après P1. **À partir du prestige 2, elle est gardée** (niveau, décor ; 2026-12-03) : seuls les points
+  d'entraînement (la chance) repartent à zéro (`doPrestige`).
 - Gain de chaque seconde : remote `PracticePop` (serveur → tous les clients : joueur, gain, nouveau niveau) ; `Gamer` dessine
   « +61 » + manette `r1_vague` au-dessus de la tête (gros, contour épais, rebond, monte, s'efface ; « LEVEL n! » en or).
 
@@ -228,7 +231,8 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
 - Aucun remote client → serveur ; RemoteEvent `BossFight` (serveur → client, créé par BossService : start / win / locked /
   cancel) pour l'animation.
 - Bonus permanents (`Config.BossBonus`, lus par `GetEffects`) : visiteurs (`VisitorInterval`), chance, chance des foreuses
-  (`e.drillLuck`, `DrillService`), + 1 ouvrier (`e.bossWorker`, `DigService`). Seuils calés sur la sim.
+  (`e.drillLuck`, `DrillService`), + 1 ouvrier (`e.bossWorker`, `DigService`). Seuils calés sur la sim : boss n battable
+  pendant le prestige n (20K, 100M, 30B, 8T ; 2026-12-03), les boss ne reviennent pas.
 - Client `ClientMain/Boss` : compteur « 300K 🎮 » en bas à droite (tactile : à gauche du bouton Saut), écrans dessinés par
   chaque client (textes validés par l'auteur : EASY/MEDIUM/HARD/BOSS, nom, « 🎮 20K » ou « 🎮 1.2M / 5M » en rouge,
   récompense, ✅ BEATEN / ⚔️ FIGHT! / 🔒 LOCKED), deux barres pendant le combat, boss qui tombe, récompense en grand à la 1re
@@ -359,6 +363,18 @@ suivante de la barre, même d'un autre monde (`Build.refresh`, 2026-12-03).
   ne comptent plus. Comptent : fouille / caisse / animation / menu (`blocked`), objet en main, assis sur le canapé ou au
   siège d'un boss, à moins de 16 studs d'une de ses foreuses (`busyHere`), invite utilisée (`PromptTriggered`), argent
   ramassé (remote `Collected`), bulle de visiteur servie (`Guide.markActive`).
+- `C.screenBusy()` (posé par `Guide.init`) : l'écran est occupé (fouille, caisse, menu, cérémonie, gros message, caisse
+  trouvée, argent hors ligne, combat de boss, `C.quietUntil`). Sert aux cartes du guide et à la demande de favori.
+
+### Favorite (demande de favori, 2026-12-03)
+
+- Fenêtre Roblox standard « ajouter aux favoris » (`AvatarEditorService:PromptSetFavorite(game.PlaceId, Asset, true)`),
+  une seule fois par moment fort, réglages `Config.Favorite` : prestige 1 acheté, premier trésor Legendary posé,
+  monde 4 débloqué (1T $). Le serveur (`ProgressionService.AskFavorite`) retient la demande dans la sauvegarde
+  (`favAsks["prestige1" | "legendary" | "world4"]`) et pose l'attribut `AskFavorite` du joueur ; le client attend
+  `delay` s d'écran calme (`C.screenBusy` faux), puis ouvre la fenêtre (abandon après `maxWait` s).
+- `GetFavoriteAsync` (déjà en favori ?) échoue sans l'accès à l'inventaire du joueur : la fenêtre s'ouvre alors quand même.
+- Test : la fenêtre est dans `CoreGui.AvatarEditorPromptsApp`, que les captures Studio ne montrent pas.
 
 ### Gamer
 Canapé de la zone gaming : bouton EXIT + pose « il joue » (manette ; humeurs tirées au sort avec fondu, `MOODS` / `NEXT` :

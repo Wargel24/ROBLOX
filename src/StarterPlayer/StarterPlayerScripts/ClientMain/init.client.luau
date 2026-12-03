@@ -2582,6 +2582,7 @@ end
 Guide.init(C)
 Gamer.init(C) -- (canapé de la zone gaming : bouton EXIT, animation « il joue »)
 require(script:WaitForChild("Boss")).init(C) -- (compteur 🎮 en bas à droite, écrans et combats de l'arène des boss)
+require(script:WaitForChild("Favorite")).init(C) -- (demande de favori aux moments forts, après Guide : C.screenBusy)
 
 -- Icônes 3D : on les charge dès l'arrivée (sinon la roue et les cartes s'affichent d'abord vides)
 task.spawn(function()

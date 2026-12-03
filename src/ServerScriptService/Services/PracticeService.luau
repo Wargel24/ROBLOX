@@ -45,7 +45,7 @@ local function levelOf(data)
 		pr.setup = 1 + math.floor((old - 1) * math.log(OLD_SETUP_GAIN) / math.log(P.setupGain) + 0.5)
 		pr.sv = 2
 	end
-	pr.setup = math.clamp(math.floor(pr.setup), 1, P.setupMax)
+	pr.setup = math.clamp(math.floor(pr.setup), 1, P.setupMaxCap)
 	pr.tier = Config.SetupTier(pr.setup)
 	return pr.setup
 end
@@ -316,7 +316,7 @@ local function updateLabels(plot, data)
 			prompt.ActionText = "Unlock"
 			prompt.ObjectText = "Gaming Setup"
 		end
-	elseif lv < P.setupMax then
+	elseif lv < Config.SetupMax(data and data.prestige or 0) then
 		if prompt then
 			prompt.ActionText = "Upgrade"
 		end
@@ -371,7 +371,7 @@ function Practice.Upgrade(player, plot)
 		S.Progression.MarkDirty(player)
 		return true
 	end
-	if lv >= Config.Practice.setupMax then
+	if lv >= Config.SetupMax(data.prestige) then
 		return false, "Already maxed!"
 	end
 	local price = nextCost(data, lv)

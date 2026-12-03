@@ -862,11 +862,7 @@ local function updatePopups()
 	-- Une seule chose à la fois à l'écran (retour de l'auteur 2026-12-01) : pas pendant une fouille, une
 	-- ouverture de caisse, une animation (caisse trouvée, bouton qui apparaît, gros message), un menu ouvert,
 	-- ni dans les secondes qui suivent (C.quietUntil). Une carte déjà affichée se retire si ça commence.
-	local blocked = C.busy or not C.hud.Visible or os.clock() < (C.quietUntil or 0)
-		or (C.revealing and C.revealing()) or (C.Panels and C.Panels.current() ~= nil)
-		or C.gui:FindFirstChild("BigMessage") ~= nil or C.gui:FindFirstChild("FoundCrate") ~= nil
-		or C.gui:FindFirstChild("WelcomeBack") ~= nil -- fenêtre de l'argent gagné hors ligne
-		or bossFight() -- combat de boss (6 s, comme une ouverture de caisse : 2026-12-03)
+	local blocked = C.screenBusy()
 	local welcome = C.gui:FindFirstChild("WelcomeBack") ~= nil
 	-- Il fait vraiment quelque chose (fouille, caisse, menu, objet en main, canapé, près d'une foreuse) ou une
 	-- carte est à l'écran : il n'est pas inactif. Marcher NE compte PAS (retour de l'auteur 2026-12-03 : tourner en
@@ -925,6 +921,14 @@ end
 -- BOUCLES ---------------------------------------------------------------------------------------------
 function Guide.init(ctx)
 	C = ctx
+	-- Écran occupé : rien d'autre ne s'affiche (cartes du guide, demande de favori de Favorite.luau)
+	function C.screenBusy()
+		return C.busy or not C.hud.Visible or os.clock() < (C.quietUntil or 0)
+			or (C.revealing and C.revealing()) or (C.Panels and C.Panels.current() ~= nil)
+			or C.gui:FindFirstChild("BigMessage") ~= nil or C.gui:FindFirstChild("FoundCrate") ~= nil
+			or C.gui:FindFirstChild("WelcomeBack") ~= nil -- fenêtre de l'argent gagné hors ligne
+			or bossFight() -- combat de boss (6 s, comme une ouverture de caisse : 2026-12-03)
+	end
 	-- Inactivité (retour de l'auteur 2026-12-03) : toucher l'écran, une touche ou le joystick ne comptent plus (c'est
 	-- surtout marcher ou tourner la caméra). Comptent : une invite utilisée (E / maintenir), l'argent ramassé (remote
 	-- Collected), une bulle de visiteur servie (Guide.markActive depuis init), et ce que teste updatePopups / busyHere.

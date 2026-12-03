@@ -30,7 +30,7 @@ récupération). Place locale : `FouillesMusee.rbxl` (hors git). Toute modificat
 | `src/ServerScriptService/Main.server.luau` | point d'entrée serveur, charge les services |
 | `src/ServerScriptService/Services/` | un service par système : Data, Progression (prestige, hors ligne, stands, tokens), Dig, Box, Museum (places, étages, visiteurs, `Teleport`), Collect (argent, aimants), Drill, Practice (zone gaming), Boss (boss de la zone gaming), Pass (Store, amis), Quest, Stats, Playlog, Leaderboard, City |
 | `src/ServerScriptService/StudioDebug.luau` | outil de test, Studio seulement (commandes listées en tête du fichier) |
-| `src/StarterPlayer/StarterPlayerScripts/ClientMain/` | client : `init.client.luau` (HUD, barre du haut), `UIKit` (style), `Panels` (menus), `Build` (pose), `Guide` (flèches, tutoriel, notifications), `DigUI`, `BoxUI`, `Gamer`, `Boss`, `SfxIndex` |
+| `src/StarterPlayer/StarterPlayerScripts/ClientMain/` | client : `init.client.luau` (HUD, barre du haut), `UIKit` (style), `Panels` (menus), `Build` (pose), `Guide` (flèches, tutoriel, notifications), `Favorite` (demande de favori), `DigUI`, `BoxUI`, `Gamer`, `Boss`, `SfxIndex` |
 | `tools/BuildMap.luau` | construit la ville (Map, Plots), les Remotes et le dossier Services |
 | `tools/Lighting.luau` | éclairage « plein soleil » |
 | `tools/ImportItemModels.luau` | range les modèles importés dans `ReplicatedStorage.ItemModels` |
@@ -114,5 +114,5 @@ récupération). Place locale : `FouillesMusee.rbxl` (hors git). Toute modificat
 
 Ids des gamepasses et produits Robux à créer sur le Creator Hub (`Config.Store`, `Config.Offline.doubleProductId`), page du
 jeu à valider et mettre en ligne (`docs/page/`), *Max Players* = 6, musique par région, test multijoueur et sur téléphone,
-sauvegarde testée en vrai (serveurs publics), cadeaux de temps de jeu, demande de favori. Dernière évaluation :
+sauvegarde testée en vrai (serveurs publics), cadeaux de temps de jeu. Dernière évaluation :
 `docs/evaluations/2026-12-01-dig-it-treasure-museum.md`.

@@ -46,6 +46,7 @@ LUCK_FACTOR = {"Rare": 0.5, "Epic": 1, "Legendary": 1.5}
 MAX_LEVEL, LEVEL_COPIES, PITY = 3, [1, 3], 30  # niveaux 2026-12-02
 LEVEL_MULT = float(re.search(r"levelMult = ([\d.]+)", CONFIG).group(1))  # relu dans Config (× 3 depuis le 2026-12-03)
 INDEX_FOUND, INDEX_MAXED = 0.10, 0.25  # Config.IndexBonus
+INDEX_PER_LEVEL = 0.20  # Config.IndexBonus.perLevel (2026-12-03) : +20 % par niveau max au-delà de 3
 DIG = dict(baseTime=15, damage=1.25, grains=4, maxSide=10, critArea=2.5, reveal=0.8, maxHps=14, rareAt=6)
 MUSEUM = dict(wishInterval=12, wishReward=50, boostMult=2, boostTime=20, sellSeconds=20,
               offlineCap=4 * 3600, offlineRate=0.5)
@@ -118,7 +119,18 @@ def setup_cost(level, prestige):
     if level <= 0 and PRACTICE.get("unlock"):
         return round_price(PRACTICE["unlock"] * run_scale(prestige))  # déblocage (Config.SetupCost, 2026-12-03)
     b, g = SETUP_PRICE[min(max(prestige, 0), 1)]
-    return b * g ** level * run_scale(prestige)
+    # niveaux ouverts par ce prestige : même courbe que ceux du prestige 1 (Config.SetupCost, 2026-12-03)
+    k = level - PRACTICE["setupMax"] * max(0, prestige - 1)
+    return b * g ** k * run_scale(prestige)
+
+
+def setup_max(prestige):
+    """Config.SetupMax : setupMax niveaux de plus par prestige (2026-12-03)."""
+    return PRACTICE["setupMax"] * max(1, prestige)
+
+
+# Seuils des boss (Config.Bosses[i].need), compteur 🎮 jamais remis à zéro
+BOSS_NEED = [float(x) for x in re.findall(r'difficulty = "[A-Z]+", color = Color3\.fromRGB\([^)]*\), need = ([\de.]+)', CONFIG)]
 
 
 def drill_cost(i, level, prestige):
@@ -304,7 +316,7 @@ class Player:
         self.prestige = 0
         self.nodes = set()
         self.collections = set()
-        self.world_maxed = set()  # mondes tout au niveau max (bonus de l'Index, gardé au prestige)
+        self.world_maxed = {}  # monde -> plus haut niveau atteint par tous ses trésors (bonus de l'Index, gardé)
         self.first_leg = False
         self.rare_gift = False
         self.magnet = False
@@ -313,6 +325,7 @@ class Player:
         self.setup_locked = PRACTICE["minPrestige"] > 0
         # compteur 🎮 des boss (2026-12-03) : mêmes points que l'entraînement, jamais remis à zéro
         self.power = 0.0
+        self.bosses = 0  # boss battus (dans l'ordre : chaque seuil est plus haut que le précédent)
         self.power_marks = [1e4, 2e4, 5e4, 1e5, 2.5e5, 5e5, 1e6, 2.5e6, 5e6, 1e7, 2.5e7, 5e7, 1e8, 2.5e8, 5e8, 1e9]
         self.peak_ever = 0.0
         self.drill_bought = False
@@ -365,10 +378,17 @@ class Player:
     def visit_mult(self, e):
         return (1 + e["visitorMult"]) * UPGRADES["flow"]["mult"] ** self.up["flow"] * PRESTIGE["visit"] ** self.prestige
 
+    def max_level(self, r):
+        """Config.MaxLevelFor (2026-12-03) : 3 au prestige où le monde s'ouvre, +1 par prestige ensuite."""
+        return MAX_LEVEL + max(0, self.prestige - WORLDS[r]["prestige"])
+
     def item_base(self, a):
         # bonus de l'Index (2026-12-02) : +10 % si le monde de l'objet est complet, +25 % de plus s'il est tout au max
+        # (2026-12-03 : +20 % par niveau au-delà de 3, Config.MaxedBonus)
         r = ARTIFACTS[a][0]
-        bonus = 1 + (INDEX_FOUND if r in self.collections else 0) + (INDEX_MAXED if r in self.world_maxed else 0)
+        lv = self.world_maxed.get(r, 0)
+        bonus = 1 + (INDEX_FOUND if r in self.collections else 0) + (
+            INDEX_MAXED + (lv - MAX_LEVEL) * INDEX_PER_LEVEL if lv >= MAX_LEVEL else 0)
         return VALUE[a] * LEVEL_MULT ** (self.artifacts[a][0] - 1) * bonus
 
     def ips(self, e=None):
@@ -424,7 +444,10 @@ class Player:
             self.practice_points += PRACTICE["gain1"] * PRACTICE["setupGain"] ** (self.setup - 1) * dt
             self.power += PRACTICE["gain1"] * PRACTICE["setupGain"] ** (self.setup - 1) * dt
             while self.power_marks and self.power >= self.power_marks[0]:
-                self.mark(f"🎮 {fmt_money(self.power_marks.pop(0))[1:]}")
+                self.power_marks.pop(0)
+            while self.bosses < len(BOSS_NEED) and self.power >= BOSS_NEED[self.bosses]:
+                self.bosses += 1
+                self.mark(f"Boss {self.bosses} battu" + self.suffix())
         self.tick_drills(self.clock + dt)
         self.t += dt
         self.clock += dt
@@ -684,16 +707,18 @@ class Player:
                 self.permits += 1
                 self.mark(f"Collection monde {r}")
             return True
-        if o[0] < MAX_LEVEL:
+        if o[0] < self.max_level(r):
             o[1] += 1
-            if o[1] >= LEVEL_COPIES[o[0] - 1]:
+            # Config.LevelNeed : 1, 3, puis niveau + 1
+            if o[1] >= (LEVEL_COPIES[o[0] - 1] if o[0] - 1 < len(LEVEL_COPIES) else o[0] + 1):
                 o[0] += 1
                 o[1] = 0
                 self.research += 1
-                if o[0] >= MAX_LEVEL and r not in self.world_maxed and all(
-                        a in self.artifacts and self.artifacts[a][0] >= MAX_LEVEL for a in ARTIFACTS if ARTIFACTS[a][0] == r):
-                    self.world_maxed.add(r)
-                    self.mark(f"Monde {r} au max")
+                lv = min(self.artifacts[a][0] if a in self.artifacts else 0 for a in ARTIFACTS if ARTIFACTS[a][0] == r)
+                if lv >= MAX_LEVEL and lv > self.world_maxed.get(r, 0):
+                    if r not in self.world_maxed:
+                        self.mark(f"Monde {r} au max")
+                    self.world_maxed[r] = lv
         else:
             # (2026-12-03 : plus vendu tout seul ; il va dans la barre et le joueur le vend au stand Sell, Config.Sell)
             self.earn(self.item_base(aid) * self.income_mult(e) * self.visit_mult(e) * SELL_SECONDS)
@@ -828,13 +853,13 @@ class Player:
             if self.money >= c:
                 self.money -= c
                 self.setup_locked = False
-        while not self.setup_locked and self.setup < PRACTICE["setupMax"] and not self.saving():
+        while not self.setup_locked and self.setup < setup_max(self.prestige) and not self.saving():
             c = setup_cost(self.setup, self.prestige)
             if self.money < c:
                 break
             self.money -= c
             self.setup += 1
-            if self.setup in (3, 6, 10, 15, 25):
+            if self.setup % 5 == 0 or self.setup == 3:
                 self.mark(f"Gaming Lv{self.setup}" + self.suffix())
 
     def shop_center(self):
@@ -894,7 +919,11 @@ class Player:
         self.eff_cache = None
         self.research = PRESTIGE["research"]
         # zone gaming : points et installation remis à zéro, installation à racheter (comme dans le jeu, 2026-12-02)
-        self.practice_points, self.setup, self.setup_locked = 0.0, 1, True
+        # 2026-12-03 : à partir du prestige 2, installation gardée (25 niveaux de plus par prestige) ; points à zéro
+        if self.prestige >= 2 and not self.setup_locked:
+            self.practice_points = 0.0
+        else:
+            self.practice_points, self.setup, self.setup_locked = 0.0, 1, True
         self.reset_run()
 
     # --- tutoriel (9 étapes, 2026-12-03) ---

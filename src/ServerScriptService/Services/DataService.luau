@@ -86,6 +86,8 @@ local function defaultData()
 		-- Boss de la zone gaming (Config.Bosses, 2026-12-03) : power = compteur 🎮 (points gagnés sur le canapé, jamais
 		-- remis à zéro) ; beaten["1".."4"] = true : boss battu, bonus permanent (jamais remis à zéro au prestige)
 		gaming = { power = 0, beaten = {} },
+		-- Demandes de favori déjà faites (Config.Favorite, 2026-12-03) : ["prestige1"], ["legendary"], ["world4"] = true
+		favAsks = {},
 	}
 end
 
