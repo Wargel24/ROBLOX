@@ -2289,7 +2289,7 @@ Vu en aperçu navigateur avec les couleurs du code ; non vérifié en jeu (Studi
   et pastilles ⭐ de l'Index suivent le max du moment (`Config.WorldAtMax`). Après un prestige, un monde fini au niveau 3
   redevient ouvert aux foreuses.
 - Message quand tous les trésors d'un monde atteignent un niveau sans être au max du moment (cas rare : ancien max
-  dépassé plus tard) : « ⭐ World 1 all Lv 4! +45% money from this world » — **texte provisoire, à valider**.
+  dépassé plus tard) : « ⭐ World 1 all Lv 4! +45% money from this world » (texte proposé par Claude, validé par l'auteur).
 - Testé dans Studio (FreshSave) : P0 max 3 puis doublon à vendre ; P1 : 3 → 4 en 4 doubles, palier ⭐ 4 quand les 3
   trésors du monde 1 sont au niveau 4, Index « +45% » doré et « +55% » sur l'onglet ; P2 : cartes « 1/5 → ⭐ MAX »,
   pastille « +65% » grise, « 0/3 MAX ». `saveTest` (2 cas ajoutés : ancienne partie au P1, niveau 5 ramené à 3) et

@@ -126,7 +126,7 @@ function Box.CheckMaxed(player, data, regionId)
 	if low >= Config.MaxLevelFor(regionId, data.prestige) then
 		S.Progression.Notify(player, ("⭐ World %d maxed! +%d%% money from this world"):format(regionId, pct), "big")
 	else
-		-- (texte provisoire, à valider par l'auteur : tous au niveau `low`, pas encore au max du moment)
+		-- (texte validé par l'auteur 2026-12-03 : tous au niveau `low`, pas encore au max du moment)
 		S.Progression.Notify(player, ("⭐ World %d all Lv %d! +%d%% money from this world"):format(regionId, low, pct), "big")
 	end
 end
