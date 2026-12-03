@@ -311,7 +311,7 @@ Bonus non sauvegardés posés dans `Progression.Extra[data]` et lus par `GetEffe
 Seul module qui appelle `AnalyticsService` : funnel d'onboarding (Joined + une étape par étape du tutoriel, puis « Prestige
 Ready » (`data.stats.prestigeReady`) et « Prestige 1 » ; `data.statsStep`, 99 = partie d'avant les stats), économie
 (`Earn` / `Spend` additionnés, envoyés toutes les 60 s et au départ), événements (Prestige, RegionUnlocked, DrillUnlocked,
-DailyClaimed, CollectionComplete, FirstLegendary, OfflineX2). Dans Studio Roblox ne garde rien : `Stats.Log`.
+DailyClaimed, CollectionComplete, FirstLegendary, OfflineX2). Dans Studio rien n'est envoyé (Roblox garderait les tests, vu le 2026-12-03) : `Stats.Log`.
 
 ### PlaylogService (journal de test, Studio seulement)
 But : retracer le parcours d'un joueur sans qu'il ait à le raconter.

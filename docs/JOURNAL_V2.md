@@ -2642,3 +2642,10 @@ grains en plus (103), dessinés par `DigUI`, pas d'erreur ✅. Non vérifié : r
   (`SIDE_GROW` × 0,8), demande de l'auteur.
 - Testé dans Studio (FreshSave, retiré après) : `selftest` PASS ; ordinateur : grille 2 × 2 en bas à gauche, boutons de
   droite 81 × 93 (avant ≈ 101 × 116). Pas testé sur téléphone.
+
+## 2026-12-03 — Stats Roblox : plus aucun envoi depuis Studio
+
+- Constat (Creator Hub > Économie, 1–2 déc.) : les parties de test dans Studio étaient bien enregistrées par Roblox
+  (190 Md « collect », solde moyen 6 Md : les sauvegardes de test de l'auteur). `StatsService` n'envoie plus rien quand
+  `RunService:IsStudio()` ; `Stats.Log` garde tout pour les tests. Les données déjà envoyées restent (Roblox ne permet
+  pas de les effacer) : lire les graphiques à partir de la mise en ligne publique.

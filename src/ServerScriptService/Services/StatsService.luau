@@ -8,7 +8,8 @@
 	  pour rester sous la limite (120 + 20 × joueurs requêtes / min).
 	- Événements personnalisés : prestige, monde débloqué, foreuse, cadeau du jour, collection, 1re Legendary, x2.
 	Serveur uniquement, jamais d'info personnelle, chaque envoi protégé (une erreur ne gêne jamais le joueur).
-	Dans Studio, Roblox ne garde rien : les derniers événements restent dans Stats.Log (StudioDebug "stats").
+	Dans Studio, rien n'est envoyé à Roblox (il les garderait) : les derniers événements restent dans Stats.Log
+	(StudioDebug "stats").
 ]]
 local AnalyticsService = game:GetService("AnalyticsService")
 local Players = game:GetService("Players")
@@ -49,7 +50,14 @@ local function note(text)
 	end
 end
 
+-- Studio : rien n'est envoyé (Roblox garde les parties de Studio et elles faussaient les stats, 2026-12-03) ;
+-- les événements restent dans Stats.Log pour les tests
+local IN_STUDIO = game:GetService("RunService"):IsStudio()
+
 local function safe(f, ...)
+	if IN_STUDIO then
+		return
+	end
 	local ok, err = pcall(f, AnalyticsService, ...)
 	if not ok then
 		note("✗ " .. tostring(err))
