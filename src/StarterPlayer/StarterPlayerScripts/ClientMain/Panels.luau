@@ -1487,25 +1487,82 @@ local function indexBar(C, parent, o)
 	return track
 end
 
--- Pastille ovale « 💵 +10% » (bonus d'argent d'un monde) : dorée si gagnée, grise sinon
+-- Pastille ovale « 💵 +10% /item » (bonus d'argent d'un monde) : dorée si gagnée, grise sinon.
+-- Retour de l'auteur 2026-12-03 (« les bonus doivent attirer l'œil ») : gros chiffre (vert argent si gagné), icône à
+-- gauche, « /item » en petit à droite ; gagnée = halo doré qui respire + éclat qui la traverse de temps en temps.
+-- o = { Position, Size, AnchorPoint, ZIndex, icon (« 💵 » par défaut), suffix (« /item » par défaut, false = aucun),
+-- order (rang : les éclats partent en vague), Rotation }
+local BONUS_GREEN = Color3.fromRGB(120, 255, 90)
 local function bonusPill(C, parent, pct, got, o)
 	local UIKit = C.UIKit
 	local z = o.ZIndex or 3
 	local pill = UIKit.new("Frame", {
 		Name = o.Name or "BonusPill", BackgroundColor3 = Color3.new(1, 1, 1), AnchorPoint = o.AnchorPoint,
-		Position = o.Position, Size = o.Size, ZIndex = z, Parent = parent,
+		Position = o.Position, Size = o.Size, Rotation = o.Rotation or 0, ZIndex = z, Parent = parent,
 	})
 	UIKit.corner(pill, 0.5)
 	if got then
-		UIKit.gradient(pill, Color3.fromRGB(255, 232, 110), Color3.fromRGB(255, 170, 20))
+		UIKit.gradient(pill, Color3.fromRGB(255, 236, 120), Color3.fromRGB(255, 165, 15))
 	else
-		UIKit.gradient(pill, Color3.fromRGB(225, 215, 190), Color3.fromRGB(190, 178, 150))
+		UIKit.gradient(pill, Color3.fromRGB(215, 210, 200), Color3.fromRGB(165, 160, 150))
 	end
-	UIKit.stroke(pill, got and UIKit.Theme.outline or Color3.fromRGB(160, 145, 110), UIKit.px(2))
+	UIKit.stroke(pill, UIKit.Theme.outline, UIKit.px(got and 3 or 2))
+	-- Icône, gros chiffre, « /item » : placés en proportion de la pastille (le texte s'ajuste à la place)
+	local suffix = o.suffix == nil and "/item" or o.suffix
+	local img = UIKit.emojiImage(o.icon or "💵")
+	if img then
+		UIKit.image({
+			Image = img, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.04, 0.5), Size = UDim2.fromScale(0.76, 0.76),
+			SizeConstraint = Enum.SizeConstraint.RelativeYY, ImageTransparency = got and 0 or 0.2, ZIndex = z + 1, Parent = pill,
+		})
+	end
+	local numX, numW = 0.3, suffix and 0.44 or 0.64
 	UIKit.text({
-		Text = ("💵 +%d%% /item"):format(pct), Outline = true, OutlinePx = 2, Max = o.Max or 14, AnchorPoint = Vector2.new(0.5, 0.5),
-		TextTransparency = got and 0 or 0.15, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.86, 0.78), ZIndex = z + 1, Parent = pill,
+		Name = "Amount", Text = ("+%d%%"):format(pct), Outline = true, OutlinePx = got and 3 or 2.5, Max = 60,
+		TextColor3 = got and BONUS_GREEN or Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.fromScale(numX, 0.5), Size = UDim2.fromScale(numW, 0.76), ZIndex = z + 1, Parent = pill,
 	})
+	if suffix then
+		UIKit.text({
+			Name = "Per", Text = suffix, Outline = true, OutlinePx = 2, Max = 30, TextXAlignment = Enum.TextXAlignment.Left,
+			AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(numX + numW + 0.01, 0.56), Size = UDim2.fromScale(0.94 - numX - numW, 0.5),
+			ZIndex = z + 1, Parent = pill,
+		})
+	end
+	if got then
+		-- Halo doré autour, qui respire
+		local halo = UIKit.new("UIStroke", {
+			Name = "Halo", Color = Color3.fromRGB(255, 225, 70), Thickness = UIKit.px(o.halo or 5), Transparency = 0.3,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border, LineJoinMode = Enum.LineJoinMode.Round, Parent = pill,
+		})
+		pcall(function()
+			halo.BorderStrokePosition = Enum.BorderStrokePosition.Outer
+			halo.ZIndex = -1
+		end)
+		local breathe = TweenService:Create(halo, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Transparency = 0.85 })
+		breathe:Play()
+		pill.Destroying:Connect(function()
+			breathe:Cancel()
+		end)
+		-- Éclat blanc qui traverse la pastille (dégradé qui glisse : il garde les coins ronds)
+		local gleam = UIKit.new("Frame", { Name = "Gleam", BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ZIndex = z, Parent = pill })
+		UIKit.corner(gleam, 0.5)
+		local band = UIKit.new("UIGradient", {
+			Rotation = 20, Offset = Vector2.new(-1, 0), Parent = gleam,
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.38, 1), NumberSequenceKeypoint.new(0.5, 0.25),
+				NumberSequenceKeypoint.new(0.62, 1), NumberSequenceKeypoint.new(1, 1),
+			}),
+		})
+		task.spawn(function()
+			task.wait(0.4 + (o.order or 0) * 0.15)
+			while gleam.Parent do
+				band.Offset = Vector2.new(-1, 0)
+				TweenService:Create(band, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), { Offset = Vector2.new(1, 0) }):Play()
+				task.wait(3)
+			end
+		end)
+	end
 	return pill
 end
 
@@ -1583,19 +1640,20 @@ local function renderIndex(C, content)
 		label(C, {
 			Text = r.name, Outline = chosen, Max = 20, TextXAlignment = Enum.TextXAlignment.Left,
 			TextColor3 = chosen and Color3.new(1, 1, 1) or (unlocked and colors.text or colors.muted),
-			Position = UDim2.fromScale(0.24, 0.06), Size = UDim2.fromScale(bonus > 0 and 0.39 or 0.6, 0.48), Parent = tab,
+			Position = UDim2.fromScale(0.24, 0.06), Size = UDim2.fromScale(bonus > 0 and 0.37 or 0.6, 0.48), Parent = tab,
 		})
 		-- Barre de découverte du monde (retour de l'auteur 2026-12-02) : trésors trouvés / total, dorée une fois complet
 		local count = #Config.ArtifactsByRegion[i].all
 		indexBar(C, tab, {
-			Name = "Discovery", Position = UDim2.fromScale(0.24, 0.58), Size = UDim2.fromScale(0.4, 0.32),
+			Name = "Discovery", Position = UDim2.fromScale(0.24, 0.58), Size = UDim2.fromScale(bonus > 0 and 0.37 or 0.4, 0.32),
 			ratio = count > 0 and have / count or 0, fill = done and BAR_GOLD or BAR_GREEN,
 			text = done and "🏆 Complete!" or ("%d/%d"):format(have, count), Max = 12,
 		})
-		-- Bonus gagné : petite pastille ovale « 💵 +10% /item » à droite de l'onglet
+		-- Bonus gagné : pastille « 💵 +10% /item » à droite de l'onglet, presque de la hauteur de l'onglet (2026-12-03)
 		if bonus > 0 then
 			bonusPill(C, tab, bonus, true, {
-				AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.97, 0.5), Size = UDim2.fromScale(0.31, 0.5), Max = 12,
+				AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.98, 0.5), Size = UDim2.fromScale(0.34, 0.74),
+				halo = 3, order = i,
 			})
 		end
 		if regionUnseen(i) then
@@ -1640,22 +1698,23 @@ local function renderIndex(C, content)
 			{ icon = "⭐", pct = Config.IndexBonus.maxed, got = (st.worldMaxed or {})[key] ~= nil, have = maxedCount, tag = " MAX" },
 		}
 		for k, sp in steps do
+			-- (2026-12-03 : rangée plus haute et pastille plus large, pour que le bonus attire l'œil)
 			local row = UIKit.new("Frame", {
 				Name = "WorldBonus" .. k, BackgroundTransparency = 1,
-				Position = UDim2.fromScale(0.03 + (k - 1) * 0.48, 0.11), Size = UDim2.fromScale(0.46, 0.085), Parent = right,
+				Position = UDim2.fromScale(0.03 + (k - 1) * 0.48, 0.115), Size = UDim2.fromScale(0.46, 0.1), Parent = right,
 			})
 			bonusPill(C, row, math.floor(sp.pct * 100 + 0.5), sp.got, {
-				AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.fromScale(0.45, 0.9), Max = 16,
+				AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.01, 0.5), Size = UDim2.fromScale(0.5, 0.78), order = k,
 			})
 			indexBar(C, row, {
-				AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.47, 0.5), Size = UDim2.fromScale(0.53, 0.76),
+				AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.55, 0.5), Size = UDim2.fromScale(0.45, 0.66),
 				ratio = #list > 0 and sp.have / #list or 0, fill = sp.got and BAR_GOLD or BAR_GREEN,
 				text = ("%s %d/%d%s"):format(sp.icon, sp.have, #list, sp.tag or ""), Max = 16,
 			})
 		end
 	end
 	local scroll = UIKit.new("ScrollingFrame", {
-		BackgroundColor3 = Color3.fromRGB(246, 236, 210), BorderSizePixel = 0, Position = UDim2.fromScale(0.03, 0.21), Size = UDim2.fromScale(0.94, 0.76),
+		BackgroundColor3 = Color3.fromRGB(246, 236, 210), BorderSizePixel = 0, Position = UDim2.fromScale(0.03, 0.225), Size = UDim2.fromScale(0.94, 0.755),
 		CanvasSize = UDim2.fromScale(1, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y,
 		ScrollBarThickness = UIKit.px(10), ScrollBarImageColor3 = LEATHER, Parent = right,
 	})
@@ -1723,23 +1782,11 @@ local function renderIndex(C, content)
 			else
 				indexBar(C, lvRow, { Position = UDim2.fromScale(0.2, 0.14), Size = UDim2.fromScale(0.8, 0.72), ratio = 1, fill = BAR_GOLD, text = "⭐ MAX", Max = 12 })
 				-- Objet au max : pastille « ⭐ +35% » en haut à droite (les 2 bonus du monde), dorée une fois le monde
-				-- entièrement au max, grise avant
+				-- entièrement au max, grise avant (même pastille que les bonus du monde : 2026-12-03)
 				local worldMax = (st.worldMaxed or {})[tostring(indexRegion)] ~= nil
-				local star = UIKit.new("Frame", {
-					Name = "MaxStar", BackgroundColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(1, 1),
-					Position = UDim2.fromScale(0.96, 0.63), Size = UDim2.fromScale(0.46, 0.13), ZIndex = 6, Parent = card,
-				})
-				UIKit.corner(star, 0.5)
-				if worldMax then
-					UIKit.gradient(star, Color3.fromRGB(255, 232, 110), Color3.fromRGB(255, 170, 20))
-				else
-					UIKit.gradient(star, Color3.fromRGB(225, 215, 190), Color3.fromRGB(190, 178, 150))
-				end
-				UIKit.stroke(star, UIKit.Theme.outline, UIKit.px(2))
-				UIKit.text({
-					Text = ("⭐ +%d%%"):format(math.floor((Config.IndexBonus.found + Config.IndexBonus.maxed) * 100 + 0.5)),
-					Outline = true, OutlinePx = 2, Max = 13, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-					Size = UDim2.fromScale(0.86, 0.78), ZIndex = 7, Parent = star,
+				bonusPill(C, card, math.floor((Config.IndexBonus.found + Config.IndexBonus.maxed) * 100 + 0.5), worldMax, {
+					Name = "MaxStar", icon = "⭐", suffix = false, AnchorPoint = Vector2.new(1, 1),
+					Position = UDim2.fromScale(0.97, 0.64), Size = UDim2.fromScale(0.48, 0.145), ZIndex = 6, halo = 3, order = j,
 				})
 			end
 			-- Nouveau : « ! » jusqu'à ce qu'on passe la souris dessus (ou qu'on le touche)

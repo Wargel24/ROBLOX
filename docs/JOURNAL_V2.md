@@ -1859,3 +1859,15 @@ Non testé dans Studio pour l'instant (partie de l'auteur en cours sur sa vraie 
   de l'auteur, lancée avant cette modification, n'a pas été touchée.
 - Non vérifié à l'écran : libellé « Floor 0 » de l'ascenseur, cérémonie de prestige, classements depuis Studio (lecture
   du code seulement), joueur qui quitte en plein combat, bonus amis.
+
+## 2026-12-03 — Index : bonus qui attirent l'œil
+
+Retour de l'auteur : « les mentions de +10 +25 doivent être plus visibles, globalement les bonus doivent attirer
+l'œil ». Une seule pastille (`bonusPill`, `Panels.luau`) pour les onglets des mondes, la page du monde et la pastille
+« ⭐ +35% » des cartes au max : gros chiffre (vert argent si gagné, blanc sinon), icône 💵 / ⭐ à gauche, « /item » en
+petit à droite. Gagné = doré + halo doré qui respire + éclat qui traverse la pastille toutes les 3 s (en vague d'une
+pastille à l'autre) ; pas gagné = gris, mais chiffre bien lisible. Onglets : pastille presque de la hauteur de
+l'onglet ; page du monde : rangée des 2 paliers plus haute (la grille des cartes descend un peu). Mêmes textes qu'avant.
+Vérifié dans Studio (FreshSave, PC) : chiffres environ deux fois plus grands, aucune erreur. Pas vérifié en taille téléphone.
+Retour de l'auteur (« à peine trop gros ») : pastilles réduites d'environ 10 % (chiffre, onglets, rangée des paliers,
+pastille des cartes). Validé par l'auteur.
