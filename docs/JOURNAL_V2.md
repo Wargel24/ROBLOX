@@ -2625,3 +2625,20 @@ grains en plus (103), dessinés par `DigUI`, pas d'erreur ✅. Non vérifié : r
   `Config.BoxWeights` (taux affichés, prix de vente des caisses, Crate Shop, roulette) et dans `BoxService.RollArtifact`.
   Monde 4 : Basic = Rare 94 %, Epic 3 %, Legendary 3 %. `AnalyzePlaylog` : taux attendus par monde (Legendary dès le
   monde 3) et projections jusqu'au 2e monde ouvert par le prestige. Testé dans Studio (FreshSave) : selftest PASS.
+
+## 2026-12-03 — Écran de chargement : fond = miniature de la page
+
+- Miniature « Lvl 1 → Lvl 99 » de l'auteur envoyée sur Roblox (`rbxassetid://130609061149220`, fichier
+  `docs/page/loading_bg.png`) et mise en fond plein écran (recadrée) de `ReplicatedFirst.Loading`, à la place des rayons.
+  Titre et barre descendus en bas sur une bande sombre. Testé dans Studio (écran large) : image, titre et barre lisibles ;
+  le haut (« Lvl 1 / Lvl 99 ») et le bas (« $…/s ») sont un peu rognés sur écran très large.
+
+## 2026-12-03 : boutons de gauche en carré de 4 partout, colonne de droite 20 % plus petite
+
+- Correction de l'entrée « boutons carrés » ci-dessus : l'auteur voulait dire « les boutons de gauche rangés en carré »
+  (Store, Invite, aimant, aimant géant en 2 × 2, comme sur téléphone), pas des cases carrées. Le carré de 4 sert
+  maintenant aussi sur ordinateur et tablette (avant : la rangée de 4) ; les contraintes carrées ajoutées sont retirées.
+- Quests / Index / Collection : forme d'avant rendue (0,88) et colonne 20 % plus petite sur tous les écrans
+  (`SIDE_GROW` × 0,8), demande de l'auteur.
+- Testé dans Studio (FreshSave, retiré après) : `selftest` PASS ; ordinateur : grille 2 × 2 en bas à gauche, boutons de
+  droite 81 × 93 (avant ≈ 101 × 116). Pas testé sur téléphone.

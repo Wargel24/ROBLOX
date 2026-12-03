@@ -522,7 +522,8 @@ end)
 -- taille de l'ancien bouton Collection tant que la place le permet (téléphone : un peu plus petits).
 local SIDE_TOP = UIKit.compact() and 0.31 or 0.255
 -- (téléphone : 25 % plus grande, retour de l'auteur 2026-12-03 ; placeSide la garde au-dessus du bouton Saut)
-local SIDE_GROW = UIKit.compact() and 1.25 or 1
+-- (× 0,8 : 20 % plus petite sur tous les écrans, demande de l'auteur 2026-12-03)
+local SIDE_GROW = (UIKit.compact() and 1.25 or 1) * 0.8
 local SIDE_H = math.min(0.34 * UIKit.touchScale() * 1.64, UIKit.compact() and 0.46 or 0.58) * SIDE_GROW
 -- Ordinateur (retour de l'auteur 2026-12-03 : boutons collés, trop hauts, trop à droite) : boutons plus espacés,
 -- colonne centrée en hauteur (un peu sous le milieu, pour rester sous la carte de notification)
@@ -580,8 +581,7 @@ end
 local BIG = UDim2.fromScale(1, (1 - 2 * SIDE_PAD) / 3)
 local function bigSide(emoji, text, order, color)
 	local b, badge = sideButton(emoji, text, order, color, BIG)
-	-- carré (demande de l'auteur 2026-12-03 : « mettre en mode carré les boutons » ; avant : 0,88, plus haut que large)
-	UIKit.new("UIAspectRatioConstraint", { AspectRatio = 1, DominantAxis = Enum.DominantAxis.Height, Parent = b })
+	UIKit.new("UIAspectRatioConstraint", { AspectRatio = 0.88, DominantAxis = Enum.DominantAxis.Height, Parent = b })
 	return b, badge
 end
 local questsBtn, questsBadge = bigSide("📜", "Quests", 1, UIKit.Vivid.orange)
@@ -593,23 +593,13 @@ local collectionBtn = bigSide("🏛️", "Collection", 3, UIKit.Vivid.green)
 -- Carré de 4 (Store, Invite / aimant, aimant géant), un peu plus haut que l'ancienne rangée (retour de l'auteur
 -- 2026-12-03 sur téléphone : la rangée de 4 occupait la place du joystick). Cases de la même taille qu'avant ;
 -- le haut de la grille laisse un petit espace au-dessus des tokens.
--- Ordinateur et tablette : la rangée de 4 d'avant (retour de l'auteur 2026-12-03 : le carré « pas fou » sur ordi).
-local PHONE = UIKit.compact()
-local shopRow = UIKit.new("Frame", { Name = "ShopRow", BackgroundTransparency = 1, Size = UDim2.fromScale(1, PHONE and 0.7 or 0.27), LayoutOrder = 0, Parent = stats }) -- (au-dessus des tokens)
-if PHONE then
-	UIKit.new("UIGridLayout", {
-		CellSize = UDim2.fromScale(0.21, 0.386), CellPadding = UDim2.fromScale(0.04, 0.077), FillDirection = Enum.FillDirection.Horizontal,
-		FillDirectionMaxCells = 2, VerticalAlignment = Enum.VerticalAlignment.Top, SortOrder = Enum.SortOrder.LayoutOrder, Parent = shopRow,
-	})
-	-- cases carrées (demande de l'auteur 2026-12-03 : « mettre en mode carré les boutons ») : une contrainte posée
-	-- sur la grille règle la forme de toutes ses cases
-	UIKit.new("UIAspectRatioConstraint", { AspectRatio = 1, DominantAxis = Enum.DominantAxis.Height, Parent = shopRow:FindFirstChildOfClass("UIGridLayout") })
-else
-	UIKit.new("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
-		Padding = UDim.new(0.04, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = shopRow,
-	})
-end
+-- Ordinateur et tablette aussi en carré de 4 (demande de l'auteur 2026-12-03 : « je veux que les boutons à gauche
+-- soient en carré » ; avant : la rangée de 4 sur ordinateur)
+local shopRow = UIKit.new("Frame", { Name = "ShopRow", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 0.7), LayoutOrder = 0, Parent = stats }) -- (au-dessus des tokens)
+UIKit.new("UIGridLayout", {
+	CellSize = UDim2.fromScale(0.21, 0.386), CellPadding = UDim2.fromScale(0.04, 0.077), FillDirection = Enum.FillDirection.Horizontal,
+	FillDirectionMaxCells = 2, VerticalAlignment = Enum.VerticalAlignment.Top, SortOrder = Enum.SortOrder.LayoutOrder, Parent = shopRow,
+})
 local storeBtn = iconButton("🛒", "Store", shopRow, UIKit.Vivid.gold, { LayoutOrder = 1, Size = UDim2.fromScale(0.21, 1) })
 -- INVITE (demande de l'auteur 2026-12-02) : à côté de Store (la colonne de droite descendrait sur le bouton Saut
 -- mobile) ; ouvre la fenêtre d'invitation d'amis de Roblox. Chaque ami sur le serveur donne Config.Friends
@@ -630,12 +620,6 @@ local magnetBtn = iconButton("🧲", "$" .. Config.Format(Config.Collect.magnet[
 local GIANT = Config.StoreById.giantMagnet
 local giantBtn = iconButton("🧲", GIANT.gamepassId > 0 and (GIANT.price .. " R$") or "Soon", shopRow, UIKit.Vivid.purple, { LayoutOrder = 4, Size = UDim2.fromScale(0.21, 1) })
 giantBtn.Icon.Size = UDim2.fromScale(0.95, 0.8) -- (aimant plus gros : il couvre tout l'étage)
--- Ordinateur et tablette (rangée de 4) : chaque case carrée, côté = hauteur de la rangée (demande de l'auteur 2026-12-03)
-if not PHONE then
-	for _, b in { storeBtn, inviteBtn, magnetBtn, giantBtn } do
-		UIKit.new("UIAspectRatioConstraint", { AspectRatio = 1, DominantAxis = Enum.DominantAxis.Height, Parent = b })
-	end
-end
 
 -- BOUTON CREUSER ----------------------------------------------------------
 local digBtn = UIKit.chunky({

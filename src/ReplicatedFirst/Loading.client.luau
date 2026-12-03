@@ -16,6 +16,7 @@ local RunService = game:GetService("RunService")
 
 local GAME_NAME = "Dig It! Treasure Museum" -- = Config.GameName
 local SFX_SPRITE = "rbxassetid://114794987910749" -- = UIKit.SFX_SPRITE
+local BG_IMAGE = "rbxassetid://130609061149220" -- fond : docs/page/loading_bg.png
 local SFX = { -- plages du sprite (SfxIndex)
 	ui = { 0.1, 0.34 },
 	coin = { 4.681, 0.1773 },
@@ -126,32 +127,25 @@ new("UIGradient", {
 	}),
 }, bg)
 
--- Rayons de soleil qui tournent lentement derrière tout
-local rays = new("Frame", {
-	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.5),
-	Size = UDim2.fromScale(2.2, 2.2),
+-- Image du jeu (= miniature « Lvl 1 → Lvl 99 », docs/page/loading_bg.png) qui remplit l'écran, recadrée.
+-- Le dégradé du dessus reste visible le temps qu'elle arrive.
+local cover = new("ImageLabel", {
+	Size = UDim2.fromScale(1, 1),
 	BackgroundTransparency = 1,
+	Image = BG_IMAGE,
+	ScaleType = Enum.ScaleType.Crop,
+	ImageTransparency = 1,
 }, bg)
-new("UIAspectRatioConstraint", {}, rays)
-for i = 0, 7 do
-	local ray = new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(1, 0.07),
-		Rotation = i * 22.5,
-		BackgroundColor3 = Color3.new(1, 1, 1),
-		BackgroundTransparency = 0.9,
-		BorderSizePixel = 0,
-	}, rays)
-	new("UIGradient", {
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.5, 0),
-			NumberSequenceKeypoint.new(1, 1),
-		}),
-	}, ray)
-end
+-- Bande sombre en bas : le titre et la barre restent lisibles sur l'image
+new("UIGradient", {
+	Rotation = 90,
+	Color = ColorSequence.new(Color3.new(0, 0, 0)),
+	Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.55, 1),
+		NumberSequenceKeypoint.new(1, 0.25),
+	}),
+}, new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, ZIndex = 1 }, cover))
 
 -- Les trésors touchés se dessinent dans cette couche (au-dessus du fond, sous le titre et la barre)
 local layer = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 2 }, gui)
@@ -159,8 +153,8 @@ local layer = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparenc
 -- TITRE -------------------------------------------------------------------------
 local title = new("TextLabel", {
 	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.16),
-	Size = UDim2.fromScale(0.8, 0.14),
+	Position = UDim2.fromScale(0.5, 0.79),
+	Size = UDim2.fromScale(0.8, 0.11),
 	BackgroundTransparency = 1,
 	Font = Enum.Font.FredokaOne,
 	Text = GAME_NAME,
@@ -189,7 +183,7 @@ local handScale = new("UIScale", {}, hand)
 -- BARRE DE CHARGEMENT ---------------------------------------------------------------
 local bar = new("Frame", {
 	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.87),
+	Position = UDim2.fromScale(0.5, 0.91),
 	Size = UDim2.new(0.5, 0, 0, 26),
 	BackgroundColor3 = SAND,
 	BorderSizePixel = 0,
@@ -209,7 +203,15 @@ new("UICorner", { CornerRadius = UDim.new(1, 0) }, fill)
 gui.Parent = playerGui
 ReplicatedFirst:RemoveDefaultLoadingScreen()
 
--- Icônes et sons chargés en premier (petits fichiers)
+-- Le fond d'abord (il apparaît en fondu dès qu'il est là), puis icônes et sons
+task.spawn(function()
+	pcall(function()
+		ContentProvider:PreloadAsync({ cover })
+	end)
+	if gui.Parent then
+		tween(cover, 0.3, { ImageTransparency = 0 })
+	end
+end)
 local sprite = new("Sound", { Name = "LoadingSfx", SoundId = SFX_SPRITE, PlaybackRegionsEnabled = true, Volume = 0.5 }, SoundService)
 task.spawn(function()
 	local list = { sprite }
@@ -398,7 +400,6 @@ local progress = 0
 local finishing = false
 local renderConn = RunService.RenderStepped:Connect(function(dt)
 	local t = os.clock() - started
-	rays.Rotation = (t * 6) % 360
 	titleScale.Scale = 1 + math.sin(t * 2.2) * 0.03
 	if not touched then
 		handScale.Scale = 1 + math.sin(t * 6) * 0.12

@@ -518,7 +518,8 @@ Go Find Treasure (fin de la fouille : `DigService`). Les foreuses et l'étage 1 
 
 ## Écran de chargement (`ReplicatedFirst.Loading`)
 
-Nom du jeu, barre, 👆 ; chaque toucher fait sortir l'icône d'un trésor tiré au hasard selon la rareté. `Config` n'est pas
+Fond = miniature « Lvl 1 → Lvl 99 » (`BG_IMAGE`, fichier `docs/page/loading_bg.png`) recadrée plein écran, bande
+sombre en bas ; nom du jeu et barre en bas, 👆 au centre ; chaque toucher fait sortir l'icône d'un trésor tiré au hasard selon la rareté. `Config` n'est pas
 encore chargé : la liste `ITEMS` (icône + rareté) est recopiée de `Config.Icons` / `Config.Artifacts`, à refaire après
 l'ajout d'un objet. Test : attribut `HoldLoading` (s) sur ReplicatedFirst.
 
