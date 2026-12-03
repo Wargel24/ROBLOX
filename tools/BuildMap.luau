@@ -88,7 +88,7 @@ local function tint(c, amount)
 	return Color3.new(math.clamp(c.R * k, 0, 1), math.clamp(c.G * k, 0, 1), math.clamp(c.B * k, 0, 1))
 end
 local STALLS = {
-	{ id = "BoxShop", text = "📦 CRATE SHOP", color = Color3.fromRGB(170, 70, 255), angle = -60 },
+	{ id = "BoxShop", text = "🪙 CRATE SHOP", color = Color3.fromRGB(170, 70, 255), angle = -60 },
 	{ id = "Sell", text = "💰 SELL", color = Color3.fromRGB(0, 200, 255), angle = 60 },
 	{ id = "Upgrades", text = "⬆️ UPGRADES", color = Color3.fromRGB(50, 200, 60), angle = 180 },
 }

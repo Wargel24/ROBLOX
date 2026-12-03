@@ -65,15 +65,10 @@ local LEFT = Enum.HorizontalAlignment.Left
 -- Case d'icône commune (largeur du coffre de l'argent) : icônes centrées en colonne, textes alignés
 local ICON_SLOT = 0.2 * 1.15
 local moneyPill, moneyLabel = UIKit.counter({ Name = "Money", Image = Config.Icons.ui_cash, Text = "$0", Color = T.money, Height = 0.2, Max = 50, OutlinePx = 4, Align = LEFT, Slot = ICON_SLOT, LayoutOrder = 2, Parent = stats })
--- Tokens (demande de l'auteur 2026-12-03) : au-dessus de l'argent, « 🪙 203  +1/3min » (gagnés en jouant, cartes du Store)
+-- Tokens (demande de l'auteur 2026-12-03) : au-dessus de l'argent, « 🪙 203 » (gagnés en jouant). Le rythme
+-- « +1 /3min » n'est plus ici : il est écrit dans le menu du Crate Shop (demande de l'auteur 2026-12-03)
 local TOKEN_COLOR = T.token
 local tokenPill, tokenLabel = UIKit.counter({ Name = "Tokens", Image = Config.Icons.ui_token, Text = "0", Color = TOKEN_COLOR, Height = 0.15, Max = 30, Align = LEFT, Slot = ICON_SLOT, LayoutOrder = 1, Parent = stats })
-local tokenRate = UIKit.new("TextLabel", {
-	Name = "Rate", BackgroundTransparency = 1, Font = Enum.Font.FredokaOne,
-	Text = ("+%d/%dmin"):format(Config.Tokens.per, Config.Tokens.every // 60), TextColor3 = Color3.new(1, 1, 1),
-	TextSize = UIKit.textPx(24), AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 0.8), LayoutOrder = 3, Parent = tokenPill,
-})
-UIKit.outlineText(tokenRate, UIKit.px(2.5), UIKit.Theme.outline)
 local tokenScale = UIKit.new("UIScale", { Parent = tokenLabel })
 local lastTokens
 local function setTokens(n)
@@ -104,10 +99,21 @@ UIKit.outlineText(luckLabel, UIKit.px(3), UIKit.Theme.outline)
 -- est décompté ici (le serveur l'envoie dans l'état : st.luckBoostLeft)
 local LUCK_GREEN, LUCK_GOLD = luckLabel.TextColor3, Color3.fromRGB(255, 215, 40)
 local luckPct, luckBoostEnd = 0, 0
+-- Chance du jour (récompense quotidienne « x2 Luck 24h », 2026-12-03) : « 🍀 x2 23:41 » (heures:minutes) en or
+local dailyLuckEnd, dailyLuckMult = 0, 2
+for _, r in Config.Daily.rewards do
+	if r.kind == "luck" then
+		dailyLuckMult = r.mult
+	end
+end
 local function updateLuckLabel()
 	local left = luckBoostEnd - os.clock()
+	local dLeft = dailyLuckEnd - os.clock()
 	if left > 0 then
 		luckLabel.Text = ("x%d %d:%02d"):format(Config.StoreById.luck5.mult, left // 60, math.floor(left % 60))
+		luckLabel.TextColor3 = LUCK_GOLD
+	elseif dLeft > 0 then
+		luckLabel.Text = ("x%d %d:%02d"):format(dailyLuckMult, dLeft // 3600, math.floor(dLeft % 3600) // 60)
 		luckLabel.TextColor3 = LUCK_GOLD
 	else
 		luckLabel.Text = ("+%d%%"):format(math.floor(luckPct * 100 + 0.5))
@@ -117,7 +123,7 @@ end
 task.spawn(function()
 	while true do
 		task.wait(0.5)
-		if luckBoostEnd > 0 then
+		if luckBoostEnd > 0 or dailyLuckEnd > 0 then
 			updateLuckLabel()
 		end
 	end
@@ -1174,6 +1180,8 @@ local function refreshHud(st)
 	luckPct = st.effects and tonumber(st.effects.luck) or 0
 	local boostLeft = tonumber(st.luckBoostLeft) or 0
 	luckBoostEnd = boostLeft > 0 and os.clock() + boostLeft or 0
+	local dailyLeft = tonumber(st.dailyLuckLeft) or 0
+	dailyLuckEnd = dailyLeft > 0 and os.clock() + dailyLeft or 0
 	updateLuckLabel()
 	local friendBonus = st.effects and tonumber(st.effects.friendBonus) or 0
 	friendsGap.Visible, friendsIcon.Visible, friendsLabel.Visible = friendBonus > 0, friendBonus > 0, friendBonus > 0
@@ -1309,7 +1317,8 @@ local function refreshHud(st)
 				ready = m:GetAttribute("Ready") == true
 			end
 		end
-		setGuide(target or (back and back:FindFirstChild("BoxDeposit")), ready and { e = "👆" } or nil)
+		-- (la flèche seule, plus de main 👆 au-dessus de la caisse prête : demande de l'auteur 2026-12-03)
+		setGuide(target or (back and back:FindFirstChild("BoxDeposit")), nil)
 	elseif plot and (act == "inventory" or t == 3) then
 		local id = st.inventory[1]
 		setGuide(plot:FindFirstChild("Floor"), (id and UIKit.icon(id)) and { img = id } or { img = "hud_museum" })

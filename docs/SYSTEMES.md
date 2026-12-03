@@ -69,6 +69,10 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
 - **Ouvriers** : débloqués par le monde 3 (`Config.Workers.unlockRegion`, prix fixes `costs`).
 - **Récompenses quotidiennes** : `ClaimDaily`, `Config.Daily`, fenêtre DAYPASS ; on les prend au cadeau géant
   `Map.Stalls.Daily` (plus de bouton).
+  Lots (2026-12-03) : argent, +5 tokens, chance ×2 pendant 24 h **réelles** (`data.daily.luckUntil`/`luckMult`,
+  `Progression.DailyLuck`, fin surveillée par la boucle de PassService ; HUD « 🍀 x2 23:41 »), +3 recherche, caisse
+  Legendary, x2 Money 2 h (même bonus `boosts.money` que le Store, temps de jeu), cadeau mystère (Legendary + 20 tokens
+  + 2 h de revenus). Test : `StudioDebug daily (n)` rend le jour n prêt.
 - **Stand Crate Shop** : `BuyCrate(key)`, payé en **tokens seulement** depuis le 2026-12-03 (`Config.Tokens.crate`, prix fixe ;
   `CratePrice` en dollars ne sert plus qu'à savoir si la caisse est en vente), caisses connues `data.crates` (`NoteCrates`), état `crateShop`. La caisse achetée s'ouvre
   au comptoir (`Box.OpenCrate` → roulette + carte `C.showOpened`, puis le menu revient).

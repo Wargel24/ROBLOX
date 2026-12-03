@@ -43,6 +43,7 @@
 		pass "<id>"                      gamepass du Store sans Robux (giantMagnet, goldShovel, vipWorker ; "-id" = retirer)
 		friends (n)                      n amis simulés sur le serveur (sans valeur = vrai calcul)
 		tokens (n | "tick")              n tokens en plus (10 par défaut) ; "tick" = le prochain token tombe tout de suite
+		daily (n)                        récompense quotidienne du jour n prête (1..7) ; sans valeur = jour suivant prêt
 		quests (n | "done" | "reset")    n ⭐ en plus ; quêtes à compteur finies ; semaine neuve
 		effects                          effets calculés (JSON) + multiplicateur d'argent et revenu par seconde
 		stats [n]                        n derniers événements d'analytics (Roblox ne les garde pas dans Studio)
@@ -606,6 +607,13 @@ return function(S)
 				data.tokenTime = Config.Tokens.every
 			else
 				data.tokens = (data.tokens or 0) + (value or 10)
+			end
+		elseif cmd == "daily" then
+			-- récompense quotidienne : le jour n (ou le suivant) devient prêt à réclamer
+			local n = #Config.Daily.rewards
+			data.daily.last = os.time() - Config.Daily.cooldownHours * 3600 - 1
+			if tonumber(value) then
+				data.daily.streak = math.clamp(math.floor(tonumber(value)), 1, n) - 1
 			end
 		elseif cmd == "boss" then
 			-- boss de l'arène : n = compteur 🎮 mis à n ; "beat:i" = boss i battu ; "unbeat:i" = plus battu ;

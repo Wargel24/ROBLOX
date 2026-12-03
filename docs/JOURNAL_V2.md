@@ -1887,3 +1887,30 @@ Demandes de l'auteur (captures du « +61 » et du Crate Shop).
 Vérifié dans Studio (FreshSave, PC) : bulles « +233 » et « LEVEL 19! » lisibles avec l'icône, « +233 » au-dessus du compteur,
 achat Epic refusé faute de tokens, Basic payé 1 token, argent inchangé, selftest PASS. Menu du Crate Shop pas capturé
 (une autre session testait l'Index dans la même partie) ; pas vérifié en taille téléphone.
+
+## 2026-12-03 : retouches d'interface (5 captures de l'auteur)
+
+- Caisse prête au dépôt : plus de main 👆 au-dessus, la flèche seule (`init.client.luau`, `setGuide` du dépôt).
+- Crate Shop : l'enseigne du stand montre le token (`🪙 CRATE SHOP`, `tools/BuildMap.luau` ; changée aussi à la main
+  dans la place). Le rythme « +1/3min » quitte le HUD (à côté du compteur de tokens) ; il reste dans le menu du stand,
+  espacé : « +1  /3min ».
+- Carte « Where do you dig? » : bouton « Find treasure here! » des mondes débloqués où l'on ne creuse pas en vert
+  (`UIKit.Role.ok`) ; le bleu-gris donnait l'impression d'un bouton qui ne marche pas. Le monde actuel reste orange.
+- Menu Prestige refait : plateau nuit violette à liseré doré avec rayons qui tournent, cartes avec les lumières du
+  Store (`UIKit.cardLights` : halo, rayons, éclat, étincelles) et icône qui respire ; icônes du HUD (`ui_cash`,
+  `ui_player`, `ui_potion` 🧪, `hud_elevator` 🛗) ; barre du prix dans le même style (`needBar(..., night)`).
+- Testé dans Studio (Play) : HUD, enseigne, carte et menu Prestige vus en capture, aucune erreur de script.
+- Récompenses quotidiennes : à revoir avec l'auteur (interface et lots), rien de changé.
+
+## 2026-12-03 : récompenses quotidiennes refaites (lots de l'auteur)
+
+- Lots choisis par l'auteur : 1 argent, 2 tokens (+5, provisoire), 3 chance ×2 sur la journée (24 h réelles), 4 +3 recherche,
+  5 caisse Legendary, 6 x2 Money 2 h, 7 gros cadeau mystère (contenu provisoire : Legendary + 20 tokens + 2 h de revenus,
+  au moins $5 000). Nouvelles sortes de lot dans `Config.Daily` et `Progression.ClaimDaily` : tokens, luck, boost, mystery.
+- Menu refait : lumières du Store sur les jours à venir, icônes du HUD, « x2 » sur les billets du jour 6, cadeau qui se
+  trémousse avec un gros « ? » au jour 7 ; jours pris = couleurs éteintes + coche dans une pastille dorée (plus de voile noir).
+- HUD : la chance du jour s'affiche « 🍀 x2 23:59 » en or (heures:minutes), comme la chance ×5 du Store.
+- `StudioDebug daily (n)` : rend le jour n (ou le suivant) prêt.
+- Testé dans Studio (FreshSave) : jours 1 à 7 réclamés un par un, chaque lot reçu (tokens, chance ×2 dans les effets,
+  recherche, caisses, 7 200 s de x2 Money, mystère), menu capturé, selftest PASS, aucune erreur. Pas testé : la fin de la
+  chance après 24 h, l'affichage téléphone.

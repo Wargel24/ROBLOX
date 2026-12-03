@@ -250,6 +250,12 @@ function Pass.Start()
 						S.Progression.MarkDirty(p)
 					end
 				end
+				-- Chance du jour (récompense quotidienne, heures réelles) : fin → effets recalculés
+				local dly = data and type(data.daily) == "table" and data.daily
+				if dly and dly.luckUntil and os.time() >= (tonumber(dly.luckUntil) or 0) then
+					dly.luckUntil, dly.luckMult = nil, nil
+					S.Progression.MarkDirty(p)
+				end
 				local b = data and type(data.boosts) == "table" and data.boosts
 				for _, k in { "luck", "crates", "money", "qLuck", "qMoney" } do
 					local left = b and tonumber(b[k]) or 0

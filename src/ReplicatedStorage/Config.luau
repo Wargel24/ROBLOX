@@ -109,7 +109,10 @@ Config.Pity = 30 -- Épique garantie toutes les 30 box sans Épique
 -- RÉCOMPENSES QUOTIDIENNES (cadeau géant de la place, Map.Stalls.Daily ; fenêtre des 7 jours) : on réclame une fois par jour (après
 -- `cooldownHours`) ; manquer plus de `streakHours` depuis la dernière réclamation remet au jour 1.
 -- kind : "money" (`minutes` de revenus du musée, au moins `min`), "crate" (type de caisse, monde actuel),
--- "research" (`amount`). Jour 7 = gros lot, caché (« ??? ») tant qu'on n'y est pas.
+-- "research" (`amount`), "tokens" (`amount`), "luck" (chance × `mult` pendant `hours` heures RÉELLES, même hors
+-- jeu : data.daily.luckUntil), "boost" (bonus du Store `boost` pendant `minutes` de jeu : data.boosts),
+-- "mystery" (gros lot caché : caisse `crate` + `tokens` + `minutes` de revenus, au moins `min`).
+-- Lots choisis par l'auteur le 2026-12-03 (quantités de tokens et contenu du cadeau mystère : provisoires).
 Config.Daily = {
 	cooldownHours = 20,
 	streakHours = 48,
@@ -117,12 +120,12 @@ Config.Daily = {
 		-- jour 1 : tant que la foreuse 1 n'est pas débloquée, juste ce qu'il manque pour la payer (retour de l'auteur
 		-- 2026-12-01 : à la fin du tutoriel, le tracé mène au cadeau, qui donne de quoi s'offrir la première foreuse)
 		{ kind = "money", minutes = 10, min = 120, drill = 1, title = "Money" },
-		{ kind = "crate", crate = "Rare", title = "Rare Crate" },
+		{ kind = "tokens", amount = 5, title = "+5 Tokens" },
+		{ kind = "luck", mult = 2, hours = 24, title = "x2 Luck 24h" },
 		{ kind = "research", amount = 3, title = "+3 Research" },
-		{ kind = "money", minutes = 60, min = 1200, title = "Money" },
-		{ kind = "crate", crate = "Epic", title = "Epic Crate" },
-		{ kind = "research", amount = 5, title = "+5 Research" }, -- (était +1 Permit : permis supprimés 2026-12-02)
-		{ kind = "crate", crate = "Legendary", title = "Legendary Crate!" },
+		{ kind = "crate", crate = "Legendary", title = "Legendary Crate" },
+		{ kind = "boost", boost = "money", minutes = 120, title = "x2 Money 2h" }, -- (même bonus que « 2x Money » du Store)
+		{ kind = "mystery", crate = "Legendary", tokens = 20, minutes = 120, min = 5000, title = "Mystery Gift!" },
 	},
 }
 -- BONUS DE L'INDEX PAR MONDE (décision de l'auteur 2026-12-02, remplace « +10 % de tout le revenu par collection ») :

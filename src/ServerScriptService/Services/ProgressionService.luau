@@ -72,6 +72,12 @@ function Progression.GetEffects(data)
 		e.questMoney = Config.Quests.boosts.qMoney
 		e.passIncome *= Config.Quests.boosts.qMoney
 	end
+	-- Chance du jour 3 des récompenses quotidiennes (Config.Daily, kind « luck ») : heures réelles, data.daily.luckUntil
+	local dl = Progression.DailyLuck(data)
+	if dl then
+		e.dailyLuck = dl.mult
+		e.luck = (1 + e.luck) * dl.mult - 1
+	end
 	-- Bonus permanents des boss battus (Config.Bosses, gardés au prestige) : × visiteurs (VisitorInterval), × chance,
 	-- × chance des foreuses seulement (e.drillLuck, lue par DrillService), + ouvriers pendant les fouilles (DigService)
 	local bb = Config.BossBonus(type(data.gaming) == "table" and data.gaming.beaten or nil)
@@ -498,6 +504,10 @@ function Progression.BuildState(player, data)
 		tokens = data.tokens or 0, -- monnaie gagnée en jouant (Config.Tokens) : caisses du Crate Shop
 		tokenLeft = math.max(0, Config.Tokens.every - (tonumber(data.tokenTime) or 0)), -- secondes avant le prochain token
 		luckBoostLeft = type(data.boosts) == "table" and tonumber(data.boosts.luck) or 0, -- secondes de chance ×5 restantes
+		dailyLuckLeft = (function()
+			local dl = Progression.DailyLuck(data)
+			return dl and dl.left or 0
+		end)(), -- secondes réelles de chance du jour (récompense quotidienne « luck ») restantes
 		boosts = type(data.boosts) == "table" and data.boosts or {}, -- secondes restantes de chaque bonus acheté (cartes du Store)
 		daily =(function()
 			local day, ready, left = Progression.DailyStatus(data)
@@ -572,6 +582,16 @@ function Progression.DailyMoney(data, reward)
 	return math.max(reward.min or 0, math.floor(Progression.IncomePerSecond(data) * 60 * (reward.minutes or 0)))
 end
 
+-- Chance du jour (kind « luck ») encore active ? → { mult, left = secondes réelles } ou nil
+function Progression.DailyLuck(data)
+	local d = type(data.daily) == "table" and data.daily or nil
+	local left = d and (tonumber(d.luckUntil) or 0) - os.time() or 0
+	if left <= 0 then
+		return nil
+	end
+	return { mult = math.clamp(tonumber(d.luckMult) or 1, 1, 10), left = left }
+end
+
 function Progression.ClaimDaily(player, data)
 	if data.tutorial < Config.TutorialGift then
 		return false, "Finish the tutorial first!"
@@ -599,6 +619,28 @@ function Progression.ClaimDaily(player, data)
 	elseif r.kind == "research" then
 		data.research += r.amount
 		text = ("+%d research 🧪"):format(r.amount)
+	elseif r.kind == "tokens" then
+		data.tokens = (tonumber(data.tokens) or 0) + r.amount
+		text = ("+%d tokens"):format(r.amount)
+	elseif r.kind == "luck" then
+		-- (heures réelles : la chance dure la journée, même hors jeu ; réclamer à nouveau repart de maintenant)
+		data.daily.luckUntil = os.time() + r.hours * 3600
+		data.daily.luckMult = r.mult
+		text = ("x%d luck for %dh"):format(r.mult, r.hours)
+	elseif r.kind == "boost" then
+		data.boosts = type(data.boosts) == "table" and data.boosts or {}
+		data.boosts[r.boost] = (tonumber(data.boosts[r.boost]) or 0) + r.minutes * 60
+		text = r.title
+	elseif r.kind == "mystery" then
+		local amount = Progression.DailyMoney(data, r)
+		Progression.Earn(data, amount, "daily")
+		data.tokens = (tonumber(data.tokens) or 0) + r.tokens
+		table.insert(data.boxes, { k = r.crate, r = data.currentRegion })
+		Progression.HotbarAdd(data, "b:" .. Config.BoxKey(r.crate, data.currentRegion))
+		text = ("%s + %d tokens + $%s"):format(Config.Boxes[r.crate].name, r.tokens, Config.Format(amount))
+	end
+	if S.Museum.GetPlot(player) then
+		S.Museum.Refresh(player) -- (x2 Money : revenus affichés sur les trésors)
 	end
 	Progression.Notify(player, ("🎁 Day %d: %s!"):format(day, text), "big")
 	S.Stats.Event(player, "DailyClaimed", day, { "Day " .. day })

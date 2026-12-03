@@ -609,7 +609,7 @@ local function renderMap(C, content)
 
 		local text, color, action
 		if owned then
-			text, color, action = "⛏️ Find treasure here!", isCurrent and UIKit.Role.dig or colors.blue, "dig"
+			text, color, action = "⛏️ Find treasure here!", isCurrent and UIKit.Role.dig or UIKit.Role.ok, "dig" -- (vert vif : le bleu-gris faisait « bouton qui ne marche pas », retour de l'auteur 2026-12-03)
 		elseif r.minPrestige and (st.prestige or 0) < r.minPrestige then
 			text, color = r.minPrestige == 1 and "🔒 After your first Prestige" or ("🔒 After Prestige %d"):format(r.minPrestige), colors.panel
 		elseif isNext then
@@ -680,27 +680,45 @@ end
 -- 2026-12-01. Gros bouton vert en bas (deux appuis : le premier prévient que tout repart de zéro).
 -- Le serveur revérifie tout.
 local function rewardTile(C, parent, i, n, image, emoji, text, color)
+	-- (refait 2026-12-03, demande de l'auteur « très laid » : lumières des cartes du Store, icônes du HUD,
+	-- l'icône rebondit en vague d'une carte à l'autre)
 	local UIKit = C.UIKit
-	local gap = 0.02
+	local gap = 0.025
 	local w = (1 - gap * (n + 1)) / n
-	local t = UIKit.new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(gap + (i - 1) * (w + gap), 0.08), Size = UDim2.fromScale(w, 0.84), Parent = parent })
+	local t = UIKit.new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(gap + (i - 1) * (w + gap), 0.09), Size = UDim2.fromScale(w, 0.82), Parent = parent })
 	UIKit.corner(t, 0.12)
-	UIKit.gradient(t, color:Lerp(Color3.new(1, 1, 1), 0.15), color:Lerp(Color3.new(0, 0, 0), 0.35))
-	UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(4), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = t })
+	UIKit.gradient(t, color:Lerp(Color3.new(1, 1, 1), 0.25), color:Lerp(Color3.new(0, 0, 0), 0.25))
+	local glow = color:Lerp(Color3.new(1, 1, 1), 0.35)
+	UIKit.doubleStroke(t, UIKit.Theme.outline, color:Lerp(Color3.new(1, 1, 1), 0.6), 4, 2.5)
+	UIKit.cardLights(t, { glow = glow, corner = 0.12, icon = { 0.5, 0.4, 0.8 }, order = i, sparkles = 3 })
+	local icon
 	if image then
-		UIKit.image({ Image = image, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromScale(0.8, 0.62), Parent = t })
+		icon = UIKit.image({ Image = image, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.4), Size = UDim2.fromScale(0.72, 0.56), ZIndex = 3, Parent = t })
 	else
-		label(C, { Text = emoji, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromScale(0.7, 0.56), Parent = t })
+		icon = label(C, { Text = emoji, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.4), Size = UDim2.fromScale(0.7, 0.56), ZIndex = 3, Parent = t })
 	end
-	label(C, { Text = text, Outline = true, OutlinePx = 3, Max = 30, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.04, 0.74), Size = UDim2.fromScale(0.92, 0.22), Parent = t })
+	local sc = UIKit.getScale(icon)
+	task.delay(0.15 * i, function()
+		if icon.Parent then
+			TweenService:Create(sc, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.1 }):Play()
+		end
+	end)
+	label(C, { Text = text, Outline = true, OutlinePx = 3, Max = 30, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.04, 0.74), Size = UDim2.fromScale(0.92, 0.22), ZIndex = 3, Parent = t })
 end
 
 -- Barre de condition : fond gris foncé, remplissage vert, texte à contour, ✅ quand c'est fait
-local function needBar(C, parent, pos, size, max)
+local function needBar(C, parent, pos, size, max, night)
 	local UIKit = C.UIKit
 	local box = UIKit.new("Frame", { BackgroundColor3 = Color3.fromRGB(110, 104, 112), Position = pos, Size = size, Parent = parent })
 	UIKit.corner(box, 0.18)
-	UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(3.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = box })
+	if night then
+		-- (Prestige : même nuit violette et liseré doré que le plateau, 2026-12-03)
+		box.BackgroundColor3 = Color3.new(1, 1, 1)
+		UIKit.gradient(box, Color3.fromRGB(70, 40, 130), Color3.fromRGB(24, 18, 60))
+		UIKit.doubleStroke(box, UIKit.Theme.outline, Color3.fromRGB(255, 215, 90), 3.5, 2)
+	else
+		UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(3.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = box })
+	end
 	local fill = UIKit.new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Size = UDim2.fromScale(0, 1), Parent = box })
 	UIKit.corner(fill, 0.18)
 	UIKit.gradient(fill, Color3.fromRGB(90, 230, 80), Color3.fromRGB(30, 150, 40))
@@ -719,14 +737,35 @@ local function renderPrestige(C, content)
 
 	-- Ce qu'on gagne, pour toujours
 	label(C, { Text = "You get forever:", Outline = true, OutlinePx = 3, Max = 36, TextColor3 = Color3.new(1, 1, 1), Size = UDim2.fromScale(1, 0.09), Parent = content })
-	local tray = UIKit.new("Frame", { BackgroundColor3 = Color3.fromRGB(96, 92, 100), Position = UDim2.fromScale(0.02, 0.1), Size = UDim2.fromScale(0.96, 0.4), Parent = content })
+	-- Plateau : nuit violette avec rayons qui tournent lentement (plus de gris, demande de l'auteur 2026-12-03)
+	local tray = UIKit.new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), ClipsDescendants = true, Position = UDim2.fromScale(0.02, 0.1), Size = UDim2.fromScale(0.96, 0.4), Parent = content })
 	UIKit.corner(tray, 0.1)
-	UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(3), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = tray })
+	UIKit.gradient(tray, Color3.fromRGB(70, 40, 130), Color3.fromRGB(24, 18, 60))
+	UIKit.doubleStroke(tray, UIKit.Theme.outline, Color3.fromRGB(255, 215, 90), 3.5, 2)
+	local sun = UIKit.new("Frame", {
+		BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(1.3, 1.3), SizeConstraint = Enum.SizeConstraint.RelativeXX, Parent = tray,
+	})
+	for k = 0, 7 do
+		local ray = UIKit.new("Frame", {
+			BackgroundColor3 = Color3.fromRGB(255, 220, 120), BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.08, 1), Rotation = k * 22.5, Parent = sun,
+		})
+		UIKit.new("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.82), NumberSequenceKeypoint.new(1, 1),
+		}), Parent = ray })
+	end
+	local spin = TweenService:Create(sun, TweenInfo.new(24, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), { Rotation = 360 })
+	spin:Play()
+	sun.Destroying:Connect(function()
+		spin:Cancel()
+	end)
+	-- Icônes du HUD (argent, visiteurs, recherche 🧪, ascenseur des étages)
 	local tiles = {
-		{ Config.Icons.hud_money, "💰", "x" .. Config.Format(P.incomeMult) .. " Money", Color3.fromRGB(60, 190, 70) },
-		{ nil, "🚶", ("+%d%% Visitors"):format(math.floor((P.visitorMult - 1) * 100 + 0.5)), Color3.fromRGB(230, 90, 160) },
-		{ Config.Icons.hud_research, "🔬", ("+%d Research"):format(P.research), Color3.fromRGB(140, 80, 230) },
-		{ Config.Icons.hud_museum, "🏛️", "+1 Floor", Color3.fromRGB(40, 130, 255) },
+		{ Config.Icons.ui_cash, "💰", "x" .. Config.Format(P.incomeMult) .. " Money", Color3.fromRGB(60, 200, 70) },
+		{ Config.Icons.ui_player, "🚶", ("+%d%% Visitors"):format(math.floor((P.visitorMult - 1) * 100 + 0.5)), Color3.fromRGB(240, 90, 170) },
+		{ Config.Icons.ui_potion, "🧪", ("+%d Research"):format(P.research), Color3.fromRGB(150, 80, 240) },
+		{ Config.Icons.hud_elevator, "🛗", "+1 Floor", Color3.fromRGB(40, 140, 255) },
 	}
 	for i, t in tiles do
 		rewardTile(C, tray, i, #tiles, t[1], t[2], t[3], t[4])
@@ -734,7 +773,7 @@ local function renderPrestige(C, content)
 
 	-- Le prix : il faut avoir la somme, payée en signant le prestige
 	label(C, { Text = "Price:", Outline = true, OutlinePx = 3, Max = 36, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0, 0.54), Size = UDim2.fromScale(1, 0.09), Parent = content })
-	local moneyBar = needBar(C, content, UDim2.fromScale(0.2, 0.64), UDim2.fromScale(0.6, 0.13), 44)
+	local moneyBar = needBar(C, content, UDim2.fromScale(0.2, 0.64), UDim2.fromScale(0.6, 0.13), 44, true)
 
 	local btn, btnLabel = UIKit.roleButton({ Role = "off", Text = "Prestige", Max = 40, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromScale(0.4, 0.14), Parent = content })
 	local armed = false
@@ -1136,7 +1175,7 @@ local function renderCrates(C, content)
 	})
 	UIKit.outlineText(count, UIKit.px(3.5), UIKit.Theme.outline)
 	local rate = UIKit.new("TextLabel", {
-		BackgroundTransparency = 1, Font = Enum.Font.FredokaOne, Text = ("+%d/%dmin"):format(Config.Tokens.per, Config.Tokens.every // 60),
+		BackgroundTransparency = 1, Font = Enum.Font.FredokaOne, Text = ("+%d  /%dmin"):format(Config.Tokens.per, Config.Tokens.every // 60), -- (espacé, demande de l'auteur 2026-12-03)
 		TextColor3 = Color3.new(1, 1, 1), TextSize = UIKit.textPx(22), AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 0.8), LayoutOrder = 3, Parent = bar,
 	})
 	UIKit.outlineText(rate, UIKit.px(2.5), UIKit.Theme.outline)
@@ -2009,15 +2048,26 @@ end
 -- RÉCOMPENSES QUOTIDIENNES (anneau du cadeau géant de la place, Map.Stalls.Daily) : 6 tuiles (jours 1 à 6, deux rangées) + le gros lot du jour 7
 -- à droite, caché (« ??? ») tant qu'on n'y est pas ; en bas « Claim today! » ou le temps avant la prochaine.
 -- Pas de « tout débloquer » payant (garde-fous public jeune).
+-- RÉCOMPENSES QUOTIDIENNES (refaites 2026-12-03, lots choisis par l'auteur) : couleurs et icône de chaque sorte de lot
+-- (icônes du HUD : billets, token, trèfle, fiole 🧪 ; caisse à sa rareté ; gros cadeau pour le mystère)
 local function dailyStyle(C, r)
 	local Config = C.Config
+	local I = Config.Icons
 	if r.kind == "money" then
-		return Color3.fromRGB(70, 230, 110), Color3.fromRGB(20, 160, 70), Config.Icons.hud_money
+		return Color3.fromRGB(90, 230, 110), Color3.fromRGB(20, 150, 70), I.ui_cash
 	elseif r.kind == "crate" then
 		local c = Config.Rarity[Config.Boxes[r.crate].rarity].color
-		return c:Lerp(Color3.new(1, 1, 1), 0.25), c:Lerp(Color3.new(0, 0, 0), 0.25), Config.Icons["box_" .. r.crate]
+		return c:Lerp(Color3.new(1, 1, 1), 0.25), c:Lerp(Color3.new(0, 0, 0), 0.25), I["box_" .. r.crate]
+	elseif r.kind == "tokens" then
+		return Color3.fromRGB(200, 130, 255), Color3.fromRGB(110, 50, 210), I.ui_token
+	elseif r.kind == "luck" then
+		return Color3.fromRGB(150, 240, 90), Color3.fromRGB(40, 160, 60), I.ui_clover
+	elseif r.kind == "boost" then
+		return Color3.fromRGB(255, 215, 60), Color3.fromRGB(240, 130, 10), I.ui_cash
+	elseif r.kind == "mystery" then
+		return Color3.fromRGB(255, 120, 200), Color3.fromRGB(120, 70, 255), I.hud_gift
 	end
-	return Color3.fromRGB(80, 230, 255), Color3.fromRGB(20, 140, 200), Config.Icons.hud_flask -- research
+	return Color3.fromRGB(80, 230, 255), Color3.fromRGB(20, 140, 200), I.ui_potion -- research
 end
 
 local function renderDaily(C, content)
@@ -2031,11 +2081,11 @@ local function renderDaily(C, content)
 		local top, bottom, icon = dailyStyle(C, r)
 		local claimed = i < d.day or (i == d.day and not d.ready)
 		local today = i == d.day and d.ready
-		local secret = i == #rewards and i ~= d.day
+		local big = i == #rewards
 		local f = UIKit.new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), Position = pos, Size = size, Parent = content })
 		UIKit.corner(f, 0.12)
 		local g = UIKit.gradient(f, top, bottom)
-		if i == #rewards then
+		if big then
 			-- Gros lot : fond arc-en-ciel
 			g.Color = ColorSequence.new({
 				ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 70, 90)), ColorSequenceKeypoint.new(0.35, Color3.fromRGB(255, 190, 40)),
@@ -2043,42 +2093,71 @@ local function renderDaily(C, content)
 			})
 			g.Rotation = 45
 		end
-		UIKit.new("UIStroke", { Color = today and Color3.new(1, 1, 1) or UIKit.Theme.outline, Thickness = UIKit.px(today and 5 or 4), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = f })
-		-- Rayons de lumière derrière l'icône
-		local rays = UIKit.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ClipsDescendants = true, Parent = f })
-		for k = 0, 5 do
-			local ray = UIKit.new("Frame", {
-				AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.12, 2),
-				Rotation = k * 30, BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.82, BorderSizePixel = 0, Parent = rays,
+		local glow = today and Color3.new(1, 1, 1) or top:Lerp(Color3.new(1, 1, 1), 0.35)
+		UIKit.doubleStroke(f, UIKit.Theme.outline, top:Lerp(Color3.new(1, 1, 1), 0.6), today and 5 or 4, 2.5)
+		if not claimed then
+			-- Lumières du Store (halo, rayons, éclat, étincelles) ; plus d'étincelles sur le jour à prendre et le gros lot
+			UIKit.cardLights(f, {
+				glow = glow, corner = 0.12, icon = { 0.5, big and 0.47 or 0.5, big and 0.5 or 0.8 }, order = i,
+				sparkles = (today or big) and 4 or 1,
 			})
-			UIKit.new("UIAspectRatioConstraint", { AspectRatio = 0.06, Parent = ray })
 		end
 		local title = r.title
 		if r.kind == "money" then
 			title = "+$" .. Config.Format((d.money or {})[tostring(i)] or r.min or 0)
 		end
-		local big = i == #rewards
 		label(C, {
-			Text = secret and "Mystery Prize!" or title, Outline = true, OutlinePx = 3, Max = big and 40 or 26, TextColor3 = Color3.new(1, 1, 1),
-			Position = UDim2.fromScale(0.05, 0.03), Size = UDim2.fromScale(0.9, big and 0.1 or 0.2), ZIndex = 3, Parent = f,
+			Text = title, Outline = true, OutlinePx = 3, Max = big and 40 or 26, TextColor3 = Color3.new(1, 1, 1),
+			Position = UDim2.fromScale(0.05, 0.03), Size = UDim2.fromScale(0.9, big and 0.1 or 0.18), ZIndex = 3, Parent = f,
 		})
 		local img = UIKit.image({
-			Image = icon or "", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, big and 0.48 or 0.52),
-			Size = UDim2.fromScale(0.8, big and 0.55 or 0.52), ZIndex = 3, Parent = f,
+			Image = icon or "", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, big and 0.47 or 0.5),
+			Size = UDim2.fromScale(big and 0.95 or 0.8, big and 0.5 or 0.5), ZIndex = 3, Parent = f,
 		})
-		if secret then
-			img.ImageColor3 = Color3.new(0, 0, 0)
-			img.ImageTransparency = 0.25
-			label(C, { Text = "???", Outline = true, OutlinePx = 4, Max = 60, TextColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.48), Size = UDim2.fromScale(0.7, 0.2), ZIndex = 4, Parent = f })
+		local sc = UIKit.getScale(img)
+		if r.kind == "boost" then
+			-- « x2 » en gros sur les billets
+			label(C, {
+				Text = "x2", Outline = true, OutlinePx = 4, Max = 60, TextColor3 = Color3.fromRGB(255, 240, 120), Rotation = -12,
+				AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.72, 0.6), Size = UDim2.fromScale(0.5, 0.26), ZIndex = 4, Parent = f,
+			})
+		end
+		if big and not claimed then
+			-- Cadeau mystère : gros « ? » et le cadeau qui se trémousse
+			label(C, {
+				Text = "?", Outline = true, OutlinePx = 5, Max = 90, TextColor3 = Color3.new(1, 1, 1),
+				AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.74, 0.3), Size = UDim2.fromScale(0.35, 0.18), Rotation = 14, ZIndex = 4, Parent = f,
+			})
+			task.spawn(function()
+				while img.Parent do
+					for _, a in { -8, 8, -6, 6, 0 } do
+						TweenService:Create(img, TweenInfo.new(0.08), { Rotation = a }):Play()
+						task.wait(0.08)
+					end
+					task.wait(1.6)
+				end
+			end)
+		end
+		if not claimed then
+			TweenService:Create(sc, TweenInfo.new(0.9 + i * 0.05, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.08 }):Play()
 		end
 		label(C, {
-			Text = today and "Claim!" or ("Day %d"):format(i), Outline = true, OutlinePx = 3.5, Max = big and 56 or 34, TextColor3 = Color3.new(1, 1, 1),
-			Position = UDim2.fromScale(0.05, big and 0.8 or 0.74), Size = UDim2.fromScale(0.9, big and 0.16 or 0.24), ZIndex = 3, Parent = f,
+			Text = today and "Claim!" or ("Day %d"):format(i), Outline = true, OutlinePx = 3.5, Max = big and 56 or 34,
+			TextColor3 = today and Color3.fromRGB(255, 240, 120) or Color3.new(1, 1, 1),
+			Position = UDim2.fromScale(0.05, big and 0.8 or 0.76), Size = UDim2.fromScale(0.9, big and 0.16 or 0.22), ZIndex = 3, Parent = f,
 		})
 		if claimed then
-			UIKit.new("Frame", { BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.5, Size = UDim2.fromScale(1, 1), ZIndex = 5, Parent = f }).Name = "Done"
-			UIKit.corner(f:FindFirstChild("Done"), 0.12)
-			label(C, { Text = "✅", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.5, 0.4), ZIndex = 6, Parent = f })
+			-- Déjà pris : couleurs éteintes et grosse coche dorée (plus de voile noir)
+			img.ImageTransparency = 0.45
+			g.Color = ColorSequence.new(top:Lerp(Color3.fromRGB(120, 110, 100), 0.6), bottom:Lerp(Color3.fromRGB(70, 60, 55), 0.6))
+			local badge = UIKit.new("Frame", {
+				BackgroundColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.fromScale(0.42, 0.42), SizeConstraint = Enum.SizeConstraint.RelativeXX, ZIndex = 5, Parent = f,
+			})
+			UIKit.corner(badge, 0.5)
+			UIKit.gradient(badge, Color3.fromRGB(255, 225, 80), Color3.fromRGB(230, 140, 10))
+			UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(3), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = badge })
+			UIKit.image({ Image = Config.Icons.ui_check, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.75, 0.75), ZIndex = 6, Parent = badge })
 		elseif today then
 			UIKit.pulse(f, true)
 		end
