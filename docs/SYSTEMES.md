@@ -183,7 +183,8 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
   avant ▶ après, prix fixe `Config.SetupCost`, `Config.Practice.price`). Installation à 25 niveaux, décor tous les 4 niveaux (anciennes parties à
   100 niveaux converties à gain égal, `practice.sv` = 2).
 - **Fermée avant le prestige 1** (`Config.Practice.minPrestige`, 2026-12-03) : pastille « 🔒 Gaming Setup / 🔒 Prestige 1 »,
-  invite désactivée, siège désactivé ; bouton Gaming gris avec cadenas dans le menu Museum, pas de rappel GO PRACTICE!.
+  invite désactivée, siège désactivé ; bouton Gaming bleu avec cadenas dans le menu Museum (pas gris : on croyait qu'il ne
+  marchait pas), pas de rappel GO PRACTICE!.
 - Au prestige l'installation est verrouillée (`data.practice.locked`, siège désactivé) et se rachète (« Unlock ») pour
   presque rien : `Config.SetupCost(0)` = `Config.Practice.unlock` × RunScale ($1K au prestige 1). S'asseoir fait avancer
   l'étape « Go Practice » du parcours après P1.
@@ -318,16 +319,28 @@ suivante de la barre, même d'un autre monde (`Build.refresh`, 2026-12-03).
 - Projecteur du tutoriel : écran assombri sauf ce qu'il faut toucher + flèche ; sans voile pour Place et Research (2e
   valeur `noShade`) ; cible choisie par `C.spotTarget` dans `ClientMain`, et dans un menu par `current.guide` →
   `Panels.guideTarget`.
-- **Notifications** après le tutoriel (caisse prête, foreuse à débloquer ou améliorer, prestige possible, cadeau du jour) :
+- **Notifications** après le tutoriel (caisse prête, foreuse à débloquer ou améliorer, prestige possible, cadeau du jour ;
+  depuis le 2026-12-03 : BOSS READY! = 1er boss pas battu dont le compteur 🎮 atteint le seuil, prestige 1 et plus, GO =
+  téléport `boss:n` dans son anneau, le combat part ; QUEST DONE! = une quête à réclamer, GO ouvre Quests ; NEW WORLD! =
+  monde suivant payable et prestige suffisant, GO ouvre la carte des mondes ; champ `open` = menu à ouvrir au lieu d'une
+  téléportation ; pas de carte pendant un combat de boss) :
   carte titre + ✕, icône, texte, bouton GO qui téléporte, barre de temps. Jamais pendant une fouille, une ouverture de
   caisse, une animation, ni **quand un menu est ouvert** (une carte déjà là se retire et revient après). Joueur inactif 7 à
   10 s : la chose à faire la moins récemment proposée, COLLECT MONEY! si de l'argent attend, sinon GO DIG! / GO PRACTICE! à
   tour de rôle (GO PRACTICE! seulement quand la zone gaming est ouverte et débloquée). Même habillage cartoon que les panneaux.
+  **Inactif = ne fait rien d'utile, même en marchant** (2026-12-03) : marcher, toucher l'écran, une touche ou le joystick
+  ne comptent plus. Comptent : fouille / caisse / animation / menu (`blocked`), objet en main, assis sur le canapé ou au
+  siège d'un boss, à moins de 16 studs d'une de ses foreuses (`busyHere`), invite utilisée (`PromptTriggered`), argent
+  ramassé (remote `Collected`), bulle de visiteur servie (`Guide.markActive`).
 
 ### Gamer
 Canapé de la zone gaming : bouton EXIT + pose « il joue » (manette ; humeurs tirées au sort avec fondu, `MOODS` / `NEXT` :
 normal, concentré penché, rage 😡, victoire 🎉 bras en V ; `Transform` modifié à `PreSimulation`, marche avec les
-AnimationConstraint des avatars récents).
+AnimationConstraint des avatars récents). **Caméra fixe** assis sur son canapé (`PracticeSeatCamera`, 2026-12-03) : derrière
+le joueur, de biais à 30°, 17 studs en arrière et 13 de haut, regard vers la télé et le musée (les visiteurs et leurs
+bulles sont derrière la télé) ; glissé de 0,5 s, rendue à Roblox en se levant, pas pendant la leçon de la bulle.
+L'étiquette du pad « Upgrade Gaming Setup », collée à la caméra, est cachée le temps de la vue. La caméra qui se tourne
+vers une bulle hors écran (`WishTurnCamera`) ne joue pas assis.
 
 ### Panels
 Menus (`Panels.open(C, nom)`, table `RENDER` : research, map, museum, upgrades, sell, crates, index, store, magnets, daily,

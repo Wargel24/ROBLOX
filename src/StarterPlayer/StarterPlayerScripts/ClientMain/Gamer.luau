@@ -467,6 +467,67 @@ local function leave()
 	end
 end
 
+-- CAMÉRA FIXE SUR LE CANAPÉ (demande de l'auteur 2026-12-03) : assis sur son canapé de jeu, la caméra se place
+-- derrière le joueur, en hauteur et un peu de biais, et regarde vers l'écran : il n'a rien à régler, voit son
+-- personnage jouer (bras, manette, 😡, 🎉), la télé, et le musée derrière la télé, où il touche les bulles des
+-- visiteurs. Arrivée en glissé (0,5 s) ; en se levant, la caméra de Roblox reprend la main. Pas pendant la leçon de
+-- la bulle (elle a sa propre caméra).
+local SEAT_CAM = "PracticeSeatCamera"
+local seatCam -- { t0, from } pendant que la caméra est tenue
+
+local function seatCamGoal(seat)
+	local setup = seat:FindFirstAncestor("Setup")
+	local screen = setup and setup:FindFirstChild("Screen")
+	if not screen then
+		return nil
+	end
+	local fwd = (screen.Position - seat.Position) * Vector3.new(1, 0, 1) -- du canapé vers la télé (et le musée)
+	if fwd.Magnitude < 1 then
+		return nil
+	end
+	fwd = fwd.Unit
+	-- (réglé en test : de biais à 30°, 17 studs en arrière, 13 de haut ; le joueur reste au-dessus de la barre du
+	-- niveau et du EXIT, la télé et les visiteurs du musée au milieu de l'écran)
+	local back = CFrame.Angles(0, math.rad(30), 0):VectorToWorldSpace(-fwd)
+	local eye = seat.Position + back * 17 + Vector3.new(0, 13, 0)
+	return CFrame.lookAt(eye, seat.Position + fwd * 9 + Vector3.new(0, -1, 0))
+end
+
+local function updateSeatCam(seat)
+	local want = seat ~= nil and not C.wishLesson
+	local goal = want and seatCamGoal(seat)
+	if goal and not seatCam then
+		-- L'étiquette « Upgrade Gaming Setup » du pad, juste à côté de la caméra, couvrirait l'écran : cachée pour lui
+		local gaming = seat:FindFirstAncestor("Gaming")
+		local pad = gaming and gaming:FindFirstChild("UpgradePad")
+		local label = pad and pad:FindFirstChild("PadLabel", true)
+		seatCam = { t0 = os.clock(), from = workspace.CurrentCamera.CFrame, label = label, wasOn = label and label.Enabled }
+		if label then
+			label.Enabled = false
+		end
+		RunService:BindToRenderStep(SEAT_CAM, Enum.RenderPriority.Camera.Value + 10, function()
+			local cam = workspace.CurrentCamera
+			local _, s2 = mySeat()
+			local g = s2 and seatCamGoal(s2)
+			if not g or not seatCam then
+				return
+			end
+			local k = math.clamp((os.clock() - seatCam.t0) / 0.5, 0, 1)
+			cam.CFrame = seatCam.from:Lerp(g, 1 - (1 - k) ^ 3)
+		end)
+	elseif not goal and seatCam then
+		if seatCam.label and seatCam.label.Parent then
+			seatCam.label.Enabled = seatCam.wasOn ~= false
+		end
+		seatCam = nil
+		RunService:UnbindFromRenderStep(SEAT_CAM)
+	end
+end
+
+function Gamer.seatCamOn()
+	return seatCam ~= nil
+end
+
 function Gamer.init(ctx)
 	C = ctx
 	UIKit = C.UIKit
@@ -539,7 +600,9 @@ function Gamer.init(ctx)
 			warn("[Gamer] " .. tostring(err))
 		end
 		-- (au-dessus de la barre d'objets, comme le DIG)
-		local on = mySeat() ~= nil and not C.busy
+		local _, seatPart = mySeat()
+		updateSeatCam(seatPart)
+		local on = seatPart ~= nil and not C.busy
 		if on ~= exitBtn.Visible then
 			exitBtn.Visible = on
 			lvlBar.Visible = on

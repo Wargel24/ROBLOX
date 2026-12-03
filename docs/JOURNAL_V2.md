@@ -2062,3 +2062,39 @@ Retours de l'auteur :
   caisses du monde 4. Mêmes formules × RunScale aux prestiges suivants (à tester par l'auteur).
 - Simulation v5 (joueur moyen, jeu continu) : foreuse 1 LV3 à 8 min avant le prestige 1 ; après le prestige 1,
   foreuse 1 LV10 à +12 min, foreuse 2 LV3 à +20 min, LV10 à +54 min (après le monde 4), prestige 2 à 3 h 38.
+
+## 2026-12-03 : vrai bug du Skip, rappels d'inactivité, caméra du canapé, bouton Gaming
+
+Retours de l'auteur (vidéo du Skip + messages) :
+
+- **Skip de la roue** (suite de « Skip de la roue plus réactif ») : la vidéo montre la roue figée ~3 s après Skip. Cause :
+  la boucle de `BoxUI.roulette` attendait `strip.Position.X.Offset == targetX`, or `UDim2.Offset` est arrondi à l'entier :
+  jamais égal, on attendait toute la durée de la roue (3,9 à 4,2 s). Elle teste maintenant le drapeau `skipped`. L'intro
+  du cadenas d'une 1re découverte reste telle quelle (choix de l'auteur).
+- **Rappel d'inactivité** (`Guide`) : marcher n'est plus une action (tourner en rond, revenir de la place au musée = carte
+  au bout de 7 à 10 s). Ne comptent plus : `MoveDirection`, touches, toucher l'écran, clics. Comptent : fouille, caisse,
+  menu, objet en main, canapé / siège de boss, près d'une foreuse, invite utilisée, argent ramassé, bulle servie.
+  Testé en Play : en marchant de gauche à droite sans arrêt, COLLECT MONEY! arrive à 6,6 s.
+- **Caméra fixe sur le canapé** (`Gamer`) : réglée en 4 essais (captures). Le musée est derrière la télé, donc la caméra est
+  derrière le joueur, de biais, en hauteur : perso au-dessus de la barre du niveau et du EXIT, télé et visiteurs au milieu.
+  Étiquette du pad d'amélioration cachée pendant la vue (elle couvrait l'écran).
+- **Menu Museum** : le bouton Gaming reste bleu quand la zone est fermée (cadenas gardé). Les boutons Teleport des étages
+  étaient déjà turquoise.
+
+Skip vérifié en Play sans ouvrir de vraie caisse (roue appelée seule avec un faux résultat) : Skip à 0,77 s, carte à 0,87 s.
+Non vérifié : téléphone ; caméra du canapé avec les décors des niveaux supérieurs.
+
+## 2026-12-03 : 3 nouvelles notifications (boss, quête, monde)
+
+Choisies par l'auteur dans la liste proposée. Titres et sous-titres proposés par Claude, **validés par l'auteur** le 2026-12-03 :
+
+| Carte | Quand | GO |
+|---|---|---|
+| BOSS READY! / YOU ARE STRONG ENOUGH / nom du boss / récompense | 1er boss pas battu dont le compteur 🎮 ≥ seuil, prestige ≥ 1 | téléport `boss:n` (nouvelle destination de `Museum.TeleportTarget`) dans l'anneau : le combat part |
+| QUEST DONE! / CLAIM YOUR REWARD / texte de la quête / +⭐ | une quête du `st.quests.list` finie (`done`) | ouvre le menu Quests |
+| NEW WORLD! / YOU CAN NOW UNLOCK / World n · nom / prix | monde suivant pas débloqué, prestige suffisant, argent ≥ prix | ouvre la carte des mondes |
+
+Aussi : plus de carte pendant un combat de boss (une carte GO DIG! restait à l'écran pendant le combat).
+Testé en Play avec FreshSave (prestige 1 fait par la remote) : les 3 cartes s'affichent ; `boss:1` assoit au poste du
+boss et lance le combat ; GO de NEW WORLD! ouvre la carte, bouton $2K qui bat. Aucune erreur de script. GO de QUEST DONE!
+pas cliqué (même chemin `Panels.open` que NEW WORLD!).

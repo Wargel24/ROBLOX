@@ -16,7 +16,7 @@
 		reset                            données neuves (comme un nouveau joueur)
 		floors n                         n étages en plus (niveau de renaissance, 0 à 20)
 		teleport "<destination>"         déplace le personnage (toute destination de Museum.TeleportTarget : museum, dig,
-		                                 shops, floor:n, lab, practice, drill:n, crates, prestige, gift, upgrades)
+		                                 shops, floor:n, lab, practice, drill:n, crates, prestige, gift, upgrades, boss:n)
 		region n                         débloque les mondes 1 à n et creuse dans le monde n
 		drill (n)                        débloque (la 1re) ou monte d'un niveau la foreuse n° n (comme son pupitre)
 		drillLevel (n)                   met toutes les foreuses du joueur au niveau n (1 à 10)

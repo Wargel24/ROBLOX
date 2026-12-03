@@ -2823,10 +2823,10 @@ function Panels.teleportMenu(C)
 	local n = #MUSEUM_ZONES
 	for i, z in MUSEUM_ZONES do
 		local h = 1 / n
-		-- Zone gaming fermée avant le prestige 1 (2026-12-03) : bouton gris avec un cadenas (on peut quand même y aller
-		-- voir le cadenas « 🔒 Prestige 1 »)
+		-- Zone gaming fermée avant le prestige 1 (2026-12-03) : cadenas sur le bouton (on peut quand même y aller voir le
+		-- cadenas « 🔒 Prestige 1 »). Il reste bleu (retour de l'auteur 2026-12-03 : gris, on croit qu'il ne marche pas).
 		local closed = z.tp == "practice" and (st.prestige or 0) < (C.Config.Practice.minPrestige or 0)
-		local b = UIKit.roleButton({ Name = z.text, Role = "none", Color = closed and Color3.fromRGB(125, 125, 135) or z.color, Text = "",
+		local b = UIKit.roleButton({ Name = z.text, Role = "none", Color = z.color, Text = "",
 			Position = UDim2.fromScale(0, (i - 1) * h + 0.02), Size = UDim2.fromScale(1, h - 0.05), Parent = col })
 		UIKit.minTouch(b)
 		local icon = UIKit.icon(z.icon)

@@ -17,7 +17,6 @@ local PathfindingService = game:GetService("PathfindingService")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local GuiService = game:GetService("GuiService")
-local UserInputService = game:GetService("UserInputService")
 -- math.clamp plante si le max passe sous le min (petit écran) : le min gagne
 local function safeClamp(x, lo, hi)
 	return math.clamp(x, lo, math.max(lo, hi))
@@ -454,6 +453,18 @@ local function crateIconKey()
 	return "box_" .. best, best
 end
 
+local function posOf(x)
+	if not x then
+		return nil
+	elseif x:IsA("BasePart") then
+		return x.Position
+	elseif x:IsA("Model") then
+		return x:GetPivot().Position
+	end
+	local part = x:FindFirstChildWhichIsA("BasePart", true)
+	return part and part.Position
+end
+
 -- Ce qui mérite une notification en ce moment : liste de { key, title, sub, name, cost, icon = {img|e},
 -- color, tp (destination de la remote Teleport), near = Vector3 (déjà sur place à moins de 40 studs) }
 local function notices(st)
@@ -536,6 +547,62 @@ local function notices(st)
 			tp = "prestige", near = spot and spot.Position,
 		})
 	end
+	-- Boss de l'arène battable (demande de l'auteur 2026-12-03) : le premier boss pas encore battu dont le compteur 🎮
+	-- atteint le seuil (Config.Bosses[i].need). Arène fermée avant le prestige 1. GO : dans l'anneau du boss, le combat part.
+	local g = type(st.gaming) == "table" and st.gaming or nil
+	if g and (st.prestige or 0) >= (Config.Practice.minPrestige or 0) then
+		local power = tonumber(g.power) or 0
+		local beaten = type(g.beaten) == "table" and g.beaten or {}
+		for i, boss in Config.Bosses do
+			if not beaten[tostring(i)] then
+				if power >= boss.need then
+					local map = workspace:FindFirstChild("Map")
+					local m = map and map:FindFirstChild("Arena") and map.Arena:FindFirstChild("Boss" .. i)
+					local ring = m and m:FindFirstChild("Ring")
+					table.insert(list, {
+						key = "boss:" .. i, title = "BOSS READY!", sub = "YOU ARE STRONG ENOUGH", name = boss.name,
+						cost = boss.reward.text, icon = { img = "r1_vague" }, color = boss.color, tp = "boss:" .. i,
+						near = ring and posOf(ring), nearDist = 12,
+					})
+				end
+				break -- (dans l'ordre : on ne propose pas le boss 3 avant le 2)
+			end
+		end
+	end
+	-- Quête terminée à réclamer (demande de l'auteur 2026-12-03) : GO ouvre le menu Quests
+	for _, q in (type(st.quests) == "table" and st.quests.list) or {} do
+		if q.done then
+			local def
+			for _, d in Config.Quests.list do
+				if d.id == q.id then
+					def = d
+				end
+			end
+			table.insert(list, {
+				key = "quest:" .. tostring(q.id) .. ":" .. tostring(q.t), title = "QUEST DONE!", sub = "CLAIM YOUR REWARD",
+				name = def and def.text:format(Config.Format(q.goal or 0)) or "Quest", cost = ("+%d ⭐"):format(q.pts or 0),
+				icon = { img = "ui_scroll" }, color = def and def.color or UIKit.Vivid.orange, open = "quests",
+			})
+			break
+		end
+	end
+	-- Nouveau monde à débloquer (demande de l'auteur 2026-12-03) : le suivant, prestige suffisant et argent en poche.
+	-- GO ouvre la carte des mondes (bouton 🔓 qui bat)
+	local owned = {}
+	for _, id in st.regions or {} do
+		owned[id] = true
+	end
+	for i, r in Config.Regions do
+		if not owned[i] then
+			if owned[i - 1] and (st.prestige or 0) >= (r.minPrestige or 0) and (st.money or 0) >= (r.unlockCost or math.huge) then
+				table.insert(list, {
+					key = "world:" .. i, title = "NEW WORLD!", sub = "YOU CAN NOW UNLOCK", name = ("World %d · %s"):format(i, r.name),
+					cost = "$" .. Config.Format(r.unlockCost), icon = { img = "hud_map" }, color = UIKit.Vivid.purple, open = "map",
+				})
+			end
+			break
+		end
+	end
 	-- Cadeau du jour
 	if st.daily and st.daily.ready then
 		local map = workspace:FindFirstChild("Map")
@@ -558,6 +625,13 @@ local function markActive()
 	idle.delay = 7 + math.random() * 3
 end
 
+-- Assis au poste d'un boss de l'arène = combat en cours
+local function bossFight()
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	local seat = hum and hum.SeatPart
+	return seat ~= nil and seat.Name == "BossSeat"
+end
+
 local function idleNotices(st)
 	local list = notices(st)
 	local bank = tonumber(st.bank) or 0
@@ -575,16 +649,34 @@ end
 
 -- GO DIG! et GO PRACTICE! tournent avec le reste (retour de l'auteur 2026-12-02 : l'argent s'empile sans arrêt,
 -- donc COLLECT MONEY! sortait à chaque fois et les deux autres jamais). Pas proposés si on y est déjà.
-local function posOf(x)
-	if not x then
-		return nil
-	elseif x:IsA("BasePart") then
-		return x.Position
-	elseif x:IsA("Model") then
-		return x:GetPivot().Position
+
+Guide.markActive = markActive
+
+-- Actions qui durent sans clic : objet ou caisse en main (pose), assis sur le canapé de jeu ou au siège d'un boss,
+-- à moins de 16 studs d'une de ses foreuses
+local function busyHere()
+	if C.Build and C.Build.active and C.Build.active() then
+		return true
 	end
-	local part = x:FindFirstChildWhichIsA("BasePart", true)
-	return part and part.Position
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	local seat = hum and hum.SeatPart
+	if seat and (seat.Name == "PracticeSeat" or seat.Name == "BossSeat") then
+		return true
+	end
+	local hrp = hrpOf()
+	local plot = C.myPlot and C.myPlot()
+	local back = plot and plot:FindFirstChild("Back")
+	local slots = back and back:FindFirstChild("DrillSlots")
+	if hrp and slots then
+		for _, slot in slots:GetChildren() do
+			local rig = slot:FindFirstChild("Rig")
+			local p = rig and posOf(slot)
+			if p and (p - hrp.Position).Magnitude < 16 then
+				return true
+			end
+		end
+	end
+	return false
 end
 
 local function idleGoals()
@@ -634,6 +726,10 @@ local function goTo(n)
 	end
 	closePopup()
 	C.Build.deselect()
+	if n.open then
+		C.Panels.open(C, n.open)
+		return
+	end
 	local ok, msg = C.Remotes.Teleport:InvokeServer(n.tp)
 	if not ok and msg then
 		C.toast(msg, "error")
@@ -770,10 +866,12 @@ local function updatePopups()
 		or (C.revealing and C.revealing()) or (C.Panels and C.Panels.current() ~= nil)
 		or C.gui:FindFirstChild("BigMessage") ~= nil or C.gui:FindFirstChild("FoundCrate") ~= nil
 		or C.gui:FindFirstChild("WelcomeBack") ~= nil -- fenêtre de l'argent gagné hors ligne
+		or bossFight() -- combat de boss (6 s, comme une ouverture de caisse : 2026-12-03)
 	local welcome = C.gui:FindFirstChild("WelcomeBack") ~= nil
-	-- Il bouge, creuse, ouvre un menu ou une carte est à l'écran : il n'est pas inactif
-	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	if blocked or pop.card or (hum and hum.MoveDirection.Magnitude > 0.1) then
+	-- Il fait vraiment quelque chose (fouille, caisse, menu, objet en main, canapé, près d'une foreuse) ou une
+	-- carte est à l'écran : il n'est pas inactif. Marcher NE compte PAS (retour de l'auteur 2026-12-03 : tourner en
+	-- rond 8 s, ou revenir de la place vers le musée, c'est s'ennuyer : carte quand même).
+	if blocked or pop.card or busyHere() then
 		markActive()
 	end
 	if blocked then
@@ -827,20 +925,9 @@ end
 -- BOUCLES ---------------------------------------------------------------------------------------------
 function Guide.init(ctx)
 	C = ctx
-	-- Seules les vraies actions du joueur comptent (doigt, clic, touche, manette) : sur téléphone, les capteurs
-	-- (gyroscope, accéléromètre) et le focus de l'appli envoient aussi des entrées, et le rappel d'inactivité ne
-	-- venait jamais (retour de l'auteur 2026-12-02 sur iPhone : immobile 2 min, aucune carte)
-	local ACTIVE = {
-		[Enum.UserInputType.Touch] = true, [Enum.UserInputType.Keyboard] = true,
-		[Enum.UserInputType.MouseButton1] = true, [Enum.UserInputType.MouseButton2] = true,
-		[Enum.UserInputType.MouseButton3] = true, [Enum.UserInputType.MouseWheel] = true,
-	}
-	UserInputService.InputBegan:Connect(function(input)
-		local t = input.UserInputType
-		if ACTIVE[t] or t.Name:sub(1, 7) == "Gamepad" then
-			markActive()
-		end
-	end)
+	-- Inactivité (retour de l'auteur 2026-12-03) : toucher l'écran, une touche ou le joystick ne comptent plus (c'est
+	-- surtout marcher ou tourner la caméra). Comptent : une invite utilisée (E / maintenir), l'argent ramassé (remote
+	-- Collected), une bulle de visiteur servie (Guide.markActive depuis init), et ce que teste updatePopups / busyHere.
 	UIKit, Config = C.UIKit, C.Config
 	path.folder = Instance.new("Folder")
 	path.folder.Name = "GuidePath"
@@ -853,6 +940,14 @@ function Guide.init(ctx)
 	end)
 	PPS.PromptHidden:Connect(function(prompt)
 		shownPrompts[prompt] = nil
+	end)
+	PPS.PromptTriggered:Connect(markActive)
+	PPS.PromptButtonHoldBegan:Connect(markActive)
+	task.spawn(function()
+		local collected = C.Remotes:WaitForChild("Collected", 30)
+		if collected then
+			collected.OnClientEvent:Connect(markActive)
+		end
 	end)
 
 	RunService.RenderStepped:Connect(function(dt)

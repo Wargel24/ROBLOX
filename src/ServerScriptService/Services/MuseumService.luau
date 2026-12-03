@@ -572,6 +572,23 @@ function Museum.TeleportTarget(player, where)
 		local ring = gaming and gaming:FindFirstChild("SeatRing")
 		local part = ring and ring.PrimaryPart
 		return part and part.CFrame
+	elseif string.match(where, "^boss:%d$") then
+		-- Notification « BOSS READY! » (2026-12-03) : dans l'anneau du boss n de l'arène (le combat se lance, BossService
+		-- vérifie le compteur 🎮), face à son écran. Arène fermée avant le prestige 1.
+		local data = S.Data.Get(player)
+		if not data or (data.prestige or 0) < (Config.Practice.minPrestige or 0) then
+			return nil
+		end
+		local map = workspace:FindFirstChild("Map")
+		local m = map and map:FindFirstChild("Arena") and map.Arena:FindFirstChild("Boss" .. string.sub(where, 6))
+		local ring = m and m:FindFirstChild("Ring")
+		local part = ring and (ring:IsA("BasePart") and ring or ring:IsA("Model") and ring.PrimaryPart or ring:FindFirstChildWhichIsA("BasePart"))
+		if not part then
+			return nil
+		end
+		local seat = m:FindFirstChild("BossSeat")
+		local look = seat and seat.Position or m:GetPivot().Position
+		return CFrame.lookAt(part.Position, Vector3.new(look.X, part.Position.Y, look.Z))
 	elseif where == "gift" then
 		-- Notification « Gift Ready! » : dans l'anneau du cadeau géant de la place (le menu s'ouvre en arrivant)
 		local map = workspace:FindFirstChild("Map")

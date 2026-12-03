@@ -1685,6 +1685,7 @@ function C.onVisitorClicked(model)
 	end
 	local ok, amount = Remotes.ServeVisitor:InvokeServer(model)
 	if ok then
+		Guide.markActive() -- (bulle servie : le joueur fait quelque chose, pas de rappel d'inactivité)
 		UIKit.sound("coin", 1, 0.6)
 		C.toast(("😍 Happy visitor! +$%s and 2x money for %ds"):format(Config.Format(amount), Config.Museum.boostTime), "big")
 	elseif type(amount) == "string" then
@@ -2224,7 +2225,8 @@ local turnedTo = setmetatable({}, { __mode = "k" }) -- [corps du visiteur] = tru
 task.spawn(function()
 	while true do
 		task.wait(0.3)
-		local body = not C.wishLesson and not Panels.current() and C.lessonBubble and C.lessonBubble()
+		-- (pas sur le canapé : la caméra fixe de Gamer montre déjà le musée et ses bulles, 2026-12-03)
+		local body = not C.wishLesson and not Panels.current() and not practiceSeated() and C.lessonBubble and C.lessonBubble()
 		local cam = workspace.CurrentCamera
 		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 		if body and cam and hrp and not turnedTo[body] then
