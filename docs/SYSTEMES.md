@@ -43,7 +43,8 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
 - DataStore `FouillesMusee_v2`, clé `p_<UserId>`, autosave 60 s. Clés texte seulement dans les données.
 - Migrations : `migrateTreeV4` rembourse les points retirés de l'arbre ; v6 : permis supprimés, chacun converti en
   `Config.Research.perOldPermit` points de recherche ; v7 : arbre à 2 points max par nœud, baisse des nœuds déjà achetés
-  remboursée (`OLD_COSTS_V6`). À chaque chargement : niveaux des trésors recalculés (`Config.LevelCopies`), `worldMaxed`
+  remboursée (`OLD_COSTS_V6`) ; v9 (depuis v7 ou v8) : points retirés de l'arbre remboursés (`REMOVED_COSTS`), puis
+  `pruneTree` retire et rembourse tout point acheté qui n'est plus relié au Camp. À chaque chargement : niveaux des trésors recalculés (`Config.LevelCopies`), `worldMaxed`
   complété, anciennes poses rangées par `fixPlaced`.
 - Sûreté : `UpdateAsync` + verrou de session `_lock` (serveur + heure, jamais dans la partie en mémoire) ; une partie non lue
   n'est jamais sauvegardée (`Load` renvoie nil → `Main` expulse « rejoin ») ; seule l'erreur « Studio sans accès aux API »
@@ -55,6 +56,13 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
 ### ProgressionService
 - Effets des nœuds (à niveaux), revenus, état envoyé au client (5/s max), arbre de recherche, barre d'objets (`SetHotbar`),
   régions (mondes), objets vus dans l'Index (`MarkSeen`, `data.seen`).
+- Arbre (`Config.TreeSeries`) : une suite = N points alignés ; `first` = numéro romain du 1er niveau (Power Dig V-VIII) ;
+  **suite-pont** (`bridge = "<point>"`) : elle relie deux bouts de l'arbre et s'achète par l'un OU l'autre bout (chaque
+  point a `anyOf` : un seul de ses `requires` suffit). Toute vérification de prérequis passe par
+  `Config.NodeReqsMet(node, has)` (BuyNode, `C.nodeAvailable`, migrations, `check`) ; jamais une boucle « tous les
+  `requires` ». Ponts actuels, qui ferment la boucle de l'arbre : Big Crowds I-III → Strong Workers (`crew1`) → Big
+  Crowds IV-VI → Gift Shop III ; Big Spenders I-IV → Strong Workers (`crew2`) → Power Dig VIII. Strong Workers :
+  `workerArea` (+50 % par point) = éclats des ouvriers plus grands (`s.workerMult`, DigService).
 - `Progression.Earn(data, x, source)` / `Progression.Spend(data, x, sink)` : tout gain / dépense passe par là (stats).
 - **Prestige** : prix `Config.PrestigeNeed`, payé avec l'argent en poche (`data.money`).
 - **Hors ligne** : l'argent gagné est posé sur chaque trésor (`AddOffline` : `p.bank` + sa part `p.offline`), annoncé par

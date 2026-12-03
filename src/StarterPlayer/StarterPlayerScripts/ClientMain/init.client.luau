@@ -742,12 +742,9 @@ function C.nodeAvailable(st, n)
 	if C.nodeLevel(st, n.id) >= n.max then
 		return false
 	end
-	for _, r in n.requires do
-		if C.nodeLevel(st, r) < 1 then
-			return false
-		end
-	end
-	return true
+	return Config.NodeReqsMet(n, function(r)
+		return C.nodeLevel(st, r) >= 1
+	end)
 end
 
 function C.nodeCost(st, n)

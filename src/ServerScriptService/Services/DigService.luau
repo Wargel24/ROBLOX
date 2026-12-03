@@ -211,6 +211,7 @@ function Dig.Hit(player, s, g, byWorker)
 	local area = s.chunkArea * (areaMin + (1.25 - areaMin) * rng:NextNumber())
 	if byWorker then
 		area /= s.shovelMult or 1 -- la pelle dorée ne compte que pour les coups du joueur
+		area *= s.workerMult or 1 -- Strong Workers (arbre) : éclats des ouvriers plus grands
 	end
 	if crit then
 		area = math.max(area * Config.Dig.critArea, s.G * s.G * 1.5)
@@ -387,7 +388,9 @@ function Dig.NewSession(data, e, region, tutorial)
 	nextId += 1
 	local s = {
 		id = nextId, region = region.id, cells = {}, boxes = {}, occupied = {}, loose = {}, looseFound = {}, found = {},
-		damage = (Config.Dig.baseDamage + e.damage) * (e.shovelMult or 1), shovelMult = e.shovelMult or 1, layerHp = region.layerHp, crit = math.min(0.5, e.crit),
+		damage = (Config.Dig.baseDamage + e.damage) * (e.shovelMult or 1), shovelMult = e.shovelMult or 1,
+		workerMult = 1 + (e.workerArea or 0), -- Strong Workers : × taille des éclats des ouvriers
+		layerHp = region.layerHp, crit = math.min(0.5, e.crit),
 		power = math.clamp(math.floor(e.powerDig or 0), 0, #Config.Dig.powerDig.fill), -- niveaux de Power Dig (Config.Dig.powerDig)
 		ended = false, hitWindowStart = os.clock(), hitCount = 0,
 		tutorial = tutorial,

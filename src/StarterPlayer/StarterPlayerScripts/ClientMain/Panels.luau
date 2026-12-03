@@ -191,29 +191,40 @@ local function renderResearch(C, frame)
 		})
 		UIKit.corner(f, 0.5)
 	end
+	local shown = {}
+	for _, n in visible do
+		shown[n.id] = true
+	end
+	-- Traits entre deux points visibles, une seule fois par paire (les suites-ponts se demandent l'une l'autre) ;
+	-- en couleur quand les deux bouts sont achetés
+	local drawn = {}
 	for _, n in visible do
 		local owned = C.nodeLevel(st, n.id) > 0
-		local color = owned and Config.BranchesById[n.branch].color or GRAY
 		if #n.requires == 0 then
-			link(camp.pos, n.pos, color)
+			link(camp.pos, n.pos, owned and Config.BranchesById[n.branch].color or GRAY)
 		end
 		for _, r in n.requires do
-			link(Config.NodesById[r].pos, n.pos, color)
+			local key = n.id < r and (n.id .. "|" .. r) or (r .. "|" .. n.id)
+			if shown[r] and not drawn[key] then
+				drawn[key] = true
+				local both = owned and C.nodeLevel(st, r) > 0
+				link(Config.NodesById[r].pos, n.pos, both and Config.BranchesById[n.branch].color or GRAY)
+			end
 		end
 	end
 
 	-- BROUILLARD (retour de l'auteur, 2026-12-01) : le reste de l'arbre est dessiné en silhouettes très
 	-- sombres, sous un écran de fumée noire qui ondule (bouffées de différents noirs) : on devine des formes
 	-- sans pouvoir les lire, pour donner envie d'avancer.
-	local shown = {}
-	for _, n in visible do
-		shown[n.id] = true
-	end
 	local SIL = Color3.fromRGB(34, 34, 44)
 	for _, n in Config.Nodes do
 		if not shown[n.id] then
-			local from = #n.requires == 0 and camp.pos or Config.NodesById[n.requires[1]].pos
-			link(from, n.pos, Color3.fromRGB(24, 24, 32))
+			if #n.requires == 0 then
+				link(camp.pos, n.pos, Color3.fromRGB(24, 24, 32))
+			end
+			for _, r in n.requires do
+				link(Config.NodesById[r].pos, n.pos, Color3.fromRGB(24, 24, 32))
+			end
 		end
 	end
 	local NODE0 = math.floor(CELL * 0.62)

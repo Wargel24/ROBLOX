@@ -2348,3 +2348,27 @@ grains en plus (103), dessinés par `DigUI`, pas d'erreur ✅. Non vérifié : r
   boss 1 à 4 toujours un par prestige. Prix des achats (`RunScale` × 1 000 par prestige) inchangés : ils suivent le
   revenu du début de chaque partie (× 100 à × 1 450 mesuré), mais dans les longues parties (P4 et plus) foreuses,
   installation et mondes se rachètent en moins d'une heure, puis seuls les niveaux des trésors font avancer.
+
+## 2026-12-03 — Arbre v8 : trois suites remplacées, l'arbre forme une boucle
+
+- Décisions de l'auteur (captures de l'arbre) : Treasure Nose → encore des Power Dig, vers la droite (Power Dig V-VIII,
+  +0,25 de dégâts chacun : l'effet « plus de petits coups » est déjà au max à IV) ; Better Pity → plus de visiteurs, qui
+  rejoint Gift Shop (Big Crowds I-VII, +10 % chacun, vers la gauche puis vers le haut) ; Quick Unboxing (inutile : on peut
+  passer l'attente) → plus d'argent par visiteur, vers le bas sous Crate Workshop, jusqu'aux nouveaux Power Dig (Big
+  Spenders I-V, +10 % chacun). Crate Workshop : « Crates open 5% faster » → « +5% money per visitor ».
+- Jonction : « un seul côté suffit » (choix de l'auteur) → suites-ponts (`bridge`, `anyOf`), achetables par les deux bouts.
+- Prix (2 max) : Power Dig V-VIII 1,2,2,2 ; Big Crowds 1,2,2,2 + 2,2,2 ; Big Spenders 1,2,2,2,2. Arbre : 21 🧪 retirés,
+  29 ajoutés. Noms Big Crowds / Big Spenders : **provisoires, à valider par l'auteur**.
+- Sauvegarde v8 : points retirés remboursés au prix v7 ; `saveTest` cas 11. Outil `tools/arbre_recherche.html` à jour et
+  republié (l'artifact était resté à la v6).
+
+## 2026-12-03 — Arbre v9 : Double Find à 2 niveaux, coins de la boucle = Strong Workers
+
+- Décisions de l'auteur (captures) : Double Find perd 2 niveaux (4 → 2) ; les deux coins de la boucle (Big Spenders V
+  contre Power Dig VIII, et le coin de Big Crowds) deviennent chacun UN boost des ouvriers, « il casse plus fort encore ».
+- Fait : `crew1` et `crew2` « Strong Workers » (2 🧪, suites-ponts d'un point) : `workerArea` 0,5 → éclats des ouvriers
+  × 1,5 (le Power Dig du joueur ne s'applique pas aux ouvriers). Big Crowds I-III + IV-VI, Big Spenders I-IV.
+  Nom, texte et +50 % : **provisoires, à valider par l'auteur**.
+- Sauvegarde v9 (au lieu de modifier la v8, déjà possiblement chargée par une partie Studio) : depuis v7 ou v8, points
+  retirés remboursés (`REMOVED_COSTS`), puis `pruneTree` rembourse les points détachés du Camp ; `saveTest` cas 11 et 12.
+- Pas encore testé dans Studio (une partie était en cours) : selftest, saveTest, arbre dans le jeu.

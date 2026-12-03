@@ -228,7 +228,7 @@ form.ed .chkrow input { width: auto; }
 // v4 : Rich Deposit retiré ; Lucky Strike 3,4,5 ; Treasure Sense = lueur quand il ne reste qu'une couche
 //      au-dessus d'une caisse (I : le bloc touché, II : toute la caisse, III : couleur de sa rareté).
 // v5 : Keeper retiré. Cet arbre est maintenant celui de Config.luau.
-const DATA_VERSION = 7; // v7 (2026-12-02) : aucun point au-dessus de 2 🧪 (décision de l'auteur)
+const DATA_VERSION = 9; // v9 (2026-12-03) : Double Find à 2 niveaux, coins de la boucle = Strong Workers ; v8 (2026-12-03) : Nose, Pity, Quick retirés ; Power Dig V-VIII, Big Crowds, Big Spenders, suites-ponts
 const BRANCHES = {
   dig:    { name: "Digging", color: "#ff9614" },
   museum: { name: "Museum",  color: "#00c8b9" },
@@ -255,13 +255,16 @@ const ORIGINAL = [
   // CHANCE
   { section: "luck", id: "lucky", tag: "+5%", branch: "luck", gate: true, name: "Lucky Charm", emoji: "🧿", desc: "Opens luck research. Rarer crates and items", effect: { luck: 0.05 }, costs: [2], parent: "hint_3", start: [2, 5] },
   { section: "luck", id: "luck", tag: "+15%", branch: "luck", name: "Luck", emoji: "🍀", desc: "Rarer crates and items", effect: { luck: 0.15 }, costs: [1, 2, 2, 2, 2], parent: "lucky", start: [1, 5], dir: [-1, 0] },
-  { section: "luck", id: "nose", tag: "+10%", branch: "luck", name: "Treasure Nose", emoji: "👃", desc: "Rarer crates in the ground", effect: { luck: 0.1 }, costs: [2, 2, 2], parent: "lucky", start: [2, 6], dir: [0, 1] },
-  { section: "luck", id: "double", tag: "x2", branch: "luck", name: "Double Find", emoji: "✌️", desc: "+5% chance to get a 2nd item from a crate", effect: { doubleFind: 0.05 }, costs: [2, 2, 2, 2], parent: "luck_3", start: [-1, 6], dir: [0, 1] },
-  { section: "luck", id: "pity", tag: "-4", branch: "luck", name: "Better Pity", emoji: "🎯", desc: "Epic guaranteed 4 crates sooner", effect: { pityReduce: 4 }, costs: [2, 2, 2, 2], parent: "luck_5", start: [-4, 5], dir: [-1, 0] },
+  { section: "luck", id: "double", tag: "x2", branch: "luck", name: "Double Find", emoji: "✌️", desc: "+5% chance to get a 2nd item from a crate", effect: { doubleFind: 0.05 }, costs: [2, 2], parent: "luck_3", start: [-1, 6], dir: [0, 1] },
+  { section: "luck", id: "power2", tag: "++", branch: "dig", name: "Power Dig", first: 5, emoji: "💪", desc: "+0.25 shovel damage", effect: { damage: 0.25 }, costs: [1, 2, 2, 2], parent: "lucky", start: [3, 5], dir: [1, 0] },
+  { section: "luck", id: "crowd", tag: "+10%", branch: "museum", name: "Big Crowds", emoji: "👥", desc: "+10% visitors", effect: { visitorMult: 0.1 }, costs: [1, 2, 2], parent: "luck_5", bridge: "crew1", start: [-4, 5], dir: [-1, 0] },
+  { section: "luck", id: "crew1", tag: "+50%", branch: "dig", name: "Strong Workers", emoji: "👷", desc: "Workers dig 50% bigger chunks", effect: { workerArea: 0.5 }, costs: [2], parent: "crowd_3", bridge: "crowd2_1", start: [-7, 5] },
+  { section: "luck", id: "crowd2", tag: "+10%", branch: "museum", name: "Big Crowds", first: 4, emoji: "👥", desc: "+10% visitors", effect: { visitorMult: 0.1 }, costs: [2, 2, 2], parent: "crew1", bridge: "gift_3", start: [-7, 4], dir: [0, -1] },
   // BOX
-  { section: "box", id: "boxes", tag: "+5%", branch: "box", gate: true, name: "Crate Workshop", emoji: "🧰", desc: "Opens crate research. Crates open 5% faster", effect: { openSpeed: 0.05 }, costs: [2], parent: "shovel_5", start: [7, 0] },
-  { section: "box", id: "quick", tag: "+15%", branch: "box", name: "Quick Unboxing", emoji: "⏩", desc: "Crates open 15% faster", effect: { openSpeed: 0.15 }, costs: [1, 2, 2, 2], parent: "boxes", start: [8, 0], dir: [1, 0] },
+  { section: "box", id: "boxes", tag: "+5%", branch: "box", gate: true, name: "Crate Workshop", emoji: "🧰", desc: "Opens crate research. +5% money per visitor", effect: { valueMult: 0.05 }, costs: [2], parent: "shovel_5", start: [7, 0] },
   { section: "box", id: "slots", tag: "+2", branch: "box", name: "Bigger Drop Zone", emoji: "🧱", desc: "+2 crate spots behind your museum (15 max)", effect: { depositSlots: 2 }, costs: [1, 2, 2], parent: "boxes", start: [7, -1], dir: [0, -1] },
+  { section: "box", id: "money", tag: "+10%", branch: "box", name: "Big Spenders", emoji: "💰", desc: "+10% money per visitor", effect: { valueMult: 0.1 }, costs: [1, 2, 2, 2], parent: "boxes", bridge: "crew2", start: [7, 1], dir: [0, 1] },
+  { section: "box", id: "crew2", tag: "+50%", branch: "dig", name: "Strong Workers", emoji: "👷", desc: "Workers dig 50% bigger chunks", effect: { workerArea: 0.5 }, costs: [2], parent: "money_4", bridge: "power2_4", start: [7, 5] },
 ];
 const SECTION_LABEL = { dig: "FOUILLE", museum: "MUSÉE", luck: "CHANCE", box: "BOX" };
 const EFFECTS = {
@@ -278,10 +281,11 @@ const EFFECTS = {
   openSpeed:    { label: "Ouverture des caisses", fmt: pct },
   extraBoxes:   { label: "Caisses par fouille", fmt: v => "+" + round(v) },
   depositSlots: { label: "Places de dépôt", fmt: v => "+" + round(v) },
+  workerArea:   { label: "Éclats des ouvriers", fmt: pct },
   workers:      { label: "Ouvriers", fmt: v => v ? "oui" : "non" },
   keeper:       { label: "Gardien", fmt: v => v ? "oui" : "non" },
 };
-const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"];
+const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
 const CELL = 84;
 function round(v) { return Math.round(v * 100) / 100; }
 function pct(v) { return "+" + Math.round(v * 100) + "%"; }
@@ -308,13 +312,16 @@ let N = [], byId = {}, warnings = [], badPos = new Set();
 function buildNodes() {
   const out = [];
   S.series.forEach((s, si) => {
-    const n = s.costs.length, dir = s.dir || [0, 0];
+    const n = s.costs.length, dir = s.dir || [0, 0], first = s.first || 1;
     for (let i = 1; i <= n; i++) {
+      const requires = i === 1 ? (s.parent ? [s.parent] : []) : [s.id + "_" + (i - 1)];
+      // suite-pont : le voisin de l'autre côté (point suivant, ou « bridge » pour le dernier) suffit aussi
+      if (s.bridge) requires.push(i === n ? s.bridge : s.id + "_" + (i + 1));
       out.push({
         id: n === 1 ? s.id : s.id + "_" + i, si, tier: i, tiers: n, branch: s.branch, gate: !!s.gate,
-        name: n === 1 ? s.name : s.name + " " + ROMAN[i - 1], emoji: s.emoji, tag: s.tag, desc: s.desc, effect: s.effect,
+        name: n === 1 ? s.name : s.name + " " + ROMAN[first + i - 2], emoji: s.emoji, tag: s.tag, desc: s.desc, effect: s.effect,
         cost: s.costs[i - 1], currency: s.currency || "research",
-        requires: i === 1 ? (s.parent ? [s.parent] : []) : [s.id + "_" + (i - 1)],
+        requires, anyOf: !!s.bridge,
         pos: [s.start[0] + dir[0] * (i - 1), s.start[1] + dir[1] * (i - 1)],
       });
     }
@@ -338,6 +345,7 @@ function validate() {
     if (sids.has(s.id)) warnings.push(`L'id « ${s.id} » est utilisé deux fois.`);
     sids.add(s.id);
     if (s.parent && !byId[s.parent]) warnings.push(`${s.name} : le point parent « ${s.parent} » n'existe pas.`);
+    if (s.bridge && !byId[s.bridge]) warnings.push(`${s.name} : le point « ${s.bridge} » que la suite rejoint n'existe pas.`);
     if (!BRANCHES[s.branch]) warnings.push(`${s.name} : branche « ${s.branch} » inconnue.`);
   }
   for (const n of N) { if (ids.has(n.id)) warnings.push(`Point « ${n.id} » en double.`); ids.add(n.id); }
@@ -350,14 +358,30 @@ function validate() {
     if (state[id] === 1) return true;
     if (state[id] === 2 || !byId[id]) return false;
     state[id] = 1;
-    for (const r of byId[id].requires) if (visit(r)) return true;
+    // (suite-pont : seul le point d'avant compte, l'autre voisin est un raccourci)
+    for (const r of byId[id].anyOf ? byId[id].requires.slice(0, 1) : byId[id].requires) if (visit(r)) return true;
     state[id] = 2; return false;
   };
   for (const n of N) if (visit(n.id)) { warnings.push(`Boucle : « ${n.name} » finit par dépendre de lui-même.`); break; }
 }
 
 function isOwned(n) { return S.owned.has(n.id); }
-function isAvailable(n) { return !isOwned(n) && n.requires.every(r => S.owned.has(r)); }
+// point ordinaire : tous ses points requis ; suite-pont (anyOf) : un seul suffit
+function reqsMet(n) { return n.anyOf ? n.requires.some(r => S.owned.has(r)) || !n.requires.length : n.requires.every(r => S.owned.has(r)); }
+function isAvailable(n) { return !isOwned(n) && reqsMet(n); }
+// Le point acheté qui empêche de rembourser n (un point qui ne serait plus relié au Camp sans lui), ou null
+function refundBlocker(n) {
+  const left = N.filter(m => m !== n && isOwned(m)), ok = new Set();
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const m of left) if (!ok.has(m.id)) {
+      const good = !m.requires.length || (m.anyOf ? m.requires.some(r => ok.has(r)) : m.requires.every(r => ok.has(r)));
+      if (good) { ok.add(m.id); grew = true; }
+    }
+  }
+  return left.find(m => !ok.has(m.id)) || null;
+}
 function isVisible(n) { return isOwned(n) || isAvailable(n); }
 function selNode() {
   if (S.sel === "root") return ROOT;
@@ -407,8 +431,8 @@ function renderCanvas() {
   // silhouettes sous le brouillard
   if (fog) {
     for (const n of N) if (!shownSet.has(n.id)) {
-      const from = n.requires.length && byId[n.requires[0]] ? byId[n.requires[0]].pos : ROOT.pos;
-      ghosts += linkSVG(from, n.pos, "#181820", 6);
+      const froms = n.requires.length ? n.requires.filter(r => byId[r]).map(r => byId[r].pos) : [ROOT.pos];
+      for (const from of froms) ghosts += linkSVG(from, n.pos, "#181820", 6);
     }
     for (const n of N) if (!shownSet.has(n.id)) {
       const r = nodeR(n);
@@ -418,11 +442,13 @@ function renderCanvas() {
   // liens
   for (const n of shown) {
     const col = BRANCHES[n.branch]?.color || "#888888";
-    const color = play ? (isOwned(n) ? col : GRAY) : (selSi === n.si ? col : mix(col, 0.35));
     const reqs = n.requires.length ? n.requires : ["root"];
     for (const r of reqs) {
       const p = r === "root" ? ROOT : byId[r];
-      if (p) links += linkSVG(p.pos, n.pos, color, Math.max(4, CELL * 0.07));
+      if (!p || (p !== ROOT && !shownSet.has(r))) continue; // pas de trait vers un point caché par le brouillard
+      const both = isOwned(n) && (p === ROOT || isOwned(p));
+      const color = play ? (both ? col : GRAY) : (selSi === n.si ? col : mix(col, 0.35));
+      links += linkSVG(p.pos, n.pos, color, Math.max(4, CELL * 0.07));
     }
   }
   // fumée
@@ -575,12 +601,12 @@ function cardHTML() {
   const have = S.wallet[n.currency] || 0;
   let act;
   if (owned) {
-    const child = N.find(c => c.requires.includes(n.id) && isOwned(c));
+    const child = refundBlocker(n);
     act = `<button class="buy" disabled>Owned ✔</button>` +
       (child ? `<p class="why">Pour le rembourser, rembourse d'abord ${esc(child.name)}.</p>` : `<button class="linkbtn" data-act="refund" style="align-self:flex-start">Rembourser (pour tester)</button>`);
   } else if (!avail) {
     const miss = n.requires.filter(r => !S.owned.has(r)).map(r => byId[r] ? `<a href="#" data-act="goto" data-id="${esc(r)}">${esc(byId[r].name)}</a>` : esc(r));
-    act = `<button class="buy" disabled>🔒 Locked</button><p class="why">Il faut d'abord : ${miss.join(", ")}</p>`;
+    act = `<button class="buy" disabled>🔒 Locked</button><p class="why">Il faut d'abord : ${miss.join(n.anyOf ? " ou " : ", ")}</p>`;
   } else if (have >= n.cost) {
     act = `<button class="buy go" data-act="buy">Buy&nbsp; ${icon} ${n.cost}</button>`;
   } else {
@@ -717,7 +743,7 @@ function buy() {
 }
 function refund() {
   const n = selNode(); if (!n || n === ROOT || !isOwned(n)) return;
-  if (N.some(c => c.requires.includes(n.id) && isOwned(c))) return;
+  if (refundBlocker(n)) return;
   S.owned.delete(n.id); S.wallet[n.currency] = (S.wallet[n.currency] || 0) + n.cost;
   persist(); renderCanvas(); renderPanel(); updateHeader();
 }
@@ -746,7 +772,7 @@ function undo() {
 
 function seriesNodeIds(s) { const n = s.costs.length; return n === 1 ? [s.id] : s.costs.map((_, i) => s.id + "_" + (i + 1)); }
 function remapRefs(fn) {
-  for (const o of S.series) if (o.parent) o.parent = fn(o.parent);
+  for (const o of S.series) { if (o.parent) o.parent = fn(o.parent); if (o.bridge) o.bridge = fn(o.bridge); }
   S.owned = new Set([...S.owned].map(fn));
 }
 function setCosts(s, arr) {
@@ -874,10 +900,13 @@ function exportLuau() {
     if (s.tag) a += `, tag = ${luaStr(s.tag)}`;
     a += `, branch = ${luaStr(s.branch)}`;
     if (s.gate) a += `, gate = true`;
-    a += `, name = ${luaStr(s.name)}, emoji = ${luaStr(s.emoji)}, desc = ${luaStr(s.desc)}, effect = { ${Object.entries(s.effect || {}).map(([k, v]) => `${k} = ${luaVal(v)}`).join(", ")} },`;
+    a += `, name = ${luaStr(s.name)}`;
+    if (s.first && s.first !== 1) a += `, first = ${s.first}`;
+    a += `, emoji = ${luaStr(s.emoji)}, desc = ${luaStr(s.desc)}, effect = { ${Object.entries(s.effect || {}).map(([k, v]) => `${k} = ${luaVal(v)}`).join(", ")} },`;
     let b = `costs = { ${s.costs.join(", ")} }`;
     if (s.currency === "permits") b += `, currency = "permits"`;
     if (s.parent) b += `, parent = ${luaStr(s.parent)}`;
+    if (s.bridge) b += `, bridge = ${luaStr(s.bridge)}`;
     b += `, start = { ${s.start[0]}, ${s.start[1]} }`;
     if (s.dir && s.costs.length > 1) b += `, dir = { ${s.dir[0]}, ${s.dir[1]} }`;
     out.push("\t" + a); out.push("\t\t" + b + " },");

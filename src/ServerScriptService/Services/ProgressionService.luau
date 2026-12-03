@@ -20,7 +20,7 @@ end
 function Progression.GetEffects(data)
 	local e = {
 		damage = 0, time = 0, hints = 0, visitorMult = 0, valueMult = 0, wishMult = 0,
-		luck = 0, pityReduce = 0, openSpeed = 0, crit = 0, doubleFind = 0, depositSlots = 0,
+		luck = 0, pityReduce = 0, openSpeed = 0, crit = 0, doubleFind = 0, depositSlots = 0, workerArea = 0,
 		workers = false,
 	}
 	for id, level in data.nodes do
@@ -910,10 +910,10 @@ function Progression.Start()
 		if level >= node.max then
 			return false, "Already bought"
 		end
-		for _, req in node.requires do
-			if Progression.NodeLevel(data, req) < 1 then
-				return false, "Buy the point before it first"
-			end
+		if not Config.NodeReqsMet(node, function(req)
+			return Progression.NodeLevel(data, req) >= 1
+		end) then
+			return false, "Buy the point before it first"
 		end
 		local cur = node.currency
 		local cost = Config.NodeCost(node)

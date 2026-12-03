@@ -32,7 +32,7 @@ Data.Timing = {
 
 local function defaultData()
 	return {
-		version = 7,
+		version = 9,
 		money = 0,
 		research = 0,
 		prestige = 0,
@@ -109,16 +109,78 @@ local function migrateTree(data)
 	while changed do
 		changed = false
 		for id in nodes do
-			for _, r in Config.NodesById[id].requires do
-				if not nodes[r] then
-					nodes[r] = 1
-					changed = true
+			local node = Config.NodesById[id]
+			local has = function(r)
+				return nodes[r] ~= nil
+			end
+			if not Config.NodeReqsMet(node, has) then
+				-- point d'une suite-pont : on offre le premier voisin ; sinon tous les points requis
+				for _, r in node.requires do
+					if not nodes[r] then
+						nodes[r] = 1
+						changed = true
+						if node.anyOf then
+							break
+						end
+					end
 				end
 			end
 		end
 	end
 	data.nodes = nodes
 	data.version = 3
+end
+
+-- Prix de l'arbre jusqu'au 2026-12-02 (v6), pour rembourser la baisse (v7)
+local OLD_COSTS_V6 = {
+	shovel = { 2, 2, 2, 2, 3 }, time = { 1, 1, 2, 3, 3 }, hint = { 2, 3, 4 }, power = { 1, 2, 3, 4 }, crit = { 3, 4, 5 },
+	museum = { 2 }, visit = { 1, 2, 2, 3, 3 }, value = { 1, 2, 2, 3, 3 }, wish = { 2, 3, 3, 4 }, benches = { 2, 2, 3 },
+	gift = { 2, 3, 3 }, lucky = { 3 }, luck = { 2, 3, 3, 4, 5 }, nose = { 3, 4, 5 }, double = { 3, 4, 4, 5 },
+	pity = { 3, 4, 4, 5 }, boxes = { 3 }, quick = { 2, 3, 3, 4 }, slots = { 2, 3, 4 },
+}
+-- Points retirés de l'arbre le 2026-12-03 (v8 et v9) et leurs prix (les mêmes en v7 et v8), pour les rembourser :
+-- suites entières (nose, pity, quick) ou derniers niveaux (double_3-4, crowd_4, money_5)
+local REMOVED_COSTS = {
+	nose = { 2, 2, 2 }, pity = { 2, 2, 2, 2 }, quick = { 1, 2, 2, 2 }, double = { 2, 2, 2, 2 },
+	crowd = { 1, 2, 2, 2 }, money = { 1, 2, 2, 2, 2 },
+}
+
+-- Prix d'un point (« pity_3 » ou « boxes ») dans une de ces tables, 0 s'il n'y est pas
+local function costIn(tbl, id)
+	local series, i = string.match(id, "^(.-)_(%d+)$")
+	local costs = tbl[series or id]
+	return costs and (costs[tonumber(i) or 1] or 0) or 0
+end
+local function oldCostV6(id)
+	return costIn(OLD_COSTS_V6, id)
+end
+
+-- Points achetés qui ne sont plus reliés au Camp (l'arbre a changé) : retirés ; renvoie leur prix du jour à rembourser.
+-- Relié = ses prérequis (Config.NodeReqsMet) sont eux-mêmes reliés, en partant du Camp (les suites-ponts se
+-- demandent l'une l'autre : un simple test « prérequis possédés » laisserait une paire isolée)
+local function pruneTree(nodes)
+	local ok, grew = {}, true
+	while grew do
+		grew = false
+		for id in nodes do
+			local node = Config.NodesById[id]
+			if node and not ok[id] and Config.NodeReqsMet(node, function(r)
+				return ok[r] == true
+			end) then
+				ok[id] = true
+				grew = true
+			end
+		end
+	end
+	local refund = 0
+	for id in nodes do
+		if not ok[id] then
+			local node = Config.NodesById[id]
+			refund += node and node.cost or 0
+			nodes[id] = nil
+		end
+	end
+	return refund
 end
 
 -- v3 -> v4 (arbre v4, décisions de l'auteur 2026-12-01) : les points retirés (Golden Pickaxe, Rich Deposit,
@@ -131,7 +193,7 @@ local function migrateTreeV4(data)
 	local research, permits = 0, 0
 	for id in nodes do
 		if not Config.NodesById[id] then
-			research += OLD_COSTS[id] or 0
+			research += OLD_COSTS[id] or oldCostV6(id)
 			permits += OLD_PERMITS[id] or 0
 			nodes[id] = nil
 		end
@@ -141,17 +203,16 @@ local function migrateTreeV4(data)
 		changed = false
 		for id in nodes do
 			local node = Config.NodesById[id]
-			for _, r in node.requires do
-				if not nodes[r] then
-					if node.currency == "permits" then
-						permits += node.cost
-					else
-						research += node.cost
-					end
-					nodes[id] = nil
-					changed = true
-					break
+			if not Config.NodeReqsMet(node, function(r)
+				return nodes[r] ~= nil
+			end) then
+				if node.currency == "permits" then
+					permits += node.cost
+				else
+					research += node.cost
 				end
+				nodes[id] = nil
+				changed = true
 			end
 		end
 	end
@@ -160,14 +221,6 @@ local function migrateTreeV4(data)
 	data.permits = (tonumber(data.permits) or 0) + permits
 	data.version = 4
 end
-
--- Prix de l'arbre jusqu'au 2026-12-02 (v6), pour rembourser la baisse (v7)
-local OLD_COSTS_V6 = {
-	shovel = { 2, 2, 2, 2, 3 }, time = { 1, 1, 2, 3, 3 }, hint = { 2, 3, 4 }, power = { 1, 2, 3, 4 }, crit = { 3, 4, 5 },
-	museum = { 2 }, visit = { 1, 2, 2, 3, 3 }, value = { 1, 2, 2, 3, 3 }, wish = { 2, 3, 3, 4 }, benches = { 2, 2, 3 },
-	gift = { 2, 3, 3 }, lucky = { 3 }, luck = { 2, 3, 3, 4, 5 }, nose = { 3, 4, 5 }, double = { 3, 4, 4, 5 },
-	pity = { 3, 4, 4, 5 }, boxes = { 3 }, quick = { 2, 3, 3, 4 }, slots = { 2, 3, 4 },
-}
 
 -- v1 -> v2 : objets exposés remis dans l'inventaire, anciens nœuds renommés
 local function migrateV1(data)
@@ -226,13 +279,32 @@ local function migrate(data)
 			for i, old in costs do
 				local id = #costs == 1 and series or (series .. "_" .. i)
 				local node = Config.NodesById[id]
-				if type(data.nodes) == "table" and data.nodes[id] and node then
-					refund += math.max(0, old - node.cost)
+				-- (point retiré en v8 : son prix v7, remboursé juste après)
+				local new = node and node.cost or (costIn(REMOVED_COSTS, id) > 0 and costIn(REMOVED_COSTS, id))
+				if type(data.nodes) == "table" and data.nodes[id] and new then
+					refund += math.max(0, old - new)
 				end
 			end
 		end
 		data.research = (tonumber(data.research) or 0) + refund
 		data.version = 7
+	end
+	-- v7/v8 -> v9 (2026-12-03, décisions de l'auteur) : v8 = Treasure Nose, Better Pity et Quick Unboxing retirés ;
+	-- v9 = Double Find III-IV, Big Crowds IV et Big Spenders V retirés (les coins deviennent Strong Workers). Chaque
+	-- point retiré est remboursé à son prix, puis tout point qui n'est plus relié au Camp l'est au prix du jour.
+	if data.version == 7 or data.version == 8 then
+		local refund = 0
+		if type(data.nodes) == "table" then
+			for id in data.nodes do
+				if not Config.NodesById[id] then
+					refund += costIn(REMOVED_COSTS, id)
+					data.nodes[id] = nil
+				end
+			end
+			refund += pruneTree(data.nodes)
+		end
+		data.research = (tonumber(data.research) or 0) + refund
+		data.version = 9
 	end
 	return data
 end

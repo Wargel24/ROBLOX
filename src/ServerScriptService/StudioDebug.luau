@@ -263,8 +263,10 @@ local function checkPlayer(S, player, override)
 		local node = Config.NodesById[id]
 		check(node ~= nil, "nœud inconnu : " .. tostring(id))
 		check(node == nil or (isNumber(level) and level >= 1 and level <= node.max), "niveau de nœud invalide : " .. tostring(id) .. " = " .. tostring(level))
-		for _, r in node and node.requires or {} do
-			check(data.nodes[r] ~= nil, ("point acquis sans le point d'avant : %s (manque %s)"):format(id, r))
+		if node then
+			check(Config.NodeReqsMet(node, function(r)
+				return data.nodes[r] ~= nil
+			end), ("point acquis sans le point d'avant : %s (manque %s)"):format(id, table.concat(node.requires, " ou ")))
 		end
 	end
 
@@ -412,6 +414,35 @@ local function saveTest(S)
 		a1 = d and d.artifacts[w1[1]]
 		check(a1 and a1.level == 3 and a1.copies == nil, "prestige 0 : niveau 5 ramené au max 3")
 		S.Data.Release(p7)
+
+		-- 11. Arbre v9 (2026-12-03) : partie v7 avec Treasure Nose II, Better Pity I, Quick Unboxing IV et Double Find III
+		-- → retirés et remboursés à leur prix (2 + 2 + 2 + 1 + 2 + 2 + 2 + 2 = 15 🧪) ; les autres points restent
+		local p8 = { UserId = -108, Name = "SaveTest8" }
+		local base = { shovel_1 = 1, shovel_2 = 1, hint_1 = 1, hint_2 = 1, hint_3 = 1, lucky = 1, luck_1 = 1, luck_2 = 1, luck_3 = 1,
+			luck_4 = 1, luck_5 = 1, shovel_3 = 1, shovel_4 = 1, shovel_5 = 1, boxes = 1 }
+		local n7 = table.clone(base)
+		for _, id in { "nose_1", "nose_2", "pity_1", "quick_1", "quick_2", "quick_3", "quick_4", "double_1", "double_2", "double_3" } do
+			n7[id] = 1
+		end
+		fake.values["p_-108"] = { money = 1, version = 7, research = 5, nodes = n7 }
+		d = S.Data.Load(p8)
+		check(d ~= nil and d.version == 9 and d.research == 20 and d.nodes.nose_1 == nil and d.nodes.pity_1 == nil
+			and d.nodes.quick_4 == nil and d.nodes.double_3 == nil and d.nodes.double_2 == 1 and d.nodes.luck_5 == 1 and d.nodes.boxes == 1,
+			"arbre v9 depuis v7 : Nose, Pity, Quick et Double Find III retirés et remboursés (5 + 15 = 20 🧪), " .. tostring(d and d.research))
+		S.Data.Release(p8)
+		-- 12. Partie v8 : crowd_4 et money_5 retirés (2 + 2) ; crowd2_1 n'est plus relié au Camp (il tenait par
+		-- crowd_4) → retiré et remboursé au prix du jour (2) : 5 + 6 = 11 🧪
+		local p9 = { UserId = -109, Name = "SaveTest9" }
+		local n8 = table.clone(base)
+		for _, id in { "crowd_1", "crowd_2", "crowd_3", "crowd_4", "crowd2_1", "money_1", "money_2", "money_3", "money_4", "money_5" } do
+			n8[id] = 1
+		end
+		fake.values["p_-109"] = { money = 1, version = 8, research = 5, nodes = n8 }
+		d = S.Data.Load(p9)
+		check(d ~= nil and d.version == 9 and d.research == 11 and d.nodes.crowd_4 == nil and d.nodes.money_5 == nil
+			and d.nodes.crowd2_1 == nil and d.nodes.crowd_3 == 1 and d.nodes.money_4 == 1,
+			"arbre v9 depuis v8 : coins retirés, Big Crowds IV (crowd2_1) détaché remboursé (5 + 6 = 11 🧪), " .. tostring(d and d.research))
+		S.Data.Release(p9)
 	end)
 	S.Data.SwapStoreForTest(previous)
 	for k, v in saved do

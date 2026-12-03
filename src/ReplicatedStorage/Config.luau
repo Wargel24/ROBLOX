@@ -1139,47 +1139,89 @@ Config.TreeSeries = {
 		costs = { 2 }, parent = "hint_3", start = { 2, 5 } },
 	{ id = "luck", tag = "+15%", branch = "luck", name = "Luck", emoji = "🍀", desc = "Rarer crates and items", effect = { luck = 0.15 },
 		costs = { 1, 2, 2, 2, 2 }, parent = "lucky", start = { 1, 5 }, dir = { -1, 0 } },
-	{ id = "nose", tag = "+10%", branch = "luck", name = "Treasure Nose", emoji = "👃", desc = "Rarer crates in the ground", effect = { luck = 0.1 },
-		costs = { 2, 2, 2 }, parent = "lucky", start = { 2, 6 }, dir = { 0, 1 } },
 	{ id = "double", tag = "x2", branch = "luck", name = "Double Find", emoji = "✌️", desc = "+5% chance to get a 2nd item from a crate", effect = { doubleFind = 0.05 },
-		costs = { 2, 2, 2, 2 }, parent = "luck_3", start = { -1, 6 }, dir = { 0, 1 } },
-	{ id = "pity", tag = "-4", branch = "luck", name = "Better Pity", emoji = "🎯", desc = "Epic guaranteed 4 crates sooner", effect = { pityReduce = 4 },
-		costs = { 2, 2, 2, 2 }, parent = "luck_5", start = { -4, 5 }, dir = { -1, 0 } },
+		costs = { 2, 2 }, parent = "luck_3", start = { -1, 6 }, dir = { 0, 1 } }, -- 4 → 2 niveaux (v9, décision de l'auteur)
+	-- Arbre v8 (2026-12-03, décisions de l'auteur) : Treasure Nose, Better Pity et Quick Unboxing retirés (remboursés,
+	-- DataService v8). À leur place : Power Dig V-VIII (à droite de Lucky Charm), plus de visiteurs (vers la gauche puis
+	-- vers le haut jusqu'à Gift Shop) et plus d'argent par visiteur (sous Crate Workshop, jusqu'aux Power Dig V-VIII).
+	-- `first` = numéro du 1er niveau (V) ; `bridge` = suite-pont : elle relie deux bouts de l'arbre et s'achète
+	-- depuis l'un OU l'autre (chaque point demande son voisin d'un côté ou de l'autre, `anyOf`).
+	-- v9 (décision de l'auteur) : les deux coins de la boucle (crew1, crew2) sont UN boost des ouvriers chacun :
+	-- leurs éclats sont plus grands (`workerArea`, DigService). Ce sont des suites-ponts d'un seul point.
+	-- Noms des nouvelles suites (Big Crowds, Big Spenders, Strong Workers) : provisoires, à valider par l'auteur.
+	{ id = "power2", tag = "++", branch = "dig", name = "Power Dig", first = 5, emoji = "💪", desc = "+0.25 shovel damage", effect = { damage = 0.25 },
+		costs = { 1, 2, 2, 2 }, parent = "lucky", start = { 3, 5 }, dir = { 1, 0 } },
+	{ id = "crowd", tag = "+10%", branch = "museum", name = "Big Crowds", emoji = "👥", desc = "+10% visitors", effect = { visitorMult = 0.1 },
+		costs = { 1, 2, 2 }, parent = "luck_5", bridge = "crew1", start = { -4, 5 }, dir = { -1, 0 } },
+	{ id = "crew1", tag = "+50%", branch = "dig", name = "Strong Workers", emoji = "👷", desc = "Workers dig 50% bigger chunks", effect = { workerArea = 0.5 },
+		costs = { 2 }, parent = "crowd_3", bridge = "crowd2_1", start = { -7, 5 } },
+	{ id = "crowd2", tag = "+10%", branch = "museum", name = "Big Crowds", first = 4, emoji = "👥", desc = "+10% visitors", effect = { visitorMult = 0.1 },
+		costs = { 2, 2, 2 }, parent = "crew1", bridge = "gift_3", start = { -7, 4 }, dir = { 0, -1 } },
 
 	-- BOX : la porte se montre après Stronger Shovel V
-	{ id = "boxes", tag = "+5%", branch = "box", gate = true, name = "Crate Workshop", emoji = "🧰", desc = "Opens crate research. Crates open 5% faster", effect = { openSpeed = 0.05 },
+	-- (v8 : la porte donnait « Crates open 5% faster », inutile puisqu'on peut passer l'attente : +5 % d'argent par visiteur)
+	{ id = "boxes", tag = "+5%", branch = "box", gate = true, name = "Crate Workshop", emoji = "🧰", desc = "Opens crate research. +5% money per visitor", effect = { valueMult = 0.05 },
 		costs = { 2 }, parent = "shovel_5", start = { 7, 0 } },
-	{ id = "quick", tag = "+15%", branch = "box", name = "Quick Unboxing", emoji = "⏩", desc = "Crates open 15% faster", effect = { openSpeed = 0.15 },
-		costs = { 1, 2, 2, 2 }, parent = "boxes", start = { 8, 0 }, dir = { 1, 0 } },
 	{ id = "slots", tag = "+2", branch = "box", name = "Bigger Drop Zone", emoji = "🧱", desc = "+2 crate spots behind your museum (15 max)", effect = { depositSlots = 2 },
 		costs = { 1, 2, 2 }, parent = "boxes", start = { 7, -1 }, dir = { 0, -1 } },
+	{ id = "money", tag = "+10%", branch = "box", name = "Big Spenders", emoji = "💰", desc = "+10% money per visitor", effect = { valueMult = 0.1 },
+		costs = { 1, 2, 2, 2 }, parent = "boxes", bridge = "crew2", start = { 7, 1 }, dir = { 0, 1 } },
+	{ id = "crew2", tag = "+50%", branch = "dig", name = "Strong Workers", emoji = "👷", desc = "Workers dig 50% bigger chunks", effect = { workerArea = 0.5 },
+		costs = { 2 }, parent = "money_4", bridge = "power2_4", start = { 7, 5 } },
 }
 
 -- Points de l'arbre, générés à partir des suites (index Config.NodesById en bas du fichier)
-local ROMAN = { "I", "II", "III", "IV", "V", "VI", "VII", "VIII" }
+local ROMAN = { "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII" }
 Config.Nodes = {}
 for _, s in Config.TreeSeries do
 	local n = #s.costs
 	local dir = s.dir or { 0, 0 }
+	local first = s.first or 1
 	for i = 1, n do
+		local id = n == 1 and s.id or (s.id .. "_" .. i)
+		local requires = i == 1 and (s.parent and { s.parent } or {}) or { s.id .. "_" .. (i - 1) }
+		if s.bridge then
+			-- suite-pont : le voisin de l'autre côté (le point suivant, ou `bridge` pour le dernier) suffit aussi
+			table.insert(requires, i == n and s.bridge or (s.id .. "_" .. (i + 1)))
+		end
 		table.insert(Config.Nodes, {
-			id = n == 1 and s.id or (s.id .. "_" .. i),
+			id = id,
 			series = s.id,
 			tier = i,
 			tiers = n,
 			branch = s.branch,
 			gate = s.gate,
-			name = n == 1 and s.name or (s.name .. " " .. ROMAN[i]),
+			name = n == 1 and s.name or (s.name .. " " .. ROMAN[first + i - 1]),
 			emoji = s.emoji,
 			tag = s.tag,
 			desc = s.desc,
 			effect = s.effect,
 			cost = s.costs[i],
 			currency = s.currency,
-			requires = i == 1 and (s.parent and { s.parent } or {}) or { s.id .. "_" .. (i - 1) },
+			requires = requires,
+			anyOf = s.bridge ~= nil, -- vrai : UN des points de `requires` suffit (suite-pont) ; sinon il les faut tous
 			pos = { s.start[1] + dir[1] * (i - 1), s.start[2] + dir[2] * (i - 1) },
 		})
 	end
+end
+
+-- Les prérequis d'un point sont-ils remplis ? `has(id)` dit si le joueur possède le point `id`.
+-- Point ordinaire : tous ses `requires` ; point d'une suite-pont (`anyOf`) : un seul suffit.
+function Config.NodeReqsMet(node, has)
+	if node.anyOf then
+		for _, r in node.requires do
+			if has(r) then
+				return true
+			end
+		end
+		return #node.requires == 0
+	end
+	for _, r in node.requires do
+		if not has(r) then
+			return false
+		end
+	end
+	return true
 end
 
 -- ICÔNES 3D (rendues dans Blender : assets/blender/build_assets.py ; ids aussi dans assets/blender/icon_ids.json)
