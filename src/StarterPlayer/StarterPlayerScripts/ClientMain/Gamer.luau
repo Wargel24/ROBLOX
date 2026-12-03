@@ -441,6 +441,10 @@ function Gamer.init(ctx)
 		if on then
 			updateLevel()
 			local place = C.rotateBtn
+			local tip = C.rotateTip
+			if tip and tip.Visible and tip.AbsoluteSize.Y > 0 then
+				place = tip -- (au-dessus de « Press [R] to rotate! »)
+			end
 			if place and place.Visible and place.AbsoluteSize.Y > 0 then
 				-- (objet en main : au-dessus du bouton Rotate)
 				exitBtn.Position = UDim2.new(0.5, 0, 0, place.AbsolutePosition.Y - C.gui.AbsolutePosition.Y - 12)

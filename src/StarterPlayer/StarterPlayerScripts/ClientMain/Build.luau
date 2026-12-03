@@ -831,7 +831,22 @@ function Build.refresh()
 	actions.Visible = selected ~= nil
 	if C.rotateBtn then
 		-- Box : pas de Rotate (seul bouton qui reste : on pose en touchant le cube, on annule en touchant à côté)
-		C.rotateBtn.Visible = selected ~= nil and parse(refAt(selected)) == "i"
+		-- Ordinateur : seul « Press [R] to rotate! » reste (ni bouton Rotate ni consigne ✨ ➡️ ⬜ [E] ;
+		-- demande de l'auteur 2026-12-03) ; téléphone : le bouton, pas de touche R
+		local holdingItem = selected ~= nil and parse(refAt(selected)) == "i"
+		local pcOnly = UserInputService.KeyboardEnabled and not UserInputService.TouchEnabled
+		C.rotateBtn.Visible = holdingItem and not pcOnly
+		local tip = C.rotateTip
+		if tip then
+			-- (à la place du bouton quand il est caché, sinon au-dessus de la consigne)
+			tip.Position = pcOnly and UDim2.fromScale(0.5, 1) or UDim2.new(0.5, 0, -0.55, -14)
+		end
+		if tip and tip.Visible ~= holdingItem then
+			tip.Visible = holdingItem
+			if tip.Visible then
+				UIKit.popIn(tip, 0.2)
+			end
+		end
 	end
 	if selected then
 		local kind = parse(refAt(selected))
@@ -843,8 +858,10 @@ function Build.refresh()
 			local st = C.state
 			local luck = st and st.effects and st.effects.luck or 0
 			hint("📦 ➡️ ⬜" .. (pc and "  [E]" or "  ✋") .. "\n" .. Config.BoxOddsText((Config.ParseBoxKey(value)), luck))
+		elseif pc then
+			hint("") -- (ordinateur : « Press [R] to rotate! » suffit)
 		else
-			hint("✨ ➡️ ⬜" .. (pc and "  [E]" or "  ✋"))
+			hint("✨ ➡️ ⬜  ✋")
 		end
 	end
 end
@@ -984,21 +1001,46 @@ function Build.init(ctx)
 	UIKit.minTouch(rotateBtn)
 	rotateBtn.Activated:Connect(Build.rotate)
 	C.rotateBtn = rotateBtn
-	-- Logo de la touche R (clavier) dans le coin du bouton Rotate
-	if UserInputService.KeyboardEnabled then
-		local key = UIKit.new("Frame", {
-			Name = "KeyR", BackgroundColor3 = Color3.fromRGB(245, 245, 250), AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.02, 0.1), Size = UDim2.fromScale(0.62, 0.62), SizeConstraint = Enum.SizeConstraint.RelativeYY,
-			ZIndex = rotateBtn.ZIndex + 5, Parent = rotateBtn,
-		})
-		UIKit.corner(key, 0.25)
-		UIKit.stroke(key, UIKit.Theme.outline, UIKit.px(3))
-		UIKit.text({ Text = "R", Max = 30, TextColor3 = UIKit.Theme.outline, Size = UDim2.fromScale(1, 1), ZIndex = key.ZIndex + 1, Parent = key })
-	end
 	hintLabel = UIKit.text({
 		Text = "", Outline = true, Max = 22, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -6),
 		Size = UDim2.new(1.4, 0, 0.55, 0), Parent = actions,
 	})
+	-- « Press [R] to rotate! » au-dessus de la consigne (clavier seulement ; demande de l'auteur 2026-12-03 :
+	-- gros texte blanc à contour, touche R dessinée en carré sombre arrondi au milieu de la phrase)
+	if UserInputService.KeyboardEnabled then
+		local h = UIKit.textPx(54)
+		local tip = UIKit.new("Frame", {
+			Name = "RotateTip", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.new(0.5, 0, -0.55, -14), Size = UDim2.fromOffset(0, h), AutomaticSize = Enum.AutomaticSize.X,
+			Visible = false, Parent = actions,
+		})
+		UIKit.new("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
+			Padding = UDim.new(0, math.floor(h * 0.4)), SortOrder = Enum.SortOrder.LayoutOrder, Parent = tip,
+		})
+		local function word(text, order)
+			UIKit.text({
+				Text = text, Outline = true, OutlinePx = 4.5, Max = 80, TextScaled = false, TextSize = math.floor(h * 0.85), LayoutOrder = order,
+				Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, NoGlyph = true, Parent = tip,
+			})
+		end
+		word("Press", 1)
+		local key = UIKit.new("Frame", {
+			Name = "KeyR", BackgroundColor3 = Color3.fromRGB(38, 38, 42), Size = UDim2.fromOffset(h, h), LayoutOrder = 2, Parent = tip,
+		})
+		UIKit.corner(key, 0.22)
+		UIKit.stroke(key, Color3.fromRGB(20, 20, 24), UIKit.px(2))
+		-- (léger dégradé : haut un peu plus clair, comme une touche)
+		UIKit.new("UIGradient", {
+			Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(175, 175, 180)), Parent = key,
+		})
+		UIKit.text({
+			Text = "R", Max = 80, TextScaled = false, TextSize = math.floor(h * 0.6), TextColor3 = Color3.new(1, 1, 1),
+			Size = UDim2.fromScale(1, 1), NoGlyph = true, Parent = key,
+		})
+		word("to rotate!", 3)
+		C.rotateTip = tip
+	end
 
 	local beginHold -- appui long (doigt ou clic), défini plus bas
 	-- Clavier : 1 à 5, R, Échap ; clic gauche pour poser
