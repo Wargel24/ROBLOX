@@ -165,10 +165,10 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
   déjà débloqués). `Config.DrillWeights` : niveau 1 = taux de la fouille de son 1er monde, niveau 10 = ceux de son dernier
   monde, en ligne droite, jamais mieux que la fouille (`Config.DrillOdds`), avec la chance du joueur (`Config.ApplyLuck`).
   Rythme : voir `Config.Drills`.
-- **Prix fixes** en dollars (`Config.DrillCost(i, level, _, prestige)` : `first` avant le prestige 1 ; ensuite la plus
-  récente foreuse de la partie = `unlockRun` × RunScale, niveau 2 = × 5 puis × `levelGrowth` ; les plus anciennes =
-  ÷ `olderDiscount` par prestige d'écart puis × `olderGrowth` par niveau : au prestige 1, foreuse 1 = $1M → $80B,
-  foreuse 2 = $750M → $750B). Chaque foreuse s'achète, la n° i à partir du
+- **Prix fixes** en dollars (`Config.DrillCost(i, level, _, prestige)` : `first` avant le prestige 1 ($1.2K → $10K) ;
+  ensuite la plus récente foreuse de la partie = `unlockRun` × RunScale, niveaux 2 à 10 = × `newestMult` (bien plus
+  raide à partir du niveau 6) ; les plus anciennes = ÷ `olderDiscount` par prestige d'écart puis × `olderGrowth` par
+  niveau : au prestige 1, foreuse 1 = $1M → $40M, foreuse 2 = $750M → $5T). Chaque foreuse s'achète, la n° i à partir du
   prestige i - 1 ; le prestige les retire toutes.
 - Caisses empilées devant sur une plaque en fer, ancrées (`renderPile`, `Rig.Pile`, au plus `Config.Drills.stock`,
   `data.drills[i] = { level, at, crates }`) ; elle tourne joueur AFK ou hors ligne (rattrapage) ; invite « Collect »

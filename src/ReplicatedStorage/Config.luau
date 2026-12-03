@@ -674,11 +674,18 @@ Config.Drills = {
 	-- plus anciennes se débloquent `olderDiscount` (750) fois moins cher que la plus récente ($1M au prestige 1), puis
 	-- × `olderGrowth` (3,5) par niveau : leur prix monte vite ($3.5M, $12M… LV 10 ≈ $79B au prestige 1). Comme
 	-- olderDiscount ≈ RunScaleStep, une foreuse garde à peu près son prix d'une partie à l'autre une fois dépassée.
-	first = { 1200, 2500, 8000, 25e3, 75e3, 230e3, 700e3, 2e6, 6e6, 18e6 },
+	-- Retours de l'auteur 2026-12-03 (analyse du journal + simulation : personne n'améliorait la foreuse avant le
+	-- prestige 1, son niveau 4 coûtait déjà le prix du prestige, $25K) :
+	--   - avant le prestige 1, LV 10 = $10K : on peut s'amuser à la monter et voir le bout avant le prestige ;
+	--   - foreuses plus anciennes (foreuse 1 au prestige 1) : LV 10 = $40M → olderGrowth 3,5 → 1,507 (40^(1/9)) ;
+	--   - plus récente (foreuse 2 au prestige 1) : LV 2 à 5 inchangés, puis bien plus cher car elle donne des caisses du
+	--     monde 4 : LV 6 = l'ancien prix du LV 7 ($100B), puis × ≈ 2,65 par niveau jusqu'au LV 10 = $5T (avant : $752B).
+	first = { 1200, 1500, 2000, 2500, 3200, 4000, 5000, 6300, 8000, 10e3 },
 	unlockRun = 7.5e8,
 	olderDiscount = 750,
-	olderGrowth = 3.5,
-	levelGrowth = 1.94,
+	olderGrowth = 1.507,
+	-- plus récente foreuse : prix des niveaux 2 à 10 en multiples de son déblocage (× RunScale comme lui)
+	newestMult = { 5, 9.7, 18.8, 36.5, 135, 360, 960, 2530, 6670 },
 }
 
 -- Prix de la foreuse n° i au niveau `level` (0 = pas encore là : prix du déblocage), nil au niveau maximal ou si elle
@@ -704,7 +711,7 @@ function Config.DrillCost(i, level, _ref, prestige)
 	if gap > 0 then
 		return Config.RoundPrice(unlock * D.olderGrowth ^ level)
 	end
-	return Config.RoundPrice(unlock * 5 * D.levelGrowth ^ (level - 1))
+	return Config.RoundPrice(unlock * D.newestMult[level])
 end
 
 -- Mondes de la foreuse n° i : ceux du prestige i - 1 (Config.Regions[r].minPrestige), dans l'ordre

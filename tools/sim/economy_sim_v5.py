@@ -92,12 +92,12 @@ _dr = _block(r"Config\.Drills")
 DRILLS = dict(count=int(re.search(r"count = (\d+)", _dr).group(1)), unlock=float(re.search(r"unlock = ([\d.e]+)", _dr).group(1)),
               maxLevel=int(re.search(r"maxLevel = (\d+)", _dr).group(1)), stock=int(re.search(r"stock = (\d+)", _dr).group(1)),
               interval=_nums(re.search(r"interval = \{([^}]*)\}", _dr).group(1)),
-              # prix fixes (2026-12-02) : `first` avant le prestige 1, puis déblocage `unlockRun` et × `levelGrowth`
+              # prix fixes (2026-12-02) : `first` avant le prestige 1, puis déblocage `unlockRun` et `newestMult` / `olderGrowth`
               first=_nums(re.search(r"first = \{([^}]*)\}", _dr).group(1)),
               unlockRun=float(re.search(r"unlockRun = ([\de.]+)", _dr).group(1)),
               older=float(re.search(r"olderDiscount = ([\d.]+)", _dr).group(1)),
               olderGrowth=float(re.search(r"olderGrowth = ([\d.]+)", _dr).group(1)),
-              growth=float(re.search(r"levelGrowth = ([\d.]+)", _dr).group(1)))
+              newestMult=_nums(re.search(r"newestMult = \{([^}]*)\}", _dr).group(1)))  # 2026-12-03
 # PRIX FIXES PAR PARTIE (Config.PriceRun / RunScale / UpgradeCost / SetupCost / DrillCost, 2026-12-02)
 RUN_STEP = float(re.search(r"Config.RunScaleStep = ([\de.]+)", CONFIG).group(1))
 _up = re.search(r'ticket = \{[^\n]*base = ([\de.]+), growth = ([\d.]+)', CONFIG)
@@ -133,7 +133,7 @@ def drill_cost(i, level, prestige):
         return unlock
     if newest > i:  # foreuse plus ancienne : × olderGrowth par niveau (2026-12-03)
         return unlock * DRILLS["olderGrowth"] ** level
-    return unlock * 5 * DRILLS["growth"] ** (level - 1)
+    return unlock * DRILLS["newestMult"][level - 1]  # plus récente : multiples du déblocage (Config.Drills.newestMult)
 _pr = _block(r"Config\.Practice")
 PRACTICE = dict(levelBase=float(re.search(r"levelBase = ([\d.]+)", _pr).group(1)),
                 levelGrowth=float(re.search(r"levelGrowth = ([\d.]+)", _pr).group(1)),

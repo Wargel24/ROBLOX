@@ -2051,3 +2051,14 @@ Retours de l'auteur :
   versé, puis Epic + +5 qui s'envolent (recherche 6 → 11) ; `selftest` PASS ; aucune erreur de script ; `check_texts` 0.
   **Pas testé** : la prise de la caisse suivante (pose au doigt / E impossible par script), la vente d'un exemplaire au
   stand Sell, le téléphone.
+
+## 2026-12-03 — Prix des foreuses revus (retours de l'auteur)
+
+- Constat (journal de la session + simulation v5) : personne n'améliorait la foreuse 1 avant le prestige 1 (son
+  niveau 4 coûtait déjà $25K, le prix du prestige) ; après les prestiges 1 à 3, chaque échelle finissait en 20 à 50 min.
+- Avant le prestige 1 : `first` = $1.2K → $10K au niveau 10 (total $44K). Foreuses plus anciennes : `olderGrowth`
+  3,5 → 1,507 (foreuse 1 au prestige 1 : $1M → $40M). Plus récente : `newestMult` (remplace `levelGrowth`), niveaux 2 à
+  5 inchangés, puis $100B, $250B, $700B, $2T, $5T au prestige 1 (avant : $752B au niveau 10), car elle donne des
+  caisses du monde 4. Mêmes formules × RunScale aux prestiges suivants (à tester par l'auteur).
+- Simulation v5 (joueur moyen, jeu continu) : foreuse 1 LV3 à 8 min avant le prestige 1 ; après le prestige 1,
+  foreuse 1 LV10 à +12 min, foreuse 2 LV3 à +20 min, LV10 à +54 min (après le monde 4), prestige 2 à 3 h 38.
