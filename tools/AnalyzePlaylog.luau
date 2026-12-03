@@ -490,7 +490,7 @@ return function(back, userId)
 			digs[r] = g
 			g.digs += 1
 			local reg = Config.Regions[r]
-			local w = reg and normalize(Config.ApplyLuck(reg.boxWeights, e.d.luck or 0)) or {}
+			local w = reg and normalize(Config.ApplyLuck(Config.Dig.crateWeights, e.d.luck or 0)) or {}
 			for _, k in e.d.found or {} do
 				g.n += 1
 				g.obs[k] = (g.obs[k] or 0) + 1

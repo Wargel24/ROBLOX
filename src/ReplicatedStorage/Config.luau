@@ -37,13 +37,15 @@ function Config.ParseBoxKey(key)
 	return k, tonumber(r)
 end
 -- Temps d'ouverture des caisses déposées (décision de l'auteur 2026-12-01) : 20 s, 45 s, 2 min, 10 min
+-- `weights` = contenu dans les mondes 1 et 2 (décision de l'auteur 2026-12-03 : Legendary 0 / 2 / 5 / 28 %) ; à partir
+-- du monde Config.CrateLegendary.fromRegion, la part Legendary est remplacée (Config.BoxWeights)
 Config.Boxes = {
 	Basic = { name = "Common Crate", rarity = "Common", w = 1, h = 1, openTime = 20,
 		weights = { Common = 82, Rare = 15, Epic = 3, Legendary = 0 } },
 	Rare = { name = "Rare Crate", rarity = "Rare", w = 2, h = 1, openTime = 45,
-		weights = { Common = 66, Rare = 27, Epic = 6, Legendary = 1 } }, -- rare ou mieux 1 fois sur 3
+		weights = { Common = 65, Rare = 27, Epic = 6, Legendary = 2 } }, -- rare ou mieux 1 fois sur 3
 	Epic = { name = "Epic Crate", rarity = "Epic", w = 2, h = 2, openTime = 120,
-		weights = { Common = 20, Rare = 56, Epic = 20, Legendary = 4 } }, -- 20 % de Common (décision de l'auteur 2026-12-01)
+		weights = { Common = 19, Rare = 56, Epic = 20, Legendary = 5 } }, -- ~20 % de Common (décision de l'auteur 2026-12-01)
 	Legendary = { name = "Legendary Crate", rarity = "Legendary", w = 3, h = 2, openTime = 600,
 		weights = { Common = 0, Rare = 0, Epic = 72, Legendary = 28 } }, -- épique minimum
 }
@@ -59,17 +61,20 @@ function Config.ApplyLuck(weights, luck)
 	return out
 end
 
--- Poids d'une caisse de ce type et de ce monde (sans la chance) : ceux de Config.Boxes, sauf dans un monde qui a
--- `crateLegendary` (mondes 3 et 4, décision de l'auteur 2026-12-03 : toute caisse du monde peut donner son
--- Legendary, même la Common) : la part Legendary est montée à au moins `crateLegendary` %, prise sur les Common.
+-- Part Legendary de chaque caisse à partir du monde `fromRegion` (décision de l'auteur 2026-12-03 : toute caisse peut
+-- donner un Legendary, même la Common), en % ; la différence est prise sur les Common, puis les Rare, puis les Epic.
+Config.CrateLegendary = { fromRegion = 3, Basic = 3, Rare = 5, Epic = 10, Legendary = 35 }
+
+-- Poids d'une caisse de ce type et de ce monde (sans la chance) : ceux de Config.Boxes (mondes 1 et 2), avec la part
+-- Legendary de Config.CrateLegendary à partir du monde `fromRegion`
 function Config.BoxWeights(kind, region)
 	local box = Config.Boxes[kind]
 	if not box then
 		return {}
 	end
-	local reg = Config.Regions[tonumber(region) or 0]
-	local min = reg and reg.crateLegendary
-	if not min then
+	local CL = Config.CrateLegendary
+	local pct = CL[kind]
+	if not pct or (tonumber(region) or 1) < CL.fromRegion then
 		return box.weights
 	end
 	local w = table.clone(box.weights)
@@ -77,10 +82,12 @@ function Config.BoxWeights(kind, region)
 	for _, v in w do
 		sum += v
 	end
-	local need = sum * min / 100 - (w.Legendary or 0)
-	if need > 0 then
-		w.Legendary = (w.Legendary or 0) + need
-		w.Common = math.max(0, (w.Common or 0) - need)
+	local need = sum * pct / 100 - (w.Legendary or 0)
+	w.Legendary = (w.Legendary or 0) + need
+	for _, r in { "Common", "Rare", "Epic" } do
+		local take = math.min(w[r] or 0, need)
+		w[r] = (w[r] or 0) - take
+		need -= take
 	end
 	return w
 end
@@ -204,6 +211,9 @@ Config.Dig = {
 	-- La 6e caisse sortie du sable est au moins Rare (demande de l'auteur 2026-12-01) : la fouille qui
 	-- peut l'atteindre contient une caisse Rare ; si le joueur la rate, la suivante en contient une aussi.
 	guaranteedRareCrate = 6,
+	-- Type des caisses enterrées : les mêmes poids dans tous les mondes (décision de l'auteur 2026-12-03) ; c'est le
+	-- nombre de caisses par fouille (Config.Regions[i].boxCount) qui monte d'un monde à l'autre
+	crateWeights = { Basic = 60, Rare = 27, Epic = 10, Legendary = 3 },
 }
 
 -- COUPS DE POUCE DU DÉBUT (demande de l'auteur 2026-12-02 : faciliter le début) : la `rareOpen`-ième caisse ouverte
@@ -744,8 +754,8 @@ function Config.DrillWeights(level, i)
 	local D = Config.Drills
 	local t = (math.clamp(tonumber(level) or 1, 1, D.maxLevel) - 1) / (D.maxLevel - 1)
 	local worlds = Config.DrillWorlds(i)
-	local from = Config.Regions[worlds[1]].boxWeights
-	local to = Config.Regions[worlds[#worlds]].boxWeights
+	local from = Config.Regions[worlds[1]].drillWeights
+	local to = Config.Regions[worlds[#worlds]].drillWeights
 	local w = {}
 	for _, k in Config.DrillKinds do
 		w[k] = (from[k] or 0) + ((to[k] or 0) - (from[k] or 0)) * t
@@ -875,29 +885,27 @@ Config.Regions = {
 	{ id = 1, name = "Pixel Beach", theme = "Retro Games", emoji = "🏖️", soil = "Sand",
 		layers = 2, layerHp = 2, unlockCost = 0, valueMult = 1, boxCount = { 2, 2 },
 		shape = { ".##.", "####", "####", "####" }, -- crique, 14 blocs
-		boxWeights = { Basic = 78, Rare = 20, Epic = 2, Legendary = 0 },
+		drillWeights = { Basic = 78, Rare = 20, Epic = 2, Legendary = 0 },
 		layerColors = { rgb(244, 224, 160), rgb(214, 178, 104), rgb(176, 136, 76) }, hole = rgb(120, 95, 60) },
 	{ id = 2, name = "Console Forest", theme = "Consoles", emoji = "🌲", soil = "Dirt",
 		layers = 2, layerHp = 3, unlockCost = 2e3, valueMult = 2, boxCount = { 2, 3 },
 		shape = { ".####.", "######", "######", "######", "##..##" }, -- manette, 26 blocs
-		boxWeights = { Basic = 62, Rare = 28, Epic = 9, Legendary = 1 },
+		drillWeights = { Basic = 62, Rare = 28, Epic = 9, Legendary = 1 },
 		layerColors = { rgb(166, 120, 80), rgb(122, 84, 52), rgb(86, 58, 36) }, hole = rgb(50, 34, 22) },
 	{ id = 3, name = "Tech Quarry", theme = "Phones & Computers", emoji = "⛰️", soil = "Gravel", minPrestige = 1,
 		layers = 3, layerHp = 3.5, unlockCost = 3.5e7, valueMult = 2e2, boxCount = { 3, 4 },
 		shape = { ".######.", "########", "########", "########", ".######.", "..####.." }, -- carrière, 40 blocs
-		boxWeights = { Basic = 48, Rare = 33, Epic = 15, Legendary = 4 },
-		crateLegendary = 1, -- toute caisse de ce monde : au moins 1 % de Legendary (Config.BoxWeights)
+		drillWeights = { Basic = 48, Rare = 33, Epic = 15, Legendary = 4 },
 		layerColors = { rgb(180, 180, 175), rgb(135, 135, 132), rgb(95, 95, 96) }, hole = rgb(45, 45, 48) },
 	{ id = 4, name = "Gamer Town", theme = "Gaming Setup", emoji = "🏙️", soil = "Cobblestone", minPrestige = 1,
 		layers = 4, layerHp = 4, unlockCost = 1e12, valueMult = 2e4, boxCount = { 3, 5 },
 		shape = { "...####...", "##########", "##########", "##########", "##########", "..######.." }, -- croix, 50 blocs
-		boxWeights = { Basic = 36, Rare = 35, Epic = 21, Legendary = 8 },
-		crateLegendary = 1,
+		drillWeights = { Basic = 36, Rare = 35, Epic = 21, Legendary = 8 },
 		layerColors = { rgb(190, 110, 90), rgb(160, 88, 72), rgb(120, 66, 56) }, hole = rgb(48, 30, 28) },
 	{ id = 5, name = "Legend Volcano", theme = "Legendary Tech", emoji = "🌋", soil = "Rock", minPrestige = 2,
 		layers = 4, layerHp = 4.5, unlockCost = 1e18, valueMult = 2e6, boxCount = { 4, 5 },
 		shape = { "...######...", "..########..", ".##########.", "############", "############", "############" }, -- volcan, 60 blocs
-		boxWeights = { Basic = 0, Rare = 40, Epic = 35, Legendary = 25 }, -- pas de Common dans ce monde
+		drillWeights = { Basic = 0, Rare = 40, Epic = 35, Legendary = 25 }, -- pas de Common dans ce monde
 		layerColors = { rgb(95, 80, 80), rgb(70, 55, 58), rgb(50, 36, 40) }, hole = rgb(140, 40, 20) },
 	-- Mondes 6 à 9 (2026-12-02, 9 mondes et 4 prestiges : mondes 1-2 au départ, 3-4 après P1, 5-6 après P2, 7-8 après P3,
 	-- 9 après P4). NOMS, THÈMES ET EMOJIS PROVISOIRES : à remplacer par ceux de l'auteur. Pas encore de fond de fouille
@@ -905,22 +913,22 @@ Config.Regions = {
 	{ id = 6, name = "Frozen Peaks", theme = "Console Legends", emoji = "❄️", soil = "Ice", minPrestige = 2,
 		layers = 4, layerHp = 4.5, unlockCost = 1.5e20, valueMult = 2e8, boxCount = { 4, 5 },
 		shape = { "..########..", ".##########.", "############", "############", ".##########.", "..########.." }, -- cristal de glace, 60 blocs
-		boxWeights = { Basic = 0, Rare = 35, Epic = 38, Legendary = 27 },
+		drillWeights = { Basic = 0, Rare = 35, Epic = 38, Legendary = 27 },
 		layerColors = { rgb(225, 240, 250), rgb(170, 205, 230), rgb(115, 160, 200) }, hole = rgb(40, 70, 110) },
 	{ id = 7, name = "Crystal Caves", theme = "Mobile & Gear", emoji = "💎", soil = "Crystal", minPrestige = 3,
 		layers = 4, layerHp = 5, unlockCost = 7e24, valueMult = 2e10, boxCount = { 4, 6 },
 		shape = { ".##########.", "############", "############", "############", "############", ".##########." }, -- grotte, 68 blocs
-		boxWeights = { Basic = 0, Rare = 30, Epic = 40, Legendary = 30 },
+		drillWeights = { Basic = 0, Rare = 30, Epic = 40, Legendary = 30 },
 		layerColors = { rgb(190, 150, 235), rgb(145, 105, 200), rgb(100, 70, 150) }, hole = rgb(40, 25, 70) },
 	{ id = 8, name = "Sky Islands", theme = "Retro Relics", emoji = "☁️", soil = "Cloud", minPrestige = 3,
 		layers = 4, layerHp = 5, unlockCost = 1.5e27, valueMult = 2e12, boxCount = { 5, 6 },
 		shape = { "#####..#####", "############", "############", "############", "############", "#####..#####" }, -- deux îles, 68 blocs
-		boxWeights = { Basic = 0, Rare = 25, Epic = 40, Legendary = 35 },
+		drillWeights = { Basic = 0, Rare = 25, Epic = 40, Legendary = 35 },
 		layerColors = { rgb(240, 245, 255), rgb(200, 215, 240), rgb(150, 170, 210) }, hole = rgb(60, 80, 130) },
 	{ id = 9, name = "Golden Temple", theme = "Ultimate Tech", emoji = "🏛️", soil = "Gold", minPrestige = 4,
 		layers = 4, layerHp = 5.5, unlockCost = 1e32, valueMult = 2e14, boxCount = { 5, 6 },
 		shape = { "############", "############", "############", "############", "############", "############" }, -- temple, 72 blocs
-		boxWeights = { Basic = 0, Rare = 15, Epic = 40, Legendary = 45 }, -- ce monde n'a que des Legendary : toute caisse en donne un
+		drillWeights = { Basic = 0, Rare = 15, Epic = 40, Legendary = 45 }, -- ce monde n'a que des Legendary : toute caisse en donne un
 		layerColors = { rgb(250, 220, 120), rgb(220, 180, 70), rgb(170, 130, 40) }, hole = rgb(80, 55, 15) },
 }
 

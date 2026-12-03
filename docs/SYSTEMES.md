@@ -113,7 +113,10 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
   (`Progression.OwnsCopy`). Idée de l'auteur pour une mise à jour : plusieurs exemplaires au max débloquent une
   version en or du trésor.
 - Poids des caisses par monde : `Config.BoxWeights(kind, region)` (tirage, taux affichés `Config.BoxOdds(kind, luck,
-  region)`, roulette) ; mondes avec `crateLegendary` (3 et 4) = au moins 1 % de Legendary dans toute caisse.
+  region)`, roulette) : `Config.Boxes[k].weights` dans les mondes 1 et 2, puis à partir du monde
+  `Config.CrateLegendary.fromRegion` (3) la part Legendary fixée par type (3 / 5 / 10 / 35 %, prise sur les Common).
+- Type des caisses enterrées : `Config.Dig.crateWeights`, les mêmes dans tous les mondes ; seul le nombre
+  (`Config.Regions[i].boxCount`) monte. `Config.Regions[i].drillWeights` ne sert plus qu'aux foreuses (`Config.DrillWeights`).
 - Collections : +3 recherche par collection finie et au 1er Legendary ; 1er exemplaire d'un Epic = `Config.Research.perNewEpic`.
 - **Bonus de l'Index par monde** (`Config.IndexBonus`, `Config.WorldBonus`) : monde complet `data.collections["n"]` = bonus
   sur l'argent des trésors de CE monde, tout au max `data.worldMaxed["n"]` (`Box.CheckMaxed`) = bonus de plus ; gardés au
@@ -317,7 +320,8 @@ d'action au sol des stands (`ShopZone` devant le comptoir : le client ouvre le m
 
 ### Visuals (`ReplicatedStorage.Visuals`)
 Modèles 3D des objets posés et des caisses, partagés serveur / fantôme client ; caisses posées dans le monde solides
-(`opts.solid`), sauf une caisse posée sur quelqu'un : traversable tant qu'un personnage est dedans, puis solide
+(`opts.solid` : un bloc invisible plein `Hitbox` aux dimensions de la caisse porte la collision, le modèle 3D reste
+traversable car sa collision automatique est creuse), sauf une caisse posée sur quelqu'un : traversable tant qu'un personnage est dedans, puis solide
 (`letOut` de MuseumService) ; argent empilé affiché par `Visuals.setBank` ; taille « échelle musée » par `Visuals.displaySize`.
 
 ### Build

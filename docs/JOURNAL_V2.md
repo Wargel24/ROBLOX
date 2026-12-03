@@ -2235,6 +2235,16 @@ contour sombre épais (comme les icônes du pack) et 3 étincelles. Envoyée : `
 (rbxassetid://80559077751401). `import_glb.py` ne lance plus son traitement quand on l'importe (`__main__`).
 Les autres foreuses du jeu (⚙️ du tutoriel « Buy a Drill », notifications, carte d'amélioration) gardent l'engrenage.
 
+## 2026-12-03 : on restait coincé dans la caisse Legendary
+
+Retour de l'auteur : coincé dans la caisse Legendary déposée, le correctif des autres caisses ne s'y appliquait pas.
+Cause (vue en jeu : personnage à l'intérieur d'une Legendary solide, état Climbing) : la collision automatique du modèle
+3D `box_crate` (MeshPart, `CollisionFidelity` Default) suit sa forme creuse ; la Legendary (11,4 × 7,6 studs) est assez
+large pour qu'on y tombe en sautant dessus. `letOut` n'aidait pas : il n'agit qu'à la pose de la caisse. Correctif
+(`Visuals.solidify`) : les pièces du modèle ne collisionnent plus, un bloc invisible plein `Hitbox` (largeur × hauteur ×
+profondeur de la caisse) porte la collision, pour toutes les caisses solides (dépôt et piles des foreuses) ; `letOut`
+le rend traversable comme avant. Pas encore testé en jeu (Studio était en Play).
+
 ## 2026-12-03 : légendaire tout doré dans la roulette
 
 Demande de l'auteur (« comme dans CS:GO ») : quand la bande défile, une carte Legendary doit se repérer à l'œil. Même
@@ -2242,3 +2252,21 @@ design, mais toute la carte est dorée : or sombre (147, 117, 54) en haut → or
 « Legendary » en or clair (255, 240, 160). Aussi sur la carte gagnée et son encadré du niveau (la carte où s'arrête
 l'aiguille garde son look). Les autres raretés, l'Index et la barre d'objets ne changent pas.
 Vu en aperçu navigateur avec les couleurs du code ; non vérifié en jeu (Studio en Play, test de l'auteur).
+
+
+## 2026-12-03 : taux des caisses refaits (décision de l'auteur)
+
+- **Contenu des caisses** : mondes 1 et 2, Legendary 0 / 2 / 5 / 28 % (Common, Rare, Epic, Legendary Crate ; Rare Crate
+  65/27/6/2, Epic Crate 19/56/20/5). À partir du monde 3 : `Config.CrateLegendary` = 3 / 5 / 10 / 35 % (pris sur les
+  Common, puis Rare, puis Epic : Common Crate 79/15/3/3, Rare 62/27/6/5, Epic 14/56/20/10, Legendary 0/0/65/35).
+  Remplace `crateLegendary = 1` des mondes 3 et 4.
+- **Caisses trouvées en fouille** : mêmes poids partout, `Config.Dig.crateWeights` = 60 / 27 / 10 / 3 ; la progression
+  vient du nombre de caisses par fouille (2 au monde 1 → 5-6 au monde 9). Raison : l'auteur a eu 2 Legendary d'affilée
+  au monde 4 (8 % de Legendary Crate là-bas). Les anciens poids par monde sont renommés `drillWeights` et ne servent plus
+  qu'aux foreuses (inchangées). `DigService`, `AnalyzePlaylog` et `tools/sim/economy_sim_v5.py` suivent.
+- Mondes 5 à 9 : ils n'avaient plus de Common Crate, ils en ont 60 % (une Common tirée sans objet Common dans le monde
+  donne un Rare, `Box.RollArtifact`) ; nettement moins de Legendary qu'avant dans ces mondes. Prix non recalés
+  (`tune_v5.py` pas relancé).
+- Vérifié : les fonctions de caisses du nouveau `Config` dans Studio (taux affichés, 100 000 tirages = 2,97 % de
+  Legendary pour la Common Crate du monde 3) et la simulation relit les mêmes poids. Partie en Play non arrêtée :
+  `selftest` et le jeu complet à refaire au prochain Play.

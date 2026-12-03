@@ -177,7 +177,7 @@ if _wk:
 WORLDS = {}
 for m in re.finditer(r'\{ id = (\d+), name = "([^"]+)".*?\n\s*layers = (\d+), layerHp = ([\d.]+), unlockCost = ([\de.]+), '
                      r'valueMult = ([\de.]+), boxCount = \{ (\d), (\d) \},\s*shape = \{ ([^}]*) \}.*?'
-                     r'boxWeights = \{ Basic = (\d+), Rare = (\d+), Epic = (\d+), Legendary = (\d+) \}', CONFIG, re.S):
+                     r'drillWeights = \{ Basic = (\d+), Rare = (\d+), Epic = (\d+), Legendary = (\d+) \}', CONFIG, re.S):
     i = int(m.group(1))
     pre = re.search(r'minPrestige = (\d)', m.group(0))
     WORLDS[i] = dict(name=m.group(2), layers=int(m.group(3)), hp=float(m.group(4)), cost=float(m.group(5)),
@@ -185,20 +185,25 @@ for m in re.finditer(r'\{ id = (\d+), name = "([^"]+)".*?\n\s*layers = (\d+), la
                      shape=re.findall(r'"([.#]+)"', m.group(9)), prestige=int(pre.group(1)) if pre else 0,
                      weights=dict(zip(BOX_ORDER, (int(m.group(k)) for k in range(10, 14)))))
 assert len(WORLDS) == len(re.findall(r"\n\t\{ id = \d+, name = ", CONFIG)), WORLDS.keys()
-# Config.BoxWeights (2026-12-03) : dans un monde avec `crateLegendary`, toute caisse a au moins ce % de Legendary (pris
-# sur les Common)
-for _chunk in re.split(r"\n\t\{ id = ", _block(r"Config\.Regions"))[1:]:
-    _cl = re.search(r"crateLegendary = ([\d.]+)", _chunk)
-    WORLDS[int(re.match(r"\d+", _chunk).group(0))]["crateLegendary"] = float(_cl.group(1)) if _cl else 0
+# Config.BoxWeights (2026-12-03) : à partir du monde CrateLegendary.fromRegion, la part Legendary de chaque caisse est
+# fixée (prise sur les Common, puis Rare, puis Epic) ; caisses enterrées : Config.Dig.crateWeights, mêmes partout
+_clm = re.search(r"Config\.CrateLegendary = \{([^}]*)\}", CONFIG).group(1)
+CRATE_LEG = {k: float(v) for k, v in re.findall(r"(\w+) = ([\d.]+)", _clm)}
+DIG_CRATES = {k: float(v) for k, v in re.findall(r"(\w+) = ([\d.]+)",
+              re.search(r"crateWeights = \{([^}]*)\}", CONFIG).group(1))}
 SELL_SECONDS = float(re.search(r"Config\.Sell = \{\s*seconds = ([\d.]+)", CONFIG).group(1))
 
 
 def box_weights(kind, region):
     w = dict(BOXES[kind]["weights"])
-    need = sum(w.values()) * WORLDS.get(region, {}).get("crateLegendary", 0) / 100 - w["Legendary"]
-    if need > 0:
-        w["Legendary"] += need
-        w["Common"] = max(0, w["Common"] - need)
+    if region < CRATE_LEG["fromRegion"] or kind not in CRATE_LEG:
+        return w
+    need = sum(w.values()) * CRATE_LEG[kind] / 100 - w["Legendary"]
+    w["Legendary"] += need
+    for r in ("Common", "Rare", "Epic"):
+        take = min(w[r], need)
+        w[r] -= take
+        need -= take
     return w
 
 # Foreuses (Config.DrillWorlds / DrillWeights, 2026-12-02) : la foreuse n sort les mondes du prestige n - 1 ; taux du
@@ -491,7 +496,7 @@ class Player:
         else:
             W_ = WORLDS[self.regions[-1]]
             count = rng.randint(*W_["count"]) + int(e["extraBoxes"])
-            lw = {k: v * (1 + LUCK_FACTOR.get(k, 0) * e["luck"]) for k, v in W_["weights"].items()}
+            lw = {k: v * (1 + LUCK_FACTOR.get(k, 0) * e["luck"]) for k, v in DIG_CRATES.items()}
             kinds = rng.choices(list(lw), weights=list(lw.values()), k=count)
             if self.digs <= 2 and kinds:
                 kinds[0] = "Basic"

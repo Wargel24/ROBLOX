@@ -386,7 +386,7 @@ function Dig.NewSession(data, e, region, tutorial)
 			s.cells[i] = { layers = depth }
 		end
 		local count = rng:NextInteger(region.boxCount[1], region.boxCount[2])
-		local weights = S.Box.ApplyLuck(region.boxWeights, e.luck)
+		local weights = S.Box.ApplyLuck(Config.Dig.crateWeights, e.luck)
 		local kinds = {}
 		for _ = 1, count do
 			table.insert(kinds, S.Box.WeightedPick(weights) or "Basic")
