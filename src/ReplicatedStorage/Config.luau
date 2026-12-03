@@ -338,20 +338,21 @@ Config.Place = {
 	grid = 4, -- pas de la grille
 	halfW = 32, -- x de -32 à 32 (sol de 70 de large)
 	halfD = 28, -- z de -28 à 28 (sol de 60 de profondeur)
-	-- Cases réservées : sous la trappe des visiteurs (centre), entrée, ascenseur (coin arrière) et Prestige (coin avant)
-	-- `why` : raison montrée au joueur quand il vise une de ces cases
+	-- Cases réservées : sous la trappe des visiteurs (centre), entrée, ascenseur (coin avant gauche) et ancienne place
+	-- de l'ascenseur (coin arrière). `why` : raison montrée au joueur quand il vise une de ces cases
 	reserved = {
 		{ x0 = -4, x1 = 4, z0 = -4, z1 = 4, why = "Keep the center free for visitors!" },
 		-- Entrée : la file d'attente entre par là (Config.Queue.door)
 		{ x0 = -4, x1 = 4, z0 = -32, z1 = -24, why = "Keep the door free for visitors!" },
-		{ x0 = -36, x1 = -24, z0 = 20, z1 = 32, why = "That's the elevator spot!" },
-		-- Ancienne place de l'icône Prestige (passée au-dessus du totem le 2026-12-01) : gardée pour ne pas
-		-- décaler les places des trésors déjà posés
-		{ x0 = 24, x1 = 32, z0 = -28, z1 = -20, why = "That's the Prestige spot!" },
+		-- Ascenseur dans le coin avant gauche (vu de la place, côté du totem ; demande de l'auteur 2026-12-03 : sur le
+		-- chemin dès l'entrée), à l'ancienne place de l'icône Prestige
+		{ x0 = 24, x1 = 32, z0 = -28, z1 = -20, why = "That's the elevator spot!" },
+		-- Ancienne place de l'ascenseur (coin arrière) : gardée réservée pour ne pas décaler les places des trésors
+		{ x0 = -36, x1 = -24, z0 = 20, z1 = 32, why = "Keep this corner free!" },
 	},
 	cooldown = 0.12, -- secondes entre deux poses
 }
-Config.Elevator = { x = -30, z = 26, size = 8, useRange = 14 }
+Config.Elevator = { x = 28, z = -24, size = 8, useRange = 14 }
 
 -- FILE D'ATTENTE devant le musée (demande de l'auteur 2026-12-01) : elle montre l'affluence. Les visiteurs
 -- entrent par la porte (`door`, case de la grille), visitent, puis repartent par la trappe du toit.

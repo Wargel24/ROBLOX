@@ -1,7 +1,7 @@
 --[[
 	MuseumService : un terrain par joueur.
 	- objets posés librement au sol (pas de socle), à chaque étage, tournés par quarts de tour ;
-	- étages gagnés par la renaissance + ascenseur dans le coin arrière gauche ;
+	- étages gagnés par la renaissance + ascenseur dans le coin avant gauche (vu de la place) ;
 	- box déposées à l'arrière du musée (minuteur affiché au-dessus) ;
 	- petits visiteurs qui sortent du bloc central, paient devant chaque objet (l'argent s'empile sur
 	  l'objet, CollectService le fait ramasser) puis y retournent ;
@@ -94,11 +94,10 @@ local function newPart(props, parent)
 end
 
 -- ASCENSEUR -------------------------------------------------------------------------
--- Plateforme dans le coin arrière gauche de chaque étage. Le rez-de-chaussée est construit par
--- BuildMap ; les étages par buildFloor (même modèle).
+-- Plateforme dans le coin avant gauche (vu de la place) de chaque étage. Le rez-de-chaussée est construit au
+-- lancement ; les étages par buildFloor (même modèle).
 function Museum.BuildElevator(plot, f, parent)
 	local E = Config.Elevator
-	local h = plot:GetAttribute("StoryHeight") or 16
 	local base = Museum.FloorCFrame(plot, f, E.x, E.z)
 	local m = Instance.new("Model")
 	m.Name = "Elevator" .. f
@@ -110,13 +109,7 @@ function Museum.BuildElevator(plot, f, parent)
 	pad:SetAttribute("Elevator", true)
 	pad:SetAttribute("PlotIndex", plot:GetAttribute("PlotIndex"))
 	pad:SetAttribute("Floor", f)
-	for _, c in { { -1, -1 }, { -1, 1 }, { 1, -1 }, { 1, 1 } } do
-		newPart({
-			Name = "Rail", Size = Vector3.new(0.8, h, 0.8), CFrame = base * CFrame.new(c[1] * (E.size / 2 - 0.4), h / 2, c[2] * (E.size / 2 - 0.4)),
-			Color = STEEL, Material = Enum.Material.Metal, CanCollide = false, CanQuery = false,
-		}, m)
-	end
-	newPart({ Name = "Top", Size = Vector3.new(E.size, 0.6, E.size), CFrame = base * CFrame.new(0, h - 0.3, 0), Color = STEEL_DARK, Material = Enum.Material.DiamondPlate, CanCollide = false, CanQuery = false }, m)
+	-- (Plus de barres ni de plaque au plafond : demande de l'auteur 2026-12-03, la plateforme seule)
 	local bb = Instance.new("BillboardGui")
 	bb.Size = UDim2.new(9, 0, 2.4, 0)
 	bb.StudsOffset = Vector3.new(0, 7, 0)
