@@ -95,11 +95,12 @@ local function stopFight(player, kind)
 	end
 end
 
+-- Renvoie false si le combat ne peut pas commencer (tabouret pris par un autre joueur, boss pas chargé)
 local function startFight(player, data, i, hum)
 	local m = bossModel(i)
 	local seat = m and m:FindFirstChild("BossSeat")
 	if not seat or seat.Occupant then
-		return
+		return false
 	end
 	if hum.SeatPart then
 		hum.Sit = false
@@ -108,6 +109,7 @@ local function startFight(player, data, i, hum)
 	seat:Sit(hum)
 	fights[player] = { boss = i, ends = os.clock() + Config.Boss.fightTime }
 	fightRemote:FireClient(player, { kind = "start", boss = i, power = Boss.Power(data), need = Config.Bosses[i].need, time = Config.Boss.fightTime })
+	return true
 end
 
 local function step()
@@ -153,7 +155,11 @@ local function step()
 			inside[player] = found
 			if found and now - (lastEnd[player] or 0) >= Config.Boss.retry then
 				if Boss.Power(data) >= Config.Bosses[found].need then
-					startFight(player, data, found, hum)
+					if not startFight(player, data, found, hum) then
+						-- tabouret pris par un autre joueur : on réessaie à chaque passage, le combat démarre dès qu'il
+						-- se libère (sans avoir à ressortir de l'anneau)
+						inside[player] = nil
+					end
 				else
 					fightRemote:FireClient(player, { kind = "locked", boss = found })
 				end
@@ -173,6 +179,14 @@ function Boss.Start()
 		fightRemote.Parent = remotes
 	end
 	Players.PlayerRemoving:Connect(function(p)
+		-- Parti en plein combat : le tabouret redevient inutilisable hors combat (sinon le suivant s'y assoit sans
+		-- combat et reste bloqué)
+		local f = fights[p]
+		local m = f and bossModel(f.boss)
+		local seat = m and m:FindFirstChild("BossSeat")
+		if seat then
+			seat.Disabled = true
+		end
 		fights[p] = nil
 		inside[p] = nil
 		lastEnd[p] = nil

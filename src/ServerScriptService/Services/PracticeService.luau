@@ -376,7 +376,7 @@ function Practice.Upgrade(player, plot)
 	return true
 end
 
--- « +20 🍀 » qui monte au-dessus de la tête (« LEVEL 13! » en jaune, plus gros, au passage d'un niveau)
+-- « +20 🎮 » qui monte au-dessus de la tête (« LEVEL 13! » en jaune, plus gros, au passage d'un niveau)
 local function popLuck(character, amount, newLevel)
 	local head = character:FindFirstChild("Head")
 	if not head then
@@ -394,7 +394,7 @@ local function popLuck(character, amount, newLevel)
 	t.TextScaled = true
 	t.TextColor3 = Color3.fromRGB(110, 255, 120)
 	t.TextStrokeTransparency = 0
-	t.Text = ("+%s 🍀"):format(Config.Format(amount))
+	t.Text = ("+%s 🎮"):format(Config.Format(amount)) -- (points 🎮, comme la pastille « 🎮 +X/s » : plus de 🍀 ici)
 	if newLevel then
 		bb.Size = UDim2.new(7, 0, 2.2, 0)
 		t.TextColor3 = Color3.fromRGB(255, 225, 80)

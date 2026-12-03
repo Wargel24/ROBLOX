@@ -652,7 +652,8 @@ local function ceremony(C, level)
 	UIKit.sound("fanfare", 1, 0.8)
 	UIKit.confetti(overlay, 120, 5)
 	task.wait(1.6)
-	local sub = UIKit.text({ Text = ("🏛️ Floor %d unlocked!"):format(level + 1), Outline = true, Max = 50, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromScale(0.7, 0.1), Parent = overlay })
+	-- (Floor 0 = rez-de-chaussée : le prestige n donne l'étage n)
+	local sub = UIKit.text({ Text = ("🏛️ Floor %d unlocked!"):format(level), Outline = true, Max = 50, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromScale(0.7, 0.1), Parent = overlay })
 	UIKit.popIn(sub, 0.2)
 	task.wait(1.4)
 	local sub2 = UIKit.text({ Outline = true, Max = 40,
@@ -2676,7 +2677,7 @@ function Panels.floors(C, plotIndex, here)
 				return ra > rb or (ra == rb and a < b)
 			end)
 		end
-		label(C, { Text = ("Floor %d"):format(k + 1), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = locked and colors.muted or colors.text, Position = UDim2.fromScale(0.02, 0.06), Size = UDim2.fromScale(0.15, 0.5), Parent = f })
+		label(C, { Text = ("Floor %d"):format(k), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = locked and colors.muted or colors.text, Position = UDim2.fromScale(0.02, 0.06), Size = UDim2.fromScale(0.15, 0.5), Parent = f })
 		smallLabel(C, {
 			Text = locked and "" or (plotIndex == st.plotIndex and ("%d item%s"):format(#ids, #ids == 1 and "" or "s") or ""),
 			TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = colors.muted, Position = UDim2.fromScale(0.02, 0.56), Size = UDim2.fromScale(0.15, 0.34), Parent = f,

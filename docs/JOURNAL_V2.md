@@ -1798,3 +1798,64 @@ barres pendant le combat ; CUBEMAN sous le seuil : pas de combat ; les 4 bonus v
 saveTest PASS ; check_texts 0 ; console sans erreur de script. Non vérifié : téléphone (bouton Saut), plusieurs joueurs en
 même temps, migration d'une vraie ancienne partie (code relu seulement). Carte reconstruite par BuildMap dans Studio :
 **place pas encore enregistrée**.
+
+## 2026-12-03 — Ménage des docs : CLAUDE.md court + docs/SYSTEMES.md
+
+Demande de l'auteur (« ce n'est pas trop du spaghetti ? ») : le `CLAUDE.md` du jeu faisait 45 Ko, lu à chaque session, et
+mélangeait carte du code, fonctionnement détaillé, chiffres recopiés de `Config` et historique daté ; il prenait du retard
+sur le code. Nouvelle organisation :
+- `CLAUDE.md` (9 Ko) : règles, une ligne par fichier, remettre le jeu dans Studio, tester, pas encore fait.
+- `docs/SYSTEMES.md` (nouveau) : fonctionnement de chaque système (carte, services dont BossService, client, tutoriel,
+  icônes, sons, modèles, outils), sans dates ; les nombres font foi dans `Config`.
+- `JOURNAL_V2.md` : l'historique (inchangé).
+- En-tête de `StudioDebug.luau` : liste complète des commandes (11 manquaient), le CLAUDE.md y renvoie.
+- Règle ajoutée : plusieurs sessions écrivent ces fichiers → modifications ciblées, jamais de réécriture complète.
+Vérification : chaque nom de code cité dans l'ancien CLAUDE.md (525) retrouvé dans le nouveau, SYSTEMES.md ou StudioDebug,
+sauf des reformulations et l'ancienne règle `Config.LevelCost` (abandonnée). Mémoire : notes « Vision v2 » et « Montrer
+plutôt qu'écrire » réduites (elles décrivaient un état périmé : musée vitré, placement libre, ancien tutoriel).
+
+## 2026-12-03 — Revue de code « high » (serveur) : 4 corrections + 1 bug trouvé en route
+
+Revue des points d'entrée du serveur (remotes, achats Robux, sauvegarde). Corrigé :
+- **Achats Robux** (`ProgressionService.handleReceipt`) : la sauvegarde partait sans attendre et l'achat était confirmé à
+  Roblox tout de suite ; maintenant `PurchaseGranted` seulement si `Data.Save` a écrit la partie, sinon `NotProcessedYet`
+  (Roblox redemande, le reçu déjà noté empêche de donner deux fois). `Data.Save` renvoie true / false.
+- **Bug trouvé par le contrôle LihFolk** : le code écrivait `Enum.ProductPurchaseDecision.NotYetProcessed`, qui n'existe pas
+  (le nom est `NotProcessedYet`) : le gestionnaire plantait au lieu de répondre « pas encore traité ».
+- **Reçus** : `data.receipts` = reçu → heure ; au-delà de 20, le plus vieux part (avant : un au hasard).
+- **Nouveau joueur** (`DataService.readAndLock`) : verrou posé dès l'arrivée (`{ _lock }`), lu comme une partie neuve ;
+  un 2e serveur attend puis reprend au lieu de lancer sa propre partie.
+- **Étages** : l'ascenseur et la cérémonie de prestige comptent aussi à partir de Floor 0 (comme le menu Museum et
+  « Go to Floor 1 » de l'auteur).
+- `BuyCrate` : `pay` vérifié (nil ou "tokens").
+Tests ajoutés : `saveTest` (cas 7 à 9 : verrou d'arrivée, Save true/false), nouvelle commande `receiptTest`.
+Non testé dans Studio pour l'instant : une partie sur la vraie sauvegarde de l'auteur était en cours.
+
+## 2026-12-03 — Revue de code « high » (reste du jeu) : 8 corrections
+
+- **Classements** (`LeaderboardService`) : Studio n'écrit plus dans les classements publics (une partie FreshSave y
+  remettait les scores de l'auteur à 0) ; un nom introuvable n'est plus gardé comme « Player » pour toujours.
+- **Boss** (`BossService`) : joueur parti en plein combat → tabouret désactivé (sinon le suivant s'y asseyait sans combat
+  et restait bloqué) ; tabouret pris par un autre joueur → le combat démarre dès qu'il se libère, sans ressortir de
+  l'anneau. Client (`Boss`) : une animation d'un ancien combat s'arrête (jeton), plus de barres qui sautent.
+- **My Museum qui clignote** : emmène droit à la zone de dépôt (caisse) ou au musée (trésor) au lieu d'ouvrir le menu
+  Museum sans indication (`C.museumPulse`, `C.needMuseumTo`).
+- **Amis** (`PassService`) : une vérification ratée n'est plus gardée comme « pas amis » ; redemandée toutes les 30 s.
+- **Canapé** : le gain qui monte au-dessus de la tête affiche « +X 🎮 » (points) au lieu de « +X 🍀 ».
+Non testé dans Studio pour l'instant (partie de l'auteur en cours sur sa vraie sauvegarde).
+
+## 2026-12-03 — Tests des deux revues (Play, FreshSave)
+
+- `saveTest` PASS (20 vérifications, dont verrou d'arrivée d'un nouveau joueur et Save true/false) ; `receiptTest` PASS
+  (achat pendant une panne de sauvegarde : pas confirmé, bonus donné une fois, confirmé ensuite ; 20 reçus gardés, les
+  plus vieux partis) ; `selftest` PASS.
+- Boss 1 : assis pendant le combat, battu, tabouret désactivé ensuite ✅. Boss 2 avec le tabouret pris (mannequin) :
+  pas de combat, puis combat lancé dès qu'il se libère, sans ressortir de l'anneau ✅.
+- My Museum qui clignote (caisse dans le sac, joueur au bac) → droit à la zone de dépôt, caisse en main, sans menu ✅ ;
+  près du musée (ne clignote plus) → menu Museum ✅.
+- Canapé : « +20 🎮 » puis « LEVEL 1! » au-dessus de la tête ✅. Console : aucune erreur de script.
+- **Erreur de ma part trouvée par ce test et corrigée** : un commentaire mis au milieu de la ligne de la cérémonie de
+  prestige (`Panels.luau`) avalait la fin de la ligne → `Panels` ne se chargeait plus, plus de HUD du tout. La partie
+  de l'auteur, lancée avant cette modification, n'a pas été touchée.
+- Non vérifié à l'écran : libellé « Floor 0 » de l'ascenseur, cérémonie de prestige, classements depuis Studio (lecture
+  du code seulement), joueur qui quitte en plein combat, bonus amis.

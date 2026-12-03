@@ -10,6 +10,7 @@
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 
@@ -70,8 +71,11 @@ local function nameOf(userId)
 		return p.DisplayName
 	end
 	local ok, n = pcall(Players.GetNameFromUserIdAsync, Players, userId)
-	names[userId] = ok and n or "Player"
-	return names[userId]
+	if not ok or type(n) ~= "string" then
+		return "Player" -- (pas gardé : on redemandera au prochain affichage)
+	end
+	names[userId] = n
+	return n
 end
 
 local function render(kind, entries)
@@ -116,10 +120,14 @@ local function refresh(kind)
 	render(kind, entries)
 end
 
+-- Studio n'écrit jamais dans les classements publics (FreshSave ou partie de test : ses scores remplaceraient les
+-- vrais) ; il les lit seulement pour l'affichage.
+local WRITE_SCORES = not RunService:IsStudio()
+
 local function syncStores()
 	for kind, store in stores do
 		for _, p in Players:GetPlayers() do
-			local d = S.Data.Get(p)
+			local d = WRITE_SCORES and S.Data.Get(p)
 			if d then
 				local v = KINDS[kind](d)
 				pcall(store.SetAsync, store, tostring(p.UserId), ENCODE[kind] and ENCODE[kind](v) or math.floor(v))

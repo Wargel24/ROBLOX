@@ -14,7 +14,9 @@
 		state                            données du joueur en JSON
 		reset                            données neuves (comme un nouveau joueur)
 		floors n                         n étages en plus (niveau de renaissance, 0 à 20)
-		teleport "museum"|"dig"|"shops"  déplace le personnage
+		teleport "<destination>"         déplace le personnage (toute destination de Museum.TeleportTarget : museum, dig,
+		                                 shops, floor:n, lab, practice, drill:n, crates, prestige, gift, upgrades)
+		region n                         débloque les mondes 1 à n et creuse dans le monde n
 		drill (n)                        débloque (la 1re) ou monte d'un niveau la foreuse n° n (comme son pupitre)
 		drillLevel (n)                   met toutes les foreuses du joueur au niveau n (1 à 10)
 		drillOdds ("n" ou "n:i")         tire 20 000 caisses de la foreuse i (1 par défaut) au niveau n (chance du joueur) → % obtenus
@@ -32,6 +34,19 @@
 		giantMagnet (false)              donne (retire) l'aimant géant sans gamepass
 		product "<id>"                   donne un produit du Store sans Robux (money1h, luck5, fastCrates, income2, openCrates)
 		bank [n]                         ajoute n dollars à ramasser sur chaque trésor posé
+		offline [n]                      n secondes « hors ligne » : argent posé sur les trésors + fenêtre Welcome back
+		                                 (0 = la ferme)
+		offlineX2                        comme un achat du x2 : argent hors ligne ramassé d'un coup et doublé
+		receiptX2                        rejoue l'achat du x2 hors ligne par ProcessReceipt, sans Robux
+		receiptTest                      achat Robux pendant une panne de sauvegarde (faux DataStore) : pas confirmé,
+		                                 donné une fois, confirmé ensuite ; 20 reçus max → PASS/FAIL (avec FreshSave)
+		pass "<id>"                      gamepass du Store sans Robux (giantMagnet, goldShovel, vipWorker ; "-id" = retirer)
+		friends (n)                      n amis simulés sur le serveur (sans valeur = vrai calcul)
+		tokens (n | "tick")              n tokens en plus (10 par défaut) ; "tick" = le prochain token tombe tout de suite
+		quests (n | "done" | "reset")    n ⭐ en plus ; quêtes à compteur finies ; semaine neuve
+		effects                          effets calculés (JSON) + multiplicateur d'argent et revenu par seconde
+		stats [n]                        n derniers événements d'analytics (Roblox ne les garde pas dans Studio)
+		playlog [n]                      journal de test en cours (PlaylogService) : n dernières photos et événements
 ]]
 local Players = game:GetService("Players")
 local HttpService = game:GetService("HttpService")
@@ -337,6 +352,28 @@ local function saveTest(S)
 		d = S.Data.Load(p3)
 		check(d ~= nil and d.money == 7 and fake.writes == writes + 1, "verrou périmé : repris en une écriture")
 		S.Data.Release(p3)
+
+		-- 7. Nouveau joueur : verrou posé dès l'arrivée (un 2e serveur ne lance pas sa propre partie neuve)
+		local p4 = { UserId = -104, Name = "SaveTest4" }
+		d = S.Data.Load(p4)
+		local v4 = fake.values["p_-104"]
+		check(d ~= nil and d.money == 0 and v4 ~= nil and type(v4._lock) == "table" and v4._lock.job == game.JobId and v4.money == nil,
+			"nouveau joueur : verrou posé tout de suite, partie neuve")
+		-- 8. Save dit si c'est vraiment écrit (les achats Robux en dépendent)
+		fake.failNext = 1
+		check(S.Data.Save(p4) == false, "panne d'écriture : Save renvoie false")
+		check(S.Data.Save(p4) == true and fake.values["p_-104"].money == 0, "écriture réussie : Save renvoie true")
+		fake.values["p_-104"]._lock = { job = "autre-serveur", t = os.time() }
+		check(S.Data.Save(p4) == false, "partie reprise par un autre serveur : Save renvoie false")
+		S.Data.Release(p4)
+
+		-- 9. Verrou d'arrivée d'un nouveau joueur tenu par un autre serveur : on attend, on le reprend, partie neuve
+		local p5 = { UserId = -105, Name = "SaveTest5" }
+		fake.values["p_-105"] = { _lock = { job = "autre-serveur", t = os.time() } }
+		d = S.Data.Load(p5)
+		check(d ~= nil and d.money == 0 and fake.values["p_-105"]._lock.job == game.JobId,
+			"verrou d'arrivée d'un autre serveur : repris, partie neuve")
+		S.Data.Release(p5)
 	end)
 	S.Data.SwapStoreForTest(previous)
 	for k, v in saved do
@@ -758,6 +795,54 @@ return function(S)
 			local ok, res = pcall(S.Progression.HandleReceipt, { PlayerId = player.UserId, ProductId = 1, PurchaseId = "test-" .. os.clock() })
 			Config.Offline.doubleProductId = saved
 			return ok and tostring(res) or ("erreur : " .. tostring(res))
+		elseif cmd == "receiptTest" then
+			-- Achat Robux (x2 hors ligne, produit fictif n° 1) pendant une panne de sauvegarde (faux DataStore) : pas
+			-- confirmé à Roblox, bonus donné une seule fois, confirmé quand la sauvegarde revient ; 20 reçus max, le plus
+			-- vieux part. Touche l'argent de la partie : avec FreshSave.
+			local fake = fakeStore()
+			local previous = S.Data.SwapStoreForTest(fake)
+			local savedId = Config.Offline.doubleProductId
+			Config.Offline.doubleProductId = 1
+			local out = {}
+			local function check(cond, label)
+				table.insert(out, (cond and "✓ " or "✗ ") .. label)
+			end
+			local PPD = Enum.ProductPurchaseDecision
+			local okT, errT = pcall(function()
+				local function buy(pid)
+					return S.Progression.HandleReceipt({ PlayerId = player.UserId, ProductId = 1, PurchaseId = pid })
+				end
+				data.offlineGain = nil
+				data.offlineLast = 1000
+				local m0 = data.money
+				local pid = "receipt-test-" .. os.clock()
+				fake.failNext = 99
+				check(buy(pid) == PPD.NotProcessedYet, "sauvegarde en panne : achat pas confirmé")
+				local m1 = data.money
+				check(m1 > m0, ("bonus donné (+%s)"):format(Config.Format(m1 - m0)))
+				fake.failNext = 0
+				check(buy(pid) == PPD.PurchaseGranted, "sauvegarde revenue : achat confirmé")
+				check(data.money == m1, "achat redemandé : bonus pas donné deux fois")
+				data.receipts = {}
+				for i = 1, 20 do
+					data.receipts["old" .. i] = i
+				end
+				data.receipts.legacy = true -- (ancien reçu sans heure : le plus vieux)
+				check(buy("receipt-new-" .. os.clock()) == PPD.PurchaseGranted, "21e achat confirmé")
+				local count = 0
+				for _ in data.receipts do
+					count += 1
+				end
+				check(count == 20 and data.receipts.legacy == nil and data.receipts.old1 == nil and data.receipts.old20 ~= nil,
+					("20 reçus gardés, les plus vieux partis (%d)"):format(count))
+			end)
+			Config.Offline.doubleProductId = savedId
+			S.Data.SwapStoreForTest(previous)
+			if not okT then
+				table.insert(out, "✗ erreur : " .. tostring(errT))
+			end
+			local pass = not table.concat(out, "\n"):find("✗")
+			return (pass and "PASS\n" or "FAIL\n") .. table.concat(out, "\n")
 		elseif cmd == "teleport" then
 			local cf = S.Museum.TeleportTarget(player, value)
 			local char = player.Character

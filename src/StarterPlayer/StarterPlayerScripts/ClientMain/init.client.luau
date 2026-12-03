@@ -1341,6 +1341,8 @@ local function refreshHud(st)
 	-- (gestion du musée : anneau du totem à gauche de l'entrée, plus d'invite « Manage museum »)
 	-- Loin de son musée avec quelque chose à y faire : le bouton « My Museum » clignote
 	C.needMuseum = plot ~= nil and (act == "box" or act == "deposit" or act == "inventory")
+	-- …et le toucher y emmène directement (pas par le menu Museum) : la zone de dépôt pour une caisse, sinon le musée
+	C.needMuseumTo = act == "inventory" and "museum" or "crates"
 end
 
 -- Build prévient quand on prend ou lâche une case (le gros DIG se cache pendant la pose)
@@ -1451,7 +1453,8 @@ task.spawn(function()
 		-- (le musée peut ne pas être chargé : le jeu charge la carte par morceaux)
 		local floorPart = plot and plot:FindFirstChild("Floor")
 		local far = hrp ~= nil and (floorPart == nil or (floorPart.Position - hrp.Position).Magnitude > 110)
-		UIKit.pulse(teleportButtons.museum, C.needMuseum == true and far == true)
+		C.museumPulse = C.needMuseum == true and far == true
+		UIKit.pulse(teleportButtons.museum, C.museumPulse)
 		local here = inDigZone()
 		-- Panneau « ⛏️ DIG » du bac : inutile (et énorme, vu de près) quand on est déjà dedans
 		local map = workspace:FindFirstChild("Map")
@@ -1905,7 +1908,12 @@ end
 for where, b in teleportButtons do
 	b.Activated:Connect(function()
 		-- My Museum (2026-12-03, demande de l'auteur) : ouvre le menu Museum (étages + zones) une fois le
-		-- tutoriel fini ; pendant le tutoriel, il emmène droit au musée (une étape de moins)
+		-- tutoriel fini ; pendant le tutoriel, il emmène droit au musée (une étape de moins), et quand il clignote
+		-- (caisse à poser ou à ouvrir, trésor à placer) il emmène droit là où il faut aller
+		if where == "museum" and C.museumPulse then
+			C.teleport(C.needMuseumTo or "museum")
+			return
+		end
 		if where == "museum" and C.state and C.state.tutorial >= TUTORIAL_STEPS then
 			if Panels.current() == "teleport" then
 				Panels.close()

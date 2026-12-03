@@ -88,7 +88,9 @@ local function checkFriends(player)
 			local key = pairKey(player, other)
 			if friendPairs[key] == nil then
 				local ok, yes = pcall(player.IsFriendsWith, player, other.UserId)
-				friendPairs[key] = ok and yes == true
+				if ok then
+					friendPairs[key] = yes == true
+				end -- (erreur de Roblox : rien de gardé, on redemande à la prochaine vérification)
 			end
 		end
 	end
@@ -212,10 +214,18 @@ function Pass.Start()
 	end)
 	-- La partie se charge après l'arrivée (DataStore) : on repose les bonus quand elle est là
 	task.spawn(function()
+		local beat = 0
 		while true do
 			task.wait(2)
+			beat += 1
 			for _, p in Players:GetPlayers() do
 				apply(p)
+			end
+			-- toutes les 30 s : les paires d'amis pas encore connues (vérification ratée) sont redemandées
+			if beat % 15 == 0 then
+				for _, p in Players:GetPlayers() do
+					task.spawn(checkFriends, p)
+				end
 			end
 		end
 	end)

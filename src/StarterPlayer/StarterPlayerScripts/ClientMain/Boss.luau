@@ -17,6 +17,7 @@ local Boss = {}
 local C, UIKit, Config
 local screens = {} -- [i] = { gui, parts… }
 local fighting -- index du boss en plein combat (animation en cours)
+local fightToken -- jeton du combat en cours : une animation d'un ancien combat s'arrête d'elle-même
 
 local GREEN, RED, GOLD = Color3.fromRGB(120, 255, 110), Color3.fromRGB(255, 90, 90), Color3.fromRGB(255, 215, 50)
 local BAND = {
@@ -244,6 +245,8 @@ local function onFight(msg)
 		end
 	elseif msg.kind == "start" then
 		fighting = i
+		local token = {}
+		fightToken = token
 		if s then
 			s.need.Visible, s.reward.Visible, s.fight.Visible = false, false, true
 			s.band.BackgroundColor3 = BAND.fight.color
@@ -255,8 +258,8 @@ local function onFight(msg)
 			task.spawn(function()
 				local steps = math.max(4, math.floor(t / 0.5))
 				for k = 1, steps do
-					if fighting ~= i then
-						return
+					if fightToken ~= token then
+						return -- combat fini, annulé ou relancé : cette animation s'arrête
 					end
 					local p = k / steps
 					local me = math.clamp(p + (math.random() - 0.5) * 0.12, 0.05, 1)
@@ -273,6 +276,7 @@ local function onFight(msg)
 		end
 	else -- win / cancel
 		fighting = nil
+		fightToken = nil
 		if s then
 			s.need.Visible, s.reward.Visible, s.fight.Visible = true, true, false
 		end

@@ -890,6 +890,7 @@ function Progression.Start()
 	-- l'auteur 2026-12-02 : plus de passage par le sac ni de minuteur) → renvoie le résultat du tirage (roulette côté client).
 	-- pay = "tokens" : payée en tokens (Config.Tokens.crate, prix fixe ; demande de l'auteur 2026-12-03), sinon en dollars.
 	local lastCrate = {}
+	-- lihfolk-ignore: remote-unvalidated-args (pay : nil ou "tokens" seulement, vérifié en tête du gestionnaire)
 	Remotes.BuyCrate.OnServerInvoke = function(player, key, pay)
 		local now = os.clock()
 		if lastCrate[player] and now - lastCrate[player] < 0.2 then
@@ -897,7 +898,7 @@ function Progression.Start()
 		end
 		lastCrate[player] = now
 		local data = S.Data.Get(player)
-		if not data or type(key) ~= "string" then
+		if not data or type(key) ~= "string" or (pay ~= nil and pay ~= "tokens") then
 			return false
 		end
 		if data.tutorial < Config.CrateShop.minTutorial then
@@ -981,18 +982,27 @@ function Progression.Start()
 		return true, amount
 	end
 
-	-- Achats Robux (developer products). x2 de l'argent hors ligne : la récompense n'est donnée qu'une fois par
-	-- achat (data.receipts), la partie est sauvegardée tout de suite après
+	-- Achats Robux (developer products). La récompense n'est donnée qu'une fois par achat (data.receipts = reçu →
+	-- heure) et l'achat n'est confirmé à Roblox (PurchaseGranted) qu'une fois la partie bien écrite : sinon
+	-- NotProcessedYet, Roblox redemande plus tard, et le reçu déjà noté empêche de donner deux fois. (Le nom exact est
+	-- NotProcessedYet : l'ancien « NotYetProcessed » n'existe pas et faisait planter le gestionnaire.)
 	local MarketplaceService = game:GetService("MarketplaceService")
+	local MAX_RECEIPTS = 20
+	local function confirmed(player)
+		if S.Data.Save(player) then
+			return Enum.ProductPurchaseDecision.PurchaseGranted
+		end
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
 	local function handleReceipt(info)
 		local player = game:GetService("Players"):GetPlayerByUserId(info.PlayerId)
 		local data = player and S.Data.Get(player)
 		if not data then
-			return Enum.ProductPurchaseDecision.NotYetProcessed
+			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end
 		data.receipts = type(data.receipts) == "table" and data.receipts or {}
 		if data.receipts[info.PurchaseId] then
-			return Enum.ProductPurchaseDecision.PurchaseGranted
+			return confirmed(player) -- déjà donné : on attend seulement que la partie soit écrite
 		end
 		local storeItem = S.Pass.ProductById(info.ProductId)
 		if storeItem then
@@ -1007,20 +1017,27 @@ function Progression.Start()
 				Progression.Notify(player, ("💰 x2! +$%s"):format(Config.Format(amount)), "big")
 			end
 		else
-			return Enum.ProductPurchaseDecision.NotYetProcessed
+			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end
-		-- garde les 20 derniers reçus
-		local ids = {}
-		for id in data.receipts do
-			table.insert(ids, id)
+		-- garde les MAX_RECEIPTS derniers reçus : les plus vieux partent (anciens reçus notés `true` = les plus vieux)
+		local count = 0
+		for _ in data.receipts do
+			count += 1
 		end
-		if #ids >= 20 then
-			data.receipts[ids[1]] = nil
+		while count >= MAX_RECEIPTS do
+			local oldest, oldestT = nil, math.huge
+			for id, t in data.receipts do
+				local at = tonumber(t) or 0
+				if at < oldestT then
+					oldest, oldestT = id, at
+				end
+			end
+			data.receipts[oldest] = nil
+			count -= 1
 		end
-		data.receipts[info.PurchaseId] = true
+		data.receipts[info.PurchaseId] = os.time()
 		Progression.MarkDirty(player)
-		task.spawn(S.Data.Save, player)
-		return Enum.ProductPurchaseDecision.PurchaseGranted
+		return confirmed(player)
 	end
 	Progression.HandleReceipt = handleReceipt -- (StudioDebug : rejoue un achat sans Robux)
 	MarketplaceService.ProcessReceipt = handleReceipt

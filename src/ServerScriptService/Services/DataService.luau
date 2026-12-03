@@ -372,7 +372,9 @@ local function readAndLock(player)
 		store:UpdateAsync(keyOf(player), function(old)
 			read, lockedElsewhere = old, false
 			if type(old) ~= "table" then
-				return nil -- nouveau joueur : rien à écrire, la 1re sauvegarde posera le verrou
+				-- Nouveau joueur : le verrou est posé tout de suite (sinon un 2e serveur qui le charge en même temps
+				-- lancerait aussi sa partie neuve, et l'une des deux serait perdue). Load le lit comme une partie neuve.
+				return { _lock = myLock() }
 			end
 			local lock = old._lock
 			if type(lock) == "table" and lock.job ~= game.JobId and os.time() - (tonumber(lock.t) or 0) < Data.Timing.lockTTL then
@@ -440,6 +442,13 @@ function Data.Load(player)
 	end
 	if not readOk then
 		return nil
+	end
+	if type(loaded) == "table" then
+		local rest = table.clone(loaded)
+		rest._lock = nil
+		if next(rest) == nil then
+			loaded = nil -- seulement le verrou posé à l'arrivée d'un nouveau joueur : partie neuve
+		end
 	end
 	local data
 	if type(loaded) == "table" then
@@ -556,7 +565,8 @@ function Data.Reset(player)
 	end
 end
 
--- Une écriture. `release` = le joueur part : on rend le verrou. Renvoie true si c'est écrit.
+-- Une écriture. `release` = le joueur part : on rend le verrou. Renvoie "ok" (écrit), "refused" (un autre serveur
+-- tient la partie : rien à réessayer) ou "error" (panne : à réessayer).
 local function writeOnce(player, data, release)
 	local refused = false
 	local ok, err = pcall(function()
@@ -574,34 +584,46 @@ local function writeOnce(player, data, release)
 	end)
 	if not ok then
 		warn("[DataService] Échec de sauvegarde : " .. tostring(err))
-		return false
+		return "error"
 	end
 	if refused then
 		lostLock[player] = true
 		warn("[DataService] " .. player.Name .. " : partie reprise par un autre serveur, plus d'écriture ici.")
-		return true -- rien à réessayer
+		return "refused"
 	end
-	return true
+	return "ok"
 end
 
+-- Renvoie true seulement si la partie est bien écrite (les achats Robux en dépendent : ProgressionService).
+-- Sans DataStore : true dans Studio (FreshSave, pas d'accès aux API : rien à écrire), false en ligne.
 function Data.Save(player, release)
 	local data = profiles[player]
-	if not data or not store or lostLock[player] then
-		return
+	if not data then
+		return false
+	end
+	if not store then
+		return RunService:IsStudio()
+	end
+	if lostLock[player] then
+		return false
 	end
 	data.lastOnline = os.time()
 	local tries = release and Data.Timing.saveRetries or 1
 	for attempt = 1, tries do
-		if writeOnce(player, data, release) then
-			if lostLock[player] and not release and typeof(player) == "Instance" and player.Parent then
+		local res = writeOnce(player, data, release)
+		if res == "ok" then
+			return true
+		elseif res == "refused" then
+			if not release and typeof(player) == "Instance" and player.Parent then
 				player:Kick("Your game was opened on another server. Please rejoin!")
 			end
-			return
+			return false
 		end
 		if attempt < tries then
 			task.wait(Data.Timing.retryWait)
 		end
 	end
+	return false
 end
 
 function Data.Release(player)
