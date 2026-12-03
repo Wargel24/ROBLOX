@@ -433,7 +433,7 @@ end
 -- offlineRate) est posé sur chaque trésor ; une fenêtre « Welcome back! » annonce le total : COLLECT emmène au musée
 -- pour le ramasser à pied, x2 double la part de chaque trésor contre un produit Robux (developer product
 -- `doubleProductId`, 0 = bouton caché ; `doublePrice` = prix affiché, à régler aussi sur le Creator Hub).
-Config.Offline = { minSeconds = 60, doubleProductId = 0, doublePrice = 15 }
+Config.Offline = { minSeconds = 60, doubleProductId = 3739140792, doublePrice = 25 } -- 25 R$ : décision de l'auteur 2026-12-03
 
 -- DEMANDE DE FAVORI (demande de l'auteur 2026-12-03) : fenêtre Roblox « ajouter aux favoris »
 -- (AvatarEditorService:PromptSetFavorite), une seule fois par moment fort, jamais si le jeu est déjà en favori :
@@ -920,26 +920,24 @@ Config.UpgradeMinRef = 10 -- revenu/s de référence au plus bas (rien d'exposé
 -- `price` = prix affiché en Robux (le vrai prix se règle sur le Creator Hub : garder les deux égaux).
 -- Repères : 80 R$ ≈ 0,99 € (plus petit paquet) ; le créateur touche ≈ 0,27 centime par Robux.
 -- Jamais de box payantes (garde-fou public jeune) : on paie du temps ou de la chance, pas des caisses.
-Config.Store = {
+Config.Store = { -- (Open All Crates retiré : décision de l'auteur 2026-12-03)
 	-- Bonus qui se rachètent (produits). `boost` = clé de data.boosts (secondes restantes, ne filent qu'en jeu ;
 	-- un rachat ajoute `minutes`) ; le temps restant est écrit sur la carte et dans le HUD pour la chance.
-	{ id = "money1h", kind = "product", name = "1 Hour of Money", emoji = "💵", desc = "Get 1 hour of museum income now!", productId = 0, price = 25,
+	{ id = "money1h", kind = "product", name = "1 Hour of Money", emoji = "💵", desc = "Get 1 hour of museum income now!", productId = 3739140067, price = 25,
 		hours = 1, min = 1000 }, -- revenu/s (au moins le meilleur de la partie) × 3600, au moins $min
-	{ id = "luck5", kind = "product", name = "x5 Luck", emoji = "🍀", desc = "x5 luck for 10 minutes. Buy again to add time!", productId = 0, price = 25,
+	{ id = "luck5", kind = "product", name = "x5 Luck", emoji = "🍀", desc = "x5 luck for 10 minutes. Buy again to add time!", productId = 3739140227, price = 25,
 		boost = "luck", minutes = 10, mult = 5, randomOdds = true }, -- chance : (1 + chance) × mult − 1
-	{ id = "fastCrates", kind = "product", name = "Fast Crates", emoji = "⏱️", desc = "Crates open 2x faster for 30 minutes!", productId = 0, price = 99,
+	{ id = "fastCrates", kind = "product", name = "Fast Crates", emoji = "⏱️", desc = "Crates open 2x faster for 30 minutes!", productId = 3739140357, price = 99,
 		boost = "crates", minutes = 30, mult = 2 }, -- minuteur des caisses posées ÷ mult (et celles qui attendent à l'achat)
-	{ id = "income2", kind = "product", name = "2x Money", emoji = "💰", desc = "Your museum earns 2x money for 6 hours!", productId = 0, price = 120,
-		boost = "money", minutes = 360, mult = 2 }, -- revenus × mult (≈ 1,50 € pour le joueur)
+	{ id = "income2", kind = "product", name = "2x Money", emoji = "💰", desc = "Your museum earns 2x money for 6 hours!", productId = 3739140655, price = 59,
+		boost = "money", minutes = 360, mult = 2 }, -- revenus × mult (59 R$, décision de l'auteur 2026-12-03)
 	-- Pour toujours (gamepasses)
-	{ id = "giantMagnet", kind = "pass", name = "Giant Magnet", emoji = "🧲", desc = "Tap the magnet: collect money from your whole museum!", gamepassId = 0, price = 99,
-		effect = {} }, -- (CollectService : tout l'étage en passant + bouton CollectAll)
+	{ id = "giantMagnet", kind = "pass", name = "Giant Magnet", emoji = "🧲", desc = "Tap the magnet: collect money from your whole museum!", gamepassId = 2108802097, price = 399,
+		effect = {} }, -- (CollectService : tout l'étage en passant + bouton CollectAll = tout le musée) ; 399 R$, décision de l'auteur 2026-12-03
 	{ id = "goldShovel", kind = "pass", name = "Golden Shovel", emoji = "⛏️", desc = "Every shovel hit counts double.", gamepassId = 0,
 		effect = { shovelMult = 2 } }, -- éclats 2 fois plus grands (coups du joueur, pas des ouvriers) ; « Soon » (décision de l'auteur)
 	{ id = "vipWorker", kind = "pass", name = "VIP Worker", emoji = "👷", desc = "One extra worker digs with you.", gamepassId = 0,
 		effect = { vipWorker = 1 } }, -- un ouvrier de plus pendant les fouilles, même avant le monde 3
-	-- Le plus gros achat, en dernier (décision de l'auteur 2026-12-02) : 400 R$ ≈ 4,99 €
-	{ id = "openCrates", kind = "product", name = "Open All Crates", emoji = "⚡", desc = "Every crate on your drop zone is ready now!", productId = 0, price = 400 },
 }
 
 -- TOKENS (demande de l'auteur 2026-12-03) : monnaie gagnée seulement en jouant (`per` token toutes les `every`

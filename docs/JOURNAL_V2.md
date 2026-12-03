@@ -2375,3 +2375,18 @@ grains en plus (103), dessinés par `DigUI`, pas d'erreur ✅. Non vérifié : r
   Strong Workers refusé tant qu'aucun voisin n'est acheté, puis Big Spenders acheté à l'envers depuis Power Dig VIII ;
   effets justes (ouvriers × 2 avec les deux points) ; arbre affiché dans le jeu ✅. Non vérifié : ressenti en vraie partie.
 - Validé par l'auteur : noms Big Crowds, Big Spenders, Strong Workers, texte « Workers dig 50% bigger chunks » et +50 %.
+
+## 2026-12-03 — Store relié au Creator Hub
+
+- Décisions de l'auteur : 2x Money 59 R$, x2 hors ligne 25 R$, Giant Magnet 399 R$ (ramasse tout le musée), **Open All
+  Crates retiré** du Store (le code de l'effet reste dans BoxService/PassService, inutilisé).
+- Ids des produits développeur dans `Config` : money1h 3739140067, luck5 3739140227, fastCrates 3739140357, income2
+  3739140655, x2 hors ligne 3739140792 (vérifiés par `GetProductInfo` : noms et prix justes).
+- Giant Magnet a été créé comme **produit développeur** (3739141524) au lieu d'un **passe** : id non utilisé, à recréer dans
+  Monétisation → Passes (le jeu le traite en gamepass, possédé pour toujours).
+- Tarification gérée activée sur le Creator Hub : le client lit au démarrage le vrai prix de chaque produit/passe
+  (`GetProductInfoAsync`, `PriceInRobux`) et remplace le prix de `Config` dans sa copie (init.client.luau, en tête).
+  Non testé en partie : Studio était déjà en Play.
+- Giant Magnet recréé en **passe** : gamepassId 2108802097 dans `Config` (vérifié : bien un passe ; au moment du test il
+  n'était pas encore en vente, sans prix). Les produits « Giant Magnet » 3739141524 et « Giant Magnet ! » 3739143854 ne
+  servent pas (à retirer de la vente).

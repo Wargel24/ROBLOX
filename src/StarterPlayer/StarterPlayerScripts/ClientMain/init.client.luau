@@ -19,6 +19,34 @@ local Build = require(script:WaitForChild("Build"))
 local Guide = require(script:WaitForChild("Guide"))
 local Gamer = require(script:WaitForChild("Gamer"))
 
+-- Prix Robux affichés = prix Roblox réels du joueur (tarification gérée : prix régional, optimisation), lus une fois au
+-- démarrage. Le prix de Config reste affiché tant que la réponse n'est pas arrivée ou si elle échoue. Cette copie de
+-- Config est celle du client seulement.
+task.spawn(function()
+	local MarketplaceService = game:GetService("MarketplaceService")
+	local function livePrice(id, infoType)
+		if not id or id <= 0 then
+			return nil
+		end
+		local ok, info = pcall(function()
+			if MarketplaceService.GetProductInfoAsync then
+				return MarketplaceService:GetProductInfoAsync(id, infoType)
+			end
+			return MarketplaceService:GetProductInfo(id, infoType)
+		end)
+		local p = ok and type(info) == "table" and info.PriceInRobux
+		return type(p) == "number" and p > 0 and p or nil
+	end
+	for _, item in Config.Store do
+		local p = item.kind == "pass" and livePrice(item.gamepassId, Enum.InfoType.GamePass)
+			or item.kind == "product" and livePrice(item.productId, Enum.InfoType.Product)
+		if p then
+			item.price = p
+		end
+	end
+	Config.Offline.doublePrice = livePrice(Config.Offline.doubleProductId, Enum.InfoType.Product) or Config.Offline.doublePrice
+end)
+
 -- Les touches 1 à 5 servent à la barre d'objets : on retire le sac à outils de Roblox
 pcall(function()
 	game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
@@ -1915,6 +1943,7 @@ local function flyCoins(from, amount, uid)
 	end
 	for i = 1, 5 do
 		local c = coinTemplate:Clone()
+		-- lihfolk-ignore: paid-random-no-policy (hasard purement visuel des pièces ; la règle PolicyService est dans Panels)
 		local start = under(from + Vector3.new(math.random() - 0.5, math.random() * 0.3, math.random() - 0.5))
 		c.CFrame = CFrame.new(start) * CFrame.Angles(0, 0, math.pi / 2)
 		c.Parent = workspace
