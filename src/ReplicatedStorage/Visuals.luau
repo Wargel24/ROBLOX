@@ -113,6 +113,31 @@ local function layoutTag(bb)
 	end
 end
 
+-- « +$X » qui s'envole d'un objet posé (récolte et visiteurs) : taille et trajet (StudsOffset depuis la pièce
+-- principale). Retour de l'auteur 2026-12-03 : collé au bord droit du socle (et non 6,5 studs plus loin, où il
+-- se mêlait au « +$ » de l'objet voisin) et plus petit. 2e retour du même jour : il montait trop haut et faisait
+-- imposant → court trajet de MONEY_POP_RISE studs depuis le milieu du socle (il s'arrête vers le milieu de
+-- l'objet, loin sous « Nom  Lv n ») et encore plus petit. Renvoie nil si la pièce n'a pas d'étiquette de niveau.
+Visuals.MONEY_POP_SIZE = UDim2.new(3.2, 0, 1, 0)
+Visuals.MONEY_POP_RISE = 2.2
+function Visuals.moneyPopPath(body)
+	local tag = body and body:FindFirstChild("Level")
+	if not (tag and tag:IsA("BillboardGui")) then
+		return nil
+	end
+	local model = body.Parent
+	local cf, size = body.CFrame, body.Size
+	if model and model:IsA("Model") then
+		cf, size = model:GetBoundingBox()
+	end
+	local x = math.max(size.X, size.Z) / 2 + 1.1
+	local bottom = cf.Position.Y - size.Y / 2
+	local fromY = (bottom - body.Position.Y) * 0.6 -- milieu du socle, sous l'objet
+	local lvY = tag.StudsOffset.Y + tag.Size.Y.Scale * 0.27 -- milieu de la ligne du haut de l'étiquette (plafond)
+	local toY = math.min(fromY + Visuals.MONEY_POP_RISE, lvY - 1)
+	return Vector3.new(x, fromY, 0), Vector3.new(x, toY, 0)
+end
+
 -- Met à jour « +$X/s » sous le nom d'un objet posé
 function Visuals.setRate(model, perSecond)
 	local bb = model.PrimaryPart and model.PrimaryPart:FindFirstChild("Level")

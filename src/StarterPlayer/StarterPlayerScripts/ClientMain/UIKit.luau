@@ -71,7 +71,9 @@ UIKit.Theme = {
 
 -- Une couleur par rôle : l'enfant comprend sans lire
 UIKit.Role = {
-	go = Color3.fromRGB(0, 190, 180), -- aller, naviguer, se téléporter (turquoise)
+	-- aller, naviguer, se téléporter, Skip, Finish, Rotate : bleu vif. Règle de l'auteur (2026-12-03) : AUCUN bouton qui
+	-- marche ne doit paraître grisé (gris = ce qui ne marche pas, réservé à `off`) ; le turquoise faisait grisé.
+	go = Color3.fromRGB(30, 140, 255),
 	ok = Color3.fromRGB(60, 210, 60), -- valider, récupérer, acheter
 	special = Color3.fromRGB(255, 190, 20), -- spécial, récompense (or)
 	danger = Color3.fromRGB(235, 55, 55), -- fermer, annuler
@@ -1082,6 +1084,62 @@ end
 
 -- Carte d'objet illustrée : fond plein à la couleur de la rareté (plus clair au centre),
 -- nom en haut à gauche, grosse icône, revenu en bas à droite (comme la roue de la référence)
+-- Fond « carte sombre » des raretés (choix de l'auteur 2026-12-03, maquette B inspirée d'un autre jeu) : ardoise
+-- sombre en haut qui prend la couleur de la rareté vers le bas. bar = true : barre vive de la rareté tout en bas.
+UIKit.CardStroke = Color3.fromRGB(20, 23, 42)
+local CARD_BOTTOM = Color3.fromRGB(42, 46, 69)
+-- color = nil : ardoise unie (case vide de la barre d'objets)
+local function raritySeq(color)
+	return ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(59, 65, 98)),
+		ColorSequenceKeypoint.new(0.35, Color3.fromRGB(54, 59, 88)),
+		ColorSequenceKeypoint.new(1, color and CARD_BOTTOM:Lerp(color, 0.42) or CARD_BOTTOM),
+	})
+end
+-- Barre vive de la rareté en bas d'une carte (créée, recolorée ou cachée ; y = haut de la barre, en proportion)
+function UIKit.rarityBar(frame, color, y)
+	local b = frame:FindFirstChild("RarityBar")
+	if not b then
+		b = UIKit.new("Frame", {
+			Name = "RarityBar", BorderSizePixel = 0, Position = UDim2.fromScale(0.08, y or 0.93),
+			Size = UDim2.fromScale(0.84, 0.035), ZIndex = frame.ZIndex + 1, Parent = frame,
+		})
+		UIKit.corner(b, 0.5)
+	end
+	b.Visible = color ~= nil
+	if color then
+		b.BackgroundColor3 = color
+	end
+	return b
+end
+function UIKit.rarityFill(frame, color, bar)
+	frame.BackgroundColor3 = Color3.new(1, 1, 1)
+	UIKit.new("UIGradient", { Color = raritySeq(color), Rotation = 90, Parent = frame })
+	if bar then
+		UIKit.rarityBar(frame, color)
+	end
+end
+-- Bouton jouet (UIKit.chunky) habillé en carte sombre, sans reflets : case de la barre d'objets.
+-- color = rareté de ce qu'elle contient, nil = case vide (ardoise unie, sans barre)
+function UIKit.rarityButton(b, color)
+	local face = b:FindFirstChild("Face")
+	local g = face and face:FindFirstChildOfClass("UIGradient")
+	if not g then
+		return
+	end
+	g.Color = raritySeq(color)
+	g.Rotation = 90
+	b.BackgroundColor3 = color and CARD_BOTTOM:Lerp(color, 0.42) or CARD_BOTTOM
+	for _, name in { "Gloss", "Shade" } do
+		local c = face:FindFirstChild(name)
+		if c then
+			c.Visible = false
+		end
+	end
+	UIKit.rarityBar(b, color, 0.9).Size = UDim2.fromScale(0.84, 0.05)
+end
+
+-- Carte d'objet de la roulette : image en haut, nom puis rareté (écrite en couleur) centrés, barre de la rareté
 function UIKit.itemCard(props)
 	local color = props.Color or UIKit.Role.ok
 	local card = UIKit.new("Frame", {
@@ -1090,29 +1148,21 @@ function UIKit.itemCard(props)
 		Parent = props.Parent,
 	})
 	UIKit.corner(card, 0.12)
-	UIKit.new("UIGradient", {
-		Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, color),
-			ColorSequenceKeypoint.new(0.5, color:Lerp(Color3.new(1, 1, 1), 0.28)),
-			ColorSequenceKeypoint.new(1, color),
-		}),
-		Rotation = 90, Parent = card,
-	})
-	UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(3.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = card })
+	UIKit.rarityFill(card, color, true)
+	UIKit.new("UIStroke", { Color = UIKit.CardStroke, Thickness = UIKit.px(3.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = card })
 	if props.Image then
-		UIKit.image({ Image = props.Image, Position = UDim2.fromScale(0.1, 0.18), Size = UDim2.fromScale(0.8, 0.6), Parent = card })
+		UIKit.image({ Image = props.Image, Position = UDim2.fromScale(0.14, 0.06), Size = UDim2.fromScale(0.72, 0.54), Parent = card })
 	else
-		UIKit.label({ Text = props.Icon or "❔", Position = UDim2.fromScale(0.14, 0.2), Size = UDim2.fromScale(0.72, 0.56), Parent = card })
+		UIKit.label({ Text = props.Icon or "❔", Position = UDim2.fromScale(0.16, 0.08), Size = UDim2.fromScale(0.68, 0.5), Parent = card })
 	end
 	UIKit.text({
-		Text = props.Title or "", Outline = true, Max = 24, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
-		TextWrapped = true, Position = UDim2.fromScale(0.07, 0.05), Size = UDim2.fromScale(0.88, 0.3), ZIndex = card.ZIndex + 1, Parent = card,
+		Text = props.Title or "", Outline = true, Max = 22, TextWrapped = true,
+		Position = UDim2.fromScale(0.05, 0.6), Size = UDim2.fromScale(0.9, 0.2), ZIndex = card.ZIndex + 1, Parent = card,
 	})
 	if props.Subtitle then
 		UIKit.text({
-			Text = props.Subtitle, Outline = true, Max = 28, TextColor3 = props.SubtitleColor or Color3.new(1, 1, 1),
-			TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.fromScale(0.05, 0.74), Size = UDim2.fromScale(0.88, 0.22),
-			ZIndex = card.ZIndex + 1, Parent = card,
+			Text = props.Subtitle, Outline = true, Max = 20, TextColor3 = props.SubtitleColor or color,
+			Position = UDim2.fromScale(0.05, 0.795), Size = UDim2.fromScale(0.9, 0.12), ZIndex = card.ZIndex + 1, Parent = card,
 		})
 	end
 	return card

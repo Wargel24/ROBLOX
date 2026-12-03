@@ -326,31 +326,45 @@ local function worldText(data, d)
 	return text
 end
 
--- Caisse posée sur quelqu'un (retour de l'auteur 2026-12-02 : on restait coincé dedans, elle est solide) :
--- chaque personnage dont les pieds sont dans son emprise est poussé juste à côté, du côté le plus proche
-local function pushOut(m)
+-- Caisse posée sur quelqu'un (retours de l'auteur 2026-12-02 : on restait coincé dedans, elle est solide ;
+-- 2026-12-03 : le pousser à côté le faisait tomber dans la caisse voisine) : tant qu'un personnage est dans son
+-- emprise, elle est traversable (il en sort en marchant, par où il veut) ; dès que plus personne n'est dedans,
+-- elle redevient solide et on ne peut plus y rentrer.
+local function anyoneInside(m)
 	local cf, size = m:GetBoundingBox()
-	local half = Vector3.new(size.X / 2, size.Y / 2, size.Z / 2)
+	local half = size / 2
+	local margin = 1.2 -- (demi-largeur du corps)
 	for _, pl in Players:GetPlayers() do
 		local hrp = pl.Character and pl.Character:FindFirstChild("HumanoidRootPart")
 		if hrp then
 			local lp = cf:PointToObjectSpace(hrp.Position)
-			local margin = 1.2 -- (demi-largeur du corps)
 			if math.abs(lp.X) < half.X + margin and math.abs(lp.Z) < half.Z + margin and lp.Y < half.Y + 3 and lp.Y > -half.Y - 1 then
-				-- Sortie par le côté le plus proche, 2,5 studs au-delà du bord
-				local dx, dz = half.X + margin - math.abs(lp.X), half.Z + margin - math.abs(lp.Z)
-				local out
-				if dx < dz then
-					out = Vector3.new((lp.X >= 0 and 1 or -1) * (half.X + 2.5), lp.Y, lp.Z)
-				else
-					out = Vector3.new(lp.X, lp.Y, (lp.Z >= 0 and 1 or -1) * (half.Z + 2.5))
-				end
-				local look = hrp.CFrame.LookVector
-				local pos = cf:PointToWorldSpace(out)
-				hrp.CFrame = CFrame.lookAt(pos, pos + Vector3.new(look.X, 0, look.Z))
+				return true
 			end
 		end
 	end
+	return false
+end
+
+local function letOut(m)
+	if not anyoneInside(m) then
+		return
+	end
+	local solid = {}
+	for _, p in m:GetDescendants() do
+		if p:IsA("BasePart") and p.CanCollide then
+			p.CanCollide = false
+			table.insert(solid, p)
+		end
+	end
+	task.spawn(function()
+		repeat
+			task.wait(0.2)
+		until not m.Parent or not anyoneInside(m)
+		for _, p in solid do
+			p.CanCollide = true
+		end
+	end)
 end
 
 local function renderDeposits(plot, data)
@@ -410,7 +424,7 @@ local function renderDeposits(plot, data)
 			local t = line("Text", 0.52, 0.48, "", Color3.new(1, 1, 1))
 			t.Text, t.TextColor3 = depositText(d)
 			m.Parent = folder
-			pushOut(m)
+			letOut(m)
 		end
 	end
 end
@@ -712,6 +726,12 @@ function Museum.Place(player, data, id, f, x, z, r)
 	if not pos then
 		return false, "Item not found"
 	end
+	-- Un seul exemplaire de chaque trésor au musée (décision de l'auteur 2026-12-03) : le doublon se vend au stand Sell
+	for _, p in data.placed do
+		if p.id == id then
+			return false, "Go sell it at the shop!"
+		end
+	end
 	if cellTaken(data, f, x, z) then
 		return false, "Something is already here"
 	end
@@ -727,17 +747,15 @@ function Museum.Place(player, data, id, f, x, z, r)
 end
 
 -- VISITEURS -------------------------------------------------------------------------------
--- Sur un trésor (étiquette « Level » trouvée) : « +$X » sur le côté droit de l'objet, monte de son milieu
--- jusqu'à la ligne « Nom  Lv n » sans la dépasser (retour de l'auteur 2026-12-02 : il cachait l'objet et le nom)
+-- Sur un trésor (étiquette « Level » trouvée) : « +$X » collé au bord droit du socle, monte jusqu'à la ligne
+-- « Nom  Lv n » (Visuals.moneyPopPath, même trajet que l'argent récolté ; retour de l'auteur 2026-12-03)
 local function popMoney(part, amount)
-	local tag = part:FindFirstChild("Level")
-	local from, to = Vector3.new(0, 3, 0), Vector3.new(0, 6.5, 0)
-	if tag and tag:IsA("BillboardGui") then
-		local lvY = tag.StudsOffset.Y + tag.Size.Y.Scale * 0.27 -- milieu de la ligne du haut (46 % de l'étiquette)
-		from, to = Vector3.new(6.5, 0, 0), Vector3.new(6.5, lvY, 0)
+	local from, to = Visuals.moneyPopPath(part)
+	if not from then
+		from, to = Vector3.new(0, 3, 0), Vector3.new(0, 6.5, 0)
 	end
 	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.new(5, 0, 1.6, 0)
+	bb.Size = Visuals.MONEY_POP_SIZE
 	bb.StudsOffset = from
 	bb.AlwaysOnTop = true
 	bb.LightInfluence = 0
@@ -1374,20 +1392,22 @@ function Museum.Start()
 	end)
 
 	-- Bulles d'envie : une toutes les wishInterval s, plus souvent quand le joueur s'entraîne (assis au canapé)
+	-- (pas de 0,5 s : l'intervalle au canapé est de 4,5 s ; au canapé, parfois 2 bulles d'un coup)
 	local wishClock = {} -- [player] = secondes depuis la dernière bulle
 	Players.PlayerRemoving:Connect(function(player)
 		wishClock[player] = nil
 	end)
+	local WISH_STEP = 0.5
 	task.spawn(function()
 		while true do
-			task.wait(1)
+			task.wait(WISH_STEP)
 			for player, plot in playerPlot do
 				local data = S.Data.Get(player)
 				local list = visitorsByPlot[plot]
 				local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 				local practicing = hum and hum.SeatPart and hum.SeatPart.Name == "PracticeSeat"
 				local every = practicing and Config.Museum.wishIntervalPractice or Config.Museum.wishInterval
-				wishClock[player] = (wishClock[player] or 0) + 1
+				wishClock[player] = (wishClock[player] or 0) + WISH_STEP
 				local due = wishClock[player] >= every
 				if due then
 					wishClock[player] = 0
@@ -1404,8 +1424,13 @@ function Museum.Start()
 							table.insert(candidates, v)
 						end
 					end
-					if #ids > 0 and #candidates > 0 then
-						setWish(candidates[rng:NextInteger(1, #candidates)], ids[rng:NextInteger(1, #ids)])
+					local n = (practicing and rng:NextNumber() < (Config.Museum.wishDoubleChancePractice or 0)) and 2 or 1
+					for _ = 1, n do
+						if #ids == 0 or #candidates == 0 then
+							break
+						end
+						local k = rng:NextInteger(1, #candidates)
+						setWish(table.remove(candidates, k), ids[rng:NextInteger(1, #ids)])
 					end
 				end
 			end

@@ -560,6 +560,18 @@ function Drill.Tick(player, data)
 			end
 			worlds = { best }
 		end
+		-- Monde dont la collection est finie au max (data.worldMaxed, tous ses trésors au niveau max) : la foreuse n'en
+		-- donne plus de caisses, seulement des autres mondes ; tous ses mondes au max : de nouveau tous (demande de
+		-- l'auteur 2026-12-03)
+		local open = {}
+		for _, r in worlds do
+			if not (data.worldMaxed and data.worldMaxed[tostring(r)]) then
+				table.insert(open, r)
+			end
+		end
+		if #open > 0 then
+			worlds = open
+		end
 		while now >= d.at and #d.crates < Config.Drills.stock do
 			luck = luck or S.Progression.GetEffects(data).drillLuck
 			local weights = Config.DrillWeights(d.level, i)

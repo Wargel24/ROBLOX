@@ -9,6 +9,7 @@ local TweenService = game:GetService("TweenService")
 
 local player = Players.LocalPlayer
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local Visuals = require(ReplicatedStorage:WaitForChild("Visuals"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local UIKit = require(script:WaitForChild("UIKit"))
 local DigUI = require(script:WaitForChild("DigUI"))
@@ -216,6 +217,50 @@ local function rollMoney(target)
 	end
 	moneyTween = TweenService:Create(moneyValue, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Value = target })
 	moneyTween:Play()
+end
+
+-- ARGENT RETENU (retour de l'auteur 2026-12-03 : l'argent d'une récompense de quête arrivait avant la fin du vol des
+-- dollars) : un gain qui s'envole vers le compteur n'y entre qu'à l'arrivée de l'icône. holdMoneyBegin() avant de
+-- demander au serveur (son état peut arriver avant la réponse : rien n'entre en attendant), holdMoney(montant) avec la
+-- réponse, releaseMoney(montant) à l'arrivée. Filet : tout est relâché au bout de 6 s.
+local moneyHold, moneyWait, waitFeed, feedSkip, holdToken = 0, false, 0, 0, 0
+local function shownMoney()
+	return C.state and C.state.money - moneyHold or moneyValue.Value
+end
+local function releaseAll()
+	feedMoney(moneyHold + waitFeed)
+	moneyHold, moneyWait, waitFeed = 0, false, 0
+	rollMoney(shownMoney())
+end
+function C.holdMoneyBegin()
+	moneyWait, waitFeed = true, 0
+	holdToken += 1
+	local token = holdToken
+	task.delay(6, function()
+		if token == holdToken and (moneyWait or moneyHold > 0) then
+			releaseAll()
+		end
+	end)
+end
+function C.holdMoney(amount)
+	amount = math.max(0, tonumber(amount) or 0)
+	moneyWait = false
+	moneyHold += amount
+	-- Gains reçus pendant l'attente : la part de la récompense attend son icône, le reste s'affiche maintenant
+	local mine = math.min(waitFeed, amount)
+	feedMoney(waitFeed - mine)
+	feedSkip += amount - mine -- (part pas encore vue dans un état du serveur : à ne pas afficher à son arrivée)
+	waitFeed = 0
+	rollMoney(shownMoney())
+end
+function C.releaseMoney(amount)
+	amount = math.min(moneyHold, math.max(0, tonumber(amount) or 0))
+	if amount <= 0 then
+		return
+	end
+	moneyHold -= amount
+	feedMoney(amount)
+	rollMoney(shownMoney())
 end
 
 -- BARRE DE TÉLÉPORTATION (collée en haut au centre ; les stands sont sur la place, à côté du bac) --
@@ -765,8 +810,19 @@ function C.prestigeGuide(st)
 	return st ~= nil and (st.tutorial or 0) >= Config.TutorialDone and (st.prestige or 0) == 0 and st.canPrestige == true
 end
 
--- Premier trésor de la barre à poser (nil si aucun). Un exemplaire de plus d'un objet déjà exposé (objet au max,
--- BoxService.Grant, 2026-12-03 : à poser ou à vendre, au choix du joueur) ne réclame rien : pas de signal pour lui.
+-- Doublon d'un trésor déjà exposé (objet au max ressorti d'une caisse, BoxService.Grant) : un seul exemplaire par
+-- trésor au musée (décision de l'auteur 2026-12-03), celui-ci se vend au stand Sell
+function C.isSpare(st, id)
+	for _, p in (st and st.placed) or {} do
+		if p.id == id then
+			return true
+		end
+	end
+	return false
+end
+
+-- Premier trésor de la barre à poser (nil si aucun). Un doublon d'un objet déjà exposé (C.isSpare) ne réclame rien :
+-- pas de signal pour lui.
 function C.itemToPlace(st)
 	local shown = {}
 	for _, p in st.placed or {} do
@@ -1196,7 +1252,9 @@ end
 
 local function refreshHud(st)
 	local t = st.tutorial
-	rollMoney(st.money)
+	if not moneyWait then
+		rollMoney(st.money - moneyHold)
+	end
 	researchLabel.Text = tostring(st.research)
 	setTokens(tonumber(st.tokens) or 0)
 	luckPct = st.effects and tonumber(st.effects.luck) or 0
@@ -1401,7 +1459,16 @@ end
 Remotes.State.OnClientEvent:Connect(function(st)
 	local first = C.state == nil
 	if not first and type(st.money) == "number" and st.money > C.state.money then
-		feedMoney(st.money - C.state.money)
+		-- (argent retenu : voir holdMoney)
+		local delta = st.money - C.state.money
+		local skip = math.min(delta, feedSkip)
+		feedSkip -= skip
+		delta -= skip
+		if moneyWait then
+			waitFeed += delta
+		else
+			feedMoney(delta)
+		end
 	end
 	C.state = st
 	C.stateClock = os.clock() -- (temps restant des bonus achetés : décompté depuis la réception)
@@ -1821,32 +1888,41 @@ local function flyCoins(from, amount, uid)
 	if not hrp then
 		return
 	end
-	-- « +$X » sur le côté droit du trésor, qui monte de son milieu jusqu'à la ligne « Nom  Lv n » sans la
-	-- dépasser (retour de l'auteur 2026-12-02 : il passait sur le nom et l'objet ; comme le « +$ » des visiteurs)
+	-- « +$X » collé au bord droit du socle, petit saut qui reste sous « Nom  Lv n » (Visuals.moneyPopPath,
+	-- même trajet que le « +$ » des visiteurs ; retour de l'auteur 2026-12-03)
 	local anchor = UIKit.new("Part", { Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Transparency = 1, Size = Vector3.one * 0.2, CFrame = CFrame.new(from), Parent = workspace })
 	local fromOff, toOff = Vector3.new(0, 1.5, 0), Vector3.new(0, 4, 0)
 	local plot = uid and myPlot()
 	local item = plot and plot:FindFirstChild("Items") and plot.Items:FindFirstChild(uid)
 	local body = item and item.PrimaryPart
-	local tag = body and body:FindFirstChild("Level")
-	if tag and tag:IsA("BillboardGui") then
+	local pFrom, pTo = Visuals.moneyPopPath(body)
+	if pFrom then
 		anchor.CFrame = body.CFrame
-		local lvY = tag.StudsOffset.Y + tag.Size.Y.Scale * 0.27 -- milieu de la ligne du haut de l'étiquette
-		fromOff, toOff = Vector3.new(6.5, 0, 0), Vector3.new(6.5, lvY, 0)
+		fromOff, toOff = pFrom, pTo
 	end
-	local bb = UIKit.new("BillboardGui", { Size = UDim2.new(5, 0, 1.6, 0), StudsOffset = fromOff, AlwaysOnTop = true, LightInfluence = 0, Parent = anchor })
+	local bb = UIKit.new("BillboardGui", { Size = Visuals.MONEY_POP_SIZE, StudsOffset = fromOff, AlwaysOnTop = true, LightInfluence = 0, Parent = anchor })
 	local t = UIKit.text({ Text = "+$" .. Config.Format(amount), Outline = true, Max = 60, Size = UDim2.fromScale(1, 1), TextColor3 = UIKit.Theme.money, Parent = bb })
 	TweenService:Create(bb, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { StudsOffset = toOff }):Play()
 	TweenService:Create(t, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { TextTransparency = 1 }):Play()
 	game:GetService("Debris"):AddItem(anchor, 1)
-	-- Pièces : jaillissent du trésor puis filent vers le corps du joueur (l'aimant)
+	-- Pièces : petit bond hors du trésor puis filent vers le corps du joueur (l'aimant). Retour de l'auteur
+	-- 2026-12-03 : elles sautaient de 2-3 studs et cachaient « Nom  Lv n » ; le nom doit rester lisible en toutes
+	-- circonstances → bond de 0,3 à 0,7 stud, plutôt sur les côtés, et plafond sous le bas de l'étiquette.
+	local capY = math.huge
+	local tag = body and body:FindFirstChild("Level")
+	if tag and tag:IsA("BillboardGui") then
+		capY = body.Position.Y + tag.StudsOffset.Y - tag.Size.Y.Scale / 2 - coinTemplate.Size.Y / 2 - 0.2
+	end
+	local function under(p)
+		return Vector3.new(p.X, math.min(p.Y, capY), p.Z)
+	end
 	for i = 1, 5 do
 		local c = coinTemplate:Clone()
-		local start = from + Vector3.new(math.random() - 0.5, math.random() * 0.6, math.random() - 0.5)
+		local start = under(from + Vector3.new(math.random() - 0.5, math.random() * 0.3, math.random() - 0.5))
 		c.CFrame = CFrame.new(start) * CFrame.Angles(0, 0, math.pi / 2)
 		c.Parent = workspace
 		task.delay((i - 1) * 0.05, function()
-			local up = start + Vector3.new(math.random() * 2 - 1, 2 + math.random(), math.random() * 2 - 1)
+			local up = under(start + Vector3.new(math.random() * 2.4 - 1.2, 0.3 + math.random() * 0.4, math.random() * 2.4 - 1.2))
 			local t1 = TweenService:Create(c, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { CFrame = CFrame.new(up) * CFrame.Angles(0, 0, math.pi / 2) })
 			t1:Play()
 			t1.Completed:Wait()

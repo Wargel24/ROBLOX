@@ -287,6 +287,9 @@ Config.CrateShop = {
 Config.Sell = {
 	seconds = 60, -- exposé, l'objet rapporte autant en 1 min : vendre sert à faire de la place, pas à s'enrichir
 	minTutorial = 4, -- pas de vente avant d'avoir posé son premier objet (étape 3 du tutoriel)
+	-- Caisses du sac vendues sans les ouvrir (demande de l'auteur 2026-12-03) : prix = valeur moyenne de vente d'un
+	-- trésor tiré (niveau 1, mêmes `seconds`) × crateFactor. 1 = autant qu'ouvrir puis vendre (provisoire, à valider)
+	crateFactor = 1,
 }
 
 -- MUSÉE --------------------------------------------------------------------
@@ -305,9 +308,11 @@ Config.Museum = {
 	-- arrivaient par vagues) ; les autres paient sans être affichés (le revenu ne change pas)
 	showEvery = 1,
 	wishInterval = 12,
-	-- Joueur assis au canapé de la zone gaming : une bulle toutes les 6 s au lieu de 12 (demande de l'auteur
-	-- 2026-12-02 : ça donne envie d'aller s'entraîner)
-	wishIntervalPractice = 6,
+	-- Joueur assis au canapé de la zone gaming : une bulle toutes les 4,5 s au lieu de 12 (demande de l'auteur
+	-- 2026-12-02 : ça donne envie d'aller s'entraîner ; 6 s → 4,5 s le 2026-12-03)
+	wishIntervalPractice = 4.5,
+	-- Au canapé, chance que 2 bulles apparaissent d'un coup (auteur 2026-12-03 : « une fois sur 3, une fois sur 4 »)
+	wishDoubleChancePractice = 0.3,
 	wishReward = 50, -- secondes de revenu de l'artefact voulu (au rythme de base)
 	boostMult = 2,
 	boostTime = 20,
@@ -638,6 +643,10 @@ Config.Textures = {
 		[4] = "rbxassetid://84456863963568", -- chemin de sable dans les bambous
 		[5] = "rbxassetid://121051405776613", -- terre noire du volcan
 	},
+	-- Fond des grandes cartes du menu « Where do you dig? », par monde (id de Config.Regions) : image verticale 2:3
+	-- (console devant, le monde derrière), prompts et découpe dans assets/textures/world_cards. Monde sans image :
+	-- dégradé de ses couleurs + son emoji.
+	worldCard = {},
 }
 
 -- FOREUSES de l'arrière-boutique (4 emplacements Backroom.DrillSlots.D1..D4). Refonte (décision de l'auteur 2026-12-02) :
@@ -1103,6 +1112,9 @@ Config.Icons = {
 	hud_safe = "rbxassetid://111272865716639",
 	hud_research = "rbxassetid://110956947117246",
 	hud_store = "rbxassetid://78670453006118",
+	-- Foreuse « design » (modèle 3D de la foreuse, penchée, cailloux, étincelles) : assets/blender/drill_icon.py
+	-- puis finish_drill_icon.py. Bouton Drills du menu My Museum (retour de l'auteur 2026-12-03 : pas un engrenage)
+	ui_drill = "rbxassetid://80559077751401",
 	-- Icônes d'interface du « Free Icon Pack v3.1 » (@gvesster, licence : usage en jeu, pas de redistribution ;
 	-- fichiers dans assets/icon_pack/ui, hors git). Remplacent les emojis : table UIKit.EMOJI_ICONS.
 	ui_backpack = "rbxassetid://102170549517848",
@@ -1250,6 +1262,11 @@ Config.FloorWorlds = { { 1, 2, 3 }, { 4, 5 }, { 6, 7 }, { 8, 9 } }
 -- deux rangées (au plus `maxStep`, resserré pour tenir entre -zMax et zMax).
 -- Plus de `wide` objets sur un étage (rez-de-chaussée : mondes 1 à 3) : trois lignes (x = -x3, 0, +x3) au lieu de deux.
 Config.TreasureSlotGrid = { x = 16, zMax = 20, maxStep = 16, wide = 10, x3 = 24 }
+-- Places en plus, au-delà d'une par objet (demande de l'auteur 2026-12-03 : « il y a de la place pour 2 » au
+-- rez-de-chaussée) : [étage + 1] = nombre. Elles s'ajoutent APRÈS les places de la grille, qui ne bougent pas : d'abord
+-- les cases libres de la grille (coin de la dernière rangée), puis `spare` (rangée du fond, centre d'abord).
+Config.FloorExtraSlots = { 2, 0, 0, 0 }
+Config.TreasureSlotSpare = { { x = 0, z = 24 }, { x = 24, z = 24 }, { x = -16, z = 24 }, { x = 16, z = 24 } }
 
 -- Nombre de places de l'étage f (0 = rez-de-chaussée)
 function Config.FloorCapacity(f)
@@ -1323,6 +1340,30 @@ function Config.TreasureSlots(f)
 			end)
 			for i = 1, math.min(n, #all) do
 				list[i] = all[i]
+			end
+			-- Places en plus (Config.FloorExtraSlots) : cases de la grille restées libres, puis Config.TreasureSlotSpare
+			local more = Config.FloorExtraSlots[f + 1] or 0
+			local taken = {}
+			for _, c in list do
+				taken[c.x .. "," .. c.z] = true
+			end
+			local extra = {}
+			for i = n + 1, #all do
+				table.insert(extra, all[i])
+			end
+			for _, c in Config.TreasureSlotSpare do
+				table.insert(extra, c)
+			end
+			for _, c in extra do
+				if more <= 0 then
+					break
+				end
+				local key = c.x .. "," .. c.z
+				if not taken[key] and Config.PlaceCellOk(c.x, c.z) then
+					taken[key] = true
+					table.insert(list, { x = c.x, z = c.z })
+					more -= 1
+				end
 			end
 		end
 		slotCache[f] = list

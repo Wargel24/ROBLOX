@@ -180,7 +180,8 @@ local function checkPlayer(S, player, override)
 
 	count()
 	local seen, cells = {}, {}
-	-- (plusieurs exemplaires d'un même objet, posés ou en inventaire : seulement au niveau max, BoxService.Grant 2026-12-03)
+	-- (plusieurs exemplaires d'un même objet en inventaire : seulement au niveau max, BoxService.Grant 2026-12-03 ;
+	-- jamais deux fois au musée, décision de l'auteur 2026-12-03)
 	local function maxed(id)
 		local a = data.artifacts[id]
 		return a ~= nil and (a.level or 1) >= Config.MaxLevel
@@ -188,7 +189,7 @@ local function checkPlayer(S, player, override)
 	for uid, p in data.placed do
 		check(type(p) == "table" and data.artifacts[p.id] ~= nil, "objet posé non possédé : " .. tostring(uid))
 		if type(p) == "table" then
-			check(not seen[p.id] or maxed(p.id), "objet pas au max posé deux fois : " .. tostring(p.id))
+			check(not seen[p.id], "objet posé deux fois : " .. tostring(p.id))
 			seen[p.id] = true
 			check(Config.TreasureSlotIndex(p.f, p.x, p.z) ~= nil, "objet posé hors des places fixes : " .. tostring(uid))
 			check(isNumber(p.f) and p.f >= 0 and p.f <= data.prestige, "objet posé sur un étage verrouillé : " .. tostring(uid))
@@ -204,6 +205,7 @@ local function checkPlayer(S, player, override)
 	for _, id in data.inventory do
 		check(data.artifacts[id] ~= nil, "objet en inventaire non possédé : " .. tostring(id))
 		check(not seen[id] or maxed(id), "objet pas au max à la fois posé et en inventaire : " .. tostring(id))
+		-- (au max : le doublon de l'inventaire d'un objet posé se vend, Museum.Place refuse de le poser)
 		check(not inInv[id] or maxed(id), "objet pas au max deux fois en inventaire : " .. tostring(id))
 		inInv[id] = true
 		check(not (data.artifacts[id] and data.artifacts[id].out), "objet vendu encore en inventaire : " .. tostring(id))

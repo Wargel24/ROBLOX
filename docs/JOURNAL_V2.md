@@ -2084,6 +2084,29 @@ Retours de l'auteur (vidéo du Skip + messages) :
 Skip vérifié en Play sans ouvrir de vraie caisse (roue appelée seule avec un faux résultat) : Skip à 0,77 s, carte à 0,87 s.
 Non vérifié : téléphone ; caméra du canapé avec les décors des niveaux supérieurs.
 
+## 2026-12-03 : cartes d'objet sombres (roulette et carte gagnée)
+
+Idée de l'auteur (vidéo d'un autre jeu : roulette de caisse de skins) : cartes qui partent du sombre et vont vers la couleur
+de la rareté. Maquette de 4 rendus (A actuel, B comme l'autre jeu, C compromis cartoon, D lueur) : **l'auteur a choisi B**.
+
+- `UIKit.rarityFill` : ardoise (59, 65, 98) en haut → couleur de la rareté mêlée au bleu nuit en bas, barre vive de la
+  rareté, contour bleu nuit `UIKit.CardStroke`. `itemCard` refait : image en haut, nom et rareté (en couleur) centrés.
+- `BoxUI.showCard` : même fond + barre, mot de rareté en couleur ; encadré du niveau assorti (sans barre).
+- Vérifié en Play sans ouvrir de vraie caisse (roue et carte appelées seules avec un faux résultat) : captures
+  `docs/captures/cartes-sombres-2026-12-03/`. À surveiller : les objets gris foncé (souris, casque) ressortent moins sur
+  fond sombre. Non vérifié : téléphone.
+
+## 2026-12-03 : aucun bouton grisé
+
+L'auteur valide les cartes sombres, puis : le bouton Skip (turquoise) a l'air grisé ; « grisé, c'est la couleur du truc qui
+ne fonctionne pas », donc aucun bouton qui marche ne doit l'être (règle ajoutée au `CLAUDE.md`). C'était déjà le reproche
+fait au turquoise du bouton de rangement (2026-12-02). `UIKit.Role.go` passe du turquoise (0, 190, 180) au bleu vif
+(30, 140, 255) : Skip, Finish (fouille), Rotate (pose), Teleport (menu Museum), My Museum (barre du haut), pastille du
+monde dans le sac. Restent turquoise : bandeaux des panneaux et écran de chargement (pas des boutons). `Role.off` (sable
+sombre) reste pour ce qui ne marche pas vraiment (trop cher, verrouillé, déjà acheté).
+Non vérifié en jeu : Studio était en Play (partie d'une autre session ou de l'auteur).
+
+
 ## 2026-12-03 : 3 nouvelles notifications (boss, quête, monde)
 
 Choisies par l'auteur dans la liste proposée. Titres et sous-titres proposés par Claude, **validés par l'auteur** le 2026-12-03 :
@@ -2098,3 +2121,116 @@ Aussi : plus de carte pendant un combat de boss (une carte GO DIG! restait à l'
 Testé en Play avec FreshSave (prestige 1 fait par la remote) : les 3 cartes s'affichent ; `boss:1` assoit au poste du
 boss et lance le combat ; GO de NEW WORLD! ouvre la carte, bouton $2K qui bat. Aucune erreur de script. GO de QUEST DONE!
 pas cliqué (même chemin `Panels.open` que NEW WORLD!).
+
+## 2026-12-03 : carte des mondes en grandes cartes verticales qui défilent
+
+Demande de l'auteur : une grande carte verticale par monde avec une image de fond, en bande qui défile de gauche à
+droite (barre en bas, glisser au doigt sur téléphone). `renderMap` (Panels) : `ScrollingFrame` horizontal, cartes
+largeur = 0,62 × hauteur, nom et thème en haut, collection et bouton en bas sur des bandes sombres en dégradé (le texte
+se lit sur n'importe quelle image). Image : `Config.Textures.worldCard[id]` ; sans image, dégradé des couleurs du monde
++ son emoji. Monde fermé : image assombrie. Textes et boutons inchangés. La bande garde sa position quand le menu se
+redessine et s'ouvre sur le monde actuel.
+Images : prompts Nano Banana (une planche 3 × 3 ou une image par monde : console devant, le monde derrière) et découpe
+dans `assets/textures/world_cards/` (`PROMPTS.md`, `make_world_cards.py` → `out/world_<id>.png` 682 × 1024).
+Syntaxe vérifiée dans Studio ; **pas encore vu en Play** (Studio était en Play, lancé par une autre session) ; images
+à générer par l'auteur puis à envoyer sur Roblox.
+
+## 2026-12-03 : cartes sombres dans l'Index et la barre d'objets
+
+Demande de l'auteur : les cartes de l'Index au style de la roulette, et la barre d'objets dans le même style sombre.
+
+- Index : carte d'un objet trouvé = fond sombre qui prend la couleur de la rareté + barre de la rareté, contour bleu
+  nuit (nom et barre de niveau un peu remontés pour laisser la place à la barre). Les cartes pas encore trouvées
+  (blanches, « TO DIG », « ??? ») ne changent pas. Vignettes de My Collection assorties.
+- Barre d'objets : fond bleu nuit de la roulette ; chaque case = carte sombre à la couleur de la rareté de l'objet
+  ou de la caisse, barre en bas, sans reflets ; case vide = ardoise unie. « Lv » et « ×N » un peu remontés.
+- Non vérifié en jeu : Studio était en Play (test de l'auteur).
+
+
+### 2026-12-03 : Skip de la roulette garde la fin
+
+- Retour de l'auteur : Skip montrait directement le trésor. Maintenant Skip coupe le défilement, replace la bande
+  3 cartes avant le trésor et la fait ralentir jusqu'à l'aiguille en 0,75 s (Quint Out, tics conservés), puis flash et
+  carte du trésor comme avant. Le bouton Skip disparaît après l'appui (`BoxUI.roulette`).
+- Non vérifié en jeu.
+
+### 2026-12-03 : « +$ » de la récolte : plus près de l'objet, un peu plus petit
+- Retour de l'auteur (vidéo) : le « +$X » de la récolte partait à 6,5 studs à droite de l'objet, se mêlait au « +$ » de
+  l'objet voisin et prenait trop de place. Il part maintenant du bord droit du socle (moitié de l'emprise + 1,4 stud,
+  ≈ 3,2 studs), monte du milieu du socle jusqu'à la ligne « Nom  Lv n », en 4 × 1,25 studs au lieu de 5 × 1,6.
+- Règle commune dans `Visuals.moneyPopPath` / `Visuals.MONEY_POP_SIZE`, utilisée par la récolte (client, `flyCoins`)
+  et par le « +$ » des visiteurs (`MuseumService.popMoney`).
+- Trajet calculé sur les objets de la partie en cours ; pas encore vu en jeu (Studio était en Play).
+
+## 2026-12-03 : un seul exemplaire par trésor, 2 places de plus au rez-de-chaussée
+
+Retours de l'auteur : un trésor au max ressorti d'une caisse arrivait au max et pouvait être posé une 2e fois.
+
+- Essai abandonné : un 2e exemplaire qui repart du niveau 1, avec le choix « sell » / « upgrade a new one » sur la
+  carte. L'auteur préfère le garder pour une mise à jour (plusieurs exemplaires au max → une version en or du trésor).
+- **Décision de l'auteur** : un seul exemplaire de chaque trésor au musée. Le doublon d'un trésor au max va dans le sac
+  ; la carte dit « DUPLICATE! » et « Go sell it at the shop! » (textes de l'auteur) ; il se vend au stand Sell.
+  `Museum.Place` refuse un trésor déjà posé ; dans la barre, sa case dit « SELL » (en or, à la place du niveau ;
+  provisoire, à valider) et la toucher affiche « Go sell it at the shop! » sans le prendre en main. Sauvegardes du
+  jour avec un trésor posé deux fois : le plus récent revient dans le sac (argent empilé versé). `selftest` : un
+  objet posé deux fois = échec.
+- **Rez-de-chaussée + 2 places** (`Config.FloorExtraSlots`) : la case vide de la dernière rangée (24, 16) et le
+  milieu du fond (0, 24). Les 13 places existantes ne bougent pas. Le centre reste libre (trappe des visiteurs).
+- Pas testé en jeu : Studio était en Play (partie d'une autre session ou de l'auteur). À vérifier : carte DUPLICATE!,
+  case SELL, refus de pose, les 2 nouvelles places (la place du fond (0, 24) près du mur), `selftest`.
+- 2e retour de l'auteur (même jour) : « il monte trop haut, encore un peu plus petit, moins imposant ». Trajet court :
+  2,2 studs depuis le milieu du socle (`Visuals.MONEY_POP_RISE`), il s'arrête vers le milieu de l'objet au lieu de la
+  ligne du nom ; taille 3,2 × 1 stud ; un peu plus près du socle (moitié de l'emprise + 1,1 stud). Pas encore vu en jeu.
+- 3e retour de l'auteur (vidéo) : les pièces de la récolte sautaient de 2-3 studs et cachaient « Nom  Lv n » ; « le nom
+  doit rester clair en toutes circonstances » (les pièces peuvent cacher le « +$ »). Bond de 0,3 à 0,7 stud, écart sur
+  les côtés ±1,2 stud, et plafond : aucune pièce ne monte au-dessus du bas de l'étiquette (`flyCoins`, `capY`).
+  Pas encore vu en jeu (Studio en Play).
+
+Suite (retour de l'auteur, même jour) : le doublon sortait au niveau 3 et se vendait au prix du niveau 3 (Xbox à $2B :
+« plus rentable de revendre que de collectionner »). Il sort maintenant **au niveau 1** (carte « Lv 1 », revenu du
+niveau 1, pas de « 1/2 before Lv 2 ») et se vend au prix du niveau 1, soit 9 fois moins (`Config.Museum.levelMult` 3,
+niveau 3 = × 9) : `Progression.SellLevel`. Stand Sell : lignes « Lv 1 » pour les doublons ; si le trésor lui-même est
+dans le sac avec son doublon, sa ligne garde son prix (`sellMain`) et c'est le doublon qui part en premier. Pas testé
+en jeu (Studio en Play).
+
+## 2026-12-03 : caisse posée sur le joueur, sortie sans téléportation
+Retour de l'auteur : la caisse posée sur lui le poussait sur le côté le plus proche… et dans la caisse voisine.
+`MuseumService.pushOut` remplacé par `letOut` (idée de l'auteur) : la caisse reste traversable tant qu'un personnage
+est dans son emprise, il en sort en marchant ; dès que plus personne n'est dedans (vérifié toutes les 0,2 s), elle
+redevient solide et on ne peut plus y rentrer. Plus aucune téléportation. Pas encore testé en jeu.
+
+## 2026-12-03 : récompense d'argent des quêtes, icône dollar et argent à l'arrivée
+Retour de l'auteur (« 15 min » de production réclamée) : l'argent entrait avant la fin du vol, et l'icône n'était pas
+le dollar. Icône `hud_money` remplacée par `ui_cash` (celle du compteur d'argent) sur la barre et pendant le vol.
+`Quest.Claim` renvoie aussi `money` ; le client retient ce montant (compteur et « +$ ») dès la demande et le relâche
+quand l'icône dollar touche le compteur (`C.holdMoney*` / `C.releaseMoney`, tout relâché au bout de 6 s par sécurité).
+Pas encore testé en jeu.
+
+## 2026-12-03 : bulles des visiteurs plus fréquentes au canapé
+Demande de l'auteur : assis au canapé de la zone gaming, une bulle au moins toutes les 4,5 s (au lieu de 6 s), et parfois
+2 d'un coup (« une fois sur 3, une fois sur 4 »). `Config.Museum.wishIntervalPractice = 4.5`,
+`wishDoubleChancePractice = 0.3` ; la boucle des bulles de `MuseumService` tourne toutes les 0,5 s (au lieu de 1 s) et
+pose 2 bulles sur 2 visiteurs différents quand le tirage tombe. Hors canapé : inchangé (12 s, une bulle). Pas encore
+testé en jeu.
+
+## 2026-12-03 : icône de la recherche dans les quêtes
+
+Retour de l'auteur (« pas le bon sticker ») : la récompense « +5 » recherche de la barre des quêtes montrait encore
+l'ancienne fiole 3D `hud_flask`. Elle montre maintenant la potion `ui_potion` du compteur du HUD, sur la barre et dans
+l'icône qui s'envole vers le compteur. `hud_flask` n'est plus utilisée nulle part.
+
+## 2026-12-03 : foreuses et collections finies, caisses vendables au stand Sell
+Demande de l'auteur : une foreuse ne donne plus de caisses d'un monde dont la collection est finie au max
+(`data.worldMaxed`, tous les trésors au niveau max) ; foreuse 1 avec le monde 1 au max → seulement des caisses du monde 2 ;
+mondes 1 et 2 au max → de nouveau les deux (`DrillService.Tick`). Les caisses du sac se vendent au stand Sell sans être
+ouvertes, dans la même liste que les trésors (SELL et SELL ALL) : prix = valeur moyenne de vente au niveau 1 d'un trésor
+tiré de cette caisse, × `Config.Sell.crateFactor` = 1 (provisoire, à valider). Pas encore testé en jeu (Studio était en Play).
+
+## 2026-12-03 : icône de la foreuse (bouton Drills du menu Museum)
+
+Retour de l'auteur : l'engrenage du bouton Drills n'est pas la bonne icône ; faire « un truc un peu design » avec le
+modèle 3D de la foreuse. `assets/blender/drill_icon.py` reprend le modèle du jeu (`core_drill`, via `import_glb.load`),
+le penche comme s'il creusait, mèche or vif, poignée gris-bleu, cailloux qui volent ; `finish_drill_icon.py` ajoute un
+contour sombre épais (comme les icônes du pack) et 3 étincelles. Envoyée : `Config.Icons.ui_drill`
+(rbxassetid://80559077751401). `import_glb.py` ne lance plus son traitement quand on l'importe (`__main__`).
+Les autres foreuses du jeu (⚙️ du tutoriel « Buy a Drill », notifications, carte d'amélioration) gardent l'engrenage.

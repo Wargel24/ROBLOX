@@ -447,4 +447,5 @@ def main():
         print("MODEL", item, mode, "tris", tris, "dims", dims, "parts", len(parts))
 
 
-main()
+if __name__ == "__main__":  # (importé par drill_icon.py : ne rien lancer)
+    main()

@@ -82,7 +82,9 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
   `ui_token`) ; même ligne en haut du Crate Shop, un seul bouton violet (rôle `token`) par caisse : le bouton en dollars a
   été retiré (décision de l'auteur 2026-12-03).
 - **Stand Sell** : `SellItems`, prix `Config.Sell`, état `sellPrices` ; objet vendu = `artifacts[id].out` (reste dans
-  l'Index, revient s'il ressort d'une caisse : `BoxService.Grant`).
+  l'Index, revient s'il ressort d'une caisse : `BoxService.Grant`). Les caisses du sac (`data.boxes`) s'y vendent aussi
+  sans être ouvertes : référence `"b:Type:monde"` dans `SellItems`, prix `Progression.CrateSellPrice` (valeur moyenne de
+  vente au niveau 1 d'un trésor tiré × `Config.Sell.crateFactor`), état `crateSell[clé]`.
 
 ### DigService
 - Grille générée côté serveur, fouille « par éclats » : blocs coupés en `Config.Dig.grains`² grains, un coup casse un
@@ -99,11 +101,17 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
   blancs + invite E côté client dans `Build`) : `DropBox`, minuteur, `OpenDeposit`.
 - Tirage, pity, doublons → niveaux (`Config.LevelCopies` : 1 double → Lv 2, 3 de plus → Lv 3 = max ;
   `Config.LevelProgress` pour l'affichage). Valeur × `Config.Museum.levelMult` (3) par niveau : Lv 2 = × 3, Lv 3 = × 9.
-- **Exemplaire de plus d'un objet au max** (2026-12-03) : plus vendu tout seul ; il va dans l'inventaire et la barre
-  (`res.extra`, carte « MAX! », case « ×n ») : le vendre au stand Sell ou le poser (plusieurs exemplaires au max peuvent
-  être exposés ; `owned.out` seulement quand le dernier exemplaire est vendu, `Progression.OwnsCopy`). Il ne déclenche
-  pas le signal « Place the Treasure » (`C.itemToPlace` côté client). Idée de l'auteur pour plus tard : 2 exemplaires au
-  max fusionnés en un trésor en or.
+- **Doublon d'un objet au max** (2026-12-03) : plus vendu tout seul ; il va dans l'inventaire et la barre
+  (`res.extra`, carte « DUPLICATE! » + « Go sell it at the shop! », case « ×n ») pour être vendu au stand Sell. Il sort
+  **au niveau 1** et se vend à ce prix (`Progression.SellLevel` : trésor posé ou plusieurs exemplaires dans le sac →
+  niveau 1 ; le dernier exemplaire du sac garde son niveau ; état : `sellPrices` = prochain vendu, `sellMain` = le
+  trésor lui-même quand il est dans le sac avec son doublon).
+  **Un seul exemplaire de chaque trésor au musée** : `Museum.Place` refuse un objet déjà posé ; côté client
+  `C.isSpare` (case de la barre « SELL » en or au lieu du niveau, la toucher affiche « Go sell it at the shop! » sans
+  prendre l'objet en main, jamais pris en main tout seul). Au chargement, un trésor posé deux fois garde sa plus
+  ancienne place, l'autre revient dans le sac. `owned.out` seulement quand le dernier exemplaire est vendu
+  (`Progression.OwnsCopy`). Idée de l'auteur pour une mise à jour : plusieurs exemplaires au max débloquent une
+  version en or du trésor.
 - Poids des caisses par monde : `Config.BoxWeights(kind, region)` (tirage, taux affichés `Config.BoxOdds(kind, luck,
   region)`, roulette) ; mondes avec `crateLegendary` (3 et 4) = au moins 1 % de Legendary dans toute caisse.
 - Collections : +3 recherche par collection finie et au 1er Legendary ; 1er exemplaire d'un Epic = `Config.Research.perNewEpic`.
@@ -117,7 +125,9 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
 ### MuseumService
 - **Places fixes** (`PlaceItem` / `StoreItem`) : `Config.TreasureSlots(f)` = autant de places par étage que d'objets dans
   ses mondes (3 lignes au-delà de `TreasureSlotGrid.wide` objets) ; `Config.FloorWorlds` = mondes 1-3 (rez-de-chaussée),
-  4-5, 6-7, 8-9. Un trésor va dans n'importe quelle place libre. Étages sans mur invisible.
+  4-5, 6-7, 8-9. Un trésor va dans n'importe quelle place libre. Étages sans mur invisible. Places en plus
+  (`Config.FloorExtraSlots`, rez-de-chaussée + 2) ajoutées après la grille sans la déplacer : case libre de la grille
+  (24, 16), puis `Config.TreasureSlotSpare` (fond, (0, 24) d'abord).
 - Objets posés à « échelle musée » (`Visuals.displaySize`) : proportions réelles (`size` en mètres ×
   `Config.Display.studsPerMeter`), au moins `minByRank` selon la rareté, au plus `maxSize`, sur un socle cube à la couleur
   de la rareté, liseré lumineux dès Epic (`Config.Pedestal`).
@@ -162,7 +172,7 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
   couleurs chance comprise, bouton) + ProximityPrompt (Unlock / Upgrade).
 - Une foreuse marche comme la fouille : elle tire la rareté de chaque caisse selon son niveau (10 niveaux) et **ses mondes**
   (`Config.DrillWorlds` : foreuse 1 = mondes 1-2, 2 = 3-4, 3 = 5-6, 4 = 7-8 ; caisses tirées seulement parmi ses mondes
-  déjà débloqués). `Config.DrillWeights` : niveau 1 = taux de la fouille de son 1er monde, niveau 10 = ceux de son dernier
+  déjà débloqués, **sauf ceux finis au max** (`data.worldMaxed`) ; tous ses mondes au max : de nouveau tous). `Config.DrillWeights` : niveau 1 = taux de la fouille de son 1er monde, niveau 10 = ceux de son dernier
   monde, en ligne droite, jamais mieux que la fouille (`Config.DrillOdds`), avec la chance du joueur (`Config.ApplyLuck`).
   Rythme : voir `Config.Drills`.
 - **Prix fixes** en dollars (`Config.DrillCost(i, level, _, prestige)` : `first` avant le prestige 1 ($1.2K → $10K) ;
@@ -242,7 +252,9 @@ Bonus non sauvegardés posés dans `Progression.Extra[data]` et lus par `GetEffe
 - Client : bouton 📜 Quests à gauche d'INDEX (pastille = quêtes à réclamer), panneau `quests` de `Panels` (étoiles qui
   volent du bouton à la barre, `Panels.questFly`). Récompense franchie : son icône et son texte grossissent puis
   s'envolent vers le compteur du HUD qui la reçoit (`C.hudCounters` : argent, recherche, chance ; caisse → barre
-  d'objets), qui saute à l'arrivée (`rewardFlights` / `flyReward`).
+  d'objets), qui saute à l'arrivée (`rewardFlights` / `flyReward`). Argent : icône dollar `ui_cash` (celle du compteur) ;
+  `ClaimQuest` renvoie `money` (argent gagné) et le client le retient hors du compteur et du défilement « +$ » jusqu'à
+  l'arrivée de l'icône (`C.holdMoneyBegin` / `C.holdMoney` / `C.releaseMoney` dans `init.client`, filet de 6 s).
 
 ### StatsService
 Seul module qui appelle `AnalyticsService` : funnel d'onboarding (Joined + une étape par étape du tutoriel, puis « Prestige
@@ -305,7 +317,8 @@ d'action au sol des stands (`ShopZone` devant le comptoir : le client ouvre le m
 
 ### Visuals (`ReplicatedStorage.Visuals`)
 Modèles 3D des objets posés et des caisses, partagés serveur / fantôme client ; caisses posées dans le monde solides
-(`opts.solid`) ; argent empilé affiché par `Visuals.setBank` ; taille « échelle musée » par `Visuals.displaySize`.
+(`opts.solid`), sauf une caisse posée sur quelqu'un : traversable tant qu'un personnage est dedans, puis solide
+(`letOut` de MuseumService) ; argent empilé affiché par `Visuals.setBank` ; taille « échelle musée » par `Visuals.displaySize`.
 
 ### Build
 Barre d'objets (1-5), fantôme de pose, R = rotation ; trésor en main = cube bleu + invite E sur chaque place libre de
@@ -350,6 +363,16 @@ Un menu se redessine quand sa clé (`key`) change.
 ### UIKit
 - Style v2 : `Theme`, `Role` (couleurs par rôle : go, ok, special, off, dig, token, store…), `text`, `roleButton`, `panel`,
   `tile`, `itemCard`, `counter`, `compact`, `icon`, `image`.
+- **Aucun bouton grisé** (règle de l'auteur 2026-12-03) : `Role.go` (Skip, Finish, Rotate, Teleport, My Museum, pastille
+  du monde du sac) est passé du turquoise au bleu vif (30, 140, 255) ; seul `Role.off` a l'air éteint.
+- **Cartes d'objet « sombres »** (choix de l'auteur 2026-12-03, inspiré d'un autre jeu) : `UIKit.rarityFill(frame, couleur,
+  barre)` = ardoise sombre en haut qui prend la couleur de la rareté vers le bas (42 % de la couleur tout en bas), barre vive
+  de la rareté en bas si `barre`, contour `UIKit.CardStroke` (bleu nuit). Utilisé par `itemCard` (roulette : image en haut,
+  nom puis rareté écrite en couleur, centrés), la carte gagnée de `BoxUI.showCard` (rareté en couleur) et son encadré du
+  niveau, les cartes trouvées de l'Index et les vignettes de My Collection (les cartes pas trouvées de l'Index restent
+  blanches). `UIKit.rarityButton(bouton, couleur)` habille une case de la barre d'objets de la même façon (sans reflets ;
+  `nil` = case vide en ardoise unie) ; fond de la barre = celui de la roulette (35, 40, 60). Le panneau de recherche de
+  `BoxUI` garde l'ancien dégradé clair (`rarityFill` local).
 - **Style « cartoon »** (`UIKit.CARTOON = true`, choix de l'auteur : forme de l'« Essential Cartoon UI Pack » de Viral
   Templates, couleurs du jeu sable / turquoise / or) : boutons en dégradé, moitié basse ombrée, reflets diagonaux, double
   contour (`UIKit.doubleStroke`), coins peu arrondis ; panneaux = corps sable marbré + bandeau `UIKit.band` + titre à gauche
@@ -397,6 +420,10 @@ Go Find Treasure (fin de la fouille : `DigService`). Les foreuses et l'étage 1 
   = les icônes choisies pour ce jeu, nommées par leur clé `ui_*` de `Config.Icons`. Envoi : servir `ui/` en local sur un port
   libre, `upload_image` par 6.
 - Icônes Blender (`assets/blender/build_assets.py`) : `hud_*`, `box_*`, objets ; ids dans `Config.Icons`.
+- `ui_drill` (bouton Drills du menu Museum) : le modèle 3D de la foreuse penché, cailloux, puis contour épais et étincelles
+  (`assets/blender/drill_icon.py` dans Blender, puis `python -I finish_drill_icon.py`) → `out/icons/ui_drill.png`.
+  Envoi : les serveurs locaux d'autres sessions occupent souvent 8766-8800 ; copier l'image dans un dossier temporaire et le
+  servir sur un port haut, vérifier avec `curl -I` avant `upload_image`.
 - `UIKit.EMOJI_ICONS` (emoji → clé) : tout texte de `UIKit.label` / `UIKit.text` qui est cet emoji, ou commence par lui
   suivi d'une espace, montre l'image (`NoGlyph = true` pour garder l'emoji ; `UIKit.textOf(label)` = texte d'origine).
   Nouvel emoji à remplacer : icône dans `ui/`, envoi, une ligne dans `Config.Icons` et dans `EMOJI_ICONS`.

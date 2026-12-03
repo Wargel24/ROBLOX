@@ -123,8 +123,9 @@ function Box.CheckMaxed(player, data, regionId)
 	S.Progression.Notify(player, ("⭐ World %d maxed! +%d%% money from this world"):format(regionId, math.floor(Config.IndexBonus.maxed * 100 + 0.5)), "big")
 end
 
--- Donne un artefact : nouveau, doublon (compte vers le niveau suivant) ou, s'il est déjà au max, un exemplaire de
--- plus dans la barre (à vendre au stand Sell ou à poser)
+-- Donne un artefact : nouveau, doublon (compte vers le niveau suivant) ou, s'il est déjà au max, un doublon dans la
+-- barre, à vendre au stand Sell (carte « DUPLICATE! » / « Go sell it at the shop! » ; il ne se pose pas si le trésor
+-- est déjà au musée : un seul exemplaire par trésor, décision de l'auteur 2026-12-03)
 function Box.Grant(player, data, id)
 	local def = Config.ArtifactsById[id]
 	local res = { id = id, rarity = def.rarity }
@@ -173,16 +174,16 @@ function Box.Grant(player, data, id)
 		res.copies = owned.copies
 		res.need = Config.LevelCopies[owned.level]
 	else
-		-- Exemplaire de plus d'un objet déjà au max : plus vendu tout seul (retour de l'auteur 2026-12-03). Il va dans la
-		-- barre ; le joueur choisit : le vendre au stand Sell, ou le poser au musée (un trésor au max de plus, qui
-		-- rapporte comme le premier). (Plus tard peut-être : 2 exemplaires au max fusionnés en un trésor en or.)
+		-- Doublon d'un objet déjà au max : plus vendu tout seul (retour de l'auteur 2026-12-03). Il va dans la barre,
+		-- à vendre au stand Sell. Un seul exemplaire par trésor au musée (Museum.Place). Idée de l'auteur pour une mise
+		-- à jour : plusieurs exemplaires au max débloquent une version en or du trésor.
 		table.insert(data.inventory, id)
 		S.Progression.HotbarAdd(data, "i:" .. id)
-		res.level = owned.level
+		res.level = 1 -- (il sort au niveau 1, comme un objet neuf, et se vend à ce prix : Progression.SellLevel)
 		res.extra = true
 	end
 	-- Revenu par seconde de l'objet une fois exposé (affiché sur la carte, comme dans My Collection)
-	res.income = S.Progression.ArtifactValue(data, id) / S.Progression.VisitorInterval(data)
+	res.income = S.Progression.ArtifactValue(data, id, res.level) / S.Progression.VisitorInterval(data)
 	S.Museum.Refresh(player)
 	S.Progression.MarkDirty(player)
 	return res

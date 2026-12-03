@@ -128,18 +128,25 @@ function BoxUI.roulette(C, res)
 		end
 	end)
 	local skipped = false
+	local SKIP_END = 0.75 -- durée de la fin de roue rejouée après un Skip
+	local skipEndAt = 0
 	local function skip()
-		-- « Skip » : on saute à la fin (le résultat est déjà décidé par le serveur)
-		if tween.PlaybackState == Enum.PlaybackState.Playing and os.clock() - t0 > 0.4 then
+		-- « Skip » : on saute le défilement mais on garde la fin : la bande repart 3 cartes avant le trésor et ralentit
+		-- jusqu'à l'aiguille, puis la révélation (retour de l'auteur 2026-12-03 : voir la barre arriver sur le trésor)
+		if not skipped and tween.PlaybackState == Enum.PlaybackState.Playing and os.clock() - t0 > 0.4 then
 			skipped = true
 			tween:Cancel()
-			strip.Position = UDim2.fromOffset(targetX, 0)
+			skipBtn.Visible = false
+			local startX = math.min(strip.Position.X.Offset, targetX + step * 3)
+			strip.Position = UDim2.fromOffset(startX, 0)
+			TweenService:Create(strip, TweenInfo.new(SKIP_END, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(targetX, 0) }):Play()
+			skipEndAt = os.clock() + SKIP_END
 		end
 	end
 	skipBtn.Activated:Connect(skip) -- (seul le bouton Skip saute : toucher l'écran ne fait rien, retour de l'auteur 2026-12-01)
 	-- (on teste « skipped » et pas la position : UDim2.Offset est arrondi à l'entier, l'égalité avec targetX n'arrivait
 	-- jamais et un Skip attendait la fin de la roue, vu en vidéo par l'auteur 2026-12-03)
-	while os.clock() - t0 < duration and not skipped do
+	while if skipped then os.clock() < skipEndAt else os.clock() - t0 < duration do
 		task.wait()
 	end
 	conn:Disconnect()
@@ -250,8 +257,8 @@ function BoxUI.showCard(C, res, sequence)
 		Position = UDim2.fromOffset(center.X, center.Y), Size = UDim2.fromOffset(S, S * 0.96), ZIndex = 2, Visible = not isNew, Parent = overlay,
 	})
 	UIKit.corner(card, 0.1)
-	rarityFill(C, card, rar.color)
-	UIKit.new("UIStroke", { Color = outline, Thickness = UIKit.px(6), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = card })
+	UIKit.rarityFill(card, rar.color, true) -- (carte sombre + barre de la rareté, choix de l'auteur 2026-12-03)
+	UIKit.new("UIStroke", { Color = UIKit.CardStroke, Thickness = UIKit.px(6), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = card })
 	if not isNew then
 		UIKit.popIn(card, 0.4)
 	end
@@ -264,18 +271,19 @@ function BoxUI.showCard(C, res, sequence)
 	})
 	-- Rareté en bas à gauche, revenu en bas à droite
 	UIKit.text({
-		Text = string.upper(rar.name), Outline = true, OutlinePx = 3, Max = 30, TextXAlignment = Enum.TextXAlignment.Left,
-		Position = UDim2.fromScale(0.07, 0.8), Size = UDim2.fromScale(0.42, 0.14), ZIndex = 3, Parent = card,
+		Text = string.upper(rar.name), Outline = true, OutlinePx = 3, Max = 30, TextColor3 = rar.color, TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromScale(0.07, 0.775), Size = UDim2.fromScale(0.42, 0.13), ZIndex = 3, Parent = card,
 	})
 	local money = "$" .. Config.Format(res.income or 0) .. "/s"
 	UIKit.text({
 		Text = money, Outline = true, OutlinePx = 3.5, Max = 50, TextColor3 = UIKit.Theme.money, TextXAlignment = Enum.TextXAlignment.Right,
-		Position = UDim2.fromScale(0.45, 0.76), Size = UDim2.fromScale(0.49, 0.19), ZIndex = 3, Parent = card,
+		Position = UDim2.fromScale(0.45, 0.74), Size = UDim2.fromScale(0.49, 0.18), ZIndex = 3, Parent = card,
 	})
 
 	-- Pastille « NEW! », « LEVEL UP! »… penchée sur le coin de la carte (rien pour un simple double)
-	-- (exemplaire de plus d'un objet au max, res.extra : « MAX! », il va dans la barre au lieu d'être vendu, 2026-12-03)
-	local tag = res.isNew and "NEW!" or res.back and "BACK!" or (res.maxed or res.extra) and "MAX!" or res.levelUp and "LEVEL UP!" or nil
+	-- (doublon d'un objet au max, res.extra : « DUPLICATE! », il va dans la barre pour être vendu au stand Sell,
+	-- décision de l'auteur 2026-12-03 : un seul exemplaire par trésor au musée)
+	local tag = res.isNew and "NEW!" or res.back and "BACK!" or res.extra and "DUPLICATE!" or res.maxed and "MAX!" or res.levelUp and "LEVEL UP!" or nil
 	local sticker
 	if tag then
 		sticker = UIKit.text({
@@ -296,14 +304,17 @@ function BoxUI.showCard(C, res, sequence)
 	local levelBox
 	if not isNew then
 		local have, need = Config.LevelProgress(res.level, res.copies)
+		if res.extra then
+			have, need = nil, nil -- (doublon à vendre, niveau 1 : pas de montée de niveau à montrer)
+		end
 		local boxY = center.Y + S * 0.48 + UIKit.px(14)
 		levelBox = UIKit.new("Frame", {
 			BackgroundColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.fromOffset(center.X, boxY), Size = UDim2.fromOffset(S * 0.82, S * 0.2), ZIndex = 4, Parent = overlay,
 		})
 		UIKit.corner(levelBox, 0.3)
-		rarityFill(C, levelBox, rar.color)
-		UIKit.new("UIStroke", { Color = outline, Thickness = UIKit.px(4.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = levelBox })
+		UIKit.rarityFill(levelBox, rar.color)
+		UIKit.new("UIStroke", { Color = UIKit.CardStroke, Thickness = UIKit.px(4.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = levelBox })
 		-- « Slam » (retour de l'auteur 2026-12-01) : elle tombe de très grand sur l'écran, s'écrase, puis rebondit
 		levelBox.Position = UDim2.fromOffset(center.X, boxY)
 		levelBox.Visible = false
@@ -341,7 +352,8 @@ function BoxUI.showCard(C, res, sequence)
 			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.86, 0.8), ZIndex = 4, Parent = chip,
 		})
 		UIKit.text({
-			Text = need and ('%d/%d before <font color="#FFE13C">Lv %d</font>'):format(have, need, res.level + 1) or '<font color="#FFE13C">MAX LEVEL</font>',
+			Text = need and ('%d/%d before <font color="#FFE13C">Lv %d</font>'):format(have, need, res.level + 1)
+				or res.extra and 'Go sell it at the <font color="#FFE13C">shop</font>!' or '<font color="#FFE13C">MAX LEVEL</font>',
 			RichText = true, Outline = true, OutlinePx = 3, Max = 30, TextXAlignment = Enum.TextXAlignment.Left,
 			Position = UDim2.fromScale(0.38, 0.2), Size = UDim2.fromScale(0.58, 0.6), ZIndex = 3, Parent = levelBox,
 		})

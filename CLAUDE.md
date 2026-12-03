@@ -43,6 +43,7 @@ récupération). Place locale : `FouillesMusee.rbxl` (hors git). Toute modificat
 | `assets/models/` | modèles 3D fournis par l'auteur (crédits et licences : `CREDITS.md`) |
 | `assets/audio/` | sons du jeu (`make_sounds.py`) |
 | `assets/textures/` | textures (tenons, flèches) |
+| `assets/textures/world_cards/` | fonds des cartes de la carte des mondes : prompts Nano Banana (`PROMPTS.md`) et découpe (`make_world_cards.py`) |
 | `assets/icon_pack/` (hors git) | icônes des packs achetés utilisées par le jeu |
 | `ServerStorage.DecorPacks` (dans la place) | packs de déco de l'auteur (arbres, rochers) utilisés par BuildMap |
 
@@ -72,6 +73,8 @@ récupération). Place locale : `FouillesMusee.rbxl` (hors git). Toute modificat
 - **Textes du jeu en anglais** (UI, panneaux, tutoriel, notifications, noms d'objets). Cette doc reste en français.
 - **Montrer plutôt qu'écrire** : une consigne = quelques mots + l'icône que le joueur voit dans le monde. **Les textes sont
   choisis par l'auteur** : reprendre ses mots ; une proposition de Claude est marquée « provisoire, à valider ».
+- **Aucun bouton grisé** : un bouton qui marche a une couleur vive (vert, bleu, or, orange…) ; le gris et les couleurs
+  ternes (turquoise compris) sont réservés à ce qui ne marche pas (`UIKit.Role.off`).
 - **Mobile d'abord** : boutons au pouce, pas de glisser-déposer obligatoire, menus à droite (joystick à gauche). Un seul
   signal « prochaine action » à la fois ; aucune notification pendant une fouille, une ouverture de caisse ou un menu ouvert.
 - Garde-fous public jeune : taux de drop affichés, caisses obtenues uniquement en jouant, pas de pop-up d'achat après un

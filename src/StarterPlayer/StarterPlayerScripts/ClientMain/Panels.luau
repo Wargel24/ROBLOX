@@ -568,32 +568,75 @@ local function openResearch(C)
 end
 
 -- CARTE DES RÉGIONS -------------------------------------------------------------
+-- (refait 2026-12-03, demande de l'auteur) : une grande carte verticale par monde, image de fond
+-- (Config.Textures.worldCard, sinon dégradé des couleurs du monde + emoji), en bande qui défile de gauche à
+-- droite (barre en bas, glisser au doigt). La position est gardée quand le menu se redessine ; à l'ouverture,
+-- la bande montre le monde actuel.
+local mapScroll = { content = nil, x = 0 }
+
 local function renderMap(C, content)
 	local UIKit, Config = C.UIKit, C.Config
 	local colors = UIKit.Light
 	local st = C.state
+	local old = content:FindFirstChild("Worlds")
+	if old and mapScroll.content == content then
+		mapScroll.x = old.CanvasPosition.X
+	end
+	local reopened = mapScroll.content ~= content
+	mapScroll.content = content
 	clear(content)
-	-- 9 mondes (2026-12-02) : 2 rangées de 5 au plus, sinon les cartes sont trop étroites sur téléphone
-	local n = #Config.Regions
-	local cols = n > 5 and math.ceil(n / 2) or n
-	local rows = math.ceil(n / cols)
+	local scroll = UIKit.new("ScrollingFrame", {
+		Name = "Worlds", BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1),
+		CanvasSize = UDim2.fromScale(0, 0), AutomaticCanvasSize = Enum.AutomaticSize.X, ScrollingDirection = Enum.ScrollingDirection.X,
+		ScrollBarThickness = UIKit.px(12), ScrollBarImageColor3 = UIKit.Theme.outline, ScrollBarImageTransparency = 0.2,
+		HorizontalScrollBarInset = Enum.ScrollBarInset.Always, ElasticBehavior = Enum.ElasticBehavior.Always, Parent = content,
+	})
+	UIKit.new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
+		Padding = UDim.new(0, UIKit.px(14)), SortOrder = Enum.SortOrder.LayoutOrder, Parent = scroll,
+	})
+	UIKit.new("UIPadding", {
+		PaddingLeft = UDim.new(0, UIKit.px(10)), PaddingRight = UDim.new(0, UIKit.px(10)),
+		PaddingTop = UDim.new(0, UIKit.px(6)), PaddingBottom = UDim.new(0, UIKit.px(8)), Parent = scroll,
+	})
+	local radius = UDim.new(0, UIKit.px(18))
+	local function shade(parent, y, h, top, bottom)
+		-- bande sombre en dégradé (haut ou bas de la carte) pour que le texte se lise sur n'importe quelle image
+		local s = UIKit.new("Frame", { BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, Position = UDim2.fromScale(0, y), Size = UDim2.fromScale(1, h), ZIndex = 2, Parent = parent })
+		UIKit.new("UICorner", { CornerRadius = radius, Parent = s })
+		UIKit.new("UIGradient", { Rotation = 90, Transparency = NumberSequence.new(top, bottom), Parent = s })
+	end
+	local cardImages = Config.Textures.worldCard or {}
 	for i, r in Config.Regions do
 		local owned = table.find(st.regions, i) ~= nil
 		local isNext = not owned and table.find(st.regions, i - 1) ~= nil
 		local isCurrent = st.currentRegion == i
-		local col, row = (i - 1) % cols, (i - 1) // cols
+		-- Carte verticale : largeur = 0.62 × hauteur
 		local f = UIKit.new("Frame", {
-			BackgroundColor3 = owned and r.layerColors[1] or colors.panel,
-			Position = UDim2.fromScale(col / cols + 0.006, row / rows + 0.01), Size = UDim2.fromScale(1 / cols - 0.012, 1 / rows - 0.02), Parent = content,
+			Name = "World" .. i, BackgroundColor3 = r.layerColors[1], Size = UDim2.fromScale(0.62, 1), SizeConstraint = Enum.SizeConstraint.RelativeYY,
+			LayoutOrder = i, Parent = scroll,
 		})
-		UIKit.corner(f, 0.08)
-		UIKit.stroke(f, isCurrent and UIKit.Role.special or UIKit.Theme.outline, UIKit.px(isCurrent and 5 or 3))
-		local emo = label(C, { Text = r.emoji, Position = UDim2.fromScale(0.1, 0.03), Size = UDim2.fromScale(0.8, 0.22), Parent = f })
-		if not owned then
-			emo.TextTransparency = 0.55
+		UIKit.new("UICorner", { CornerRadius = radius, Parent = f })
+		UIKit.doubleStroke(f, UIKit.Theme.outline, isCurrent and UIKit.Role.special or Color3.fromRGB(255, 255, 255), isCurrent and 5 or 3, isCurrent and 4 or 2)
+		if cardImages[i] then
+			local dim = owned and Color3.new(1, 1, 1) or Color3.fromRGB(120, 120, 130) -- monde fermé : image assombrie
+			local img = UIKit.image({ Image = cardImages[i], ScaleType = Enum.ScaleType.Crop, ImageColor3 = dim, Size = UDim2.fromScale(1, 1), Parent = f })
+			UIKit.new("UICorner", { CornerRadius = radius, Parent = img })
+		else
+			-- (dégradé sur un cadre à part : sur la carte, il teinterait aussi son contour)
+			local bgf = UIKit.new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), Parent = f })
+			UIKit.new("UICorner", { CornerRadius = radius, Parent = bgf })
+			local darken = owned and 0 or 0.45
+			UIKit.gradient(bgf, r.layerColors[1]:Lerp(Color3.new(0, 0, 0), darken), r.layerColors[3]:Lerp(Color3.new(0, 0, 0), darken))
+			local emo = label(C, { Text = r.emoji, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.46), Size = UDim2.fromScale(0.62, 0.3), Parent = f })
+			if not owned then
+				emo.TextTransparency = 0.45
+			end
 		end
-		label(C, { Text = r.name, Outline = true, Max = 26, Position = UDim2.fromScale(0.05, 0.27), Size = UDim2.fromScale(0.9, 0.11), TextColor3 = owned and Color3.new(1, 1, 1) or Color3.fromRGB(215, 220, 235), Parent = f })
-		smallLabel(C, { Text = r.theme, Outline = true, Max = 18, Position = UDim2.fromScale(0.05, 0.39), Size = UDim2.fromScale(0.9, 0.07), TextColor3 = Color3.new(1, 1, 1), Parent = f })
+		shade(f, 0, 0.3, 0.35, 1)
+		shade(f, 0.58, 0.42, 1, 0.25)
+		label(C, { Text = r.name, Outline = true, Max = 30, Position = UDim2.fromScale(0.05, 0.04), Size = UDim2.fromScale(0.9, 0.1), TextColor3 = Color3.new(1, 1, 1), ZIndex = 3, Parent = f })
+		smallLabel(C, { Text = r.theme, Outline = true, Max = 20, Position = UDim2.fromScale(0.08, 0.14), Size = UDim2.fromScale(0.84, 0.065), TextColor3 = Color3.fromRGB(255, 236, 170), ZIndex = 3, Parent = f })
 		local have, total = 0, #Config.ArtifactsByRegion[i].all
 		for _, id in Config.ArtifactsByRegion[i].all do
 			if st.artifacts[id] then
@@ -603,7 +646,7 @@ local function renderMap(C, content)
 		local done = st.collections[tostring(i)]
 		smallLabel(C, {
 			Text = (done and "🏆 " or "📖 ") .. ("Collection %d/%d"):format(have, total),
-			Outline = true, Max = 22, Position = UDim2.fromScale(0.05, 0.52), Size = UDim2.fromScale(0.9, 0.09), TextColor3 = done and UIKit.Role.special or Color3.new(1, 1, 1), Parent = f,
+			Outline = true, Max = 22, Position = UDim2.fromScale(0.06, 0.69), Size = UDim2.fromScale(0.88, 0.075), TextColor3 = done and UIKit.Role.special or Color3.new(1, 1, 1), ZIndex = 3, Parent = f,
 		})
 		-- (plus de rangée d'icônes des objets du monde : retour de l'auteur 2026-12-01, « pas beau »)
 
@@ -619,7 +662,7 @@ local function renderMap(C, content)
 		else
 			text, color = "🔒 $" .. Config.Format(r.unlockCost), colors.panel
 		end
-		local b = UIKit.button({ Text = text, BackgroundColor3 = color, Position = UDim2.fromScale(0.07, 0.75), Size = UDim2.fromScale(0.86, 0.18), Parent = f })
+		local b = UIKit.button({ Text = text, BackgroundColor3 = color, Position = UDim2.fromScale(0.06, 0.79), Size = UDim2.fromScale(0.88, 0.15), ZIndex = 3, Parent = f })
 		if action == "unlock" and st.money >= r.unlockCost then
 			UIKit.pulse(b, true)
 		end
@@ -640,6 +683,19 @@ local function renderMap(C, content)
 			end
 		end)
 	end
+	-- Position de la bande : la même après un redessin ; à l'ouverture, le monde actuel (et le suivant) en vue
+	task.defer(function()
+		if not scroll.Parent then
+			return
+		end
+		local maxX = math.max(0, scroll.AbsoluteCanvasSize.X - scroll.AbsoluteWindowSize.X)
+		local x = mapScroll.x
+		if reopened then
+			local card = scroll:FindFirstChild("World" .. (st.currentRegion or 1))
+			x = card and (card.AbsolutePosition.X - scroll.AbsolutePosition.X + scroll.CanvasPosition.X - UIKit.px(10)) or 0
+		end
+		scroll.CanvasPosition = Vector2.new(math.clamp(x, 0, maxX), 0)
+	end)
 end
 
 -- CÉRÉMONIE DE PRESTIGE ---------------------------------------------------------
@@ -925,12 +981,13 @@ local function renderCollection(C, content)
 		-- Ligne sur fond blanc (retour de l'auteur 2026-12-02)
 		local row = UIKit.tile({ LayoutOrder = order, Size = UDim2.fromScale(1, 0), Round = 0.12, Color = Color3.new(1, 1, 1), Parent = scroll })
 		UIKit.new("UIAspectRatioConstraint", { AspectRatio = 3.6, AspectType = Enum.AspectType.ScaleWithParentSize, DominantAxis = Enum.DominantAxis.Width, Parent = row })
-		-- Vignette = petite carte de l'Index (même habillage : fond plein à la couleur de la rareté, « #003 »,
+		-- Vignette = petite carte de l'Index (même habillage : fond sombre qui prend la couleur de la rareté, « #003 »,
 		-- modèle 3D, pastille de niveau dorée « Lv 2 », « ⭐ Lv 3 » au max ; retour de l'auteur 2026-12-02)
 		local lv = owned and owned.level or 1
-		local thumb = UIKit.new("Frame", { BackgroundColor3 = rar.color, Position = UDim2.fromScale(0.02, 0.08), Size = UDim2.fromScale(0.84, 0.84), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = row })
+		local thumb = UIKit.new("Frame", { Position = UDim2.fromScale(0.02, 0.08), Size = UDim2.fromScale(0.84, 0.84), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = row })
 		UIKit.corner(thumb, 0.1)
-		UIKit.stroke(thumb, UIKit.Theme.outline, UIKit.px(3))
+		UIKit.rarityFill(thumb, rar.color) -- (fond sombre de l'Index, 2026-12-03)
+		UIKit.stroke(thumb, UIKit.CardStroke, UIKit.px(3))
 		smallLabel(C, { Text = ("#%03d"):format(def.number), Max = 14, Outline = true, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.07, 0.03), Size = UDim2.fromScale(0.5, 0.15), Parent = thumb })
 		UIKit.image({ Image = UIKit.icon(e.id) or "", Position = UDim2.fromScale(0.12, 0.14), Size = UDim2.fromScale(0.76, 0.62), Parent = thumb })
 		local chip = UIKit.new("Frame", {
@@ -998,13 +1055,33 @@ local function renderSell(C, content)
 	local UIKit, Config = C.UIKit, C.Config
 	local st = C.state
 	clear(content)
-	local prices = st.sellPrices or {}
-	local list, total = {}, 0
+	-- Doublon d'un trésor au max (BoxService.Grant) : vendu au niveau 1 (st.sellPrices) ; le trésor lui-même, s'il
+	-- n'est pas posé, au prix de son niveau (st.sellMain : sa ligne vient en dernier pour cet objet)
+	local prices, mains = st.sellPrices or {}, st.sellMain or {}
+	local list, total, left = {}, 0, {}
+	for _, id in st.inventory do
+		left[id] = (left[id] or 0) + 1
+	end
 	for _, id in st.inventory do
 		if Config.ArtifactsById[id] then
-			local price = prices[id] or 0
+			left[id] -= 1
+			local main = mains[id] ~= nil and left[id] == 0
+			local price = (main and mains[id] or prices[id]) or 0
+			local owned = st.artifacts[id]
+			local spare = mains[id] ~= nil and not main or (C.isSpare and C.isSpare(st, id))
 			total += price
-			table.insert(list, { id = id, price = price })
+			table.insert(list, { id = id, price = price, level = spare and 1 or (owned and owned.level or 1) })
+		end
+	end
+	-- Caisses du sac, vendables sans les ouvrir (st.crateSell : prix du serveur) ; une ligne par caisse
+	local crateSell = st.crateSell or {}
+	for key, n in st.boxes or {} do
+		local kind = Config.ParseBoxKey(key)
+		if Config.Boxes[kind] and crateSell[key] then
+			for _ = 1, n do
+				total += crateSell[key]
+				table.insert(list, { id = "b:" .. key, crate = key, price = crateSell[key] })
+			end
 		end
 	end
 	table.sort(list, function(a, b)
@@ -1073,9 +1150,11 @@ local function renderSell(C, content)
 	UIKit.new("UIListLayout", { Padding = UDim.new(0, UIKit.px(8)), SortOrder = Enum.SortOrder.LayoutOrder, Parent = scroll })
 	fitCanvas(scroll)
 	for i, e in list do
-		local def = Config.ArtifactsById[e.id]
+		local kind, region = Config.ParseBoxKey(e.crate or "")
+		local box = e.crate and Config.Boxes[kind]
+		local def = box and { name = box.name, rarity = box.rarity } or Config.ArtifactsById[e.id]
 		local rar = Config.Rarity[def.rarity]
-		local owned = st.artifacts[e.id]
+		local owned = not box and st.artifacts[e.id]
 		-- Lignes basses (5:1) : plusieurs objets visibles sans défiler
 		local row = UIKit.tile({ LayoutOrder = i, Size = UDim2.fromScale(1, 0), Round = 0.14, Parent = scroll })
 		UIKit.new("UIAspectRatioConstraint", { AspectRatio = 5.2, AspectType = Enum.AspectType.ScaleWithParentSize, DominantAxis = Enum.DominantAxis.Width, Parent = row })
@@ -1083,7 +1162,11 @@ local function renderSell(C, content)
 		UIKit.corner(thumb, 0.14)
 		UIKit.gradient(thumb, rar.color:Lerp(Color3.new(1, 1, 1), 0.3), rar.color:Lerp(Color3.new(0, 0, 0), 0.15))
 		UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(3), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = thumb })
-		UIKit.image({ Image = UIKit.icon(e.id) or "", Position = UDim2.fromScale(0.08, 0.08), Size = UDim2.fromScale(0.84, 0.84), Parent = thumb })
+		UIKit.image({ Image = (box and UIKit.icon("box_" .. kind) or UIKit.icon(e.id)) or "", Position = UDim2.fromScale(0.08, 0.08), Size = UDim2.fromScale(0.84, 0.84), Parent = thumb })
+		local reg = box and Config.Regions[region]
+		if reg then
+			label(C, { Text = reg.emoji, Max = 22, AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1.05, 1.05), Size = UDim2.fromScale(0.4, 0.4), Parent = thumb })
+		end
 		label(C, {
 			Text = def.name, Outline = true, OutlinePx = 2.5, Max = 24, TextColor3 = rar.color:Lerp(Color3.new(1, 1, 1), 0.2),
 			TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.19, 0.1), Size = UDim2.fromScale(0.52, 0.4), Parent = row,
@@ -1093,7 +1176,7 @@ local function renderSell(C, content)
 			TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.19, 0.52), Size = UDim2.fromScale(0.2, 0.38), Parent = row,
 		})
 		smallLabel(C, {
-			Text = ("%s  ·  Lv %d"):format(rar.name, owned and owned.level or 1), Max = 15, TextColor3 = UIKit.Light.muted,
+			Text = box and ("World %d"):format(region) or ("%s  ·  Lv %d"):format(rar.name, e.level or (owned and owned.level) or 1), Max = 15, TextColor3 = UIKit.Light.muted,
 			TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.4, 0.56), Size = UDim2.fromScale(0.32, 0.3), Parent = row,
 		})
 		-- Double validation (retour de l'auteur 2026-12-01) : 1er appui = « Sure? » en rouge, 2e appui
@@ -1128,7 +1211,10 @@ local function keySell(C)
 	local st = C.state
 	local parts = {}
 	for _, id in st.inventory do
-		table.insert(parts, id .. ":" .. tostring((st.sellPrices or {})[id]))
+		table.insert(parts, id .. ":" .. tostring((st.sellPrices or {})[id]) .. ":" .. tostring((st.sellMain or {})[id]))
+	end
+	for key, n in st.boxes or {} do
+		table.insert(parts, "b:" .. key .. "x" .. n .. ":" .. tostring((st.crateSell or {})[key]))
 	end
 	table.sort(parts)
 	return table.concat(parts, ",")
@@ -1763,9 +1849,13 @@ local function renderIndex(C, content)
 		local def = Config.ArtifactsById[id]
 		local rar = Config.Rarity[def.rarity]
 		local owned = st.artifacts[id]
-		local card = UIKit.new("Frame", { BackgroundColor3 = owned and rar.color or Color3.new(1, 1, 1), LayoutOrder = j, Parent = scroll })
+		local card = UIKit.new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), LayoutOrder = j, Parent = scroll })
 		UIKit.corner(card, 0.1)
-		UIKit.stroke(card, owned and UIKit.Theme.outline or rar.color, UIKit.px(owned and 3 or 2.5))
+		if owned then
+			-- Carte trouvée = carte de la roulette (fond sombre qui prend la couleur de la rareté, barre ; 2026-12-03)
+			UIKit.rarityFill(card, rar.color, true)
+		end
+		UIKit.stroke(card, owned and UIKit.CardStroke or rar.color, UIKit.px(owned and 3 or 2.5))
 		-- Monde pas débloqué : voile gris par-dessus la carte (on voit l'objet, mais on comprend qu'il n'est pas accessible)
 		if not regionOpen then
 			local veil = UIKit.new("Frame", {
@@ -1779,10 +1869,10 @@ local function renderIndex(C, content)
 		if owned then
 			-- Carte (retour de l'auteur 2026-12-02) : modèle 3D, nom, puis barre « Lv 1 [1/2] Lv 2 »
 			UIKit.image({ Image = UIKit.icon(id), Position = UDim2.fromScale(0.12, 0.1), Size = UDim2.fromScale(0.76, 0.54), Parent = card })
-			label(C, { Text = def.name, Outline = true, Max = 18, TextWrapped = true, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.04, 0.64), Size = UDim2.fromScale(0.92, 0.15), Parent = card })
+			label(C, { Text = def.name, Outline = true, Max = 18, TextWrapped = true, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.04, 0.62), Size = UDim2.fromScale(0.92, 0.15), Parent = card })
 			local lv = owned.level or 1
 			local have, need = Config.LevelProgress(lv, owned.copies)
-			local lvRow = UIKit.new("Frame", { Name = "Level", BackgroundTransparency = 1, Position = UDim2.fromScale(0.04, 0.81), Size = UDim2.fromScale(0.92, 0.14), Parent = card })
+			local lvRow = UIKit.new("Frame", { Name = "Level", BackgroundTransparency = 1, Position = UDim2.fromScale(0.04, 0.77), Size = UDim2.fromScale(0.92, 0.13), Parent = card })
 			local function lvChip(text, x, w)
 				local chip = UIKit.new("Frame", {
 					BackgroundColor3 = Color3.fromRGB(30, 20, 12), AnchorPoint = Vector2.new(x, 0.5),
@@ -2300,11 +2390,11 @@ local function rewardIcon(C, r)
 	end
 	local p = r.parts[1]
 	if p.kind == "money" then
-		return Config.Icons.hud_money
+		return UIKit.icon("ui_cash") -- (le dollar du compteur d'argent, retour de l'auteur 2026-12-03)
 	elseif p.kind == "crate" then
 		return Config.Icons["box_" .. p.crate]
 	elseif p.kind == "research" then
-		return Config.Icons.hud_flask
+		return UIKit.icon("ui_potion") -- (la potion du compteur de recherche du HUD, retour de l'auteur 2026-12-03)
 	elseif p.boost == "qLuck" then
 		return UIKit.icon("ui_clover")
 	end
@@ -2406,7 +2496,9 @@ local function renderQuests(C, content)
 					return
 				end
 				questAnim.busy = true
+				C.holdMoneyBegin() -- (argent gagné : n'entre au compteur qu'à l'arrivée de l'icône dollar)
 				local ok, res = C.Remotes:WaitForChild("ClaimQuest"):InvokeServer(q.id)
+				C.holdMoney(ok and type(res) == "table" and res.money or 0)
 				if ok and type(res) == "table" then
 					UIKit.sound("success", 1, 0.7)
 					Panels.questFly(C, btn, res)
@@ -2497,9 +2589,9 @@ local function rewardFlights(C, r)
 	for _, p in r.parts do
 		local f = {}
 		if p.kind == "money" then
-			f.target, f.icon = hud.money, Config.Icons.hud_money
+			f.target, f.icon, f.money = hud.money, UIKit.icon("ui_cash"), true
 		elseif p.kind == "research" then
-			f.target, f.icon = hud.research, Config.Icons.hud_flask
+			f.target, f.icon = hud.research, UIKit.icon("ui_potion")
 		elseif p.boost == "qLuck" then
 			f.target, f.icon = hud.luck, UIKit.icon("ui_clover")
 		elseif p.boost == "qMoney" then
@@ -2556,6 +2648,9 @@ local function flyReward(C, fromObj, f, delay)
 		TweenService:Create(sc, info, { Scale = 0.45 }):Play()
 		fly.Completed:Wait()
 		holder:Destroy()
+		if f.money then
+			C.releaseMoney(f.money) -- (le montant entre au compteur maintenant)
+		end
 		if target then
 			UIKit.jump(target)
 			UIKit.burst(gui, target, Color3.fromRGB(255, 230, 80), 8)
@@ -2590,6 +2685,7 @@ function Panels.questFly(C, fromBtn, res)
 		questAnim.shown = nil
 		questAnim.busy = false
 		if not (b and b.box.Parent) then
+			C.releaseMoney(res.money)
 			return
 		end
 		-- Remplissage de res.before à res.pts ; chaque récompense franchie saute
@@ -2605,6 +2701,7 @@ function Panels.questFly(C, fromBtn, res)
 		tw.Completed:Connect(function()
 			v:Destroy()
 			local wave = 0
+			local moneyLeft = tonumber(res.money) or 0
 			for _, i in res.rewards or {} do
 				local ic = b.icons[i]
 				local r = C.Config.Quests.track[i]
@@ -2613,10 +2710,17 @@ function Panels.questFly(C, fromBtn, res)
 					UIKit.burst(gui, ic.holder, Color3.fromRGB(255, 230, 80), 12)
 					-- (puis la récompense s'envole vers son compteur du HUD, une après l'autre)
 					for _, f in r and rewardFlights(C, r) or {} do
+						-- (tout l'argent gagné voyage avec la première icône dollar)
+						if f.money then
+							f.money, moneyLeft = moneyLeft > 0 and moneyLeft or nil, 0
+						end
 						flyReward(C, ic.img, f, 0.25 + wave * 0.3)
 						wave += 1
 					end
 				end
+			end
+			if moneyLeft > 0 then
+				C.releaseMoney(moneyLeft)
 			end
 			if #(res.rewards or {}) > 0 then
 				UIKit.sound("fanfare", 1, 0.6)
@@ -2775,7 +2879,7 @@ end
 local MUSEUM_ZONES = {
 	{ tp = "lab", text = "Research", icon = "ui_potion", color = Color3.fromRGB(160, 80, 250) }, -- (potion 🧪 du HUD, 2026-12-03)
 	{ tp = "practice", text = "Gaming", icon = "r1_vague", color = Color3.fromRGB(30, 140, 255) },
-	{ tp = "drill:1", text = "Drills", icon = "ui_gear", color = Color3.fromRGB(255, 150, 20) },
+	{ tp = "drill:1", text = "Drills", icon = "ui_drill", color = Color3.fromRGB(255, 150, 20) },
 	{ tp = "crates", text = "Drop Zone", icon = "box_Basic", color = Color3.fromRGB(170, 110, 70) },
 }
 function Panels.teleportMenu(C)

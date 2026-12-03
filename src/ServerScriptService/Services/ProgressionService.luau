@@ -237,13 +237,14 @@ function Progression.IncomeMultiplier(data)
 end
 
 -- Argent rapporté par un visiteur devant cet artefact
-function Progression.ArtifactValue(data, id)
+-- `level` : niveau à prendre (doublon vendu au niveau 1, Progression.SellLevel) ; sans lui, celui de l'objet
+function Progression.ArtifactValue(data, id, level)
 	local def = Config.ArtifactsById[id]
 	if not def then
 		return 0
 	end
 	local owned = data.artifacts[id]
-	local level = owned and owned.level or 1
+	level = level or (owned and owned.level or 1)
 	return def.value * Config.Museum.levelMult ^ (level - 1) * Config.Museum.visitorPay * Progression.IncomeMultiplier(data)
 		* Config.WorldBonus(data.collections, data.worldMaxed, def.region) -- bonus de l'Index de son monde
 end
@@ -270,9 +271,64 @@ function Progression.VisitorInterval(data)
 	return Config.Museum.visitorInterval / ((1 + e.visitorMult) * flow * prestige * (1 + e.friendVisitors) * (e.bossVisitors or 1))
 end
 
--- Prix de vente d'un objet de l'inventaire au stand Sell (Config.Sell)
-function Progression.SellPrice(data, id)
-	return Config.RoundPrice(Progression.ArtifactValue(data, id) / Progression.VisitorInterval(data) * Config.Sell.seconds)
+-- Exemplaires de l'objet `id` dans le sac
+function Progression.BagCount(data, id)
+	local n = 0
+	for _, v in data.inventory do
+		if v == id then
+			n += 1
+		end
+	end
+	return n
+end
+
+-- Le trésor `id` est-il posé au musée ?
+function Progression.IsPlaced(data, id)
+	for _, p in data.placed do
+		if p.id == id then
+			return true
+		end
+	end
+	return false
+end
+
+-- Niveau du prochain exemplaire vendu au stand Sell : un doublon d'un trésor au max (trésor déjà posé, ou plusieurs
+-- exemplaires dans le sac) se vend au niveau 1, comme il sort de la caisse (retour de l'auteur 2026-12-03 : vendu au
+-- niveau max, il rapportait plus que de collectionner) ; le dernier exemplaire du sac garde son niveau
+function Progression.SellLevel(data, id)
+	local owned = data.artifacts[id]
+	if not owned then
+		return 1
+	end
+	if Progression.IsPlaced(data, id) or Progression.BagCount(data, id) > 1 then
+		return 1
+	end
+	return owned.level or 1
+end
+
+-- Prix de vente d'un objet de l'inventaire au stand Sell (Config.Sell) : le prochain exemplaire vendu
+-- (Progression.SellLevel) ; `level` impose le niveau
+function Progression.SellPrice(data, id, level)
+	level = level or Progression.SellLevel(data, id)
+	return Config.RoundPrice(Progression.ArtifactValue(data, id, level) / Progression.VisitorInterval(data) * Config.Sell.seconds)
+end
+
+-- Prix de vente d'une caisse du sac (stand Sell, sans l'ouvrir) : valeur moyenne de vente au niveau 1 d'un trésor
+-- tiré de cette caisse (raretés de Config.BoxWeights, bonus de l'Index du monde compris) × Config.Sell.crateFactor
+function Progression.CrateSellPrice(data, kind, region)
+	local reg = Config.Regions[tonumber(region) or 0]
+	if not Config.Boxes[kind] or not reg then
+		return 0
+	end
+	local total, ev = 0, 0
+	for rarity, w in Config.BoxWeights(kind, region) do
+		total += w
+		ev += w * Config.Rarity[rarity].baseValue
+	end
+	ev = total > 0 and ev / total or 0
+	local perVisitor = ev * reg.valueMult * Config.Museum.visitorPay * Progression.IncomeMultiplier(data)
+		* Config.WorldBonus(data.collections, data.worldMaxed, region)
+	return Config.RoundPrice(perVisitor / Progression.VisitorInterval(data) * Config.Sell.seconds * (Config.Sell.crateFactor or 1))
 end
 
 -- Le joueur a-t-il encore un exemplaire de l'objet `id`, posé ou dans l'inventaire ?
@@ -293,6 +349,21 @@ end
 function Progression.SellItems(player, data, ids)
 	local count, total = 0, 0
 	for _, id in ids do
+		-- Caisse du sac : "b:Type:monde" (même référence que la barre), vendue sans être ouverte
+		if type(id) == "string" and id:sub(1, 2) == "b:" then
+			local kind, region = Config.ParseBoxKey(id:sub(3))
+			for n, b in data.boxes do
+				if b.k == kind and (b.r or 1) == region then
+					local price = Progression.CrateSellPrice(data, kind, region)
+					table.remove(data.boxes, n)
+					Progression.Earn(data, price, "sell")
+					count += 1
+					total += price
+					break
+				end
+			end
+			continue
+		end
 		local pos = type(id) == "string" and table.find(data.inventory, id)
 		local owned = pos and data.artifacts[id]
 		if owned then
@@ -445,16 +516,27 @@ function Progression.BuildState(player, data)
 	Progression.CheckTutorial(data)
 	Progression.NotePeak(data)
 	local boxes = {} -- nombre de box du sac par clé "type:monde"
+	local crateSell = {} -- prix de vente au stand Sell par clé "type:monde" (affiché = payé)
 	for _, b in data.boxes do
 		local key = Config.BoxKey(b.k, b.r)
 		boxes[key] = (boxes[key] or 0) + 1
+		crateSell[key] = crateSell[key] or Progression.CrateSellPrice(data, b.k, b.r or 1)
 	end
 	local e = Progression.GetEffects(data)
 	local plot = S.Museum.GetPlot(player)
 	Progression.HotbarClean(data)
-	local sellPrices = {} -- prix de vente des objets de l'inventaire (stand Sell : affiché = payé)
+	-- Prix de vente des objets de l'inventaire (stand Sell : affiché = payé) : sellPrices[id] = prochain exemplaire vendu
+	-- (doublon : niveau 1) ; sellMain[id] = trésor au max pas posé ET son doublon dans le sac : prix du trésor lui-même
+	-- (vendu en dernier)
+	local sellPrices, sellMain = {}, {}
 	for _, id in data.inventory do
-		sellPrices[id] = Progression.SellPrice(data, id)
+		if not sellPrices[id] then
+			sellPrices[id] = Progression.SellPrice(data, id)
+			local owned = data.artifacts[id]
+			if owned and not Progression.IsPlaced(data, id) and Progression.BagCount(data, id) > 1 then
+				sellMain[id] = Progression.SellPrice(data, id, owned.level or 1)
+			end
+		end
 	end
 	Progression.NoteCrates(data)
 	-- Stand Crate Shop : toutes les caisses des mondes débloqués ; celles déjà obtenues ont un prix en tokens
@@ -544,6 +626,8 @@ function Progression.BuildState(player, data)
 		upgrades = data.upgrades,
 		drills = data.drills, -- ["1".."4"] = { level, at, crates } (le tracé mène à la 1re foreuse quand on peut la payer)
 		sellPrices = sellPrices,
+		sellMain = sellMain,
+		crateSell = crateSell,
 		crateShop = crateShop,
 		runEarned = data.runEarned or 0,
 		prestigeNeed = Progression.PrestigeNeed(data),
@@ -985,7 +1069,7 @@ function Progression.Start()
 	-- Stand Sell : ids = liste d'objets de l'inventaire (au plus la taille de l'inventaire)
 	Remotes.SellItems.OnServerInvoke = function(player, ids)
 		local data = S.Data.Get(player)
-		if not data or type(ids) ~= "table" or #ids == 0 or #ids > #data.inventory then
+		if not data or type(ids) ~= "table" or #ids == 0 or #ids > #data.inventory + #data.boxes then
 			return false
 		end
 		if data.tutorial < Config.Sell.minTutorial then

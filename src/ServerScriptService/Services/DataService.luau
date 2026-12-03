@@ -501,6 +501,31 @@ function Data.Load(player)
 		data = reconcile(migrate(loaded), defaultData())
 		fixDeposits(data)
 		fixPlaced(data)
+		-- Un seul exemplaire de chaque trésor au musée (décision de l'auteur 2026-12-03) : un trésor posé deux fois
+		-- (permis quelques heures le 2026-12-03) garde sa plus ancienne place, l'autre revient dans le sac (à vendre ;
+		-- l'argent empilé dessus est versé)
+		do
+			local uids, shown = {}, {}
+			for uid in data.placed do
+				table.insert(uids, uid)
+			end
+			table.sort(uids, function(a, b)
+				return (tonumber(a) or 0) < (tonumber(b) or 0)
+			end)
+			for _, uid in uids do
+				local p = data.placed[uid]
+				if shown[p.id] then
+					data.placed[uid] = nil
+					local bank = (tonumber(p.bank) or 0)
+					if bank == bank and bank > 0 and bank < math.huge then
+						data.money = (tonumber(data.money) or 0) + bank
+					end
+					table.insert(data.inventory, p.id)
+				else
+					shown[p.id] = true
+				end
+			end
+		end
 		-- Aimant : ancien achat unique (true) = niveau 1 des 5 niveaux
 		if type(data.magnet) ~= "number" then
 			data.magnet = data.magnet == true and 1 or 0

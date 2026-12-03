@@ -207,7 +207,7 @@ local function grant(player, data, reward)
 end
 
 -- Réclame une quête finie : palier suivant, points ⭐, récompenses de la barre atteintes
--- → true, { before, pts, rewards = { indices } }
+-- → true, { before, pts, rewards = { indices }, money }
 function Quest.Claim(player, data, id)
 	if data.tutorial < Config.TutorialDone then
 		return false
@@ -243,6 +243,7 @@ function Quest.Claim(player, data, id)
 	e.t = nextTier
 	e.n = 0
 	local rewards = {}
+	local money0 = data.money
 	for i, r in Q.track do
 		if qd.pts >= r.at and not qd.got[tostring(i)] then
 			qd.got[tostring(i)] = true
@@ -252,7 +253,8 @@ function Quest.Claim(player, data, id)
 	end
 	S.Stats.Event(player, "QuestClaimed", e.t - 1, { q.id })
 	S.Progression.MarkDirty(player)
-	return true, { before = before, pts = qd.pts, rewards = rewards }
+	-- money : argent gagné (le client le garde hors du compteur jusqu'à l'arrivée de l'icône dollar)
+	return true, { before = before, pts = qd.pts, rewards = rewards, money = data.money - money0 }
 end
 
 function Quest.Start()

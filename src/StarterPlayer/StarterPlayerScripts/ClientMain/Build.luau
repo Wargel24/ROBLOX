@@ -622,6 +622,15 @@ function Build.select(slot)
 		Build.refresh()
 		return
 	end
+	-- Doublon d'un trésor déjà exposé : un seul exemplaire par trésor (2026-12-03), il se vend au stand Sell
+	local kind, value = parse(ref)
+	if kind == "i" and C.isSpare and C.isSpare(C.state, value) then
+		UIKit.sound("ui")
+		if C.bigMessage then
+			C.bigMessage("Go sell it at the shop!")
+		end
+		return
+	end
 	selected = slot
 	rot = 0
 	lastTap = nil
@@ -758,16 +767,21 @@ local function slotVisual(i)
 	for _, c in s.content:GetChildren() do
 		c:Destroy()
 	end
-	local color = Color3.fromRGB(20, 80, 90)
+	local color -- (rareté de ce que contient la case ; nil = case vide)
 	if kind == "i" and Config.ArtifactsById[value] then
 		local def = Config.ArtifactsById[value]
 		color = Config.Rarity[def.rarity].color
 		UIKit.image({ Image = UIKit.icon(value), Position = UDim2.fromScale(0.08, 0.02), Size = UDim2.fromScale(0.84, 0.72), Parent = s.content })
 		local lv = st.artifacts[value] and st.artifacts[value].level or 1
-		UIKit.text({ Text = "Lv " .. lv, Outline = true, Max = 18, Position = UDim2.fromScale(0.05, 0.68), Size = UDim2.fromScale(0.9, 0.28), Parent = s.content })
+		-- Doublon d'un trésor déjà exposé (C.isSpare) : « SELL » en or au lieu du niveau (il se vend au stand Sell)
+		local spare = C.isSpare and C.isSpare(st, value)
+		UIKit.text({
+			Text = spare and "SELL" or ("Lv " .. lv), Outline = true, Max = 18, TextColor3 = spare and Color3.fromRGB(255, 225, 60) or nil,
+			Position = UDim2.fromScale(0.05, 0.62), Size = UDim2.fromScale(0.9, 0.27), Parent = s.content,
+		})
 		local n = copiesOf(st, value)
 		if n > 1 then
-			-- (plusieurs exemplaires au max dans la barre : « ×2 » en haut à droite, comme le nombre de caisses)
+			-- (le trésor et son doublon au max dans la barre : « ×2 » en haut à droite, comme le nombre de caisses)
 			UIKit.text({ Text = "×" .. n, Outline = true, Max = 18, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.fromScale(0.3, 0), Size = UDim2.fromScale(0.65, 0.3), Parent = s.content })
 		end
 	elseif kind == "b" and Config.Boxes[(Config.ParseBoxKey(value))] then
@@ -776,10 +790,12 @@ local function slotVisual(i)
 		local img = UIKit.image({ Image = UIKit.icon("box_" .. boxKind), Position = UDim2.fromScale(0.08, 0.02), Size = UDim2.fromScale(0.84, 0.72), Parent = s.content })
 		-- Numéro du monde d'origine, en noir sur la caisse (comme la caisse 3D)
 		UIKit.text({ Text = tostring(region), TextColor3 = Color3.new(0, 0, 0), Max = 40, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.42, 0.58), Size = UDim2.fromScale(0.5, 0.5), Parent = img })
-		UIKit.text({ Text = "×" .. (st.boxes[value] or 0), Outline = true, Max = 20, Position = UDim2.fromScale(0.05, 0.66), Size = UDim2.fromScale(0.9, 0.3), Parent = s.content })
+		UIKit.text({ Text = "×" .. (st.boxes[value] or 0), Outline = true, Max = 20, Position = UDim2.fromScale(0.05, 0.6), Size = UDim2.fromScale(0.9, 0.29), Parent = s.content })
 	end
-	UIKit.recolor(s.btn, color)
+	-- Case = carte sombre qui prend la couleur de la rareté vers le bas + barre de la rareté (comme la roulette,
+	-- choix de l'auteur 2026-12-03)
 	UIKit.fade(s.btn, ref and 0 or 0.35)
+	UIKit.rarityButton(s.btn, color)
 	s.stroke.Color = selected == i and Color3.new(1, 1, 1) or UIKit.Theme.outline
 	s.stroke.Thickness = UIKit.px(selected == i and 5 or 3)
 	UIKit.getScale(s.btn).Scale = selected == i and 1.1 or 1
@@ -977,7 +993,7 @@ function Build.init(ctx)
 	local n = Config.Hotbar.slots
 	-- Collée au bas de l'écran, au centre (le joystick est à gauche, le saut à droite).
 	bar = UIKit.new("Frame", {
-		Name = "Hotbar", BackgroundColor3 = Color3.fromRGB(10, 60, 70), BackgroundTransparency = 0.25,
+		Name = "Hotbar", BackgroundColor3 = Color3.fromRGB(35, 40, 60), BackgroundTransparency = 0.2, -- (fond de la roulette)
 		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -2), SizeConstraint = Enum.SizeConstraint.RelativeYY,
 		Visible = false, Parent = C.hud,
 	})
@@ -999,7 +1015,7 @@ function Build.init(ctx)
 		VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0.012, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = bar,
 	})
 	for i = 1, n do
-		local b, stroke = UIKit.chunky({ Name = "Slot" .. i, Color = Color3.fromRGB(20, 80, 90), Size = UDim2.fromScale(0.86, 0.86), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = i, Round = 0.2, Parent = bar })
+		local b, stroke = UIKit.chunky({ Name = "Slot" .. i, Color = Color3.fromRGB(42, 46, 69), Size = UDim2.fromScale(0.86, 0.86), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = i, Round = 0.2, Parent = bar })
 		local content = UIKit.new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 2, Parent = b })
 		UIKit.text({ Text = tostring(i), Outline = true, Max = 16, Position = UDim2.fromScale(0.04, 0.02), Size = UDim2.fromScale(0.3, 0.3), ZIndex = 3, Parent = b })
 		slots[i] = { btn = b, stroke = stroke, content = content }
@@ -1263,7 +1279,8 @@ function Build.init(ctx)
 		local toPlace = want == "i" and C.itemToPlace and C.itemToPlace(C.state)
 		local pick
 		for i = 1, Config.Hotbar.slots do
-			if parse(refAt(i)) == want and (not pick or (toPlace and refAt(i) == "i:" .. toPlace)) then
+			-- (un trésor : seulement celui à poser, jamais un doublon à vendre)
+			if parse(refAt(i)) == want and (want ~= "i" or refAt(i) == "i:" .. tostring(toPlace)) and (not pick or (toPlace and refAt(i) == "i:" .. toPlace)) then
 				pick = i
 			end
 		end
