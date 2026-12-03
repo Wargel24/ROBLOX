@@ -372,6 +372,30 @@ local function hex(c)
 end
 
 -- Taux du niveau en couleurs (Common Rare Epic Legendary), chance du joueur comprise
+-- Mondes de la foreuse n° i que le joueur a débloqués (vide : la foreuse attend). Plus de repli sur le meilleur monde
+-- débloqué (retour de l'auteur 2026-12-03 : « la drill 3 donne du monde 4, elle ne doit pas ») : une foreuse ne sort
+-- que SES mondes (Config.DrillWorlds).
+local function unlockedWorlds(data, i)
+	local out = {}
+	for _, r in Config.DrillWorlds(i) do
+		if table.find(data.regions, r) then
+			table.insert(out, r)
+		end
+	end
+	return out
+end
+
+-- Premier monde de la foreuse n° i (cadenas du minuteur tant qu'il n'est pas débloqué)
+local function firstWorld(i)
+	local r = Config.DrillWorlds(i)[1]
+	for _, reg in Config.Regions do
+		if reg.id == r then
+			return reg
+		end
+	end
+	return nil
+end
+
 local function oddsText(level, luck, i)
 	local parts = {}
 	for _, o in Config.DrillOdds(math.max(level, 1), luck, i) do
@@ -439,7 +463,14 @@ local function renderSlot(slot, data, luck)
 		pickup.ObjectText = ("📦 %d"):format(#stored)
 	end
 	timer.Enabled = level > 0
-	if level > 0 then
+	local waiting = level > 0 and #stored == 0 and #unlockedWorlds(data, i) == 0
+	if waiting then
+		-- aucun de ses mondes débloqué : la foreuse attend (cadenas + monde à ouvrir ; texte provisoire, à valider)
+		local reg = firstWorld(i)
+		timer.Time.Text = "🔒"
+		timer.Time.TextColor3 = Color3.new(1, 1, 1)
+		timer.Crate.Text = reg and ("%s %s"):format(reg.emoji or "🌍", reg.name) or "🔒"
+	elseif level > 0 then
 		-- pile pleine : « FULL » + nombre de caisses (le joueur vient les ramasser)
 		timer.Time.Text = full and "FULL" or fmtTime(d.at - os.time())
 		timer.Time.TextColor3 = full and Color3.fromRGB(255, 90, 80) or color:Lerp(Color3.new(1, 1, 1), 0.35)
@@ -546,19 +577,14 @@ function Drill.Tick(player, data)
 		local interval = Config.Drills.interval[d.level]
 		local i = tonumber(key) or 1
 		-- Mondes de la foreuse que le joueur a débloqués (retour de l'auteur 2026-12-02 : pas de caisse d'un monde pas
-		-- encore ouvert) ; aucun encore : son meilleur monde débloqué
-		local worlds = {}
-		for _, r in Config.DrillWorlds(i) do
-			if table.find(data.regions, r) then
-				table.insert(worlds, r)
-			end
-		end
+		-- encore ouvert) ; aucun encore : la foreuse attend, sans prendre d'avance (2026-12-03 : plus de repli sur le
+		-- meilleur monde débloqué, la foreuse 3 sortait du monde 4)
+		local worlds = unlockedWorlds(data, i)
 		if #worlds == 0 then
-			local best = 1
-			for _, r in data.regions do
-				best = math.max(best, r)
+			if now >= d.at then
+				d.at = now + interval
 			end
-			worlds = { best }
+			continue
 		end
 		-- Monde dont la collection est finie au max (data.worldMaxed, tous ses trésors au niveau max) : la foreuse n'en
 		-- donne plus de caisses, seulement des autres mondes ; tous ses mondes au max : de nouveau tous (demande de

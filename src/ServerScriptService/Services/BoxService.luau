@@ -41,11 +41,6 @@ end
 -- même formule que les taux affichés (Config.ApplyLuck)
 Box.ApplyLuck = Config.ApplyLuck
 
-local function lowerRarity(r)
-	local rank = Config.Rarity[r].rank
-	return Config.RarityOrder[math.max(1, rank - 1)]
-end
-
 function Box.RollArtifact(data, kind, regionId)
 	local e = S.Progression.GetEffects(data)
 	local def = Config.Boxes[kind]
@@ -63,16 +58,9 @@ function Box.RollArtifact(data, kind, regionId)
 		data.pity += 1
 	end
 	local pool = Config.ArtifactsByRegion[regionId] or Config.ArtifactsByRegion[1]
-	-- Rareté absente de ce monde : la plus proche en dessous, sinon au-dessus (ex. monde 5 sans Common)
-	local r = rarity
-	while #pool[r] == 0 and Config.Rarity[r].rank > 1 do
-		r = lowerRarity(r)
-	end
-	local rank = Config.Rarity[rarity].rank
-	while #pool[r] == 0 and rank < #Config.RarityOrder do
-		rank += 1
-		r = Config.RarityOrder[rank]
-	end
+	-- Rareté absente de ce monde : la plus proche en dessous, sinon au-dessus (ex. monde 4 sans Common) ; même règle
+	-- que les taux affichés (Config.RarityIn, déjà appliquée par Config.BoxWeights ; ici pour l'Epic de la pity)
+	local r = Config.RarityIn(regionId or 1, rarity)
 	local list = #pool[r] > 0 and pool[r] or pool.all
 	return list[rng:NextInteger(1, #list)], pityUsed
 end
@@ -96,13 +84,17 @@ end
 
 function Box.CheckCollection(player, data, regionId)
 	local key = tostring(regionId)
-	if data.collections[key] then
-		return
-	end
 	for _, id in Config.ArtifactsByRegion[regionId].all do
 		if not data.artifacts[id] then
 			return
 		end
+	end
+	-- (appelé au dernier trésor NOUVEAU du monde : une fois par partie) Monde déjà complété dans une partie d'avant :
+	-- le +10 % se regagne (décision de l'auteur 2026-12-03, Config.RunCollections), sans la recherche (donnée une fois)
+	if data.collections[key] then
+		local region = Config.Regions[regionId]
+		S.Progression.Notify(player, ("🏆 %s collection complete! +%d%% money from this world"):format(region.theme, math.floor(Config.IndexBonus.found * 100 + 0.5)), "big")
+		return
 	end
 	data.collections[key] = true
 	S.Stats.Event(player, "CollectionComplete", regionId, { "World " .. regionId })
@@ -111,8 +103,9 @@ function Box.CheckCollection(player, data, regionId)
 	S.Progression.Notify(player, ("🏆 %s collection complete! +%d research and +%d%% money from this world"):format(region.theme, Config.Research.perCollection, math.floor(Config.IndexBonus.found * 100 + 0.5)), "big")
 end
 
--- 2e palier de l'Index : tous les trésors du monde au niveau 3 ou plus → Config.MaxedBonus(niveau) pour toujours
--- (data.worldMaxed["n"] = plus haut niveau atteint par tous ; il monte avec le niveau max, qui monte au prestige)
+-- 2e palier de l'Index : data.worldMaxed["n"] = plus haut niveau atteint par tous les trésors du monde (3 ou plus) ;
+-- le bonus ⭐ (Config.IndexBonus.maxed) compte seulement quand ce niveau est le max du moment (Config.WorldAtMax :
+-- décision de l'auteur 2026-12-03, rien entre les deux, d'où aucun message pour un niveau sous le max)
 function Box.CheckMaxed(player, data, regionId)
 	local key = tostring(regionId)
 	data.worldMaxed = data.worldMaxed or {}
@@ -121,13 +114,10 @@ function Box.CheckMaxed(player, data, regionId)
 		return
 	end
 	data.worldMaxed[key] = low
-	S.Stats.Event(player, "WorldMaxed", regionId, { "World " .. regionId, "Lv " .. low })
-	local pct = math.floor(Config.MaxedBonus(low) * 100 + 0.5)
-	if low >= Config.MaxLevelFor(regionId, data.prestige) then
+	if Config.WorldAtMax(data.worldMaxed, regionId, data.prestige) then
+		S.Stats.Event(player, "WorldMaxed", regionId, { "World " .. regionId, "Lv " .. low })
+		local pct = math.floor(Config.IndexBonus.maxed * 100 + 0.5)
 		S.Progression.Notify(player, ("⭐ World %d maxed! +%d%% money from this world"):format(regionId, pct), "big")
-	else
-		-- (texte validé par l'auteur 2026-12-03 : tous au niveau `low`, pas encore au max du moment)
-		S.Progression.Notify(player, ("⭐ World %d all Lv %d! +%d%% money from this world"):format(regionId, low, pct), "big")
 	end
 end
 

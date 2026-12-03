@@ -4,8 +4,8 @@
 	sur le même étage de SON musée.
 	- Aimant (BuyMagnet, payé en dollars du jeu, data.magnet = niveau 0 à 5, gardé au prestige ; niveau n après le prestige n - 1) :
 	  rayon Config.Collect.magnet[niveau].radius (0 = tout l'étage).
-	- Aimant géant (gamepass du Store giantMagnet, possession lue par PassService) : tout l'étage où se trouve
-	  le joueur, et le bouton 🧲 (remote CollectAll) ramasse tout le musée, d'où qu'on soit.
+	- Aimant géant (gamepass du Store giantMagnet, possession lue par PassService) : pas d'aimant automatique
+	  (seulement le ramassage de base en frôlant un trésor) ; un toucher sur le bouton 🧲 « Collect » (remote CollectAll) ramasse tout le musée, d'où qu'on soit.
 	Chaque ramassage envoie Remotes.Collected au client (pièces qui volent du trésor vers le joueur).
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -60,10 +60,13 @@ local function collectFor(player, plot, data)
 	end
 	local C = Config.Collect
 	local level, giantOn = Config.MagnetInUse(data.magnet, data.magnetUse, Collect.HasGiant(player)) -- (aimant choisi dans le menu)
-	local lvl = C.magnet[level]
+	-- Aimant géant en service : pas d'aimant automatique, seulement le ramassage de base en frôlant un trésor
+	-- (C.radius) ; le reste attend le toucher sur 🧲 « Collect » (CollectAll). Décision de l'auteur 2026-12-03 :
+	-- des pièces attirées sans arrêt de tout l'étage, ce n'est pas beau.
+	local lvl = not giantOn and C.magnet[level] or nil
 	local radius = lvl and lvl.radius > 0 and lvl.radius or C.radius
-	-- Aimant géant ou dernier niveau : tout l'étage, à condition d'être dans la salle (petite marge au bord)
-	local whole = (giantOn or (lvl and lvl.radius == 0)) and math.abs(x) <= size.X / 2 + 4 and math.abs(z) <= size.Z / 2 + 4
+	-- Dernier niveau de l'aimant : tout l'étage, à condition d'être dans la salle (petite marge au bord)
+	local whole = lvl and lvl.radius == 0 and math.abs(x) <= size.X / 2 + 4 and math.abs(z) <= size.Z / 2 + 4
 	return takeBank(player, plot, data, function(p)
 		return p.f == f and (whole or (Vector2.new(p.x - x, p.z - z).Magnitude <= radius))
 	end)

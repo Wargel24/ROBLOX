@@ -142,6 +142,12 @@ end
 -- ÉTAGES ------------------------------------------------------------------------------
 -- Étage k (gagné par la renaissance) : plancher à tenons posé sur le toit du dessous, piliers de
 -- couleur (on passe au travers), bords ouverts (pas de mur invisible), ascenseur.
+-- Entre deux étages, DEUX plaques (idée de l'auteur, 2026-12-03), N = dessus du sol de l'étage du dessus :
+--   sol `Slab` [N-0,6 ; N] · plafond `Ceiling` [N-1,2 ; N-0,6] · poutres `RoofBeam` [N-1,9 ; N-1,2] · plafonniers
+--   `Lamp` [N-1,5 ; N-1,2]. Aucune face tournée du même côté au même niveau : sinon elles se battent à l'écran
+--   (z-fighting, le sol clignotait). Le toit refait le même plafond au-dessus du dernier étage.
+local SLAB_T, CEIL_T = 0.6, 0.6 -- épaisseurs du sol et du plafond
+local BEAM_H, LAMP_H = 0.7, 0.3
 local function buildFloor(plot, k)
 	local floor = plot.Floor
 	local w, d = floor.Size.X, floor.Size.Z
@@ -149,10 +155,11 @@ local function buildFloor(plot, k)
 	local base = Museum.FloorCFrame(plot, k, 0, 0)
 	local folder = Instance.new("Folder")
 	folder.Name = "Floor" .. k
-	local slab = newPart({ Name = "Slab", Size = Vector3.new(w, 1, d), CFrame = base * CFrame.new(0, -0.5, 0), Color = floor.Color, CastShadow = false }, folder)
+	local slab = newPart({ Name = "Slab", Size = Vector3.new(w, SLAB_T, d), CFrame = base * CFrame.new(0, -SLAB_T / 2, 0), Color = floor.Color, CastShadow = false }, folder)
 	slab:SetAttribute("Slab", k) -- le client le rend traversable (et transparent pour la caméra) quand on est dessous
 	Visuals.studs(slab, { Enum.NormalId.Top }, "tiles")
-	newPart({ Name = "Edge", Size = Vector3.new(w + 1.2, 1.2, d + 1.2), CFrame = base * CFrame.new(0, -0.6, 0), Color = STEEL_DARK, Material = Enum.Material.DiamondPlate, CanCollide = false, CanQuery = false }, folder)
+	-- Plafond de l'étage du dessous : plaque à part, sous la dalle, qui dépasse de 0,6 tout autour
+	newPart({ Name = "Ceiling", Size = Vector3.new(w + 1.2, CEIL_T, d + 1.2), CFrame = base * CFrame.new(0, -SLAB_T - CEIL_T / 2, 0), Color = STEEL_DARK, Material = Enum.Material.DiamondPlate, CanCollide = false, CanQuery = false }, folder)
 	for _, x in { -w / 2, w / 2 } do
 		for _, z in { -d / 2, 0, d / 2 } do
 			newPart({ Name = "Pillar", Size = Vector3.new(1.6, h, 1.6), CFrame = base * CFrame.new(x, h / 2, z), Color = STEEL, Material = Enum.Material.Metal, CanCollide = false, CanQuery = false }, folder)
@@ -160,12 +167,13 @@ local function buildFloor(plot, k)
 	end
 	-- (Plus de garde-corps invisibles : retour de l'auteur 2026-12-02, « pas de vitre à l'étage » ; on peut sauter
 	-- d'un étage, on retombe sur la pelouse autour du musée)
-	-- Poutres d'acier en haut (le prochain étage ou le toit se pose dessus)
+	-- Poutres d'acier accrochées sous le plafond du dessus (plafond de l'étage k+1 ou du toit)
+	local beamY = h + 1 - SLAB_T - CEIL_T - BEAM_H / 2
 	for _, z in { -d / 2 + 1, d / 2 - 1 } do
-		newPart({ Name = "RoofBeam", Size = Vector3.new(w + 1, 1, 2), CFrame = base * CFrame.new(0, h + 0.5, z), Color = STEEL_DARK, Material = Enum.Material.Metal, CanCollide = false, CanQuery = false }, folder)
+		newPart({ Name = "RoofBeam", Size = Vector3.new(w + 1, BEAM_H, 2), CFrame = base * CFrame.new(0, beamY, z), Color = STEEL_DARK, Material = Enum.Material.Metal, CanCollide = false, CanQuery = false }, folder)
 	end
 	for _, x in { -w / 2 + 1, w / 2 - 1 } do
-		newPart({ Name = "RoofBeam", Size = Vector3.new(2, 1, d - 2), CFrame = base * CFrame.new(x, h + 0.5, 0), Color = STEEL_DARK, Material = Enum.Material.Metal, CanCollide = false, CanQuery = false }, folder)
+		newPart({ Name = "RoofBeam", Size = Vector3.new(2, BEAM_H, d - 2), CFrame = base * CFrame.new(x, beamY, 0), Color = STEEL_DARK, Material = Enum.Material.Metal, CanCollide = false, CanQuery = false }, folder)
 	end
 	local label = newPart({ Name = "Label", Size = Vector3.new(14, 3, 0.4), CFrame = base * CFrame.new(0, h - 2.5, -d / 2 - 0.4), Color = Color3.fromRGB(28, 32, 70), CanCollide = false, CanQuery = false }, folder)
 	local sg = Instance.new("SurfaceGui")
@@ -198,7 +206,7 @@ local function lamps(plot, k, parent)
 	for _, x in { -w / 4, w / 4 } do
 		for _, z in { -d / 4, d / 4 } do
 			local lamp = newPart({
-				Name = "Lamp", Size = Vector3.new(8, 0.3, 3), CFrame = base * CFrame.new(x, h - 0.15, z),
+				Name = "Lamp", Size = Vector3.new(8, LAMP_H, 3), CFrame = base * CFrame.new(x, h + 1 - SLAB_T - CEIL_T - LAMP_H / 2, z),
 				Color = Color3.fromRGB(255, 244, 214), Material = Enum.Material.Neon,
 				CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false,
 			}, parent)
@@ -233,10 +241,12 @@ local function buildRoof(plot, top)
 		props.Material = props.Material or Enum.Material.Metal
 		return newPart(props, m)
 	end
-	part({ Name = "Panel", Size = Vector3.new(w + 3, 0.8, d + 3), CFrame = base * CFrame.new(0, 0.4, 0), Color = ROOF, Material = Enum.Material.DiamondPlate })
+	-- Plafond du dernier étage (même plaque que `Ceiling` des étages), puis la tôle du toit et son rebord par-dessus
+	part({ Name = "Ceiling", Size = Vector3.new(w + 1.2, CEIL_T, d + 1.2), CFrame = base * CFrame.new(0, -SLAB_T - CEIL_T / 2, 0), Color = STEEL_DARK, Material = Enum.Material.DiamondPlate })
+	part({ Name = "Panel", Size = Vector3.new(w + 3, 0.8, d + 3), CFrame = base * CFrame.new(0, -SLAB_T + 0.4, 0), Color = ROOF, Material = Enum.Material.DiamondPlate })
 	-- Rebord en acier tout autour
 	for _, e in { { 0, -(d + 3) / 2, w + 4, 1 }, { 0, (d + 3) / 2, w + 4, 1 }, { -(w + 3) / 2, 0, 1, d + 4 }, { (w + 3) / 2, 0, 1, d + 4 } } do
-		part({ Name = "Rim", Size = Vector3.new(e[3], 1.6, e[4]), CFrame = base * CFrame.new(e[1], 1, e[2]), Color = STEEL_DARK })
+		part({ Name = "Rim", Size = Vector3.new(e[3], 1.6, e[4]), CFrame = base * CFrame.new(e[1], 0.7, e[2]), Color = STEEL_DARK })
 	end
 	-- Plafonniers de chaque étage (rez-de-chaussée compris)
 	for k = 0, top do

@@ -168,10 +168,11 @@ local function breakdown(data)
 		prestige = Config.Prestige.incomeMult ^ data.prestige,
 		collections = (function() -- bonus de l'Index par monde, moyenne pondérée par la valeur des trésors posés
 			local num, den = 0, 0
+			local found = Config.RunCollections(data.artifacts)
 			for _, p in data.placed do
 				local def = Config.ArtifactsById[p.id]
 				if def then
-					num += def.value * Config.WorldBonus(data.collections, data.worldMaxed, def.region)
+					num += def.value * Config.WorldBonus(found, data.worldMaxed, def.region, data.prestige)
 					den += def.value
 				end
 			end
@@ -442,7 +443,7 @@ local function sample(player, log)
 	-- Musée du moment (trésors posés et leur niveau, trésors possédés, Index) : sert aux projections
 	-- d'AnalyzePlaylog (revenu si le monde suivant est trouvé ou au max) ; seule la dernière photo est gardée
 	local museum = { prestige = data.prestige, placed = {}, owned = {},
-		collections = table.clone(data.collections or {}), worldMaxed = table.clone(data.worldMaxed or {}) }
+		collections = Config.RunCollections(data.artifacts), worldMaxed = table.clone(data.worldMaxed or {}) }
 	for _, p in data.placed do
 		museum.placed[p.id] = (data.artifacts[p.id] and data.artifacts[p.id].level) or 1
 	end

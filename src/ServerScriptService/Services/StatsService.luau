@@ -28,7 +28,7 @@ local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Config
 Stats.Steps = {
 	[1] = "Crate Found", [2] = "Crate Dropped", [3] = "Crate Opened", [4] = "Treasure Placed",
 	[5] = "Research Bought", [6] = "Visitors Tapped", [7] = "Gift Claimed", [8] = "Drill Bought",
-	[9] = "Tutorial Done", [10] = "Prestige Ready", [11] = "Prestige 1",
+	[9] = "Second Dig", [10] = "Tutorial Done", [11] = "Prestige Ready", [12] = "Prestige 1", -- (2026-12-03 : « Museum » en 10)
 }
 local CURRENCY = "Money"
 local TYPES = { -- origine → type de transaction des graphiques Roblox

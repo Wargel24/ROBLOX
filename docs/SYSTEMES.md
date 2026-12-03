@@ -64,7 +64,8 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
   Crowds IV-VI → Gift Shop III ; Big Spenders I-IV → Strong Workers (`crew2`) → Power Dig VIII. Strong Workers :
   `workerArea` (+50 % par point) = éclats des ouvriers plus grands (`s.workerMult`, DigService).
 - `Progression.Earn(data, x, source)` / `Progression.Spend(data, x, sink)` : tout gain / dépense passe par là (stats).
-- **Prestige** : prix `Config.PrestigeNeed`, payé avec l'argent en poche (`data.money`).
+- **Prestige** : prix `Config.PrestigeNeed`, payé avec l'argent en poche (`data.money`). Recherche donnée en passant le
+  prestige n : `Config.PrestigeResearch(n)` = 5, 10, 15… (`research` + `researchStep` × (n − 1), 2026-12-03).
 - **Hors ligne** : l'argent gagné est posé sur chaque trésor (`AddOffline` : `p.bank` + sa part `p.offline`), annoncé par
   la fenêtre « Welcome back! » (`data.offlineGain`). Bouton GO COLLECT (texte de l'auteur ; il ne ramasse rien) =
   `ClaimOffline` : ferme la fenêtre et emmène au musée. x2 = produit Robux `Config.Offline.doubleProductId` (bouton toujours
@@ -83,7 +84,9 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
   tokens + 2 h de revenus). Test : `StudioDebug daily (n)` rend le jour n prêt.
 - **Stand Crate Shop** : `BuyCrate(key)`, payé en **tokens seulement** depuis le 2026-12-03 (`Config.Tokens.crate`, prix fixe ;
   `CratePrice` en dollars ne sert plus qu'à savoir si la caisse est en vente), caisses connues `data.crates` (`NoteCrates`), état `crateShop`. La caisse achetée s'ouvre
-  au comptoir (`Box.OpenCrate` → roulette + carte `C.showOpened`, puis le menu revient).
+  au comptoir (`Box.OpenCrate` → roulette + carte `C.showOpened`, puis le menu revient). Liste (2026-12-03) : toutes les
+  caisses des mondes du prestige en cours (`minPrestige` ≤ prestige, même pas encore débloqués), grisées + cadenas tant
+  qu'elles n'ont pas été trouvées en creusant ; bulle « 🌍n » (monde de la caisse) en haut à gauche de l'icône.
 - **Tokens** (`Config.Tokens`) : monnaie gagnée seulement en jouant, 1 toutes les 60 s de jeu (`data.tokens`,
   `data.tokenTime`, comptés dans `PassService`, gardés au prestige). Ils paient les caisses du stand
   (prix fixe par type `Config.Tokens.crate`) ; **jamais le Store Robux**. HUD « 🪙 n +1/1min » au-dessus de l'argent (icône
@@ -132,18 +135,26 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
 - Poids des caisses par monde : `Config.BoxWeights(kind, region)` (tirage, taux affichés `Config.BoxOdds(kind, luck,
   region)`, roulette) : `Config.Boxes[k].weights` dans les mondes 1 et 2, puis à partir du monde
   `Config.CrateLegendary.fromRegion` (3) la part Legendary fixée par type (3 / 5 / 10 / 35 %, prise sur les Common).
+  Rareté absente du monde (monde 4 sans Common, monde 1 sans Epic…) : reportée sur celle que le tirage donne vraiment
+  (`Config.RarityIn` : la plus proche en dessous, sinon au-dessus), dans les poids eux-mêmes, donc taux affichés = tirés.
 - Type des caisses enterrées : `Config.Dig.crateWeights`, les mêmes dans tous les mondes ; seul le nombre
   (`Config.Regions[i].boxCount`) monte. `Config.Regions[i].drillWeights` ne sert plus qu'aux foreuses (`Config.DrillWeights`).
 - Ordre de l'Index et numéros (#001…) : par monde, puis par rareté (Legendary en dernier), puis dans l'ordre de
   `Config.Artifacts` (tri dans `Config`, section INDEX) ; ajouter un trésor n'importe où dans la liste suffit.
 - Collections : +3 recherche par collection finie et au 1er Legendary ; 1er exemplaire d'un Epic = `Config.Research.perNewEpic`.
-- **Bonus de l'Index par monde** (`Config.IndexBonus`, `Config.WorldBonus`) : monde complet `data.collections["n"]` = bonus
-  sur l'argent des trésors de CE monde, tout au max `data.worldMaxed["n"]` (`Box.CheckMaxed`) = bonus de plus ; gardés au
-  prestige ; onglet 🏆 / ⭐ en haut de la page du monde dans l'Index. `worldMaxed["n"]` = plus haut niveau (≥ 3) atteint
-  par TOUS les trésors du monde (`true` des anciennes parties = 3, `Config.WorldMaxedLevel`) ; bonus ⭐ =
-  `Config.MaxedBonus` : +25 % au niveau 3, +20 % par niveau de plus (Lv 4 = +45 %), à la place du palier d'avant.
-  Monde « au max » = palier ≥ max du moment (`Config.WorldAtMax`) : sert aux foreuses, aux quêtes « Max a Collection »
-  et à la pastille ⭐ de l'Index (qui montre le bonus du max du moment, gris tant qu'il n'est pas atteint).
+- **Bonus de l'Index par monde** (`Config.IndexBonus`, `Config.WorldBonus(collections, worldMaxed, monde, prestige)`) :
+  sur l'argent des trésors de CE monde, deux paliers seulement (règle de l'auteur 2026-12-03) : monde complet **dans la
+  partie en cours** (`Config.RunCollections(data.artifacts)`, à donner en 1er argument) = +10 %, à regagner après chaque
+  prestige (décision de l'auteur 2026-12-03 ; `data.collections` = « complété au moins une fois » : +3 recherche une seule
+  fois, quêtes ; ensuite, finir le monde dans une nouvelle partie affiche « 🏆 … collection complete! +10% money from this
+  world » sans recherche) ; Index : « Complete! » et compteur n/total de la partie en cours ; tous ses trésors au niveau max **du moment**
+  (`Config.WorldAtMax`, max = `Config.MaxLevelFor`) = +35 % de plus, soit +45 % en tout. Rien entre les deux : après un
+  prestige, le max monte de 1 et le +35 % ne compte plus tant que tous les trésors n'y sont pas remontés.
+  `worldMaxed["n"]` = plus haut niveau (≥ 3) atteint par TOUS les trésors du monde (`Box.CheckMaxed` ; `true` des
+  anciennes parties = 3, `Config.WorldMaxedLevel`) ; message « ⭐ World n maxed! » seulement au max du moment.
+  `Config.WorldAtMax` sert aussi aux foreuses et aux quêtes « Max a Collection ». Index : pastille dans la liste des
+  mondes = bonus actuel ; en haut de la page du monde, 🔓 +10 % et ⭐ +35 % (doré gagné, gris sinon) ; carte d'un
+  trésor au max : « ⭐ +45% ».
 - Coups de pouce du début (`Config.StartGifts`) : la 4e caisse ouverte donne au moins un Rare de son monde ; la caisse Epic
   offerte du monde 2 (`data.stats.epicGift` "found" → "done") donne l'Epic du monde 2 (`Box.PickOfRarity` : un objet pas
   encore trouvé d'abord). Test : StudioDebug `giftTest`.
@@ -160,6 +171,10 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
   (planète `Config.Icons.ui_planet` + numéro, `worldBadge` dans `Visuals`).
 - Étages + ascenseur (`Elevator` : il faut être sur une plateforme ; étages jusqu'au prestige du propriétaire),
   `Museum.FloorCFrame(plot, f, x, z)`. Toit plat en tôle + plafonniers posé sur le dernier étage.
+  Entre deux étages, deux plaques séparées : sol `Slab` (0,6) sur plafond `Ceiling` (0,6, dépasse de 0,6), poutres et
+  plafonniers accrochés dessous (cotes en tête du bloc ÉTAGES de `MuseumService`). Jamais deux faces tournées du même
+  côté au même niveau (sinon z-fighting : le sol clignote). Le client efface le toit et les plafonniers du dernier
+  étage seulement quand la caméra passe au-dessus du plafond.
 - Rendu des caisses déposées (au-dessus : nom, « 🌍 WORLD n  🍀 +X% » = chance du joueur, minuteur).
 - **File d'attente** devant l'entrée (`Config.Queue`, 3 rangées de 16 ; longueur = % de visiteurs en plus,
   `Config.QueueLength` ; une arrivée au plus toutes les `refill` s) + petit panneau du calcul derrière la file
@@ -185,8 +200,10 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
   le joueur, anneau de portée côté client).
 - **Aimants** (`BuyMagnet`, dollars du jeu, niveaux `Config.Collect.magnet`, un de plus par prestige `minPrestige`,
   `data.magnet`, gardé au prestige) : rayon du niveau, le dernier = tout l'étage.
-- **Aimant géant** (gamepass du Store `giantMagnet`, via `PassService` ; bouton caché tant que son id vaut 0) : tout l'étage
-  en passant, et le bouton 🧲 « Collect » ramasse tout le musée d'où qu'on soit (`CollectAll`, 1 fois/s).
+- **Aimant géant** (gamepass du Store `giantMagnet`, via `PassService` ; bouton caché tant que son id vaut 0) : pas
+  d'aimant automatique, seulement le ramassage de base en frôlant un trésor (`Collect.radius` ; décision de l'auteur
+  2026-12-03) ; le bouton 🧲 « Collect » ramasse tout
+  le musée d'où qu'on soit (`CollectAll`, 1 fois/s). Choisir un aimant à niveaux dans le menu rend le ramassage auto.
 - **Menu des aimants** (bouton 🧲 du HUD, `Panels` `magnets`) : les niveaux + l'aimant géant (possédé / prochain à acheter /
   🔒 P n) et le choix de l'aimant utilisé (`UseMagnet`, `data.magnetUse` : 1 à 5 ou `Config.Collect.giantChoice`, nil = le
   meilleur ; `Config.MagnetInUse`).
@@ -217,17 +234,20 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
   d'entraînement par seconde assis (`data.practice.points`) → niveaux (`Config.PracticeLevel`) ; chance par niveau
   d'entraînement (`Config.PracticeLuck`, ajoutée dans `GetEffects` ; l'installation ne donne plus de chance, `setupLuck` = 0).
 - Barre du niveau sur la télé et dans le HUD au-dessus du EXIT (`Gamer`) ; pastille jaune « Upgrade » (niveau, points/s
-  avant ▶ après, prix fixe `Config.SetupCost`, `Config.Practice.price`). 25 niveaux de plus par prestige
-  (`Config.SetupMax` : 25 au prestige 1, 50 au 2, 75 au 3…, même rythme : ×1,25 points/s et ×2 de prix par niveau,
-  × RunScale), décor tous les 4 niveaux puis le dernier (anciennes parties à 100 niveaux converties à gain égal,
-  `practice.sv` = 2).
+  avant ▶ après, prix fixe `Config.SetupCost`, `Config.Practice.price`). **Sans plafond** (2026-12-03, comme
+  « Buy an Upgrade ») : **même courbe de prix que Buy an Upgrade** (2026-12-03, nuit : $20K × 1,12 par niveau au
+  prestige 1, `price[2]`) pour × `setupGain` points/s par niveau (petites marches) ; même courbe à chaque partie
+  × RunScale (`setupPerPrestige` = 0 depuis que l'installation repart au niveau 1) ; `Config.SetupMax` = garde-fou 1000),
+  décor tous les 20 niveaux puis le dernier ; achat en appui court (`Config.Practice.holdTime` = 0). Anciennes parties
+  (100 niveaux × 1,06, puis 25 niveaux × 1,25 en `sv` = 2) converties une fois à gain égal, `practice.sv` = 3.
 - **Fermée avant le prestige 1** (`Config.Practice.minPrestige`, 2026-12-03) : pastille « 🔒 Gaming Setup / 🔒 Prestige 1 »,
   invite désactivée, siège désactivé ; bouton Gaming bleu avec cadenas dans le menu Museum (pas gris : on croyait qu'il ne
   marchait pas), pas de rappel GO PRACTICE!.
 - Au prestige 1 l'installation est verrouillée (`data.practice.locked`, siège désactivé) et se débloque (« Unlock ») pour
   presque rien : `Config.SetupCost(0)` = `Config.Practice.unlock` ($1K). S'asseoir fait avancer l'étape « Go Practice »
-  du parcours après P1. **À partir du prestige 2, elle est gardée** (niveau, décor ; 2026-12-03) : seuls les points
-  d'entraînement (la chance) repartent à zéro (`doPrestige`).
+  du parcours après P1. **À partir du prestige 2** (2026-12-03 soir, retour de l'auteur) : l'installation repart au
+  niveau 1, déverrouillée (pas de rachat, comme Buy an Upgrade), avec les points d'entraînement (la chance) à zéro
+  (`doPrestige`) ; seuls les boss battus (`data.gaming`) restent.
 - Gain de chaque seconde : remote `PracticePop` (serveur → tous les clients : joueur, gain, nouveau niveau) ; `Gamer` dessine
   « +61 » + manette `r1_vague` au-dessus de la tête (gros, contour épais, rebond, monte, s'efface ; « LEVEL n! » en or).
 
@@ -355,7 +375,8 @@ traversable car sa collision automatique est creuse), sauf une caisse posée sur
 ### Build
 Barre d'objets (1-5), fantôme de pose, R = rotation ; trésor en main = cube bleu + invite E sur chaque place libre de
 l'étage où l'on est ; caisse en main = cubes blancs du dépôt. Poser, ouvrir une caisse prête, ramasser les caisses d'une
-foreuse, débloquer / améliorer foreuse et zone gaming = **appui long `Config.HoldTime`** (E tenu, clic gauche tenu ou doigt
+foreuse, débloquer / améliorer une foreuse et la zone gaming = **appui long `Config.HoldTime`** (0,8 s ; la zone gaming, passée
+un moment en appui court, y est revenue à la demande de l'auteur le 2026-12-03) (E tenu, clic gauche tenu ou doigt
 posé, barre qui se remplit ; un clic court ne fait rien). Dernière caisse d'un type posée : la main prend la caisse
 suivante de la barre, même d'un autre monde (`Build.refresh`, 2026-12-03).
 
@@ -442,8 +463,11 @@ joueur et visiteurs figés (`Hold`), caméra sur le visiteur le plus proche, éc
 2e et 3e = le jeu repart, les 2 visiteurs les plus proches ont aussitôt une bulle et attendent sur place (seuls eux sont
 figés), projecteur sans voile sur la plus proche (`C.lessonBubble`), caméra tournée vers elle si elle est hors de l'écran ;
 les bulles d'envie ordinaires ne sortent qu'après → 6. Claim the Gift (🎁, `Config.TutorialGift`) → 7. Buy a Drill (⚙️,
-`Config.TutorialDrill`) → 8. Go Find Treasure → fini (`Config.TutorialDone` = 9, pictos `tutorialPicto` dans `ClientMain`,
-sauvegardes `tutorialV` 8). Une étape impossible est sautée (`Progression.CheckTutorial`).
+`Config.TutorialDrill`) → 8. Go Find Treasure (`Config.TutorialRedig`) → 9. gestion du musée (`Config.TutorialMuseum`,
+2026-12-03) : bandeau « My Museum 🏛️ Goal: Prestige 1 » (validé par l'auteur), flèches vers l'anneau du totem, projecteur sur la
+ligne « Goal: Prestige 1 » du menu My Museum ; la toucher envoie la remote `TutorialMuseum` (créée par
+`ProgressionService`) → fini (`Config.TutorialDone` = 10, pictos `tutorialPicto` dans `ClientMain`, sauvegardes
+`tutorialV` 9 : une partie v8 finie le reste). Une étape impossible est sautée (`Progression.CheckTutorial`).
 
 Après le tutoriel : dès que le joueur peut payer le prestige 1, bandeau « Go Prestige » + 🔄, flèches vers l'anneau du
 totem, projecteur sur le bouton Prestige de My Museum puis du menu Prestige (`C.prestigeGuide`).

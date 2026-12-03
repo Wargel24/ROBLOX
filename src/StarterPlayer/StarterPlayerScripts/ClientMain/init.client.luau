@@ -85,6 +85,10 @@ local stats = UIKit.new("Frame", {
 		or UIKit.compact() and UDim2.fromScale(0.015, 0.79) or UDim2.new(0.012, 0, 1, -10),
 	Size = UDim2.fromScale(0.62 * UIKit.touchScale(), 0.46 * UIKit.touchScale()), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud, -- (agrandi, retour de l'auteur 2026-12-01)
 })
+-- Téléphone : tout le bloc (boutons et compteurs) 25 % plus petit (retour de l'auteur 2026-12-03)
+if UIKit.compact() then
+	UIKit.new("UIScale", { Scale = 0.75, Parent = stats })
+end
 UIKit.new("UIListLayout", {
 	FillDirection = Enum.FillDirection.Vertical, HorizontalAlignment = Enum.HorizontalAlignment.Left, VerticalAlignment = Enum.VerticalAlignment.Bottom,
 	-- (lignes un peu plus espacées : elles se touchaient sur iPhone, retour de l'auteur 2026-12-02)
@@ -302,17 +306,18 @@ local teleportButtons = {}
 for order, d in { { "dig", "dig", "GO DIG", 0.5, "hud_box" }, { "museum", "go", "My Museum", 0.48, "🏛️" } } do
 	local b, lbl = UIKit.roleButton({ Name = d[1], Role = d[2], Text = d[3], Size = UDim2.fromScale(d[4], 1), LayoutOrder = order, Parent = topBar })
 	-- Icône à gauche, dans le bouton et centrée en hauteur ; texte décalé à droite
-	local iconProps = { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.04, 0.5), Size = UDim2.fromScale(0.9, 0.9), SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = b.ZIndex + 2, Parent = b }
+	local iconProps = { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.04, 0.5), Size = UDim2.fromScale(0.85, 0.85), SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = b.ZIndex + 2, Parent = b }
 	if UIKit.icon(d[5]) then
 		iconProps.Image = UIKit.icon(d[5])
-		iconProps.Size = UDim2.fromScale(1.05, 1.05)
+		iconProps.Size = UDim2.fromScale(0.95, 0.95)
 		UIKit.image(iconProps)
 	else
 		iconProps.Text = d[5]
 		UIKit.label(iconProps)
 	end
-	lbl.Position = UDim2.fromScale(0.6, 0.5)
-	lbl.Size = UDim2.fromScale(0.7, 0.66)
+	-- Texte à droite de l'icône, sans passer dessous (retour de l'auteur 2026-12-03 : « O DIG », « ly Museum »)
+	lbl.Position = UDim2.fromScale(0.63, 0.5)
+	lbl.Size = UDim2.fromScale(0.62, 0.66)
 	UIKit.minTouch(b)
 	teleportButtons[d[1]] = b
 end
@@ -448,18 +453,31 @@ local function layoutTop()
 	end
 	local compact = UIKit.compact()
 	local hudW = vp.Y * 0.42 + vp.X * 0.015
-	local barW = UIKit.clamp(vp.X - 2 * hudW - 20, 220, vp.X * (compact and 0.37 or 0.34)) -- (téléphone : un peu plus petite, retour de l'auteur 2026-12-02)
+	local barW = UIKit.clamp(vp.X - 2 * hudW - 20, 220, vp.X * (compact and 0.33 or 0.34)) -- (téléphone : plus petite, retours de l'auteur 2026-12-02 et 2026-12-03)
 	local bannerW = UIKit.clamp(vp.X - 2 * hudW - 20, 260, vp.X * 0.62)
 	local center = vp.X / 2
+	local bannerCenter
 	local chatRight = chatRightEdge()
-	if chatRight > 0 and center - math.max(barW, bannerW) / 2 < chatRight + 12 then
-		-- Décale vers la droite, dans l'espace libre entre le chat et les monnaies
+	if chatRight > 0 then
+		-- Chat ouvert (retour de l'auteur 2026-12-03 : « les boutons ne sont pas centrés ») : avant, le bandeau (bien
+		-- plus large) touchait le chat et la barre partait avec lui à droite du chat, donc à gauche du milieu de
+		-- l'écran. Maintenant chacun reste centré (comme DIG! et la barre d'objets) et rétrécit seulement s'il touche
+		-- lui-même le chat ; décalé à droite du chat seulement s'il deviendrait trop petit.
 		local spaceL, spaceR = chatRight + 12, vp.X - hudW - 12
-		barW = UIKit.clamp(spaceR - spaceL, 200, barW)
-		bannerW = barW
-		center = spaceL + barW / 2
+		local half = center - spaceL -- demi-largeur libre en restant centré
+		local function fit(w, minW)
+			if w / 2 <= half then
+				return w, center
+			elseif half * 2 >= minW then
+				return half * 2, center
+			end
+			w = UIKit.clamp(spaceR - spaceL, minW, w)
+			return w, spaceL + w / 2
+		end
+		barW, center = fit(barW, 220)
+		bannerW, bannerCenter = fit(bannerW, 260)
 	end
-	local barH = vp.Y * (compact and 0.115 or 0.085)
+	local barH = vp.Y * (compact and 0.095 or 0.085)
 	local barY = 2
 	-- Téléphone : la barre monte dans la bande de la barre Roblox, à droite de ses boutons (retour de l'auteur
 	-- 2026-12-02 sur iPhone : pas assez haut). GuiService.TopbarInset = la partie libre de cette bande.
@@ -468,7 +486,7 @@ local function layoutTop()
 		local free = GuiService.TopbarInset
 		local insetY = GuiService:GetGuiInset().Y
 		if free.Height > 10 and free.Width > barW + 16 then
-			barH = math.min(barH, free.Height - 8)
+			barH = math.min(barH, free.Height - 12)
 			barY = free.Min.Y + (free.Height - barH) / 2 - insetY
 			center = math.max(center, free.Min.X + 8 + barW / 2 - gui.AbsolutePosition.X)
 		end
@@ -479,27 +497,61 @@ local function layoutTop()
 	bannerH = vp.Y * (compact and 0.12 or 0.1)
 	bannerMaxW = bannerW
 	banner.Size = UDim2.fromOffset(bannerW, bannerH)
-	banner.Position = UDim2.new(0, center, 0, barY + barH + vp.Y * 0.015)
+	banner.Position = UDim2.new(0, bannerCenter or center, 0, barY + barH + vp.Y * 0.015)
 	fitBanner()
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutTop)
 game:GetService("GuiService"):GetPropertyChangedSignal("TopbarInset"):Connect(layoutTop)
 layoutTop()
 task.delay(2, layoutTop) -- la fenêtre de chat se met en place après le HUD
+-- Chat ouvert / fermé / redimensionné : on replace la barre (avant, seulement au démarrage et au changement d'écran)
+task.spawn(function()
+	local cw = TextChatService:WaitForChild("ChatWindowConfiguration", 10)
+	if cw then
+		for _, prop in { "AbsoluteSize", "AbsolutePosition", "Enabled" } do
+			pcall(function()
+				cw:GetPropertyChangedSignal(prop):Connect(layoutTop)
+			end)
+		end
+	end
+end)
 
 -- MENUS DU JEU (grosses icônes à droite, sous les monnaies, au-dessus du bouton Saut mobile) ---
 -- Colonne de 3 boutons de même taille (Quests, Index, Collection ; 2026-12-03) : elle commence sous la carte de
 -- notification (sinon la carte cache Quests) et s'arrête au-dessus du bouton Saut mobile ; les boutons gardent la
 -- taille de l'ancien bouton Collection tant que la place le permet (téléphone : un peu plus petits).
 local SIDE_TOP = UIKit.compact() and 0.31 or 0.255
-local SIDE_H = math.min(0.34 * UIKit.touchScale() * 1.64, UIKit.compact() and 0.46 or 0.58)
+-- (téléphone : 25 % plus grande, retour de l'auteur 2026-12-03 ; placeSide la garde au-dessus du bouton Saut)
+local SIDE_GROW = UIKit.compact() and 1.25 or 1
+local SIDE_H = math.min(0.34 * UIKit.touchScale() * 1.64, UIKit.compact() and 0.46 or 0.58) * SIDE_GROW
+-- Ordinateur (retour de l'auteur 2026-12-03 : boutons collés, trop hauts, trop à droite) : boutons plus espacés,
+-- colonne centrée en hauteur (un peu sous le milieu, pour rester sous la carte de notification)
+local SIDE_PAD = UIKit.compact() and 0.025 or 0.05
 local side = UIKit.new("Frame", {
-	Name = "Menus", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(0.985, SIDE_TOP),
-	Size = UDim2.fromScale(0.42 * UIKit.touchScale(), SIDE_H), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
+	Name = "Menus", BackgroundTransparency = 1, AnchorPoint = UIKit.compact() and Vector2.new(1, 0) or Vector2.new(1, 0.5), Position = UIKit.compact() and UDim2.new(1, -4, SIDE_TOP, 0) or UDim2.fromScale(0.975, 0.53), -- (téléphone : collée au bord droit, retour de l'auteur 2026-12-03)
+	Size = UDim2.fromScale(0.42 * UIKit.touchScale() * SIDE_GROW, SIDE_H), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
 })
+-- Bas de la colonne au-dessus du bouton Saut de Roblox (écran tactile) : elle remonte au besoin
+local function placeSide()
+	if not UIKit.compact() then
+		return -- (ordinateur et tablette : position fixe ; un PC tactile a un bouton Saut caché)
+	end
+	local top = SIDE_TOP * hud.AbsoluteSize.Y
+	local touchGui = player.PlayerGui:FindFirstChild("TouchGui")
+	local jump = touchGui and touchGui:FindFirstChild("JumpButton", true)
+	if jump and jump:IsA("GuiObject") and jump.AbsoluteSize.Y > 0 then
+		local limit = jump.AbsolutePosition.Y - hud.AbsolutePosition.Y - 8
+		top = math.max(UIKit.compact() and 6 or 10, math.min(top, limit - side.AbsoluteSize.Y))
+	end
+	side.Position = UDim2.new(1, -4, 0, top)
+end
+C.placeSide = placeSide
+hud:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeSide)
+task.delay(1, placeSide)
+task.delay(4, placeSide) -- (les commandes tactiles de Roblox arrivent après le HUD)
 UIKit.new("UIListLayout", {
 	-- Une colonne : Index en haut, Collection dessous et plus grande (retours de l'auteur 2026-12-01 / 2026-12-02)
-	FillDirection = Enum.FillDirection.Vertical, Padding = UDim.new(0.025, 0),
+	FillDirection = Enum.FillDirection.Vertical, Padding = UDim.new(SIDE_PAD, 0),
 	HorizontalAlignment = Enum.HorizontalAlignment.Right, SortOrder = Enum.SortOrder.LayoutOrder, Parent = side,
 })
 
@@ -525,10 +577,11 @@ end
 -- QUÊTES (demande de l'auteur 2026-12-03) : en haut de la colonne ; Quests, Index et Collection de la même taille
 -- (retour de l'auteur 2026-12-03) ; pastille = quêtes à réclamer
 -- (hauteur = un tiers de la colonne ; largeur = proportions de l'ancien bouton Collection)
-local BIG = UDim2.fromScale(1, (1 - 2 * 0.025) / 3)
+local BIG = UDim2.fromScale(1, (1 - 2 * SIDE_PAD) / 3)
 local function bigSide(emoji, text, order, color)
 	local b, badge = sideButton(emoji, text, order, color, BIG)
-	UIKit.new("UIAspectRatioConstraint", { AspectRatio = 0.88, DominantAxis = Enum.DominantAxis.Height, Parent = b })
+	-- carré (demande de l'auteur 2026-12-03 : « mettre en mode carré les boutons » ; avant : 0,88, plus haut que large)
+	UIKit.new("UIAspectRatioConstraint", { AspectRatio = 1, DominantAxis = Enum.DominantAxis.Height, Parent = b })
 	return b, badge
 end
 local questsBtn, questsBadge = bigSide("📜", "Quests", 1, UIKit.Vivid.orange)
@@ -537,11 +590,26 @@ local collectionBtn = bigSide("🏛️", "Collection", 3, UIKit.Vivid.green)
 
 -- BOUTIQUE : juste au-dessus de l'argent (les récompenses quotidiennes sont au cadeau géant de la place,
 -- plus de bouton DAYPASS : écran épuré, retour de l'auteur 2026-12-01) ---------------------------------
-local shopRow = UIKit.new("Frame", { Name = "ShopRow", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 0.27), LayoutOrder = 0, Parent = stats }) -- (au-dessus des tokens)
-UIKit.new("UIListLayout", {
-	FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
-	Padding = UDim.new(0.04, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = shopRow,
-})
+-- Carré de 4 (Store, Invite / aimant, aimant géant), un peu plus haut que l'ancienne rangée (retour de l'auteur
+-- 2026-12-03 sur téléphone : la rangée de 4 occupait la place du joystick). Cases de la même taille qu'avant ;
+-- le haut de la grille laisse un petit espace au-dessus des tokens.
+-- Ordinateur et tablette : la rangée de 4 d'avant (retour de l'auteur 2026-12-03 : le carré « pas fou » sur ordi).
+local PHONE = UIKit.compact()
+local shopRow = UIKit.new("Frame", { Name = "ShopRow", BackgroundTransparency = 1, Size = UDim2.fromScale(1, PHONE and 0.7 or 0.27), LayoutOrder = 0, Parent = stats }) -- (au-dessus des tokens)
+if PHONE then
+	UIKit.new("UIGridLayout", {
+		CellSize = UDim2.fromScale(0.21, 0.386), CellPadding = UDim2.fromScale(0.04, 0.077), FillDirection = Enum.FillDirection.Horizontal,
+		FillDirectionMaxCells = 2, VerticalAlignment = Enum.VerticalAlignment.Top, SortOrder = Enum.SortOrder.LayoutOrder, Parent = shopRow,
+	})
+	-- cases carrées (demande de l'auteur 2026-12-03 : « mettre en mode carré les boutons ») : une contrainte posée
+	-- sur la grille règle la forme de toutes ses cases
+	UIKit.new("UIAspectRatioConstraint", { AspectRatio = 1, DominantAxis = Enum.DominantAxis.Height, Parent = shopRow:FindFirstChildOfClass("UIGridLayout") })
+else
+	UIKit.new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
+		Padding = UDim.new(0.04, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = shopRow,
+	})
+end
 local storeBtn = iconButton("🛒", "Store", shopRow, UIKit.Vivid.gold, { LayoutOrder = 1, Size = UDim2.fromScale(0.21, 1) })
 -- INVITE (demande de l'auteur 2026-12-02) : à côté de Store (la colonne de droite descendrait sur le bouton Saut
 -- mobile) ; ouvre la fenêtre d'invitation d'amis de Roblox. Chaque ami sur le serveur donne Config.Friends
@@ -562,6 +630,12 @@ local magnetBtn = iconButton("🧲", "$" .. Config.Format(Config.Collect.magnet[
 local GIANT = Config.StoreById.giantMagnet
 local giantBtn = iconButton("🧲", GIANT.gamepassId > 0 and (GIANT.price .. " R$") or "Soon", shopRow, UIKit.Vivid.purple, { LayoutOrder = 4, Size = UDim2.fromScale(0.21, 1) })
 giantBtn.Icon.Size = UDim2.fromScale(0.95, 0.8) -- (aimant plus gros : il couvre tout l'étage)
+-- Ordinateur et tablette (rangée de 4) : chaque case carrée, côté = hauteur de la rangée (demande de l'auteur 2026-12-03)
+if not PHONE then
+	for _, b in { storeBtn, inviteBtn, magnetBtn, giantBtn } do
+		UIKit.new("UIAspectRatioConstraint", { AspectRatio = 1, DominantAxis = Enum.DominantAxis.Height, Parent = b })
+	end
+end
 
 -- BOUTON CREUSER ----------------------------------------------------------
 local digBtn = UIKit.chunky({
@@ -880,6 +954,8 @@ local function nextAction(st)
 		return "daily"
 	elseif t == Config.TutorialDrill then
 		return "drill"
+	elseif t == Config.TutorialMuseum then
+		return "museumMenu"
 	elseif t < Config.TutorialDone then
 		return "dig"
 	end
@@ -1016,8 +1092,12 @@ end
 -- et « Collect Money » retirées le 2026-12-03 : Go Practice revient dans le parcours après le prestige 1)
 local function tutorialPicto(st)
 	local t = st.tutorial
-	if t == 0 or t == Config.TutorialDone - 1 then
+	if t == 0 or t == Config.TutorialRedig then
 		return { { t = "Go Find Treasure" }, { img = CHEST } }
+	elseif t == Config.TutorialMuseum then
+		-- Dernière étape (demande de l'auteur 2026-12-03) : aller dans la gestion du musée (anneau du totem, flèches au
+		-- sol) et citer l'objectif, passer le prestige 1. Texte validé par l'auteur le 2026-12-03.
+		return { { t = "My Museum" }, { e = "🏛️" }, { t = "Goal: Prestige 1" } }
 	elseif t == 1 or t == 2 then
 		return { { t = "Open the Crate" }, { img = t == 1 and crateIcon(st) or "box_Basic" } }
 	elseif t == 3 then
@@ -1353,7 +1433,7 @@ local function refreshHud(st)
 	-- « Dig » de la barre y emmène. Au tout début, on apparaît devant le bac avec le tracé jaune.
 	-- Pendant les étapes 1 à 5 du tutoriel, il reste caché : la consigne emmène ailleurs (un seul signal).
 	-- Caché aussi quand on tient un objet ou une box : les boutons Place / Cancel prennent sa place.
-	local canDig = C.inDig == true and (t == 0 or t >= TUTORIAL_STEPS - 1) and not Build.active()
+	local canDig = C.inDig == true and (t == 0 or t >= Config.TutorialRedig) and not Build.active()
 	digBtn.Visible = canDig
 	hudReady = true
 	UIKit.recolor(teleportButtons.dig, C.inDig and R.off or R.dig)
@@ -1378,8 +1458,14 @@ local function refreshHud(st)
 	UIKit.pulse(teleportButtons.dig, (act == "dig" and not canDig) or ((act == "shop" or act == "daily") and farFromCenter))
 	if C.busy then
 		setGuide(nil) -- (roue d'une caisse : l'objet n'est pas encore montré, la consigne de le poser attend)
-	elseif t == 0 or t == TUTORIAL_STEPS - 1 then
+	elseif t == 0 or t == Config.TutorialRedig then
 		setGuide(not C.inDig and digSite or nil) -- (le panneau du bac montre déjà « ⛏️ DIG » + coffre)
+	elseif plot and act == "museumMenu" then
+		-- Gestion du musée (dernière étape du tutoriel) : l'anneau du totem (y entrer ouvre My Museum) ; menu ouvert,
+		-- plus de tracé (le projecteur montre la ligne Prestige)
+		local totem = plot:FindFirstChild("Totem")
+		local zone = totem and totem:FindFirstChild("ShopZone")
+		setGuide((Panels.current() ~= "museum") and (zone and zone.PrimaryPart or (totem and totem:FindFirstChild("Pillar"))) or nil, { e = "🏛️", disc = UIKit.Vivid.orange })
 	elseif plot and act == "practice" then
 		-- Go Practice (parcours après le prestige 1) : la pastille « Unlock » tant que l'installation est verrouillée,
 		-- puis le cercle autour du canapé de la zone gaming
@@ -1635,7 +1721,7 @@ task.spawn(function()
 			table.insert(places, lab)
 		end
 		local totem = plot and plot:FindFirstChild("Totem")
-		if totem and C.state and C.state.tutorial >= TUTORIAL_STEPS then
+		if totem and C.state and C.state.tutorial >= Config.TutorialMuseum then
 			table.insert(places, totem)
 		end
 		for _, stall in places do
@@ -1679,7 +1765,7 @@ function C.startDig(fromMap)
 	end
 	-- Après le tutoriel, DIG ouvre toujours la carte : on choisit le monde (ou on en débloque un) avant de
 	-- creuser (décision de l'auteur 2026-12-01 : pas de bouton carte à part)
-	if not fromMap and C.state.tutorial >= TUTORIAL_STEPS then
+	if not fromMap and C.state.tutorial >= Config.TutorialMuseum then
 		Build.deselect()
 		Panels.open(C, "map")
 		return
@@ -2382,7 +2468,10 @@ for _, d in plotsFolder:GetDescendants() do
 end
 plotsFolder.DescendantAdded:Connect(trackSlab)
 
--- Toits : effacés (pour nous seulement) quand on est dessous, pour voir le musée depuis la caméra
+-- Toits : effacés (pour nous seulement) quand on est dessous ET que la caméra passe au-dessus du plafond, pour voir
+-- le musée de haut. Caméra sous le plafond (dans l'étage) : le toit reste plein (retour de l'auteur, 2026-12-03 :
+-- « le toit est visible mais pas depuis l'étage »). Effacé, il emporte les plafonniers du dernier étage, qui sinon
+-- flottent dans le ciel.
 local roofs = {}
 local function trackRoof(d)
 	if d:IsA("Model") and d.Name == "Roof" and d:GetAttribute("RoofSize") then
@@ -2396,16 +2485,22 @@ for _, d in plotsFolder:GetDescendants() do
 	trackRoof(d)
 end
 plotsFolder.DescendantAdded:Connect(trackRoof)
-local function updateRoofs(pos)
+local ROOF_PARTS = { Panel = 0.85, Rim = 0.85, Ceiling = 0.85, Lamp = 1 }
+local function updateRoofs(pos, camPos)
 	for roof, hidden in roofs do
 		local size = roof:GetAttribute("RoofSize")
-		local p = roof:GetPivot():PointToObjectSpace(pos)
+		local pivot = roof:GetPivot()
+		local p = pivot:PointToObjectSpace(pos)
 		local under = math.abs(p.X) < size.X / 2 and math.abs(p.Z) < size.Z / 2 and p.Y < 0
-		if under ~= hidden then
-			roofs[roof] = under
+		-- (le plafond commence 1,2 sous le repère du toit : voir MuseumService, ÉTAGES)
+		local hide = under and pivot:PointToObjectSpace(camPos).Y > -1.2
+		if hide ~= hidden then
+			roofs[roof] = hide
 			for _, part in roof:GetDescendants() do
-				if part:IsA("BasePart") and (part.Name == "Panel" or part.Name == "Rim") then
-					part.LocalTransparencyModifier = under and 0.85 or 0
+				local t = part:IsA("BasePart") and ROOF_PARTS[part.Name]
+				-- plafonniers : seulement ceux du dernier étage (juste sous le toit)
+				if t and (part.Name ~= "Lamp" or pivot:PointToObjectSpace(part.Position).Y > -3) then
+					part.LocalTransparencyModifier = hide and t or 0
 				end
 			end
 		end
@@ -2445,7 +2540,7 @@ RunService.Heartbeat:Connect(function()
 				slab.CanCollide = not below
 			end
 		end
-		updateRoofs(hrp.Position)
+		updateRoofs(hrp.Position, workspace.CurrentCamera.CFrame.Position)
 	end
 	-- Un décalage qui diminue fait avancer la texture dans le sens de la marche (vérifié en jeu)
 	local offset = 8 - (os.clock() * Config.City.walkwaySpeed) % 8
@@ -2502,7 +2597,7 @@ local function teleportHint(t, plot)
 	if not hrp or not floor then
 		return nil
 	end
-	local museumSteps = { [4] = true, [Config.TutorialWish] = true, [Config.TutorialDrill] = true }
+	local museumSteps = { [4] = true, [Config.TutorialWish] = true, [Config.TutorialDrill] = true, [Config.TutorialMuseum] = true }
 	if museumSteps[t] then
 		-- Sur son terrain : repère du sol, terrain de 126 × 145 autour de (13, 27)
 		local v = floor.CFrame:PointToObjectSpace(hrp.Position)
@@ -2566,7 +2661,7 @@ function C.spotTarget()
 	end
 	local plot = myPlot()
 	local back = plot and plot:FindFirstChild("Backroom")
-	if t == 0 or t == TUTORIAL_STEPS - 1 then
+	if t == 0 or t == Config.TutorialRedig then
 		if digBtn.Visible then
 			return digBtn
 		end

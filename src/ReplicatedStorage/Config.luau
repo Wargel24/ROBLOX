@@ -65,8 +65,34 @@ end
 -- donner un Legendary, même la Common), en % ; la différence est prise sur les Common, puis les Rare, puis les Epic.
 Config.CrateLegendary = { fromRegion = 3, Basic = 3, Rare = 5, Epic = 10, Legendary = 35 }
 
+-- Rareté vraiment donnée dans le monde `region` quand la caisse tire `rarity` : celle-ci si le monde a un trésor de
+-- cette rareté, sinon la plus proche en dessous, sinon au-dessus (ex. monde 4 sans Common : « Common » donne un Rare).
+-- Même règle pour le tirage (BoxService.RollArtifact) et les taux affichés (Config.BoxWeights).
+function Config.RarityIn(region, rarity)
+	local pool = Config.ArtifactsByRegion and Config.ArtifactsByRegion[tonumber(region) or 1]
+	if not pool or not Config.Rarity[rarity] or #(pool[rarity] or {}) > 0 then
+		return rarity
+	end
+	local rank = Config.Rarity[rarity].rank
+	for k = rank - 1, 1, -1 do
+		local r = Config.RarityOrder[k]
+		if #pool[r] > 0 then
+			return r
+		end
+	end
+	for k = rank + 1, #Config.RarityOrder do
+		local r = Config.RarityOrder[k]
+		if #pool[r] > 0 then
+			return r
+		end
+	end
+	return rarity
+end
+
 -- Poids d'une caisse de ce type et de ce monde (sans la chance) : ceux de Config.Boxes (mondes 1 et 2), avec la part
--- Legendary de Config.CrateLegendary à partir du monde `fromRegion`
+-- Legendary de Config.CrateLegendary à partir du monde `fromRegion`. Raretés absentes du monde reportées sur celle
+-- que le tirage donne vraiment (Config.RarityIn, 2026-12-03 : le monde 4 n'a pas de Common, ses caisses affichaient
+-- 75 % de Common et donnaient des Rare ; garde-fou public jeune « taux affichés = taux tirés »).
 function Config.BoxWeights(kind, region)
 	local box = Config.Boxes[kind]
 	if not box then
@@ -74,22 +100,31 @@ function Config.BoxWeights(kind, region)
 	end
 	local CL = Config.CrateLegendary
 	local pct = CL[kind]
-	if not pct or (tonumber(region) or 1) < CL.fromRegion then
-		return box.weights
-	end
 	local w = table.clone(box.weights)
-	local sum = 0
-	for _, v in w do
-		sum += v
+	if pct and (tonumber(region) or 1) >= CL.fromRegion then
+		local sum = 0
+		for _, v in w do
+			sum += v
+		end
+		local need = sum * pct / 100 - (w.Legendary or 0)
+		w.Legendary = (w.Legendary or 0) + need
+		for _, r in { "Common", "Rare", "Epic" } do
+			local take = math.min(w[r] or 0, need)
+			w[r] = (w[r] or 0) - take
+			need -= take
+		end
 	end
-	local need = sum * pct / 100 - (w.Legendary or 0)
-	w.Legendary = (w.Legendary or 0) + need
-	for _, r in { "Common", "Rare", "Epic" } do
-		local take = math.min(w[r] or 0, need)
-		w[r] = (w[r] or 0) - take
-		need -= take
+	if region == nil then
+		return w
 	end
-	return w
+	local out = {}
+	for r, v in w do
+		if v > 0 then
+			local to = Config.RarityIn(region, r)
+			out[to] = (out[to] or 0) + v
+		end
+	end
+	return out
 end
 
 -- Taux réels d'une caisse de ce monde pour ce joueur (chance comprise, pity non compris), en % arrondis :
@@ -181,12 +216,28 @@ Config.Daily = {
 	},
 }
 -- BONUS DE L'INDEX PAR MONDE (décision de l'auteur 2026-12-02, remplace « +10 % de tout le revenu par collection ») :
--- tous les trésors d'un monde trouvés (data.collections["n"]) = +10 % d'argent sur les trésors DE CE MONDE ; tous au
--- niveau max (data.worldMaxed["n"]) = +25 % de plus (+35 % en tout). Gagnés pour toujours (gardés au prestige).
--- Niveau max qui monte au prestige (2026-12-03) : data.worldMaxed["n"] = plus haut niveau atteint par TOUS les trésors
--- du monde (3 ou plus ; `true` des anciennes parties = 3). Bonus = +25 % au niveau 3, +20 % par niveau de plus
--- (niveau 4 = +45 %, 5 = +65 %…), à la place du palier d'avant (pas en plus).
-Config.IndexBonus = { found = 0.10, maxed = 0.25, perLevel = 0.20 }
+-- tous les trésors d'un monde trouvés (data.collections["n"]) = +10 % d'argent sur les trésors DE CE MONDE (gardé pour
+-- toujours) ; tous au niveau max DU MOMENT (Config.MaxLevelFor, qui monte au prestige) = +35 % de plus, soit +45 % en
+-- tout (décision de l'auteur 2026-12-03, remplace +25 % au niveau 3 puis +20 % par niveau). Rien entre les deux : au
+-- prestige 1, des trésors au niveau 3 (max 4) ne donnent que les +10 %, jusqu'à ce qu'ils soient tous au niveau 4.
+-- data.worldMaxed["n"] = plus haut niveau atteint par TOUS les trésors du monde (3 ou plus ; `true` des anciennes
+-- parties = 3) ; le bonus ⭐ compte seulement s'il atteint le max du moment (Config.WorldAtMax).
+-- 2026-12-03 (soir), décision de l'auteur (remplace « gardé pour toujours » ci-dessus) : le +10 % se REGAGNE à chaque
+-- prestige, comme le +35 % : il compte seulement si tous les trésors du monde ont été trouvés DANS LA PARTIE EN COURS
+-- (data.artifacts, vidé au prestige : Config.RunCollections). data.collections garde « complété au moins une fois »
+-- (recherche +3 donnée une seule fois, quêtes, Index) mais ne donne plus de bonus.
+Config.IndexBonus = { found = 0.10, maxed = 0.35 }
+-- Mondes dont tous les trésors sont trouvés dans la partie en cours : { ["n"] = true } (même forme que data.collections,
+-- à donner à Config.WorldBonus)
+function Config.RunCollections(artifacts)
+	local out = {}
+	for region in Config.Regions do
+		if Config.WorldMinLevel(artifacts or {}, region) > 0 then
+			out[tostring(region)] = true
+		end
+	end
+	return out
+end
 -- Palier ⭐ gagné pour le monde `region` (niveau, ou nil)
 function Config.WorldMaxedLevel(maxed, region)
 	local v = maxed and maxed[tostring(region)]
@@ -195,18 +246,11 @@ function Config.WorldMaxedLevel(maxed, region)
 	end
 	return tonumber(v)
 end
--- Bonus ⭐ d'un monde dont tous les trésors sont au niveau `level` (0 sous le niveau 3)
-function Config.MaxedBonus(level)
-	level = tonumber(level)
-	if not level or level < Config.MaxLevel then
-		return 0
-	end
-	return Config.IndexBonus.maxed + (level - Config.MaxLevel) * Config.IndexBonus.perLevel
-end
-function Config.WorldBonus(collections, maxed, region)
+-- Multiplicateur d'argent des trésors du monde `region` pour un joueur qui a fait `prestige` prestiges
+function Config.WorldBonus(collections, maxed, region, prestige)
 	local k = tostring(region)
 	return 1 + ((collections and collections[k]) and Config.IndexBonus.found or 0)
-		+ Config.MaxedBonus(Config.WorldMaxedLevel(maxed, region))
+		+ (Config.WorldAtMax(maxed, region, prestige) and Config.IndexBonus.maxed or 0)
 end
 -- Plus petit niveau des trésors du monde `region` dans `artifacts` (0 s'il en manque un)
 function Config.WorldMinLevel(artifacts, region)
@@ -288,10 +332,15 @@ Config.StartGifts = { rareOpen = 4, epicRegion = 2, epicDig = 2 }
 -- Funnel d'arrivée allégé (décision de l'auteur 2026-12-03 : « le début est trop intense, trop d'informations ») :
 -- « Go Practice » et « Collect Money » retirées (la zone gaming est verrouillée jusqu'au prestige 1 ; l'argent se
 -- ramasse en passant, et le rappel COLLECT MONEY! existe après le tutoriel). Sauvegardes tutorialV 8.
+-- 2026-12-03 (demande de l'auteur) : à la fin, « aller dans la gestion du musée » (menu My Museum du totem) en citant
+-- l'objectif : passer le prestige 1 (étape 9 = Config.TutorialMuseum, finie en touchant la ligne Prestige du menu,
+-- remote TutorialMuseum). Sauvegardes tutorialV 9.
 Config.TutorialWish = 5
 Config.TutorialGift = 6
 Config.TutorialDrill = 7
-Config.TutorialDone = 9
+Config.TutorialRedig = 8
+Config.TutorialMuseum = 9
+Config.TutorialDone = 10
 Config.WishLessonTaps = 3 -- bulles à toucher dans la leçon (tutoriel « Tap the Visitor » et parcours après le prestige 1)
 
 -- PARCOURS APRÈS LE PRESTIGE 1 (demande de l'auteur 2026-12-01, refait le 2026-12-03) : tout a été remis à zéro,
@@ -396,8 +445,10 @@ Config.Museum = {
 -- (même étage). Aimant (payé en dollars du jeu, 5 niveaux, remis à zéro au prestige ; demande de l'auteur
 -- 2026-12-01) : le corps du joueur attire l'argent de tous les trésors à moins de `magnet[n].radius` studs ;
 -- le dernier niveau (radius = 0) prend tout l'étage. Aimant géant (gamepass du Store `giantMagnet`, 2026-12-02) :
--- tout l'étage où l'on est en passant, et un toucher sur le bouton 🧲 ramasse tout le musée, d'où qu'on soit
--- (remote CollectAll, au plus une fois par `giantCooldown` s).
+-- pas d'aimant automatique, seulement `radius` en frôlant un trésor (décision de l'auteur 2026-12-03 : les pièces
+-- attirées sans arrêt, ce n'est pas beau) ; un
+-- toucher sur le bouton 🧲 « Collect » ramasse tout le musée, d'où qu'on soit (remote CollectAll, au plus une fois
+-- par `giantCooldown` s).
 Config.Collect = {
 	radius = 7,
 	tick = 0.15, -- secondes entre deux vérifications côté serveur
@@ -571,16 +622,37 @@ Config.Practice = {
 	-- rachat) et chaque prestige ouvre `setupMax` niveaux de plus (Config.SetupMax : 25 au prestige 1, 50 au 2, 75 au
 	-- 3…), même rythme (× setupGain points/s et × 2 de prix par niveau, prix × RunScale : voir Config.SetupCost). Les
 	-- points d'entraînement (la chance) repartent toujours à zéro au prestige. Le décor reste le dernier (Golden Setup).
-	setupMax = 25, -- niveaux ouverts par prestige
-	setupMaxCap = 200, -- garde-fou
-	setupPerTier = 4,
-	setupGain = 1.25,
+	-- 2026-12-03, décision de l'auteur (remplace le plafond ci-dessus : « je ne veux pas qu'il soit bloqué à 25 ») : PLUS
+	-- DE PLAFOND, comme « Buy an Upgrade » : on peut toujours acheter le niveau suivant, c'est le prix (× 2 par niveau,
+	-- pour × 1,25 points/s) qui freine. Chaque prestige décale la courbe de `setupPerPrestige` niveaux (Config.SetupCost :
+	-- le niveau 26 au prestige 2 coûte le prix du niveau 1 au prestige 1 × RunScale), puisque l'installation est gardée.
+	-- Repère (partie de l'auteur, 54 B$/s à la fin du prestige 1) : Lv 25 = 37 s de revenu, Lv 28 = 2 min 30, Lv 30 = 20 min,
+	-- Lv 32 = 1 h 20 → environ Lv 28-31 avant le prestige 2 au lieu de 25.
+	-- 2026-12-03 (soir), retour de l'auteur après son prestige 2 (remplace « GARDÉE au prestige » ci-dessus) : « la zone
+	-- gaming n'a pas reset comme les Buy an Upgrade, la chance non plus » (installation au niveau 53 gardée : 0 → 36
+	-- niveaux d'entraînement en 8 s). Au prestige, l'installation repart au NIVEAU 1 (déverrouillée, pas de rachat,
+	-- comme Buy an Upgrade) avec les points (donc la chance) ; seuls les boss battus restent. Prix FIXES : même courbe
+	-- à chaque partie × RunScale (plus de décalage : setupPerPrestige = 0, gardé pour la simulation).
+	-- 2026-12-03 (nuit), décision de l'auteur (« améliorable à la manière des Buy an Upgrade : j'ai monté 90 niveaux sur
+	-- Buy an Upgrade, pas du tout pareil avec la zone d'entraînement ») : MÊME COURBE QUE BUY AN UPGRADE à partir du
+	-- prestige 1 (price[2] = $20K × 1,12 par niveau, × RunScale) au lieu de × 2 par niveau ; en échange, petites marches :
+	-- × 1,05 points/s par niveau au lieu de × 1,25 (Lv 28 = 75/s, Lv 90 ≈ 1 500/s, Lv 120 ≈ 6 600/s) ; nouveau décor
+	-- tous les 20 niveaux (Golden Setup au Lv 101) ; achat en appui court (`holdTime` = 0) pour enchaîner les niveaux.
+	-- Sauvegardes d'avant (`sv` = 2, × 1,25) converties une fois à gain égal (`sv` = 3, PracticeService).
+	setupPerPrestige = 0, -- décalage de la courbe de prix à chaque prestige (0 depuis que l'installation repart au niveau 1)
+	setupMaxCap = 1000, -- garde-fou technique seulement (prix inatteignable bien avant)
+	setupPerTier = 20,
+	setupGain = 1.05,
 	setupLuck = 0,
+	-- appui sur la pastille « Upgrade » : plus de `holdTime` à part, appui long Config.HoldTime (0,8 s) comme les autres
+	-- achats du monde (retour de l'auteur 2026-12-03 : « le bouton d'amélioration de la zone gaming n'a pas le délai de
+	-- 0,8 s » ; avant : holdTime = 0, appui court)
 	-- PRIX FIXES (2026-12-02, Config.SetupCost) : partie avant le prestige 1 = $70 × 2^niveau ($140, $280, $560, $1.1K…,
 	-- 4 ou 5 achats dans la 1re partie) ; à partir du prestige 1 : MÊME COURBE (× 2 par niveau), départ calé sur le revenu
 	-- du début de cette partie (retour de l'auteur 2026-12-02 : ≈ $4K/s au début du prestige 1, $1B était inabordable) :
 	-- déblocage $60K, puis $120K, $240K, $480K… ($1T au niveau 25).
-	price = { { base = 70, growth = 2 }, { base = 60e3, growth = 2 } },
+	-- (2026-12-03, nuit : price[2] = courbe de Buy an Upgrade, voir plus haut ; avant : { base = 60e3, growth = 2 })
+	price = { { base = 70, growth = 2 }, { base = 20e3, growth = 1.12 } },
 	-- 2026-12-03, décision de l'auteur (funnel d'arrivée allégé) : zone gaming VERROUILLÉE avant le prestige 1 (cadenas
 	-- « 🔒 Prestige 1 », boss compris) ; ensuite elle se débloque pour presque rien (`unlock` dollars × RunScale : $1K au
 	-- prestige 1, ≈ quelques secondes de revenu ; étape « Go Practice » du parcours), puis les niveaux suivent price[2].
@@ -635,13 +707,13 @@ function Config.SetupCost(level, prestige)
 	local c = P.price[Config.PriceRun(prestige)]
 	-- niveaux ouverts par CE prestige : même courbe que ceux du prestige 1 (niveau 26 au prestige 2 = prix du niveau 1
 	-- au prestige 1 × RunScale) ; un niveau d'avant pas encore acheté coûte moins (exposant négatif)
-	local k = (tonumber(level) or 0) - P.setupMax * math.max(0, (tonumber(prestige) or 0) - 1)
+	local k = (tonumber(level) or 0) - P.setupPerPrestige * math.max(0, (tonumber(prestige) or 0) - 1)
 	return Config.RoundPrice(c.base * c.growth ^ k * Config.RunScale(prestige), true)
 end
--- Niveau maximal de l'installation à ce prestige : setupMax niveaux par prestige (25, 50, 75…)
-function Config.SetupMax(prestige)
-	local P = Config.Practice
-	return math.min(P.setupMaxCap, P.setupMax * math.max(1, tonumber(prestige) or 0))
+-- Niveau maximal de l'installation : plus de plafond par prestige depuis le 2026-12-03 (le prix freine), seulement
+-- le garde-fou technique setupMaxCap. (`prestige` gardé pour les appels existants.)
+function Config.SetupMax(_prestige)
+	return Config.Practice.setupMaxCap
 end
 -- Multiplicateur de la chance d'entraînement donné par le niveau de l'installation (1 au niveau 1)
 function Config.SetupLuckMult(setup)
@@ -665,16 +737,19 @@ end
 -- prestige n, avec l'installation qui gagne 25 niveaux par prestige (Config.SetupMax) : seuil ≈ 30 min de canapé au
 -- milieu de la partie n (installation au niveau 25 × (n − 1) + 12), soit 6 à 7 h de canapé au maximum de la partie
 -- d'avant. Les boss ne reviennent pas.
+-- (Seuils calés avec l'ancien plafond de 25 niveaux par prestige : sans plafond, quelques niveaux de plus par partie
+-- (× 1,25 points/s chacun) peuvent avancer un peu les boss ; décision de l'auteur 2026-12-03 : seuils gardés tels quels.)
 -- reward.kind : visitors (× visiteurs), luck (× chance, comme le boost x5 : (1 + chance) × mult − 1), drillLuck (× chance
 -- des foreuses seulement : leurs taux de rareté), worker (+ n ouvriers pendant les fouilles, même avant le monde 3)
+-- 2026-12-03 (nuit), décision de l'auteur : seuils remis à 25K / 500K / 50M / 500M (avant : 20K / 100M / 30B / 8T).
 Config.Bosses = {
-	{ name = "BOWSBLOX", difficulty = "EASY", color = Color3.fromRGB(120, 230, 90), need = 20e3,
+	{ name = "BOWSBLOX", difficulty = "EASY", color = Color3.fromRGB(120, 230, 90), need = 25e3,
 		reward = { kind = "visitors", mult = 1.25, text = "🚶 Visitors x1.25" } },
-	{ name = "THARNOS", difficulty = "MEDIUM", color = Color3.fromRGB(255, 170, 40), need = 1e8,
+	{ name = "THARNOS", difficulty = "MEDIUM", color = Color3.fromRGB(255, 170, 40), need = 500e3,
 		reward = { kind = "luck", mult = 1.25, text = "🍀 Luck x1.25" } },
-	{ name = "JOKKER", difficulty = "HARD", color = Color3.fromRGB(255, 90, 90), need = 3e10,
+	{ name = "JOKKER", difficulty = "HARD", color = Color3.fromRGB(255, 90, 90), need = 50e6,
 		reward = { kind = "drillLuck", mult = 1.25, text = "⚙️ Drill stats x1.25" } },
-	{ name = "CUBEMAN", difficulty = "BOSS", color = Color3.fromRGB(180, 140, 255), need = 8e12,
+	{ name = "CUBEMAN", difficulty = "BOSS", color = Color3.fromRGB(180, 140, 255), need = 500e6,
 		reward = { kind = "worker", add = 1, text = "👷 +1 Worker" } },
 }
 Config.Boss = {
@@ -885,8 +960,16 @@ Config.Prestige = {
 	needStep = 5e3, -- au-delà de P6 (provisoire : à recaler par la simulation)
 	incomeMult = 600,
 	visitorMult = 1.3, -- +30 % de visiteurs par prestige
+	-- Recherche donnée au prestige n : research + researchStep × (n − 1) (2026-12-03, demande de l'auteur : « la
+	-- recherche du passage de prestige augmente avec les prestiges » ; valeurs provisoires : 5, 10, 15, 20…)
 	research = 5,
+	researchStep = 5,
 }
+-- Points de recherche donnés en passant le prestige n (1, 2, 3…)
+function Config.PrestigeResearch(n)
+	local P = Config.Prestige
+	return P.research + P.researchStep * math.max(0, (tonumber(n) or 1) - 1)
+end
 
 -- STAND UPGRADES (payé en argent) : effet multiplié à chaque niveau, prix = base × growth ^ niveau.
 -- Remis à zéro au prestige. `value` multiplie la valeur des objets, `visitors` le nombre de visiteurs.
@@ -1117,7 +1200,8 @@ Config.TreeSeries = {
 	{ id = "power", tag = "++", branch = "dig", name = "Power Dig", emoji = "💪", desc = "+0.25 shovel damage", effect = { damage = 0.25, powerDig = 1 },
 		costs = { 1, 1, 2, 2 }, parent = "time_2", start = { 1, -2 }, dir = { 1, 0 } },
 	{ id = "crit", tag = "%", branch = "dig", name = "Lucky Strike", emoji = "⚡", desc = "+8% chance of a mega hit that digs to the bottom", effect = { crit = 0.08 },
-		costs = { 2, 2, 2 }, parent = "shovel_4", start = { 4, 1 }, dir = { 0, 1 } },
+		-- (une seule bulle depuis le 2026-12-03, décision de l'auteur : 3 × +8 %, « c'est trop fort » ; id « crit »)
+		costs = { 2 }, parent = "shovel_4", start = { 4, 1 }, dir = { 0, 1 } },
 
 	-- MUSÉE : la porte se montre après Longer Digs II
 	{ id = "museum", tag = "+10%", branch = "museum", gate = true, name = "Museum Wing", emoji = "🏛️", desc = "Opens museum research. +10% visitors", effect = { visitorMult = 0.1 },

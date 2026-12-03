@@ -1069,12 +1069,14 @@ for idx = 1, 6 do
 			deco({ Name = "PillarFoot", Size = Vector3.new(2.6, 1, 2.6), CFrame = L(x, GROUND + 0.5, z), Color = COL.steelDark })
 		end
 	end
-	local roofY = GROUND + H + 0.5
+	-- Poutres (0,7 de haut) accrochées sous le plafond : celui-ci est une plaque à part, posée par MuseumService
+	-- (étage 2 ou toit) de N-1,2 à N-0,6, N = GROUND + H + 1 (voir MuseumService, ÉTAGES ; 2026-12-03)
+	local roofY = GROUND + H - 0.55
 	for _, z in { hallFront + 1, hallBack - 1 } do
-		deco({ Name = "RoofBeam", Size = Vector3.new(CITY.hallW + 1, 1, 2), CFrame = L(0, roofY, z), Color = COL.steelDark })
+		deco({ Name = "RoofBeam", Size = Vector3.new(CITY.hallW + 1, 0.7, 2), CFrame = L(0, roofY, z), Color = COL.steelDark })
 	end
 	for _, x in { -hw + 1, hw - 1 } do
-		deco({ Name = "RoofBeam", Size = Vector3.new(2, 1, CITY.hallD - 2), CFrame = L(x, roofY, hallZ), Color = COL.steelDark })
+		deco({ Name = "RoofBeam", Size = Vector3.new(2, 0.7, CITY.hallD - 2), CFrame = L(x, roofY, hallZ), Color = COL.steelDark })
 	end
 	-- Portique d'entrée avec l'enseigne
 	for _, x in { -9, 9 } do

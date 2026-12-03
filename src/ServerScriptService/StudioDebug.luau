@@ -407,6 +407,19 @@ local function saveTest(S)
 		local a1 = d and d.artifacts[w1[1]]
 		check(d ~= nil and d.worldMaxed["1"] == 3 and a1 and a1.level == 3 and a1.copies == 0,
 			"ancienne partie au prestige 1 : palier ⭐ 3, trésor niveau 3 → vers le niveau 4 (0 double)")
+		-- Bonus de l'Index (règle de l'auteur 2026-12-03) : tous trouvés = +10 % ; tous au max DU MOMENT = +45 % en tout
+		local wb = d and Config.WorldBonus(Config.RunCollections(d.artifacts), d.worldMaxed, 1, d.prestige)
+		check(wb ~= nil and math.abs(wb - 1.10) < 1e-6, "Index au prestige 1, monde 1 au niveau 3 (max 4) : +10 % seulement")
+		-- +10 % à regagner à chaque prestige (2026-12-03) : monde complété avant (collections) mais rien trouvé cette partie
+		local partial = { [w1[1]] = { level = 1 } }
+		check(Config.RunCollections({})["1"] == nil and Config.RunCollections(partial)["1"] == nil
+			and Config.RunCollections(arts)["1"] == true
+			and Config.WorldBonus(Config.RunCollections({}), { ["1"] = 4 }, 1, 2) == 1,
+			"Index : +10 % seulement si tous les trésors du monde sont trouvés dans la partie en cours")
+		check(math.abs(Config.WorldBonus({ ["1"] = true }, { ["1"] = 4 }, 1, 1) - 1.45) < 1e-6
+			and math.abs(Config.WorldBonus({ ["1"] = true }, { ["1"] = 4 }, 1, 2) - 1.10) < 1e-6
+			and math.abs(Config.WorldBonus({ ["1"] = true }, { ["1"] = 3 }, 1, 0) - 1.45) < 1e-6,
+			"Index : +45 % au max du moment (Lv 4 au P1, Lv 3 au P0), +10 % sous le max (Lv 4 au P2)")
 		S.Data.Release(p6)
 		local p7 = { UserId = -107, Name = "SaveTest7" }
 		fake.values["p_-107"] = { money = 1, version = 3, prestige = 0, artifacts = { [w1[1]] = { level = 5, sold = 0 } } }
@@ -426,7 +439,7 @@ local function saveTest(S)
 		end
 		fake.values["p_-108"] = { money = 1, version = 7, research = 5, nodes = n7 }
 		d = S.Data.Load(p8)
-		check(d ~= nil and d.version == 9 and d.research == 20 and d.nodes.nose_1 == nil and d.nodes.pity_1 == nil
+		check(d ~= nil and d.version == 10 and d.research == 20 and d.nodes.nose_1 == nil and d.nodes.pity_1 == nil
 			and d.nodes.quick_4 == nil and d.nodes.double_3 == nil and d.nodes.double_2 == 1 and d.nodes.luck_5 == 1 and d.nodes.boxes == 1,
 			"arbre v9 depuis v7 : Nose, Pity, Quick et Double Find III retirés et remboursés (5 + 15 = 20 🧪), " .. tostring(d and d.research))
 		S.Data.Release(p8)
@@ -439,10 +452,23 @@ local function saveTest(S)
 		end
 		fake.values["p_-109"] = { money = 1, version = 8, research = 5, nodes = n8 }
 		d = S.Data.Load(p9)
-		check(d ~= nil and d.version == 9 and d.research == 11 and d.nodes.crowd_4 == nil and d.nodes.money_5 == nil
+		check(d ~= nil and d.version == 10 and d.research == 11 and d.nodes.crowd_4 == nil and d.nodes.money_5 == nil
 			and d.nodes.crowd2_1 == nil and d.nodes.crowd_3 == 1 and d.nodes.money_4 == 1,
 			"arbre v9 depuis v8 : coins retirés, Big Crowds IV (crowd2_1) détaché remboursé (5 + 6 = 11 🧪), " .. tostring(d and d.research))
 		S.Data.Release(p9)
+		-- 13. Arbre v10 (2026-12-03) : partie v9 avec Lucky Strike I-III → crit_1 devient « crit », crit_2 et crit_3
+		-- retirés et remboursés (2 + 2) : 5 + 4 = 9 🧪
+		local p10 = { UserId = -110, Name = "SaveTest10" }
+		local n9 = table.clone(base)
+		for _, id in { "crit_1", "crit_2", "crit_3" } do
+			n9[id] = 1
+		end
+		fake.values["p_-110"] = { money = 1, version = 9, research = 5, nodes = n9 }
+		d = S.Data.Load(p10)
+		check(d ~= nil and d.version == 10 and d.research == 9 and d.nodes.crit == 1 and d.nodes.crit_1 == nil
+			and d.nodes.crit_2 == nil and d.nodes.crit_3 == nil and d.nodes.shovel_5 == 1,
+			"arbre v10 depuis v9 : Lucky Strike réduit à une bulle (crit), II-III remboursés (5 + 4 = 9 🧪), " .. tostring(d and d.research))
+		S.Data.Release(p10)
 	end)
 	S.Data.SwapStoreForTest(previous)
 	for k, v in saved do
@@ -748,11 +774,11 @@ return function(S)
 		elseif cmd == "tutorial" then
 			data.tutorial = math.clamp(math.floor(tonumber(value) or 0), 0, Config.TutorialDone) -- saute à une étape
 		elseif cmd == "gaming" then
-			-- installation de la zone gaming au niveau n (1 à Config.SetupMax(prestige)) ; "n:points" fixe aussi les points
+			-- installation de la zone gaming au niveau n (1 à Config.SetupMax(), garde-fou) ; "n:points" fixe aussi les points
 			local lv, pts = tostring(value or "1"):match("^(%d+):?(%d*)$")
 			data.practice.setup = math.clamp(tonumber(lv) or 1, 1, Config.SetupMax(data.prestige))
 			data.practice.tier = Config.SetupTier(data.practice.setup)
-			data.practice.sv = 2
+			data.practice.sv = 3
 			if pts and pts ~= "" then
 				data.practice.points = tonumber(pts)
 			end

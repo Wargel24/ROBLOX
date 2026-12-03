@@ -115,4 +115,4 @@ récupération). Place locale : `FouillesMusee.rbxl` (hors git). Toute modificat
 Ids Robux faits le 2026-12-03 sauf Golden Shovel et VIP Worker (passes « Soon »), page du
 jeu à valider et mettre en ligne (`docs/page/`), *Max Players* = 6, musique par région, test multijoueur et sur téléphone,
 sauvegarde testée en vrai (serveurs publics), cadeaux de temps de jeu. Dernière évaluation :
-`docs/evaluations/2026-12-01-dig-it-treasure-museum.md`.
+`docs/evaluations/2026-12-03-dig-it-treasure-museum.md` (71/100).

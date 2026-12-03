@@ -45,8 +45,7 @@ BOXES = {
 LUCK_FACTOR = {"Rare": 0.5, "Epic": 1, "Legendary": 1.5}
 MAX_LEVEL, LEVEL_COPIES, PITY = 3, [1, 3], 30  # niveaux 2026-12-02
 LEVEL_MULT = float(re.search(r"levelMult = ([\d.]+)", CONFIG).group(1))  # relu dans Config (× 3 depuis le 2026-12-03)
-INDEX_FOUND, INDEX_MAXED = 0.10, 0.25  # Config.IndexBonus
-INDEX_PER_LEVEL = 0.20  # Config.IndexBonus.perLevel (2026-12-03) : +20 % par niveau max au-delà de 3
+INDEX_FOUND, INDEX_MAXED = 0.10, 0.35  # Config.IndexBonus (2026-12-03 : +35 % seulement au max du moment)
 DIG = dict(baseTime=15, damage=1.25, grains=4, maxSide=10, critArea=2.5, reveal=0.8, maxHps=14, rareAt=6)
 MUSEUM = dict(wishInterval=12, wishReward=50, boostMult=2, boostTime=20, sellSeconds=20,
               offlineCap=4 * 3600, offlineRate=0.5)
@@ -120,13 +119,13 @@ def setup_cost(level, prestige):
         return round_price(PRACTICE["unlock"] * run_scale(prestige))  # déblocage (Config.SetupCost, 2026-12-03)
     b, g = SETUP_PRICE[min(max(prestige, 0), 1)]
     # niveaux ouverts par ce prestige : même courbe que ceux du prestige 1 (Config.SetupCost, 2026-12-03)
-    k = level - PRACTICE["setupMax"] * max(0, prestige - 1)
+    k = level - PRACTICE["setupPerPrestige"] * max(0, prestige - 1)
     return b * g ** k * run_scale(prestige)
 
 
 def setup_max(prestige):
-    """Config.SetupMax : setupMax niveaux de plus par prestige (2026-12-03)."""
-    return PRACTICE["setupMax"] * max(1, prestige)
+    """Config.SetupMax : plus de plafond par prestige (2026-12-03, le prix freine) ; garde-fou setupMaxCap."""
+    return PRACTICE["setupMaxCap"]
 
 
 # Seuils des boss (Config.Bosses[i].need), compteur 🎮 jamais remis à zéro
@@ -150,7 +149,8 @@ _pr = _block(r"Config\.Practice")
 PRACTICE = dict(levelBase=float(re.search(r"levelBase = ([\d.]+)", _pr).group(1)),
                 levelGrowth=float(re.search(r"levelGrowth = ([\d.]+)", _pr).group(1)),
                 luckPerLevel=float(re.search(r"luckPerLevel = ([\d.]+)", _pr).group(1)),
-                setupMax=int(re.search(r"setupMax = (\d+)", _pr).group(1)),
+                setupPerPrestige=int(re.search(r"setupPerPrestige = (\d+)", _pr).group(1)),
+                setupMaxCap=int(re.search(r"setupMaxCap = (\d+)", _pr).group(1)),
                 setupGain=float(re.search(r"setupGain = ([\d.]+)", _pr).group(1)),
                 gain1=20,
                 # zone gaming verrouillée avant le prestige 1, puis déblocage pour presque rien (2026-12-03)
@@ -275,7 +275,7 @@ def prestige_need(p):
 
 def practice_luck(points, setup=1):
     # × multiplicateur de l'installation (Config.SetupLuckMult, 2026-12-02)
-    mult = 1 + PRACTICE["setupLuck"] * (min(max(setup, 1), PRACTICE["setupMax"]) - 1)
+    mult = 1 + PRACTICE["setupLuck"] * (min(max(setup, 1), PRACTICE["setupMaxCap"]) - 1)
     return PRACTICE["luckPerLevel"] * practice_level(points) * mult
 
 
@@ -363,7 +363,8 @@ class Player:
                      extraBoxes=0, openSpeed=0, crit=0, doubleFind=0, depositSlots=0, workers=False, keeper=False)
             for n in self.nodes:
                 d = NODES[n]
-                e[d["key"]] = True if d["val"] is True else e[d["key"]] + d["val"]
+                # (effet inconnu de la simulation, ex. workerArea : compté à 0 au départ, sans effet modélisé)
+                e[d["key"]] = True if d["val"] is True else e.get(d["key"], 0) + d["val"]
             self.eff_cache = e
         e = dict(self.eff_cache)
         if WORKERS["region"]:
@@ -383,12 +384,11 @@ class Player:
         return MAX_LEVEL + max(0, self.prestige - WORLDS[r]["prestige"])
 
     def item_base(self, a):
-        # bonus de l'Index (2026-12-02) : +10 % si le monde de l'objet est complet, +25 % de plus s'il est tout au max
-        # (2026-12-03 : +20 % par niveau au-delà de 3, Config.MaxedBonus)
+        # bonus de l'Index (Config.WorldBonus, 2026-12-03) : +10 % si le monde de l'objet est complet, +35 % de plus
+        # si tous ses trésors sont au niveau max du moment (Config.WorldAtMax), rien entre les deux
         r = ARTIFACTS[a][0]
         lv = self.world_maxed.get(r, 0)
-        bonus = 1 + (INDEX_FOUND if r in self.collections else 0) + (
-            INDEX_MAXED + (lv - MAX_LEVEL) * INDEX_PER_LEVEL if lv >= MAX_LEVEL else 0)
+        bonus = 1 + (INDEX_FOUND if r in self.collections else 0) + (INDEX_MAXED if lv >= self.max_level(r) else 0)
         return VALUE[a] * LEVEL_MULT ** (self.artifacts[a][0] - 1) * bonus
 
     def ips(self, e=None):
@@ -465,7 +465,11 @@ class Player:
         for n, d in enumerate(self.drills, start=1):
             level, at, pile = d
             iv = DRILLS["interval"][level - 1]
-            worlds = [r for r in drill_worlds(n) if r in self.regions] or [max(self.regions)]  # débloqués seulement
+            worlds = [r for r in drill_worlds(n) if r in self.regions]  # débloqués seulement
+            if not worlds:  # aucun de ses mondes débloqué : elle attend (DrillService, 2026-12-03)
+                if now >= d[1]:
+                    d[1] = now + iv
+                continue
             w = {k: v * (1 + LUCK_FACTOR.get(k, 0) * luck) for k, v in drill_weights(level, n).items()}
             while now >= d[1] and len(pile) < DRILLS["stock"]:
                 pile.append((self.rng.choices(list(w), weights=list(w.values()))[0], self.rng.choice(worlds)))
@@ -917,11 +921,11 @@ class Player:
         self.permits += refund + PRESTIGE["permits"]
         self.nodes = set()
         self.eff_cache = None
-        self.research = PRESTIGE["research"]
+        self.research = PRESTIGE["research"] * self.prestige  # (5, 10, 15… : Config.PrestigeResearch, 2026-12-03)
         # zone gaming : points et installation remis à zéro, installation à racheter (comme dans le jeu, 2026-12-02)
-        # 2026-12-03 : à partir du prestige 2, installation gardée (25 niveaux de plus par prestige) ; points à zéro
+        # 2026-12-03 (soir) : à partir du prestige 2, installation remise au niveau 1, déverrouillée ; points à zéro
         if self.prestige >= 2 and not self.setup_locked:
-            self.practice_points = 0.0
+            self.practice_points, self.setup = 0.0, 1
         else:
             self.practice_points, self.setup, self.setup_locked = 0.0, 1, True
         self.reset_run()

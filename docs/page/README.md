@@ -28,15 +28,20 @@ Refaire les images : `python -I tools/make_page.py` (captures dans `docs/page/ra
 - **Description** (à coller dans le Creator Hub) :
 
 ```
-Dig for buried crates, open them and fill your museum with legendary treasures!
+🏛️ Welcome to Dig It! Treasure Museum!
 
-⛏️ Dig in 5 worlds: Pixel Beach, Console Forest and more
-📦 Open crates and find Common to Legendary treasures
-🏛️ Place them in your museum: visitors pay to see them
-💰 Walk by your treasures to collect the money
-⚙️ Unlock drills that dig for you, even when you're offline
-🎁 Daily gift, research tree, prestige and floors to build
-👥 Play with friends: +10% money for each friend on your server!
+How to play:
+⛏️ Dig for buried crates in 9 worlds
+📦 Open crates to find rare treasures
+🏛️ Place your treasures in your museum
+💰 Visitors pay to see them: collect your money!
+⚙️ Unlock drills that dig for you, even offline
+⬆️ Upgrade your museum and build new floors
+🎁 Daily gift, research tree and prestige
+✨ Find Common, Rare, Epic and Legendary treasures!
+
+👥 +10% money for each friend on your server!
+🎮 Supports PC, mobile and tablet
 
 All crate odds are shown in the game. Crates can only be earned by playing.
 ```

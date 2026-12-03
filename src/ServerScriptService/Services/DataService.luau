@@ -32,7 +32,7 @@ Data.Timing = {
 
 local function defaultData()
 	return {
-		version = 9,
+		version = 10,
 		money = 0,
 		research = 0,
 		prestige = 0,
@@ -60,8 +60,8 @@ local function defaultData()
 		tour = 0, -- parcours guidé après le prestige 1 (Config.Tour)
 		tourV = 2, -- v2 (2026-12-03) : Research, Dig, Practice, Tap the Visitor, Upgrade, re-creuser (v1 : Research, Dig, Upgrade, Drill, Floor 1)
 		wishTaps = 0, -- bulles touchées pendant la leçon en cours (tutoriel « Tap the Visitor » ou parcours), Config.WishLessonTaps
-		tutorialV = 8, -- v8 (2026-12-03) : 9 étapes, « Go Practice » et « Collect Money » retirées ; v7 : 11 étapes, « Tap the Visitor » en 7 (v6 : 10 étapes, « Buy an Upgrade » retirée ; v5 : 11 étapes, « Collect Money » en 7 ; v4 : 10 = terminé ; v3 : 8 ; v2 : 7 ; avant : 5)
-		practice = { points = 0, tier = 1 }, -- zone gaming : points de chance gagnés sur le canapé, décor de l'installation ; `setup` = niveau de l'installation (1..Config.Practice.setupMax, posé par PracticeService, ancien `tier` t → (t-1) × setupPerTier + 1) (gardés au prestige)
+		tutorialV = 9, -- v9 (2026-12-03) : 10 étapes, « gestion du musée » (9) ajoutée avant la fin ; v8 (2026-12-03) : 9 étapes, « Go Practice » et « Collect Money » retirées ; v7 : 11 étapes, « Tap the Visitor » en 7 (v6 : 10 étapes, « Buy an Upgrade » retirée ; v5 : 11 étapes, « Collect Money » en 7 ; v4 : 10 = terminé ; v3 : 8 ; v2 : 7 ; avant : 5)
+		practice = { points = 0, tier = 1 }, -- zone gaming : points de chance gagnés sur le canapé, décor de l'installation ; `setup` = niveau de l'installation (1..Config.Practice.setupMaxCap, sans plafond par prestige depuis le 2026-12-03, posé par PracticeService, ancien `tier` t → (t-1) × setupPerTier + 1) (gardés au prestige)
 		collections = {}, -- ["1"] = true
 		firstLegendary = false,
 		daily = { last = 0, streak = 0, got = {} }, -- last = heure de la dernière récompense réclamée (fenêtre DAYPASS) ; got["1".."7"] = argent reçu ce jour-là (cycle en cours)
@@ -143,6 +143,8 @@ local OLD_COSTS_V6 = {
 local REMOVED_COSTS = {
 	nose = { 2, 2, 2 }, pity = { 2, 2, 2, 2 }, quick = { 1, 2, 2, 2 }, double = { 2, 2, 2, 2 },
 	crowd = { 1, 2, 2, 2 }, money = { 1, 2, 2, 2, 2 },
+	-- (v10 : Lucky Strike réduit à une bulle « crit » ; une sauvegarde d'avant la v9 se fait rembourser crit_1..3)
+	crit = { 2, 2, 2 },
 }
 
 -- Prix d'un point (« pity_3 » ou « boxes ») dans une de ces tables, 0 s'il n'y est pas
@@ -305,6 +307,28 @@ local function migrate(data)
 		end
 		data.research = (tonumber(data.research) or 0) + refund
 		data.version = 9
+	end
+	-- v9 -> v10 (2026-12-03, décision de l'auteur : « Lucky Strike, c'est trop fort ») : la suite Lucky Strike passe de
+	-- 3 bulles (crit_1..3, +8 % chacune) à une seule (id « crit ») : crit_1 devient « crit », crit_2 et crit_3 sont
+	-- retirés et remboursés à leur prix (2 🧪 chacun), puis tout point plus relié au Camp l'est au prix du jour
+	if data.version == 9 then
+		local refund = 0
+		local nodes = data.nodes
+		if type(nodes) == "table" then
+			if nodes.crit_1 then
+				nodes.crit_1 = nil
+				nodes.crit = 1
+			end
+			for _, id in { "crit_2", "crit_3" } do
+				if nodes[id] then
+					refund += 2
+					nodes[id] = nil
+				end
+			end
+			refund += pruneTree(nodes)
+		end
+		data.research = (tonumber(data.research) or 0) + refund
+		data.version = 10
 	end
 	return data
 end
@@ -557,10 +581,14 @@ function Data.Load(player)
 			-- Gift 8 → 6, Drill 9 → 7, re-creuser 10 → 8, fin 11 → 9
 			loaded.tutorial = math.max(Config.TutorialWish, loaded.tutorial - 2)
 		end
+		if (tonumber(loaded.tutorialV) or 0) <= 8 and type(loaded.tutorial) == "number" and loaded.tutorial >= Config.TutorialMuseum then
+			-- tutoriel v8 (9 = fini) : « gestion du musée » ajoutée en 9 (2026-12-03) ; une partie déjà finie le reste
+			loaded.tutorial = Config.TutorialDone
+		end
 		if type(loaded.tutorial) == "number" then
 			loaded.tutorial = math.clamp(loaded.tutorial, 0, Config.TutorialDone)
 		end
-		loaded.tutorialV = 8
+		loaded.tutorialV = 9
 		-- Parcours après le prestige 1, v1 → v2 (2026-12-03) : 3 Buy an Upgrade → Buy an Upgrade ; 4 Buy a Drill,
 		-- 5 Go to Floor 1, 6 fini → fini (étapes retirées) ; 1 et 2 (Research, Dig) inchangées
 		if loaded.tourV == nil and type(loaded.tour) == "number" and loaded.tour >= 3 then

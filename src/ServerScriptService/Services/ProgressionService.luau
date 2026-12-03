@@ -39,7 +39,7 @@ function Progression.GetEffects(data)
 	-- Chance gagnée en jouant sur le canapé de la zone gaming (PracticeService)
 	local pr = type(data.practice) == "table" and data.practice or nil
 	-- (× le multiplicateur du niveau de l'installation ; niveau pas encore converti par PracticeService : 1)
-	e.practiceLuck = pr and Config.PracticeLuck(tonumber(pr.points) or 0, pr.sv == 2 and pr.setup or 1) or 0
+	e.practiceLuck = pr and Config.PracticeLuck(tonumber(pr.points) or 0, (tonumber(pr.sv) or 0) >= 2 and pr.setup or 1) or 0
 	e.luck += e.practiceLuck
 	-- Ouvriers : débloqués par un monde (Config.Workers.unlockRegion), plus par l'arbre
 	e.workers = type(data.regions) == "table" and table.find(data.regions, Config.Workers.unlockRegion) ~= nil
@@ -246,7 +246,7 @@ function Progression.ArtifactValue(data, id, level)
 	local owned = data.artifacts[id]
 	level = level or (owned and owned.level or 1)
 	return def.value * Config.Museum.levelMult ^ (level - 1) * Config.Museum.visitorPay * Progression.IncomeMultiplier(data)
-		* Config.WorldBonus(data.collections, data.worldMaxed, def.region) -- bonus de l'Index de son monde
+		* Config.WorldBonus(Config.RunCollections(data.artifacts), data.worldMaxed, def.region, data.prestige) -- bonus de l'Index de son monde
 end
 
 -- Ce que les trésors posés rapportent par seconde sans aucune amélioration (niveaux compris, rythme de
@@ -327,7 +327,7 @@ function Progression.CrateSellPrice(data, kind, region)
 	end
 	ev = total > 0 and ev / total or 0
 	local perVisitor = ev * reg.valueMult * Config.Museum.visitorPay * Progression.IncomeMultiplier(data)
-		* Config.WorldBonus(data.collections, data.worldMaxed, region)
+		* Config.WorldBonus(Config.RunCollections(data.artifacts), data.worldMaxed, region, data.prestige)
 	return Config.RoundPrice(perVisitor / Progression.VisitorInterval(data) * Config.Sell.seconds * (Config.Sell.crateFactor or 1))
 end
 
@@ -554,10 +554,12 @@ function Progression.BuildState(player, data)
 	Progression.NoteCrates(data)
 	-- Stand Crate Shop : toutes les caisses des mondes débloqués ; celles déjà obtenues ont un prix en tokens
 	-- (seule monnaie du stand depuis le 2026-12-03), les autres sont affichées verrouillées (locked) pour montrer
-	-- ce qu'on peut encore trouver.
+	-- ce qu'on peut encore trouver. 2026-12-03 (demande de l'auteur) : toutes les caisses des mondes du prestige où en
+	-- est le joueur (`minPrestige` ≤ prestige), même pas encore débloqués : grisées + cadenas tant qu'on ne les a pas
+	-- trouvées en creusant.
 	local crateShop = {}
-	for r in Config.Regions do
-		if Progression.HasRegion(data, r) then
+	for r, reg in Config.Regions do
+		if Progression.HasRegion(data, r) or (reg.minPrestige or 0) <= (data.prestige or 0) then
 			for _, kind in Config.BoxOrder do
 				local key = Config.BoxKey(kind, r)
 				local cost = Config.Tokens.crate[kind]
@@ -839,7 +841,7 @@ local function doPrestige(player, data)
 	local P = Config.Prestige
 	data.prestige += 1
 	data.nodes = {}
-	data.research = P.research
+	data.research = Config.PrestigeResearch(data.prestige) -- (monte à chaque prestige, 2026-12-03)
 	data.drills = {} -- tout repart à zéro (niveaux, piles) ; Drill.Ensure redonne 1 + prestiges foreuses au niveau 1
 	S.Drill.Ensure(data)
 	-- (aimant gardé : un niveau de plus s'achète à chaque prestige, Config.Collect.magnet[n].minPrestige)
@@ -850,12 +852,13 @@ local function doPrestige(player, data)
 	-- l'installation est GARDÉE (niveau, décor, déverrouillée) et le prestige ouvre 25 niveaux de plus
 	-- (Config.SetupMax) ; seuls les points d'entraînement repartent à zéro. Au prestige 1, la zone (fermée avant) se
 	-- débloque pour presque rien (étape « Go Practice »).
+	-- 2026-12-03 (soir), retour de l'auteur (remplace « GARDÉE » ci-dessus) : à partir du prestige 2, l'installation
+	-- repart au niveau 1, déverrouillée, comme Buy an Upgrade ; points (chance) à zéro. Boss battus gardés (data.gaming).
 	local old = type(data.practice) == "table" and data.practice or {}
 	if data.prestige >= 2 and old.locked ~= true then
-		local setup = math.max(1, math.floor(tonumber(old.setup) or 1))
-		data.practice = { points = 0, tier = Config.SetupTier(setup), setup = setup, sv = 2 }
+		data.practice = { points = 0, tier = 1, setup = 1, sv = 3 }
 	else
-		data.practice = { points = 0, tier = 1, setup = 1, sv = 2, locked = true }
+		data.practice = { points = 0, tier = 1, setup = 1, sv = 3, locked = true }
 	end
 	data.crateBuys = {}
 	data.money = 0
@@ -1118,6 +1121,22 @@ function Progression.Start()
 			return
 		end
 		data.seen[id] = true
+		Progression.MarkDirty(player)
+	end)
+
+	-- Dernière étape du tutoriel (2026-12-03, demande de l'auteur) : dans le menu My Museum du totem, le joueur a
+	-- touché la ligne Prestige (objectif : Prestige 1) → tutoriel terminé. Rien à valider de plus : l'étape ne donne rien.
+	if not Remotes:FindFirstChild("TutorialMuseum") then
+		local r = Instance.new("RemoteEvent")
+		r.Name = "TutorialMuseum"
+		r.Parent = Remotes
+	end
+	Remotes.TutorialMuseum.OnServerEvent:Connect(function(player)
+		local data = S.Data.Get(player)
+		if not data or data.tutorial ~= Config.TutorialMuseum then
+			return
+		end
+		data.tutorial = Config.TutorialDone
 		Progression.MarkDirty(player)
 	end)
 

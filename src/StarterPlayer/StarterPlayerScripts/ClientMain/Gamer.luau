@@ -572,7 +572,7 @@ function Gamer.init(ctx)
 	local function updateLevel()
 		local pr = C.state and C.state.practice
 		local points = pr and tonumber(pr.points) or 0
-		local setup = pr and pr.sv == 2 and tonumber(pr.setup) or 1
+		local setup = pr and (tonumber(pr.sv) or 0) >= 2 and tonumber(pr.setup) or 1
 		local level, into, need = C.Config.PracticeLevel(points)
 		local ratio = math.clamp(into / need, 0, 1)
 		if level ~= shownLevel or setup ~= shownSetup then

@@ -103,11 +103,11 @@ button:focus-visible, .item:focus-visible, .zone:focus-visible { outline: 3px so
   <div class="top">
     <div>
       <h1>Répartition des trésors</h1>
-      <p class="lead">Glisse un objet vers un monde, ou touche-le puis touche le monde. Chaque monde affiche le nombre visé par rareté (vert = juste, orange = trop ou pas assez). Le choix est gardé dans ce navigateur.</p>
+      <p class="lead">Départ : les trésors du jeu aujourd'hui, chacun dans son monde. Glisse un objet vers un monde, ou touche-le puis touche le monde. Les chiffres « C 1/0 » comparent avec le jeu actuel (orange = changé). Dans la réserve : les 3 modèles retirés (déjà dans Studio) ; « + Nouveau » pour un modèle à fournir. Le choix est gardé dans ce navigateur.</p>
     </div>
     <div class="tools">
       <button id="btnUndo" type="button">↶ Annuler</button>
-      <button id="btnProp" type="button">Charger la proposition de Claude</button>
+      <button id="btnProp" type="button">Revenir au jeu actuel</button>
       <button id="btnReset" type="button">Tout remettre en réserve</button>
     </div>
   </div>
@@ -118,7 +118,7 @@ button:focus-visible, .item:focus-visible, .zone:focus-visible { outline: 3px so
   <section class="pool" id="poolBox">
     <div class="pool-head">
       <h2>Réserve (pas encore placés)</h2>
-      <span class="hint">« + Nouveau » ajoute un modèle à fournir. Le chiffre gris = monde actuel dans le jeu.</span>
+      <span class="hint">« + Nouveau » ajoute un modèle à fournir. Le chiffre gris = monde actuel dans le jeu (« retiré » = pas dans le jeu).</span>
     </div>
     <div class="lanes" id="lanes"></div>
   </section>
@@ -148,34 +148,34 @@ button:focus-visible, .item:focus-visible, .zone:focus-visible { outline: 3px so
 <script>
 const RAR = ["Common", "Rare", "Epic", "Legendary"];
 const SHORT = { Common: "C", Rare: "R", Epic: "E", Legendary: "L" };
-// Objets actuels (Config.Artifacts au 2026-12-02) : id, nom, rareté, emoji, monde actuel
+// Objets du jeu (Config.Artifacts au 2026-12-03) : id, nom, rareté, emoji, monde actuel (0 = modèle retiré, pas dans le jeu)
 const BASE = [
-  ["r1_manette","INT ENDO Controller","Common","🎮",1],["r1_pad","Patatstion Controller","Common","🎮",1],
-  ["r1_bois","TATARI 2026","Common","🕹️",1],["r1_joystick","Arcade Joystick","Common","🕹️",1],
-  ["r1_grise","Patatstion","Common","💿",1],["r1_mouvement","INT ENDO Motion Console","Rare","🎮",1],
-  ["r1_poche","INT ENDO Pocket Console","Rare","📟",1],["r1_noire","Patatstion 2","Epic","📀",1],
-  ["r1_croix","TIBOX 360 Controller","Common","🎮",2],["r1_boite","TIBOX 360","Common","💡",2],
-  ["r1_portable","Patatstion Vita","Common","📱",2],["r1_media","TIBOX One S","Common","📦",2],
-  ["r3_brique","PAPLE Phone 6","Common","📱",2],["r1_gros","TIBOX","Rare","❎",2],
-  ["r1_blanche","Patatstion 4","Epic","🎮",2],["r1_tour","Patatstion 5","Legendary","🗼",2],
-  ["r3_portable","Office Laptop","Common","💻",3],["r3_clavier","Rainbow Keyboard","Common","⌨️",3],
-  ["r3_clapet","Flip Phone","Common","📞",3],["r3_notch","PAPLE Phone X","Rare","📱",3],
-  ["r3_terminal","Vintage Terminal","Rare","🖥️",3],["r3_ecran","Curved Monitor","Rare","🖥️",3],
-  ["r3_ordi","PAPLE Bubble Computer","Epic","🖥️",3],["r3_alu","PAPLE Book","Epic","💻",3],
-  ["r3_tablette","PAPLE Pad Pro","Epic","📲",3],["r3_triple","PAPLE Phone 18 Pro","Legendary","📱",3],
-  ["r1_pro","TIBOX Controller","Common","🎮",4],["r4_souris","Gamer Mouse","Common","🖱️",4],
-  ["r4_casque","Gamer Headset","Common","🎧",4],["r4_canette","Volt Energy Can","Common","🥤",4],
-  ["r4_disque","Hard Drive","Common","💾",4],["r1_vague","Patatstion 5 Controller","Rare","🎮",4],
-  ["r3_fauteuil","Gamer Chair","Rare","🪑",4],["r4_micro","Retro Studio Mic","Rare","🎙️",4],
-  ["r3_tour","Gamer Tower","Epic","🖥️",4],["r4_tele","Flat TV","Epic","📺",4],
-  ["r1_monolithe","TIBOX Series X","Legendary","⬛",4],
-  ["r5_tablette","Touch Tablet","Rare","📲",5],["r5_galaxy","BLOXSUNG Galaxy Ultra","Rare","📱",5],
-  ["r5_drone","Sky Drone","Epic","🚁",5],["r3_carte","Monster Graphics Card","Legendary","🟩",5],
-  ["r5_vr","BLOXSUNG VR Headset","Legendary","🥽",5],["r5_robot","AI Robot","Legendary","🤖",5],
+  ["r1_joystick","Arcade Joystick","Common","🕹️",1],["r1_pad","Patatstion Controller","Common","🎮",1],
+  ["r3_notch","PAPLE Phone X","Rare","📱",1],["r1_manette","INT ENDO Controller","Common","🎮",2],
+  ["r3_brique","PAPLE Phone 6","Common","📱",2],["r1_grise","Patatstion","Rare","💿",2],
+  ["r1_boite","TIBOX 360","Epic","💡",2],["r4_casque","Gamer Headset","Common","🎧",3],
+  ["r4_souris","Gamer Mouse","Common","🖱️",3],["r1_portable","Patatstion Vita","Common","📱",3],
+  ["r1_mouvement","INT ENDO Motion Console","Rare","🎮",3],["r3_ecran","Curved Monitor","Legendary","🖥️",3],
+  ["r1_blanche","Patatstion 4","Epic","🎮",3],["r1_poche","INT ENDO Pocket Console","Rare","📟",4],
+  ["r4_tele","Flat TV","Epic","📺",4],["r3_alu","PAPLE Book","Epic","💻",4],
+  ["r1_tour","Patatstion 5","Legendary","🗼",4],["r1_croix","TIBOX 360 Controller","Common","🎮",5],
+  ["r5_tablette","Touch Tablet","Rare","📲",5],["r3_tour","Gamer Tower","Epic","🖥️",5],
+  ["r3_triple","PAPLE Phone 18 Pro","Legendary","📱",5],["r4_canette","Volt Energy Can","Legendary","🥤",5],
+  ["r4_micro","Retro Studio Mic","Rare","🎙️",6],["r1_noire","Patatstion 2","Epic","📀",6],
+  ["r1_monolithe","TIBOX Series X","Epic","⬛",6],["r1_media","TIBOX One S","Legendary","📦",6],
+  ["r3_clapet","Flip Phone","Common","📞",7],["r1_vague","Patatstion 5 Controller","Rare","🎮",7],
+  ["r5_galaxy","BLOXSUNG Galaxy Ultra","Epic","📱",7],["r3_tablette","PAPLE Pad Pro","Epic","📲",7],
+  ["r3_fauteuil","Gamer Chair","Legendary","🪑",7],["r5_drone","Sky Drone","Legendary","🚁",7],
+  ["r4_disque","Hard Drive","Common","💾",8],["r1_pro","TIBOX Controller","Rare","🎮",8],
+  ["r3_ordi","PAPLE Bubble Computer","Epic","🖥️",8],["r1_bois","TATARI 2026","Legendary","🕹️",8],
+  ["r1_gros","TIBOX","Legendary","❎",8],["r5_robot","AI Robot","Legendary","🤖",9],
+  ["r5_vr","BLOXSUNG VR Headset","Legendary","🥽",9],["r3_carte","Monster Graphics Card","Legendary","🟩",9],
+  ["r3_portable","Office Laptop","Common","💻",0],["r3_clavier","Rainbow Keyboard","Common","⌨️",0],
+  ["r3_terminal","Vintage Terminal","Rare","🖥️",0],
 ];
-// Plan de l'auteur : nombre visé par monde [C, R, E, L]
-const PLAN = [[2,1,0,0],[2,1,1,0],[3,1,2,0],[0,1,2,1],[1,1,1,2],[0,1,2,1],[1,1,2,2],[1,1,1,2],[0,0,0,3]];
-const WNAMES = ["Pixel Beach","Console Forest","Tech Quarry","Gamer Town","Legend Volcano","Nouveau monde","Nouveau monde","Nouveau monde","Nouveau monde"];
+// Repère : répartition actuelle du jeu [C, R, E, L] par monde (orange = différent d'aujourd'hui)
+const PLAN = [[2,1,0,0],[2,1,1,0],[3,1,1,1],[0,1,2,1],[1,1,1,2],[0,1,2,1],[1,1,2,2],[1,1,1,2],[0,0,0,3]];
+const WNAMES = ["Pixel Beach","Console Forest","Tech Quarry","Gamer Town","Legend Volcano","Frozen Peaks","Crystal Caves","Sky Islands","Golden Temple"];
 // Proposition de Claude (message précédent) ; "new:Rareté" = modèle à fournir
 const PROPOSAL = {
   1: ["r1_bois","r1_joystick","r1_poche"],
@@ -189,7 +189,7 @@ const PROPOSAL = {
   9: ["r5_robot","new:Legendary","new:Legendary"],
   aside: ["r1_pad","r1_croix","r1_boite","r1_portable","r1_media","r1_pro","r4_souris","r4_disque","r3_ecran","r1_vague","r5_galaxy"],
 };
-const KEY = "repartition-tresors-v1";
+const KEY = "repartition-tresors-v2";
 
 let state = fresh();
 let selected = null;
@@ -197,7 +197,7 @@ let newCounter = 1;
 
 function fresh() {
   const items = {};
-  for (const [id, name, rarity, em, world] of BASE) items[id] = { id, name, rarity, orig: rarity, em, world, loc: "pool", isNew: false };
+  for (const [id, name, rarity, em, world] of BASE) items[id] = { id, name, rarity, orig: rarity, em, world, loc: world > 0 ? String(world) : "pool", isNew: false };
   return { items };
 }
 function addNew(rarity, loc) {
@@ -240,7 +240,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;",
 function itemHTML(it) {
   const cls = ["item"]; if (it.isNew) cls.push("new"); if (selected === it.id) cls.push("sel");
   if (!it.isNew && it.rarity !== it.orig) cls.push("changed");
-  const was = it.isNew ? "à fournir" : "M" + it.world;
+  const was = it.isNew ? "à fournir" : it.world > 0 ? "M" + it.world : "retiré";
   return `<div class="${cls.join(" ")}" data-id="${it.id}" data-r="${it.rarity}" tabindex="0" title="${esc(it.name)} · ${it.rarity}${!it.isNew && it.rarity !== it.orig ? " (avant : " + it.orig + ")" : ""}">`
     + `<span class="em">${it.em}</span><span class="nm">${esc(it.name)}</span><span class="was">${was}</span></div>`;
 }
@@ -399,13 +399,7 @@ document.getElementById("renameInput").addEventListener("input", e => {
 });
 document.getElementById("btnUndo").onclick = undo;
 confirmClick(document.getElementById("btnReset"), "Tout remettre en réserve", () => { state = fresh(); selected = null; render(); });
-confirmClick(document.getElementById("btnProp"), "Charger la proposition de Claude", () => {
-  state = fresh(); selected = null;
-  for (const [loc, ids] of Object.entries(PROPOSAL)) for (const id of ids) {
-    if (id.startsWith("new:")) addNew(id.slice(4), loc); else state.items[id].loc = loc;
-  }
-  render();
-});
+confirmClick(document.getElementById("btnProp"), "Revenir au jeu actuel", () => { state = fresh(); selected = null; render(); });
 document.getElementById("btnCopy").onclick = () => {
   const ta = document.getElementById("outText"), toast = document.getElementById("toast");
   const done = () => { toast.textContent = "Copié"; setTimeout(() => toast.textContent = "", 2000); };

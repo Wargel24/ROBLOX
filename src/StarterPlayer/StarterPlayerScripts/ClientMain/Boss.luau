@@ -306,14 +306,17 @@ function Boss.init(ctx)
 	Config = C.Config
 
 	-- COMPTEUR 🎮 EN BAS À DROITE (comme les compteurs de stats de la référence de l'auteur : chiffre doré + icône)
-	local touch = UserInputService.TouchEnabled
+	-- Téléphone (petit écran) : petit, à droite de la barre d'objets. Tablette (tactile sans clavier) : à gauche du
+	-- bouton Saut. Ordinateur, même à écran tactile : dans l'angle (retour de l'auteur 2026-12-03 sur un PC tactile).
+	local phone = UIKit.compact()
+	local touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled and not phone
 	local cam = workspace.CurrentCamera
 	local small = cam and math.min(cam.ViewportSize.X, cam.ViewportSize.Y) <= 500
 	local row = UIKit.new("Frame", {
 		Name = "GamingPower", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 1),
 		-- tactile : à gauche du bouton Saut de Roblox (petit écran : 70 px à 25 px du bord ; grand : 120 px à 50 px)
 		Position = touch and UDim2.new(1, small and -110 or -185, 1, -14) or UDim2.new(0.985, 0, 1, -12),
-		Size = UDim2.fromScale(0.5 * UIKit.touchScale(), 0.075 * UIKit.touchScale()), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = C.hud,
+		Size = UDim2.fromScale(0.5 * UIKit.touchScale(), (phone and 0.05 or 0.075) * UIKit.touchScale()), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = C.hud,
 	})
 	UIKit.new("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right,
@@ -321,11 +324,42 @@ function Boss.init(ctx)
 	})
 	local value = UIKit.new("TextLabel", {
 		Name = "Value", BackgroundTransparency = 1, Font = Enum.Font.FredokaOne, Text = "0", TextColor3 = GOLD,
-		TextSize = UIKit.textPx(40), AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), LayoutOrder = 1, Parent = row,
+		TextSize = UIKit.textPx(phone and 26 or 40), AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), LayoutOrder = 1, Parent = row,
 	})
 	UIKit.outlineText(value, UIKit.px(4), UIKit.Theme.outline)
 	UIKit.image({ Name = "Icon", Image = Config.Icons.r1_vague, Size = UDim2.fromScale(1.25, 1.25), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = 2, Parent = row })
 	local scale = UIKit.new("UIScale", { Parent = value })
+	-- Tactile (retour de l'auteur 2026-12-03 : il chevauchait la barre d'objets et le bouton Saut) : petit, collé à
+	-- droite de la barre d'objets, aligné sur son bas
+	local function placeRow() end
+	if phone then
+		placeRow = function()
+			local bar = C.hud:FindFirstChild("Hotbar")
+			if not bar or bar.AbsoluteSize.X < 1 then
+				return
+			end
+			local hudPos = C.hud.AbsolutePosition
+			local x = bar.AbsolutePosition.X + bar.AbsoluteSize.X - hudPos.X + UIKit.px(10)
+			local y = bar.AbsolutePosition.Y + bar.AbsoluteSize.Y - hudPos.Y
+			row.AnchorPoint = Vector2.new(0, 1)
+			row.Position = UDim2.fromOffset(x, y)
+			local pops = C.hud:FindFirstChild("GainPops")
+			if pops then
+				pops.AnchorPoint, pops.Position = row.AnchorPoint, row.Position
+			end
+			local layout = row:FindFirstChildOfClass("UIListLayout")
+			layout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+		end
+		task.spawn(function()
+			local bar = C.hud:WaitForChild("Hotbar", 10)
+			if bar then
+				bar:GetPropertyChangedSignal("AbsolutePosition"):Connect(placeRow)
+				bar:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeRow)
+			end
+			task.wait() -- (GainPops est créé juste après)
+			placeRow()
+		end)
+	end
 
 	-- Gain : « +61 » vert qui sort au-dessus du chiffre, monte et s'efface, pendant que le compteur défile de
 	-- l'ancienne valeur à la nouvelle (demande de l'auteur 2026-12-03)
@@ -335,15 +369,15 @@ function Boss.init(ctx)
 	})
 	local function gainPop(amount)
 		local h = row.AbsoluteSize.Y
-		local right = -(h * 1.25 + UIKit.px(6)) -- (au-dessus du chiffre, pas de l'icône)
+		local right = value.AbsolutePosition.X + value.AbsoluteSize.X - pops.AbsolutePosition.X -- (au-dessus du chiffre, pas de l'icône)
 		local t = UIKit.new("TextLabel", {
 			Name = "Gain", BackgroundTransparency = 1, Font = Enum.Font.FredokaOne, Text = "+" .. Config.Format(amount),
 			TextColor3 = GREEN, TextSize = UIKit.textPx(30), TextXAlignment = Enum.TextXAlignment.Right,
-			AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, right, 0, 0), Size = UDim2.new(0, h * 3, 0, h * 0.7), Parent = pops,
+			AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(0, right, 0, 0), Size = UDim2.new(0, h * 3, 0, h * 0.7), Parent = pops,
 		})
 		local st = UIKit.outlineText(t, UIKit.px(3.5), UIKit.Theme.outline)
 		UIKit.popIn(t, 0.4)
-		TweenService:Create(t, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.new(1, right, 0, -h * 0.55) }):Play() -- (PC : ne monte pas jusqu'au bouton Collection)
+		TweenService:Create(t, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.new(0, right, 0, -h * 0.55) }):Play() -- (PC : ne monte pas jusqu'au bouton Collection)
 		task.delay(0.55, function()
 			local fade = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 			TweenService:Create(t, fade, { TextTransparency = 1 }):Play()

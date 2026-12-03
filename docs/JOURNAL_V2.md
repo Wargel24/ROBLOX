@@ -2399,9 +2399,229 @@ grains en plus (103), dessinés par `DigUI`, pas d'erreur ✅. Non vérifié : r
   provisoire ; remplace x2 Money 2 h). Titres : « +40 Tokens », « +5 Research », « x2 Money 6h », « 12h of Money ».
 - Non testé en partie (Studio déjà en Play) : à vérifier avec `StudioDebug daily (n)`.
 
+## 2026-12-03 : HUD téléphone (retour de l'auteur sur capture d'écran)
+
+- Store, Invite et les deux aimants : un carré de 2 × 2 (`UIGridLayout`), un peu plus haut, au lieu d'une rangée de 4 sur
+  la place du joystick.
+- Carte de notification (COLLECT MONEY!…) : sur téléphone, plus petite (20 % de la hauteur) et plus haute, dans la bande de
+  la barre Roblox à droite de GO DIG / My Museum quand il y a la place. Plus de ✕ (elle part seule), bouton GO plus gros.
+- Colonne Quests / INDEX / Collection collée au bord droit (4 px).
+- Barre du haut (GO DIG, My Museum) plus petite sur téléphone (29 % de la largeur au lieu de 37 %).
+- Gardés tels quels, sur décision de l'auteur : étiquettes au-dessus des objets et barre d'objets.
+- Pas encore vérifié dans Studio (Studio était en Play).
+
+## 2026-12-03 : HUD téléphone, deuxième passe (retour de l'auteur sur capture)
+
+- GO DIG / My Museum : texte coupé par les icônes (« O DIG ») → icône plus petite, texte à sa droite, barre à 33 % de la
+  largeur sur téléphone.
+- Compteur 🎮 (Boss.luau) : plus petit sur tactile, collé à droite de la barre d'objets, aligné sur son bas (ne chevauche
+  plus la barre ni le bouton Saut) ; les « +61 » suivent.
+- Bloc en bas à gauche (carré de boutons + compteurs) : `UIScale` 0,75 sur téléphone.
+- Colonne Quests / INDEX / Collection : 25 % plus grande sur téléphone ; `placeSide` garde son bas 8 px au-dessus du bouton
+  Saut de Roblox.
+- Vérifié en Play (émulateur 750 × 381) : carte de notification dans la bande du haut à droite, rien ne se chevauche.
+
+## 2026-12-03 : check-up final et nouvelle évaluation (71/100)
+
+- Évaluation `docs/evaluations/2026-12-03-dig-it-treasure-museum.md` : **71/100, Prometteur** (66 le 01/12). Maillon faible :
+  le clic (page pas en ligne, place encore nommée en français). Puis amis (aucune action commune) et téléphone réel.
+- Audit LihFolk (31 fichiers, 26 remotes relues) : aucune faille sérieuse ; 9 alertes du checker écartées (faux positifs).
+  À faire : visiteurs animés par tweens **côté serveur** (75-130 kB/s envoyés pour 1 joueur, mesuré), blocage
+  `PolicyService` de x5 Luck seulement côté client, `Elevator` sans limite de rythme.
+- Mesuré pendant la partie de l'auteur (lecture seule) : serveur 1,2 ms par frame, ≈ 9 000 pièces, aucune erreur de nos
+  scripts ; `selftest` PASS, `saveTest` PASS ; scripts de Studio = disque (31/31). Avertissement `rbxassetid://203785492`
+  introuvable dans la place (Studio ou plugin).
+- Disposition par plateforme (retour de l'auteur : « sur ordi c'est pas fou ») : le carré de 4 boutons et la colonne collée
+  au bord ne valent que sur téléphone (`UIKit.compact()`) ; ordinateur et tablette gardent la rangée de 4 et la colonne à
+  0,985. Tout le reste de ces deux passes était déjà réservé au téléphone. Pas revérifié sur ordi (Studio en Play).
+- Ordinateur (capture de l'auteur en 1914 × 753) : compteur 🎮 de nouveau dans l'angle (sa place « téléphone » ne vaut plus
+  que pour `UIKit.compact()`, la place « tablette » pour tactile sans clavier) ; colonne de droite centrée en hauteur
+  (ancre 0,5 à 53 %), à 0,975, boutons deux fois plus espacés ; `placeSide` ne touche plus l'ordinateur. Pas revérifié :
+  la partie de l'auteur tournait encore sur l'ancien code.
+
+## 2026-12-03 : aimant géant, ramassage au bouton seulement
+
+- Décision de l'auteur (capture : pièces attirées sans arrêt de tout l'étage, « pas beau ») : avec le Giant Magnet en
+  service, **plus d'aimant automatique** : seul le ramassage de base en frôlant un trésor reste (`Collect.radius`, choix
+  de l'auteur) ; le reste s'empile sur les trésors jusqu'au toucher sur 🧲 « Collect » (`CollectAll`), qui ramasse tout
+  le musée d'un coup, d'où qu'on soit (`CollectService.collectFor` ignore le niveau d'aimant quand le géant est en service). Un aimant à niveaux choisi dans le menu
+  des aimants garde son ramassage automatique. Pas encore testé en Play (l'auteur teste).
+
+## 2026-12-03 — Gaming Setup sans plafond (demande de l'auteur)
+
+- Demande : « je n'aime pas qu'il soit bloqué à 25 avec 25 par palier, je veux qu'on puisse l'augmenter sans
+  restriction, comme Buy an Upgrade ». Le plafond par prestige (`Config.SetupMax` = 25 × prestige) est retiré :
+  `SetupMax` ne renvoie plus que le garde-fou technique `setupMaxCap` = 1000. C'est le prix qui freine (× 2 par niveau
+  pour × 1,25 points/s). `setupMax` renommé `setupPerPrestige` (25) : il ne fait plus que décaler la courbe de prix à
+  chaque prestige (installation gardée), formule de `Config.SetupCost` inchangée.
+- Repère (partie de l'auteur, 54 B$/s à la fin du prestige 1) : Lv 25 = 37 s de revenu, Lv 28 = 2 min 30, Lv 30 =
+  20 min, Lv 32 = 1 h 20 → environ Lv 28-31 avant le prestige 2 au lieu de 25.
+- Seuils des boss calés sur l'ancien plafond (peuvent tomber un peu plus tôt) : gardés tels quels, décision de
+  l'auteur. Simulation v5 mise à jour
+  (`setupPerPrestige`, `setupMaxCap`) mais pas relancée : elle plante avant (`KeyError: 'workerArea'`, changement
+  d'une autre session).
+- Testé dans Studio (FreshSave) : prestige 1, installation 25 → achat des niveaux 26 ($2T) et 27 ($4T) ; pastille au
+  niveau 60 : « Lv 60 ▶ Lv 61 », $69Sx (plus de « MAX ») ; `selftest` PASS.
+
+## 2026-12-03 : bonus de l'Index = +10 % puis +45 % au max du moment
+
+- Retour de l'auteur (prestige 1) : Pixel Beach affichait « +35%/item » alors que ses 3 trésors n'étaient qu'au
+  niveau 3 (max 4) ; le palier ⭐ gagné au prestige 0 restait compté. Règle de l'auteur : « une fois le prestige 1 passé
+  c'est +10 % si tous ont été découverts puis +35 % quand ils sont maxés, c'est tout, donc +45 % une fois tout complété ».
+- `Config.IndexBonus = { found = 0.10, maxed = 0.35 }` ; `Config.WorldBonus` prend le prestige et compte le +35 %
+  seulement si `Config.WorldAtMax` (tous les trésors au max du moment). Retirés : `Config.MaxedBonus` et le +20 % par
+  niveau de l'entrée « niveau max des trésors qui monte au prestige ». Après un prestige, le +35 % ne compte plus tant
+  que tous les trésors ne sont pas remontés au nouveau max. `data.worldMaxed` ne change pas (anciennes parties : rien
+  à migrer).
+- Index : pastille de la liste = bonus actuel ; détail : 🔓 +10 % et ⭐ +35 % ; carte au max : « ⭐ +45% ».
+  `Box.CheckMaxed` : « ⭐ World n maxed! +35% … » seulement au max du moment ; le message « all Lv n » (niveau sous le
+  max) est retiré, puisque ce cas ne donne plus de bonus. `AnalyzePlaylog` et `tools/sim/economy_sim_v5.py` suivent la règle.
+- Testé dans Studio (FreshSave, retiré après) : P0, monde 1 au Lv 3 → +45 % ; passage au P1 (Lv 3, max 4) → +10 %
+  (« +10% » à gauche, ⭐ « +35% » gris, « 0/3 MAX ») ; deux trésors au Lv 4 → +10 % ; les trois → +45 % (⭐ doré,
+  « 3/3 MAX », « ⭐ +45% » sur les cartes) ; P2 (max 5) → +10 %. `saveTest` (2 vérifications ajoutées sur le bonus)
+  et `selftest` PASS.
+
+## 2026-12-03 : sol des étages qui clignote (z-fighting)
+
+- Vidéo de l'auteur (étage 2) : le sol passait du blanc au gris « tôle à losanges », bord en dents de scie qui bouge avec
+  la caméra. Ce n'était pas une lumière (aucune `Light` dans les terrains) : dans `MuseumService.buildFloor`, la dalle
+  `Slab` (dessus à `base`) et son cadre `Edge` (1,2 de haut, centré à -0,6) avaient le dessus **à la même hauteur**.
+- Correction : `Edge` centré à -0,8 (dessus 0,2 sous la dalle). Pas de couche en plus : deux faces au même niveau se
+  battent toujours, il faut les écarter. Vérifié dans Studio par deux dalles côte à côte (ancienne : grise ; nouvelle : propre).
+- Rez-de-chaussée (`BuildMap`) : `FloorEdge` et `Lawn` sont 0,05 sous `Floor` ; rien de visible dans la vidéo, à surveiller.
+- Suite (2e vidéo) : le milieu de l'étage est propre, mais une bande sombre clignotait encore au bord. C'étaient les
+  poutres `RoofBeam` du plafond de l'étage du dessous (dessus à 18,00 = dessus de la dalle de l'étage 2, mesuré en jeu).
+  Poutres ramenées à 0,7 de haut (dessus 0,3 sous la dalle et sous `Edge`) dans `MuseumService.buildFloor` et
+  `BuildMap` ; panneau du toit descendu de 0,3 pour reposer sur elles. Toit et plafonniers existaient déjà (le toit
+  devient transparent à 85 % quand on est dessous) : rien à ajouter de ce côté.
+- Suite (capture de l'auteur à l'étage 2 : toit absent, plafonniers qui flottent dans le ciel ; idée de l'auteur : une
+  plaque de plafond pour l'étage du dessous et une autre, au-dessus, qui sert seulement de sol). Fait :
+  - `MuseumService` : `Edge` remplacé par `Ceiling` (plaque à part de N-1,2 à N-0,6), `Slab` ramené à 0,6 (N-0,6 à N),
+    poutres et plafonniers accrochés sous le plafond (avant, depuis la 1re correction, les plafonniers étaient noyés
+    dans `Edge`). Le toit refait le même plafond sous sa tôle. `BuildMap` : poutres du rez-de-chaussée au même niveau.
+  - Client (`updateRoofs`) : le toit reste plein quand la caméra est sous le plafond ; effacé seulement caméra
+    au-dessus, avec les plafonniers du dernier étage.
+  - Vérifié par calcul (toutes les faces d'une limite d'étage et du toit) : plus aucune face au même niveau entre
+    pièces différentes, sauf aux croisements poutre/poutre et rebord/rebord (même couleur, invisible).
+
 ## 2026-12-03 : socles plus carrés + badge du monde (essai)
 
 - Demande de l'auteur : présentoirs « un peu plus carrés » et, dessus, la planète 🌍 avec le numéro du monde de l'objet
   (comme « 🌍 WORLD n » au-dessus des caisses). Fait : `Config.Pedestal.height` 2,5 → 3,3 (largeur 3,6) ;
   `Visuals.worldBadge` : SurfaceGui sur les 4 côtés du socle, image `ui_planet` + numéro blanc à contour noir.
 - Non vérifié en jeu : Studio était en Play à ce moment (à voir au prochain Play).
+  - Place mise à jour en Édition : les 24 `Frame.RoofBeam` du rez-de-chaussée (6 terrains) à [16,1 ; 16,8], sous le
+    plafond de l'étage 2 (avant [17 ; 18], au ras du sol de l'étage 2 : la bande du bord clignotait encore). Contrôle en
+    jeu par l'auteur à l'étage 2 : bord propre.
+
+## 2026-12-03 : retours du prestige 2 (zone gaming, recherche, barre du haut)
+
+- Retour de l'auteur après son prestige 2 : « la Zone Gaming n'a pas reset comme les Buy an Upgrade, la chance non
+  plus ; seule la chance des boss reste (×1,25) ». Playlog : installation gardée au niveau 53 → entraînement 0 → 36 en
+  8 s après le prestige (la chance revenait aussitôt). Décision (remplace « installation GARDÉE à partir du P2 ») :
+  `doPrestige` remet l'installation au **niveau 1, déverrouillée** (pas de rachat), points à zéro ; boss battus gardés.
+  Prix : `Config.Practice.setupPerPrestige` 25 → 0 (même courbe à chaque partie × RunScale : Lv 1 → 2 = $120M au P2).
+  Simulation v5 suivie (pas relancée). Seuils des boss inchangés (calés avec l'installation gardée : le boss 3 peut
+  arriver plus tard ; à revoir si l'auteur le trouve trop loin).
+- Recherche du prestige qui monte : `Config.PrestigeResearch(n)` = `research` + `researchStep` × (n − 1) → 5, 10, 15,
+  20… (valeurs provisoires, à valider). Cérémonie et menu Prestige affichent la bonne valeur.
+- Barre GO DIG / My Museum pas centrée (capture de l'auteur) : avec le chat ouvert, le bandeau (bien plus large) touchait
+  le chat et `layoutTop` décalait barre ET bandeau à droite du chat, donc à gauche du milieu. Maintenant chacun reste
+  centré et rétrécit seulement s'il touche lui-même le chat (décalé seulement s'il deviendrait trop petit) ; `layoutTop`
+  relancé quand le chat s'ouvre, se ferme ou change de taille.
+- Testé dans Studio (FreshSave, retiré après) : P1 avec installation Lv 20 et 5M points → P2 : installation Lv 1
+  déverrouillée, chance 0, recherche 10 ; achat Lv 2 = $120M ; barre centrée (957 / 1914) ; `selftest` PASS. Barre avec
+  chat ouvert vérifiée par calcul seulement (le chat ne s'ouvre pas par script).
+- Sauvegarde de l'auteur remise avant le prestige 2 (sa demande) : version DataStore de 18:59 UTC (P1, mondes 1-4,
+  17 trésors, foreuses Lv 10, installation Lv 28), argent $945T (prix du P2 : $950T), compteur 🎮 et boss gardés.
+
+## 2026-12-03 : bonus de l'Index (+10 %) à regagner à chaque prestige
+
+- Capture de l'auteur au prestige 2 : Tech Quarry et Gamer Town (verrouillés, 0/6 et 0/4) affichaient « Complete! » et
+  +10 %. Cause : le +10 % venait de `data.collections`, gardé au prestige (mondes complétés avant). Décision de l'auteur :
+  « à regagner ».
+- `Config.RunCollections(artifacts)` = mondes dont tous les trésors sont trouvés dans la partie en cours (`data.artifacts`,
+  vidé au prestige) ; tous les appels de `Config.WorldBonus` (revenu, prix de vente des caisses, Index, My Collection,
+  Playlog, AnalyzePlaylog) lui passent ça au lieu de `data.collections`. `data.collections` reste « complété une fois »
+  (+3 recherche une seule fois, quêtes). Index : « Complete! », barre dorée et 🔓 +10 % selon la partie en cours.
+- `Box.CheckCollection` : monde déjà complété dans une partie d'avant puis retrouvé en entier → message « 🏆 <monde>
+  collection complete! +10% money from this world » (texte de l'ancien message sans la recherche, provisoire).
+- Testé dans Studio (FreshSave, retiré après) : P0 monde 1 complet (+10 %) → P1 : bonus 1,00, 2 trésors sur 3 → 1,00,
+  le 3e → 1,10 (+1 recherche, pas +3) ; Index au P1 : Pixel Beach doré +10 %, Console Forest 1/4 sans bonus ; P2 : Pixel
+  Beach 0/3 sans bonus. `saveTest` (une vérification ajoutée) et `selftest` PASS.
+
+## 2026-12-03 (nuit) : zone gaming améliorable comme Buy an Upgrade
+
+- Retour de l'auteur : « je veux qu'elle soit améliorable à la manière des Buy an Upgrade : j'ai monté 90 niveaux sur
+  Buy an Upgrade, pas du tout pareil avec la zone d'entraînement ». Cause : prix × 2 par niveau ($16T au Lv 28 du P1)
+  contre × 1,12 pour Buy an Upgrade ($478K au Lv 28). Le retour au niveau 1 à chaque prestige (sans rachat) était déjà
+  fait (entrée précédente).
+- Décision (validée par l'auteur) : `Config.Practice.price[2]` = courbe de Buy an Upgrade ($20K × 1,12 par niveau,
+  × RunScale) ; `setupGain` 1,25 → 1,05 ; décor tous les 20 niveaux (`setupPerTier` 4 → 20) ; pastille en appui court
+  (`Config.Practice.holdTime` = 0). Sauvegardes `sv` = 2 converties une fois à gain égal (`sv` = 3 : Lv 28 → Lv 124).
+- Simulation v5 (réparée : effet de recherche `workerArea` inconnu → compté à 0) : la zone gaming suit maintenant Buy an
+  Upgrade (joueur moyen : Gaming Lv 90 à 29 min du P1, Lv 200 vers 3 h 30, Upgrades Lv 200 à 4 h). Effets de bord :
+  prestige 2 plus tard (joueur moyen 3 h 10 → 3 h 54, l'argent part aussi dans la zone gaming) ; avec × 1,05, THARNOS
+  (boss 2) retombe pendant le P1 (3 h 11 – 3 h 45), contre la règle « boss n pendant le prestige n ». Avec × 1,04 :
+  boss 1 au P1 (32-42 min), boss 2 au P2 (≈ 7 h), comme avant. Décision de l'auteur : **garder × 1,05** (THARNOS
+  peut donc tomber pendant le P1 ; seuils des boss inchangés).
+- Pas testé dans Studio : une partie était en cours (Play), non interrompue.
+
+## 2026-12-03 (nuit) : foreuses sur leurs seuls mondes, Lucky Strike réduit
+
+- Retour de l'auteur : « la drill 3 donne du monde 4, elle ne doit pas ». Cause : une foreuse dont aucun monde n'est
+  encore débloqué (foreuse 3 = mondes 5-6, offerte au prestige 2) se rabattait sur le meilleur monde débloqué (le 4).
+  Même chose pour la foreuse 2 au prestige 1 avant le monde 3. Maintenant elle attend sans prendre d'avance
+  (`DrillService` : `unlockedWorlds`), minuteur « 🔒 » + monde à ouvrir (« 🌋 Legend Volcano », texte provisoire, à
+  valider). Les caisses du monde 4 déjà empilées restent. Simulation suivie (même attente) : prestige 3 du joueur moyen
+  10 h 49 → 11 h 04.
+- Décision de l'auteur : « on retire 2 bulles sur les 3 qui donnent le +8 % Lucky Strike, c'est trop fort ». La suite
+  `crit` passe à une bulle (`costs = { 2 }`, id « crit » au lieu de crit_1..3). Sauvegarde v10 : crit_1 → crit,
+  crit_2 et crit_3 remboursés (2 🧪 chacun) ; sauvegardes plus anciennes : crit_1..3 remboursés (`REMOVED_COSTS`).
+  `saveTest` : cas 13 ajouté, cas 11-12 attendent la version 10.
+- Pas testé dans Studio : une partie était en cours (Play), non interrompue. À lancer : `selftest` et `saveTest`.
+
+## 2026-12-03 (nuit) : seuils des boss, monde 4 trop pauvre
+
+- Décision de l'auteur : seuils des boss remis à **25K / 500K / 50M / 500M** (`Config.Bosses[i].need`, avant : 20K /
+  100M / 30B / 8T). Simulation (joueur moyen) : boss 1 à 42 min, 2 à 1 h 16, 3 à 3 h 15 (tous pendant le P1), boss 4
+  après le P2 (11 h 35).
+- Retour de l'auteur : « l'impression de loot uniquement la Rare du monde 4 ». Cause : le monde 4 n'a aucun Common
+  (1 Rare, 2 Epic, 1 Legendary) ; les caisses Basic (36 % des tirages) se rabattent sur la Rare (`Box` : rareté absente →
+  plus proche) : ≈ 7 caisses sur 10 = INT ENDO Pocket Console. L'auteur refait lui-même la répartition (il veut plus
+  d'objets pour que l'argent monte assez vite) : artefact « Répartition des trésors » remis à jour
+  (`tools/repartition_objets.html` : objets et mondes du jeu au 2026-12-03, repère = répartition actuelle, les 3 modèles
+  retirés en réserve : Office Laptop, Rainbow Keyboard, Vintage Terminal, toujours dans `ItemModels`).
+- À signaler : la simulation donne le prestige 2 bien plus tard qu'en début de soirée (joueur moyen 3 h 54 → 8 h 31,
+  revenu plafonné vers $296B/s). Ni les boss ni Lucky Strike n'y sont pour rien (vérifié en remettant les anciennes
+  valeurs) ; changement fait en parallèle dans `Config` : `IndexBonus` (bonus des collections au max sans `perLevel`).
+
+## 2026-12-03 : boutons carrés, fin du tutoriel « gestion du musée », Crate Shop par prestige, zone gaming à 0,8 s
+
+- Demandes de l'auteur (captures du HUD et du Crate Shop) :
+  - « Mettre en mode carré les boutons » : Quests / Index / Collection passent de 0,88 à 1 (carrés) ; Store, Invite et
+    les deux aimants aussi (ordinateur : contrainte sur chaque case ; téléphone : contrainte sur la grille).
+  - Fin du funnel : nouvelle étape 9 « aller dans la gestion du musée » en citant l'objectif, passer le prestige 1
+    (`Config.TutorialRedig` = 8, `Config.TutorialMuseum` = 9, `Config.TutorialDone` 9 → 10). Bandeau « My Museum 🏛️
+    Goal: Prestige 1 », flèches vers l'anneau du totem (logo 🏛️), projecteur sur la ligne Prestige du menu My Museum,
+    renommée « Goal: Prestige n » (pour tout le monde). La toucher → remote `TutorialMuseum` → fini. Textes
+    **validés par l'auteur** (« Oui, on garde », 2026-12-03). Sauvegardes `tutorialV` 9 (v8 finie = 9 → 10). Funnel Analytics :
+    « Second Dig » (9), « Tutorial Done » (10), « Prestige Ready » (11), « Prestige 1 » (12).
+  - Crate Shop : bulle « 🌍n » au lieu du seul numéro ; toutes les caisses des mondes du prestige en cours (au P0 : mondes
+    1 et 2, même le 2 pas encore débloqué), grisées + cadenas tant qu'on ne les a pas creusées.
+  - « Le bouton d'amélioration de la zone gaming n'a pas le délai de 0,8 s » : `Config.Practice.holdTime` (0) retiré, la
+    pastille prend `Config.HoldTime` (0,8 s) comme les autres achats.
+- Testé dans Studio (FreshSave, retiré après) : `selftest` et `saveTest` PASS ; étape 9 : bandeau + projecteur sur My
+  Museum (loin), au totem projecteur sur « Goal: Prestige 1 », remote → `tutorial` = 10 ; Crate Shop au P0 : 8 lignes
+  (mondes 1 et 2), bulle 🌍1 ; boutons 86×86 et 116×116 ; pastille gaming `HoldDuration` 0,8. Pas testé : la mise en
+  page téléphone (grille carrée) et le clic réel sur « See ».
+
+## 2026-12-03 — Taux affichés = tirés dans les mondes sans une rareté (analyse du prestige 2 de l'auteur)
+
+- Constat (`AnalyzePlaylog`, 96 caisses après le prestige 2) : à partir du monde 3, Basic 52 % de Rare pour 17 %
+  affichés. Cause : le monde 4 n'a pas de Common ; le tirage donnait la rareté au-dessus (Rare) mais l'affichage
+  annonçait 75 % de Common (même cas : monde 1 sans Epic, reporté sur les Rare).
+- Correction : `Config.RarityIn(region, rarity)` (la plus proche en dessous, sinon au-dessus) appliquée dans
+  `Config.BoxWeights` (taux affichés, prix de vente des caisses, Crate Shop, roulette) et dans `BoxService.RollArtifact`.
+  Monde 4 : Basic = Rare 94 %, Epic 3 %, Legendary 3 %. `AnalyzePlaylog` : taux attendus par monde (Legendary dès le
+  monde 3) et projections jusqu'au 2e monde ouvert par le prestige. Testé dans Studio (FreshSave) : selftest PASS.

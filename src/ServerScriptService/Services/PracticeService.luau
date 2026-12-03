@@ -26,10 +26,12 @@ function Practice.Init(services)
 	S = services
 end
 
--- Niveau de l'installation (1..setupMax). Anciennes parties (6 décors, `tier` seul) : décor t → niveau
+-- Niveau de l'installation (1..setupMaxCap, garde-fou ; plus de plafond par prestige). Anciennes parties (6 décors, `tier` seul) : décor t → niveau
 -- (t - 1) × setupPerTier + 1, posé une fois dans data.practice.setup. Parties de l'installation à 100 niveaux
--- (× 1,06 points/s par niveau, avant le 2026-12-02) : converties une fois à gain égal (`sv` = 2)
-local OLD_SETUP_GAIN = 1.06
+-- (× 1,06 points/s par niveau, avant le 2026-12-02 : pas de `sv`) et à 25 niveaux (× 1,25, `sv` = 2, avant la courbe
+-- de Buy an Upgrade du 2026-12-03) : converties une fois à gain égal (`sv` = 3)
+local SV = 3
+local OLD_SETUP_GAIN = { [0] = 1.06, [2] = 1.25 }
 local function levelOf(data)
 	local P = Config.Practice
 	local pr = data and type(data.practice) == "table" and data.practice
@@ -39,11 +41,12 @@ local function levelOf(data)
 	if type(pr.setup) ~= "number" then
 		local t = math.clamp(math.floor(tonumber(pr.tier) or 1), 1, #P.tiers)
 		pr.setup = (t - 1) * P.setupPerTier + 1
-		pr.sv = 2
-	elseif pr.sv ~= 2 then
+		pr.sv = SV
+	elseif pr.sv ~= SV then
 		local old = math.max(1, math.floor(pr.setup))
-		pr.setup = 1 + math.floor((old - 1) * math.log(OLD_SETUP_GAIN) / math.log(P.setupGain) + 0.5)
-		pr.sv = 2
+		local g = OLD_SETUP_GAIN[pr.sv == 2 and 2 or 0]
+		pr.setup = 1 + math.floor((old - 1) * math.log(g) / math.log(P.setupGain) + 0.5)
+		pr.sv = SV
 	end
 	pr.setup = math.clamp(math.floor(pr.setup), 1, P.setupMaxCap)
 	pr.tier = Config.SetupTier(pr.setup)
@@ -291,6 +294,9 @@ local function updateLabels(plot, data)
 	end
 	local P = Config.Practice
 	local prompt = gaming.UpgradePad:FindFirstChild("UpgradePrompt")
+	if prompt then
+		prompt.HoldDuration = Config.HoldTime -- appui long 0,8 s (retour de l'auteur 2026-12-03)
+	end
 	if prestigeLocked(data) then
 		bb.Title.Text = "🔒 Gaming Setup"
 		bb.Level.Text = ""

@@ -171,11 +171,11 @@ function Dig.End(player, s)
 	end
 	-- Tutoriel (même boucle que le jeu, Config.TutorialDone) : 0 creuser une box → 1 la poser derrière le musée →
 	-- 2 l'ouvrir → 3 poser l'objet trouvé → 4 Research → 5 bulles des visiteurs → 6 cadeau DAYPASS → 7 1re foreuse
-	-- → 8 re-creuser → 9 terminé
+	-- → 8 re-creuser → 9 menu My Museum du totem, objectif Prestige 1 (remote TutorialMuseum) → 10 terminé
 	if s.tutorial and data.tutorial == 0 and #result.boxes > 0 then
 		data.tutorial = 1
-	elseif data.tutorial == Config.TutorialDone - 1 then
-		data.tutorial = Config.TutorialDone -- 8 re-creuser : dernière étape du tutoriel
+	elseif data.tutorial == Config.TutorialRedig then
+		data.tutorial = Config.TutorialMuseum -- 8 re-creuser → 9 gestion du musée (dernière étape)
 	end
 	if data.tour == Config.Tour.redig then
 		data.tour = Config.Tour.done -- parcours après le prestige 1 : re-creuser, dernière étape
@@ -482,7 +482,7 @@ function Dig.NewSession(data, e, region, tutorial)
 		end
 		-- Dernière étape du tutoriel (Go Find Treasure, re-creuser) : la caisse basique garantie brille (✨, comme
 		-- à la 1re fouille), pour que le tutoriel ne finisse pas sur « No whole crate... » (playtest 2026-12-01)
-		if data.tutorial == Config.TutorialDone - 1 then
+		if data.tutorial == Config.TutorialRedig then
 			for _, b in s.boxes do
 				if b.kind == "Basic" and b.cells[1] then
 					s.glow = b.cells[1]

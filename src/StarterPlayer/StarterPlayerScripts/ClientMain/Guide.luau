@@ -749,16 +749,29 @@ local function showPopup(n)
 	local vp = C.gui.AbsoluteSize
 	-- En haut à droite, plus petite, entre par le bord droit (retour de l'auteur 2026-12-02 sur iPhone : trop grande,
 	-- trop au milieu). Hauteur limitée pour rester au-dessus du bouton INDEX.
+	-- Téléphone (retour de l'auteur 2026-12-03) : encore plus petite et plus haute, dans la bande de la barre Roblox à
+	-- droite de GO DIG / My Museum quand il y a la place ; plus de ✕ (elle part seule), gros bouton GO.
 	local compact = UIKit.compact()
-	local h = math.clamp(vp.Y * (compact and 0.28 or 0.22), 80, 190)
-	local w = math.min(h * 2.9, vp.X * 0.46) -- (plus large : le texte passait sous GO, retour de l'auteur 2026-12-02)
+	local h = math.clamp(vp.Y * (compact and 0.2 or 0.22), 70, 190)
+	local w = math.min(h * (compact and 2.7 or 2.9), vp.X * (compact and 0.4 or 0.46)) -- (plus large : le texte passait sous GO, retour de l'auteur 2026-12-02)
 	local margin = math.max(8, vp.X * 0.012)
 	local y = compact and 4 or 10
+	if compact then
+		local GuiService = game:GetService("GuiService")
+		local free = GuiService.TopbarInset
+		local bar = C.hud:FindFirstChild("TeleportBar")
+		local left = bar and (bar.AbsolutePosition.X + bar.AbsoluteSize.X - C.gui.AbsolutePosition.X + 8) or vp.X
+		local room = math.min(vp.X, free.Max.X - C.gui.AbsolutePosition.X) - margin - left
+		if free.Height > 10 and room >= h * 2.2 then
+			w = math.min(w, room)
+			y = free.Min.Y + 4 - GuiService:GetGuiInset().Y
+		end
+	end
 	local card = UIKit.new("Frame", {
 		Name = "Notice", BackgroundColor3 = Color3.fromRGB(22, 24, 34), AnchorPoint = Vector2.new(1, 0),
 		Size = UDim2.fromOffset(w, h), ZIndex = 70, Position = UDim2.new(1, w + 20, 0, y), Parent = C.gui,
 	})
-	local head, close, tile
+	local head, tile
 	local s = h * 0.56
 	if UIKit.CARTOON then
 		-- Style du pack (2026-12-02) : corps sombre à double contour, bandeau à reflets, ✕ rouge, case d'icône en dégradé
@@ -766,7 +779,6 @@ local function showPopup(n)
 		UIKit.doubleStroke(card, Color3.fromRGB(10, 10, 16), Color3.fromRGB(70, 75, 95), 3.5, 2)
 		head = UIKit.new("Frame", { Name = "Head", Size = UDim2.fromScale(1, 0.27), ZIndex = 71, Parent = card })
 		UIKit.band(head, n.color:Lerp(Color3.new(1, 1, 1), 0.15), n.color:Lerp(Color3.new(0, 0, 0), 0.25))
-		close = UIKit.closeButton(head, 73)
 		tile = UIKit.new("Frame", { Name = "Tile", BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.new(0.035, 0, 0.33, 0), Size = UDim2.fromOffset(s, s), ZIndex = 71, Parent = card })
 		UIKit.corner(tile, 0.1)
 		UIKit.gradient(tile, n.color:Lerp(Color3.new(1, 1, 1), 0.2), n.color:Lerp(Color3.new(0, 0, 0), 0.2))
@@ -777,15 +789,11 @@ local function showPopup(n)
 		UIKit.stroke(card, Color3.fromRGB(10, 10, 16), UIKit.px(3))
 		head = UIKit.new("Frame", { Name = "Head", BackgroundColor3 = n.color, Size = UDim2.fromScale(1, 0.27), ZIndex = 71, Parent = card })
 		UIKit.corner(head, 0.35)
-		close = UIKit.chunky({ Name = "Close", Color = UIKit.Role.danger, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.985, 0.5), Size = UDim2.fromScale(0.86, 0.86), SizeConstraint = Enum.SizeConstraint.RelativeYY, Round = 0.25, StrokePx = 3, Parent = head })
-		close.ZIndex = 73
-		UIKit.text({ Text = "X", Outline = true, Max = 30, Size = UDim2.fromScale(1, 1), ZIndex = 74, Parent = close }) -- (« ✕ » ne s'affiche pas dans la police du jeu)
 		tile = UIKit.new("Frame", { Name = "Tile", BackgroundColor3 = n.color, Position = UDim2.new(0.035, 0, 0.33, 0), Size = UDim2.fromOffset(s, s), ZIndex = 71, Parent = card })
 		UIKit.corner(tile, 0.18)
 	end
-	-- Bandeau du titre, à la couleur de la notification, avec ✕
-	UIKit.text({ Text = n.title, Outline = true, OutlinePx = 3.5, Max = 40, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.04, 0.1), Size = UDim2.fromScale(0.76, 0.8), ZIndex = 72, Parent = head })
-	UIKit.minTouch(close)
+	-- Bandeau du titre, à la couleur de la notification (plus de ✕ : la carte part seule)
+	UIKit.text({ Text = n.title, Outline = true, OutlinePx = 3.5, Max = 40, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.04, 0.1), Size = UDim2.fromScale(0.92, 0.8), ZIndex = 72, Parent = head })
 	-- Icône dans un carré de couleur
 	if n.icon.img then
 		UIKit.image({ Image = UIKit.icon(n.icon.img) or "", Position = UDim2.fromScale(0.06, 0.06), Size = UDim2.fromScale(0.88, 0.88), ZIndex = 72, Parent = tile })
@@ -799,8 +807,8 @@ local function showPopup(n)
 	if n.cost then
 		UIKit.text({ Text = n.cost, Outline = true, Max = 30, TextColor3 = Color3.fromRGB(120, 255, 120), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(x0, 0.7), Size = UDim2.fromScale(0.3, 0.15), ZIndex = 72, Parent = card })
 	end
-	-- Bouton GO : téléporte sur place
-	local go = UIKit.roleButton({ Name = "Go", Role = "ok", Text = "GO!", AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(0.965, 0.9), Size = UDim2.fromScale(0.28, 0.22), Parent = card })
+	-- Bouton GO : téléporte sur place (gros : toute la hauteur sous le titre, retour de l'auteur 2026-12-03)
+	local go = UIKit.roleButton({ Name = "Go", Role = "ok", Text = "GO!", AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(0.965, 0.9), Size = UDim2.fromScale(0.3, 0.54), Parent = card })
 	go.ZIndex = 73
 	UIKit.minTouch(go)
 	-- Barre du temps restant
@@ -813,7 +821,6 @@ local function showPopup(n)
 	UIKit.sound("notify", 1, 0.5)
 	pop.card, pop.key = card, n.key
 	pop.last[n.key] = os.clock()
-	close.Activated:Connect(closePopup)
 	go.Activated:Connect(function()
 		goTo(n)
 	end)

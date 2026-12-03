@@ -654,7 +654,7 @@ local function renderMap(C, content)
 				have += 1
 			end
 		end
-		local done = st.collections[tostring(i)]
+		local done = total > 0 and have >= total -- (trouvés dans la partie en cours : le bonus se regagne au prestige, 2026-12-03)
 		smallLabel(C, {
 			Text = (done and "🏆 " or "📖 ") .. ("Collection %d/%d"):format(have, total),
 			Outline = true, Max = 22, Position = UDim2.fromScale(0.06, 0.69), Size = UDim2.fromScale(0.88, 0.075), TextColor3 = done and UIKit.Role.special or Color3.new(1, 1, 1), ZIndex = 3, Parent = f,
@@ -725,7 +725,7 @@ local function ceremony(C, level)
 	task.wait(1.4)
 	local sub2 = UIKit.text({ Outline = true, Max = 40,
 		Text = ("x%s money  ·  +%d%% visitors  ·  +%d 🔬"):format(C.Config.Format(C.Config.Prestige.incomeMult ^ level),
-			math.floor((C.Config.Prestige.visitorMult ^ level - 1) * 100 + 0.5), C.Config.Prestige.research),
+			math.floor((C.Config.Prestige.visitorMult ^ level - 1) * 100 + 0.5), C.Config.PrestigeResearch(level)),
 		TextColor3 = colors.green, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.65), Size = UDim2.fromScale(0.7, 0.07), Parent = overlay,
 	})
 	UIKit.popIn(sub2, 0.2)
@@ -831,7 +831,7 @@ local function renderPrestige(C, content)
 	local tiles = {
 		{ Config.Icons.ui_cash, "💰", "x" .. Config.Format(P.incomeMult) .. " Money", Color3.fromRGB(60, 200, 70) },
 		{ Config.Icons.ui_player, "🚶", ("+%d%% Visitors"):format(math.floor((P.visitorMult - 1) * 100 + 0.5)), Color3.fromRGB(240, 90, 170) },
-		{ Config.Icons.ui_potion, "🧪", ("+%d Research"):format(P.research), Color3.fromRGB(150, 80, 240) },
+		{ Config.Icons.ui_potion, "🧪", ("+%d Research"):format(Config.PrestigeResearch((st.prestige or 0) + 1)), Color3.fromRGB(150, 80, 240) },
 		{ Config.Icons.hud_elevator, "🛗", "+1 Floor", Color3.fromRGB(40, 140, 255) },
 	}
 	for i, t in tiles do
@@ -916,7 +916,7 @@ local function itemIncome(C, st, id)
 	local owned = st.artifacts[id]
 	local level = owned and owned.level or 1
 	return def.value * C.Config.Museum.levelMult ^ (level - 1) * C.Config.Museum.visitorPay * (st.multiplier or 1) * (st.visitorsPerMin or 0) / 60
-		* C.Config.WorldBonus(st.collections, st.worldMaxed, def.region)
+		* C.Config.WorldBonus(C.Config.RunCollections(st.artifacts), st.worldMaxed, def.region, st.prestige)
 end
 
 local function renderCollection(C, content)
@@ -1317,14 +1317,15 @@ local function renderCrates(C, content)
 				label(C, { Text = "🔒", Max = 30, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.6, 0.6), Parent = thumb })
 			end
 			label(C, { Text = reg.emoji, Max = 22, AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1.05, 1.05), Size = UDim2.fromScale(0.4, 0.4), Parent = thumb })
-			-- Numéro du monde d'origine (pastille en haut à gauche de l'icône)
+			-- Monde d'origine : 🌍 + numéro dans la bulle en haut à gauche de l'icône (demande de l'auteur 2026-12-03 ;
+			-- avant : le numéro seul dans un rond)
 			local badge = UIKit.new("Frame", {
-				BackgroundColor3 = UIKit.Role.go, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.06, 0.06),
-				Size = UDim2.fromScale(0.42, 0.42), ZIndex = 3, Parent = thumb,
+				BackgroundColor3 = UIKit.Role.go, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.18, 0.06),
+				Size = UDim2.fromScale(0.72, 0.4), ZIndex = 3, Parent = thumb,
 			})
 			UIKit.corner(badge, 0.5)
 			UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(2.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = badge })
-			label(C, { Text = tostring(region), Outline = true, OutlinePx = 2, Max = 20, ZIndex = 4, Size = UDim2.fromScale(1, 1), Parent = badge })
+			label(C, { Text = "🌍" .. tostring(region), Outline = true, OutlinePx = 2, Max = 20, ZIndex = 4, Position = UDim2.fromScale(0.08, 0.08), Size = UDim2.fromScale(0.84, 0.84), Parent = badge })
 			label(C, {
 				Text = box.name, Outline = true, OutlinePx = 2.5, Max = 24, TextColor3 = tint:Lerp(Color3.new(1, 1, 1), 0.2),
 				TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.23, 0.06), Size = UDim2.fromScale(0.36, 0.3), Parent = row,
@@ -1452,15 +1453,24 @@ local function renderMuseum(C, content)
 	end
 
 	-- Prestige
+	-- L'objectif est cité : « Goal: Prestige n » (demande de l'auteur 2026-12-03 ; texte validé par l'auteur)
 	local need = ("Price: $%s"):format(Config.FormatName(st.prestigeNeed or 0))
-	local prestigeBtn = row(0.56, "🔄", "Prestige", st.canPrestige and "Ready: build a new floor!" or need,
-		st.canPrestige and "Prestige" or "See", st.canPrestige, function()
+	local tutStep = st.tutorial == Config.TutorialMuseum -- dernière étape du tutoriel : toucher cette ligne
+	local prestigeBtn = row(0.56, "🔄", ("Goal: Prestige %d"):format((st.prestige or 0) + 1), st.canPrestige and "Ready: build a new floor!" or need,
+		st.canPrestige and "Prestige" or "See", st.canPrestige or tutStep, function()
+			if C.state and C.state.tutorial == Config.TutorialMuseum then
+				local r = C.Remotes:FindFirstChild("TutorialMuseum")
+				if r then
+					r:FireServer() -- (tutoriel terminé : le serveur vérifie l'étape)
+				end
+			end
 			Panels.open(C, "prestige")
-		end, st.canPrestige)
-	-- Go Prestige (suite du parcours, ClientMain C.prestigeGuide) : projecteur sur ce bouton
+		end, st.canPrestige or tutStep)
+	-- Go Prestige (suite du parcours, ClientMain C.prestigeGuide) et dernière étape du tutoriel : projecteur sur ce bouton
 	if current then
 		current.guide = function(s)
-			return C.prestigeGuide and C.prestigeGuide(s) and prestigeBtn or nil
+			local show = (C.prestigeGuide and C.prestigeGuide(s)) or s.tutorial == Config.TutorialMuseum
+			return show and prestigeBtn or nil
 		end
 	end
 
@@ -1733,15 +1743,16 @@ local function renderIndex(C, content)
 	local LOCKED_GREY = Color3.fromRGB(150, 150, 150)
 	for i, r in Config.Regions do
 		local unlocked = table.find(st.regions, i) ~= nil
-		local done = st.collections[tostring(i)]
 		local have = 0
 		for _, id in Config.ArtifactsByRegion[i].all do
 			if st.artifacts[id] then
 				have += 1
 			end
 		end
+		-- « Complete! » = tous trouvés dans la partie en cours (le bonus se regagne à chaque prestige, 2026-12-03)
+		local done = have > 0 and have >= #Config.ArtifactsByRegion[i].all
 		local chosen = i == indexRegion
-		local bonus = math.floor((Config.WorldBonus(st.collections, st.worldMaxed, i) - 1) * 100 + 0.5)
+		local bonus = math.floor((Config.WorldBonus(Config.RunCollections(st.artifacts), st.worldMaxed, i, st.prestige) - 1) * 100 + 0.5)
 		-- Monde pas débloqué : onglet gris (pas seulement le cadenas)
 		local tabColor = chosen and r.layerColors[1] or Color3.fromRGB(240, 228, 200)
 		if not unlocked then
@@ -1788,13 +1799,13 @@ local function renderIndex(C, content)
 	-- PAGE DE DROITE : les objets du monde choisi
 	local r = Config.Regions[indexRegion]
 	local list = Config.ArtifactsByRegion[indexRegion].all
-	local done = st.collections[tostring(indexRegion)]
 	local regionOpen = table.find(st.regions, indexRegion) ~= nil
 	label(C, { Text = r.emoji .. " " .. r.name, Max = 32, Position = UDim2.fromScale(0.03, 0.02), Size = UDim2.fromScale(0.94, 0.09), Parent = right })
 	-- Onglet des bonus du monde (demande de l'auteur 2026-12-02) : deux paliers, tous trouvés (+10 %) puis tous au max
-	-- (+25 %), sur l'argent des trésors de ce monde. Gagné = doré ; sinon gris avec l'avancement (5/7, 2/7).
+	-- (+35 %), sur l'argent des trésors de ce monde. Gagné = doré ; sinon gris avec l'avancement (5/7, 2/7).
 	do
-		-- (2026-12-03 : le max monte de 1 par prestige, Config.MaxLevelFor ; la pastille ⭐ montre le bonus de ce max)
+		-- (2026-12-03 : le max monte de 1 par prestige, Config.MaxLevelFor ; la pastille ⭐ (+35 %) reste grise tant que
+		-- tous les trésors ne sont pas au max du moment, Config.WorldAtMax)
 		local capLevel = Config.MaxLevelFor(indexRegion, st.prestige)
 		local maxedCount = 0
 		for _, id in list do
@@ -1813,8 +1824,8 @@ local function renderIndex(C, content)
 		-- Chaque palier = pastille ovale « 💵 +10% /item » + barre de progression du monde (retour de l'auteur 2026-12-02 :
 		-- plus grosses, « /item », cadenas ouvert sur la 1re barre = c'est découvrir les trésors qui donne le bonus)
 		local steps = {
-			{ icon = "🔓", pct = Config.IndexBonus.found, got = st.collections[key] ~= nil, have = foundCount },
-			{ icon = "⭐", pct = Config.MaxedBonus(capLevel), got = Config.WorldAtMax(st.worldMaxed, indexRegion, st.prestige), have = maxedCount, tag = " MAX" },
+			{ icon = "🔓", pct = Config.IndexBonus.found, got = foundCount >= #list and #list > 0, have = foundCount },
+			{ icon = "⭐", pct = Config.IndexBonus.maxed, got = Config.WorldAtMax(st.worldMaxed, indexRegion, st.prestige), have = maxedCount, tag = " MAX" },
 		}
 		for k, sp in steps do
 			-- (2026-12-03 : rangée plus haute et pastille plus large, pour que le bonus attire l'œil)
@@ -1905,10 +1916,10 @@ local function renderIndex(C, content)
 				indexBar(C, lvRow, { Position = UDim2.fromScale(0.2, 0.14), Size = UDim2.fromScale(toMax and 0.48 or 0.6, 0.72), ratio = have / need, fill = BAR_GOLD, text = ("%d/%d"):format(have, need), Max = 12 })
 			else
 				indexBar(C, lvRow, { Position = UDim2.fromScale(0.2, 0.14), Size = UDim2.fromScale(0.8, 0.72), ratio = 1, fill = BAR_GOLD, text = "⭐ MAX", Max = 12 })
-				-- Objet au max : pastille « ⭐ +35% » en haut à droite (les 2 bonus du monde), dorée une fois le monde
+				-- Objet au max : pastille « ⭐ +45% » en haut à droite (les 2 bonus du monde), dorée une fois le monde
 				-- entièrement au max, grise avant (même pastille que les bonus du monde : 2026-12-03)
 				local worldMax = Config.WorldAtMax(st.worldMaxed, indexRegion, st.prestige)
-				bonusPill(C, card, math.floor((Config.IndexBonus.found + Config.MaxedBonus(capLevel)) * 100 + 0.5), worldMax, {
+				bonusPill(C, card, math.floor((Config.IndexBonus.found + Config.IndexBonus.maxed) * 100 + 0.5), worldMax, {
 					Name = "MaxStar", icon = "⭐", suffix = false, AnchorPoint = Vector2.new(1, 1),
 					Position = UDim2.fromScale(0.97, 0.64), Size = UDim2.fromScale(0.48, 0.145), ZIndex = 6, halo = 3, order = j,
 				})

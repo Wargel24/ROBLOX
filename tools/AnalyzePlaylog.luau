@@ -341,7 +341,7 @@ return function(back, userId)
 			return DataStoreService:GetDataStore("FouillesMusee_v2"):GetAsync("p_" .. userId)
 		end)
 		if okSave and type(save) == "table" then
-			museum = { prestige = save.prestige, placed = {}, owned = {}, collections = save.collections or {},
+			museum = { prestige = save.prestige, placed = {}, owned = {}, collections = Config.RunCollections(save.artifacts),
 				worldMaxed = save.worldMaxed or {} }
 			for _, p in save.placed or {} do
 				museum.placed[p.id] = save.artifacts[p.id] and save.artifacts[p.id].level or 1
@@ -356,7 +356,7 @@ return function(back, userId)
 		local Mu = Config.Museum
 		local function value(id, level, coll, maxed)
 			local def = Config.ArtifactsById[id]
-			return def and def.value * Mu.levelMult ^ ((level or 1) - 1) * Config.WorldBonus(coll, maxed, def.region) or 0
+			return def and def.value * Mu.levelMult ^ ((level or 1) - 1) * Config.WorldBonus(coll, maxed, def.region, tonumber(museum.prestige) or 0) or 0
 		end
 		local function sum(placed, coll, maxed)
 			local t = 0
@@ -437,8 +437,13 @@ return function(back, userId)
 		p, c, m = row(("monde %d au max"):format(R), scenario(p, c, m, R, true))
 		beforeNext = false
 		if nextRegion and (nextRegion.minPrestige or 0) <= prestige then
-			p, c, m = row(("+ monde %d trouvé (niv 1)"):format(R + 1), scenario(p, c, m, R + 1, false))
-			row(("+ monde %d au max"):format(R + 1), scenario(p, c, m, R + 1, true))
+			-- mondes suivants ouverts à ce prestige (2 par prestige) : trouvés puis au max, l'un après l'autre
+			local w = R + 1
+			while Config.Regions[w] and (Config.Regions[w].minPrestige or 0) <= prestige and w <= R + 2 do
+				p, c, m = row(("+ monde %d trouvé (niv 1)"):format(w), scenario(p, c, m, w, false))
+				p, c, m = row(("+ monde %d au max"):format(w), scenario(p, c, m, w, true))
+				w += 1
+			end
 		elseif nextRegion then
 			line(("  (monde %d : demande le prestige %d)"):format(R + 1, nextRegion.minPrestige))
 		end
@@ -562,13 +567,19 @@ return function(back, userId)
 				if d.pity then
 					pityN += 1
 				end
-				local g = opens[d.box] or { n = 0, obs = {}, exp = {} }
-				opens[d.box] = g
+				-- taux de la caisse selon son monde (Config.BoxWeights : Legendary dans toute caisse dès le monde
+				-- CrateLegendary.fromRegion, 2026-12-03) : groupes séparés avant / à partir de ce monde
+				local CL = Config.CrateLegendary
+				local late = CL and (tonumber(d.region) or 1) >= CL.fromRegion
+				local gk = d.box .. (late and (" monde " .. CL.fromRegion .. "+") or "")
+				local g = opens[gk] or { n = 0, obs = {}, exp = {} }
+				opens[gk] = g
 				g.n += 1
 				g.obs[d.rarity] = (g.obs[d.rarity] or 0) + 1
 				local box = Config.Boxes[d.box]
 				if box then
-					for k, p in normalize(Config.ApplyLuck(box.weights, d.luck or 0)) do
+					local weights = Config.BoxWeights and Config.BoxWeights(d.box, d.region) or box.weights
+					for k, p in normalize(Config.ApplyLuck(weights, d.luck or 0)) do
 						g.exp[k] = (g.exp[k] or 0) + p
 					end
 				end
