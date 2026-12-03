@@ -92,13 +92,16 @@ récupération). Place locale : `FouillesMusee.rbxl` (hors git). Toute modificat
   dans Studio à la taille du fichier sur disque, recopier avec `multi_edit` si besoin.
 - Studio peut déjà être en Play, lancé par une autre session : ne pas arrêter ni modifier sa partie.
 - **Partie jouée par l'auteur** : après son Stop, lancer `require(game.ServerStorage.Tools.AnalyzePlaylog:Clone())()` en
-  Édition (et `ReadPlaylog` pour le détail) au lieu de lui demander ce qu'il a fait.
+  Édition (et `ReadPlaylog` pour le détail) au lieu de lui demander ce qu'il a fait. Partie jouée en plusieurs fois
+  (une entrée par Play dans `ReadPlaylog("list")`) : `AnalyzePlaylog({ 3, 2, 1 })` les met bout à bout.
 - `execute_luau` tourne dans une VM séparée : un `require` d'un service ne voit pas la partie en cours (d'où `StudioDebug`).
 - Clics simulés (`user_mouse_input`) : coordonnées `AbsolutePosition` des GUI (la capture a ~58 px de décalage vertical).
 - Captures : Studio réduit = captures blanches (le remettre au premier plan) ; les `BillboardGui` en `AlwaysOnTop` ne sont
   pas dessinés (les passer à `false` le temps de la capture) ; caméra imposée par
   `RunService:BindToRenderStep(nom, Enum.RenderPriority.Camera.Value + 10, …)` (un simple `CameraType = Scriptable` est
   annulé par l'outil).
+- Invites de proximité (ProximityPrompt) : elles ne s'affichent pas quand Studio n'a pas le focus clavier, donc ni E tenu
+  ni `InputHoldBegin` par script ; passer par StudioDebug (`drill`, `gamingBuy`…).
 - Animation de fin de fouille sans fouiller : côté client,
   `game.Players.LocalPlayer:SetAttribute("TestFlyCrates", "Basic,Basic,Rare")`.
 - Streaming activé : côté client, ne jamais supposer qu'une partie de la carte est chargée (`DescendantAdded`).

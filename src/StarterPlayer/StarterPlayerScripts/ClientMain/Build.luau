@@ -739,6 +739,17 @@ function placeAt(f, x, z)
 end
 
 -- BARRE -----------------------------------------------------------------------------------
+-- Exemplaires de l'objet `id` dans l'inventaire (plus d'un : objet au max, BoxService.Grant)
+local function copiesOf(st, id)
+	local n = 0
+	for _, v in st.inventory or {} do
+		if v == id then
+			n += 1
+		end
+	end
+	return n
+end
+
 local function slotVisual(i)
 	local s = slots[i]
 	local st = C.state
@@ -754,6 +765,11 @@ local function slotVisual(i)
 		UIKit.image({ Image = UIKit.icon(value), Position = UDim2.fromScale(0.08, 0.02), Size = UDim2.fromScale(0.84, 0.72), Parent = s.content })
 		local lv = st.artifacts[value] and st.artifacts[value].level or 1
 		UIKit.text({ Text = "Lv " .. lv, Outline = true, Max = 18, Position = UDim2.fromScale(0.05, 0.68), Size = UDim2.fromScale(0.9, 0.28), Parent = s.content })
+		local n = copiesOf(st, value)
+		if n > 1 then
+			-- (plusieurs exemplaires au max dans la barre : « ×2 » en haut à droite, comme le nombre de caisses)
+			UIKit.text({ Text = "×" .. n, Outline = true, Max = 18, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.fromScale(0.3, 0), Size = UDim2.fromScale(0.65, 0.3), Parent = s.content })
+		end
 	elseif kind == "b" and Config.Boxes[(Config.ParseBoxKey(value))] then
 		local boxKind, region = Config.ParseBoxKey(value)
 		color = Config.Rarity[Config.Boxes[boxKind].rarity].color
@@ -774,12 +790,30 @@ function Build.refresh()
 		return
 	end
 	local st = C.state
-	-- La case tenue a été vidée (objet posé ailleurs, plus de box de ce type) : on la lâche
-	if selected and not refAt(selected) then
-		selected = nil
-		clearGhost()
-	elseif selected and ghostRef ~= refAt(selected) then
-		makeGhost(refAt(selected))
+	-- La case tenue a changé : une caisse posée qui était la dernière de son type passe la main à la caisse suivante de
+	-- la barre, même d'un autre monde (retour de l'auteur 2026-12-03 : seule une caisse du même monde était reprise) ;
+	-- sinon une case vidée (objet posé ailleurs, plus aucune caisse) est lâchée
+	if selected and ghostRef ~= refAt(selected) then
+		local heldBox = parse(ghostRef) == "b"
+		local nextBox
+		if heldBox then
+			for i = 0, Config.Hotbar.slots do
+				local slot = i == 0 and selected or i -- (la même case d'abord, si une caisse l'a déjà reprise)
+				if parse(refAt(slot)) == "b" then
+					nextBox = slot
+					break
+				end
+			end
+		end
+		if nextBox then
+			selected = nextBox
+			makeGhost(refAt(nextBox))
+		elseif heldBox or not refAt(selected) then
+			selected = nil
+			clearGhost()
+		else
+			makeGhost(refAt(selected))
+		end
 	end
 	bar.Visible = st.tutorial >= 1
 	-- Pas de sac : ce qui ne tient pas dans les 5 cases attend qu'une case se libère
@@ -804,7 +838,7 @@ function Build.refresh()
 	for i = 1, Config.Hotbar.slots do
 		local ref = refAt(i)
 		local kind, value = parse(ref)
-		local extra = kind == "b" and (st.boxes[value] or 0) or (kind == "i" and st.artifacts[value] and st.artifacts[value].level or "")
+		local extra = kind == "b" and (st.boxes[value] or 0) or (kind == "i" and st.artifacts[value] and (st.artifacts[value].level .. "x" .. copiesOf(st, value)) or "")
 		table.insert(parts, tostring(ref) .. ":" .. tostring(extra))
 	end
 	local key = table.concat(parts, "|")
@@ -857,7 +891,8 @@ function Build.refresh()
 			local _, value = parse(refAt(selected))
 			local st = C.state
 			local luck = st and st.effects and st.effects.luck or 0
-			hint("📦 ➡️ ⬜" .. (pc and "  [E]" or "  ✋") .. "\n" .. Config.BoxOddsText((Config.ParseBoxKey(value)), luck))
+			local boxKind, region = Config.ParseBoxKey(value)
+			hint("📦 ➡️ ⬜" .. (pc and "  [E]" or "  ✋") .. "\n" .. Config.BoxOddsText(boxKind, luck, region))
 		elseif pc then
 			hint("") -- (ordinateur : « Press [R] to rotate! » suffit)
 		else
@@ -1224,12 +1259,17 @@ function Build.init(ctx)
 		if not zone or zone == dismissedZone or not insideZone(zone, 4) then
 			return
 		end
+		-- (trésor : celui qui attend d'être posé d'abord, pas un exemplaire de plus d'un objet déjà exposé, C.itemToPlace)
+		local toPlace = want == "i" and C.itemToPlace and C.itemToPlace(C.state)
+		local pick
 		for i = 1, Config.Hotbar.slots do
-			if parse(refAt(i)) == want then
-				Build.select(i)
-				autoZone = zone
-				return
+			if parse(refAt(i)) == want and (not pick or (toPlace and refAt(i) == "i:" .. toPlace)) then
+				pick = i
 			end
+		end
+		if pick then
+			Build.select(pick)
+			autoZone = zone
 		end
 	end
 

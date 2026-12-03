@@ -592,7 +592,8 @@ UIKit.EMOJI_ICONS = {
 	["✅"] = "ui_check", ["✔"] = "ui_check", ["🛒"] = "ui_cart", ["📦"] = "ui_box", ["🧰"] = "ui_chest",
 	["🧪"] = "ui_potion", ["🎯"] = "ui_target", ["⚡"] = "ui_bolt", ["🎒"] = "ui_backpack", ["🗺"] = "ui_pin",
 	-- Panneaux du monde aussi (demande de l'auteur 2026-12-02 : « partout ») : icônes 3D du jeu + Free Icon Pack
-	["🏛"] = "hud_museum", ["🔬"] = "hud_research", ["🛗"] = "hud_elevator", ["🎮"] = "r1_vague", ["💵"] = "ui_cash",
+	-- (🔬 recherche = potion 🧪 du HUD depuis le 2026-12-03 : l'ancienne icône 3D hud_research n'est plus utilisée)
+	["🏛"] = "hud_museum", ["🔬"] = "ui_potion", ["🛗"] = "hud_elevator", ["🎮"] = "r1_vague", ["💵"] = "ui_cash",
 	["🪙"] = "ui_token", ["🚶"] = "ui_player", ["❤"] = "ui_heart", ["🌍"] = "ui_planet", ["⬇"] = "ui_arrow",
 }
 

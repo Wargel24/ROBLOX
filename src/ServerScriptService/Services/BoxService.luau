@@ -49,7 +49,8 @@ end
 function Box.RollArtifact(data, kind, regionId)
 	local e = S.Progression.GetEffects(data)
 	local def = Config.Boxes[kind]
-	local rarity = Box.WeightedPick(Box.ApplyLuck(def.weights, e.luck)) or def.rarity
+	-- (poids du monde de la caisse : mondes 3 et 4 = au moins 1 % de Legendary, Config.BoxWeights)
+	local rarity = Box.WeightedPick(Box.ApplyLuck(Config.BoxWeights(kind, regionId), e.luck)) or def.rarity
 	local pityMax = Config.Pity - e.pityReduce
 	local pityUsed = false
 	if Config.Rarity[rarity].rank < 3 and data.pity + 1 >= pityMax then
@@ -122,7 +123,8 @@ function Box.CheckMaxed(player, data, regionId)
 	S.Progression.Notify(player, ("⭐ World %d maxed! +%d%% money from this world"):format(regionId, math.floor(Config.IndexBonus.maxed * 100 + 0.5)), "big")
 end
 
--- Donne un artefact : nouveau, doublon (compte vers le niveau suivant) ou vendu s'il est déjà au max
+-- Donne un artefact : nouveau, doublon (compte vers le niveau suivant) ou, s'il est déjà au max, un exemplaire de
+-- plus dans la barre (à vendre au stand Sell ou à poser)
 function Box.Grant(player, data, id)
 	local def = Config.ArtifactsById[id]
 	local res = { id = id, rarity = def.rarity }
@@ -171,18 +173,16 @@ function Box.Grant(player, data, id)
 		res.copies = owned.copies
 		res.need = Config.LevelCopies[owned.level]
 	else
-		-- Doublon d'un objet au max : vendu `sellSeconds` secondes de ce que l'objet rapporte
-		local perSecond = S.Progression.ArtifactValue(data, id) / S.Progression.VisitorInterval(data)
-		local value = math.max(1, math.floor(perSecond * Config.Museum.sellSeconds))
-		owned.sold += 1
-		S.Progression.Earn(data, value, "duplicate")
+		-- Exemplaire de plus d'un objet déjà au max : plus vendu tout seul (retour de l'auteur 2026-12-03). Il va dans la
+		-- barre ; le joueur choisit : le vendre au stand Sell, ou le poser au musée (un trésor au max de plus, qui
+		-- rapporte comme le premier). (Plus tard peut-être : 2 exemplaires au max fusionnés en un trésor en or.)
+		table.insert(data.inventory, id)
+		S.Progression.HotbarAdd(data, "i:" .. id)
 		res.level = owned.level
-		res.sold = value
+		res.extra = true
 	end
-	if not res.sold then
-		-- Revenu par seconde de l'objet une fois exposé (affiché sur la carte, comme dans My Collection)
-		res.income = S.Progression.ArtifactValue(data, id) / S.Progression.VisitorInterval(data)
-	end
+	-- Revenu par seconde de l'objet une fois exposé (affiché sur la carte, comme dans My Collection)
+	res.income = S.Progression.ArtifactValue(data, id) / S.Progression.VisitorInterval(data)
 	S.Museum.Refresh(player)
 	S.Progression.MarkDirty(player)
 	return res

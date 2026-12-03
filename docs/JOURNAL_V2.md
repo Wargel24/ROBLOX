@@ -1902,6 +1902,25 @@ achat Epic refusé faute de tokens, Basic payé 1 token, argent inchangé, selft
 - Testé dans Studio (Play) : HUD, enseigne, carte et menu Prestige vus en capture, aucune erreur de script.
 - Récompenses quotidiennes : à revoir avec l'auteur (interface et lots), rien de changé.
 
+## 2026-12-03 : Curved Monitor passe Legendary (un Legendary dès le monde 3, ticket 15)
+
+Décision de l'auteur (faite dans l'outil de répartition) : `r3_ecran` « Curved Monitor » Epic → **Legendary**. Monde 3 =
+3 Common, 1 Rare, 1 Epic, 1 Legendary ; total 10 C / 8 R / 10 E / 12 L.
+- Changé : `Config.Artifacts` (rareté + commentaire du monde 3), `Loading.client.luau` (liste `ITEMS`),
+  `docs/REPARTITION_9_MONDES.md` (plan, comptes, ligne du monde 3 ; « pas encore appliquée » corrigé).
+- Suit tout seul (lu dans `Config`) : socle doré et taille mini Legendary (`Visuals`), valeur 150 × 200 = 30 000 $ de base
+  (au lieu de 5 000), tirage des caisses et des foreuses du monde 3 (avant, un tirage Legendary au monde 3 retombait sur
+  un Epic ; le monde tire déjà 4 % de caisses Legendary), 1er Legendary (+3 recherche), Index, places du musée (même
+  nombre d'objets par monde). Sauvegardes : l'objet reste au monde 3, rien à migrer ; un joueur qui l'avait déjà ne
+  touche pas après coup le bonus du 1er Legendary.
+- Simulation v5 (40 joueurs × 10 h, avant → après), enfant téléphone / moyen / actif PC :
+  1er Legendary 2 h 41 → 1 h 02 / 2 h 04 → 41 min / 1 h 31 → 34 min ; revenu avant le monde 4 ≈ $260M/s → $500M/s ;
+  monde 4 débloqué 2 h 17 → 1 h 44 / 1 h 46 → 1 h 18 / 1 h 19 → 1 h 00 ; collection monde 3 +3 à +7 min ; « monde 3 au
+  max » plus long (le Legendary à monter). Après le monde 4, le rythme revient au même (même revenu à 3 h).
+  Prix non retouchés : décision de l'auteur (2026-12-03), garder le monde 4 plus tôt tel quel.
+- Non testé dans Studio : la place était en Play (partie d'une autre session ou de l'auteur, pas arrêtée). Rojo tourne :
+  le changement arrive dans Studio au retour en Édition. À faire : `box Legendary` au monde 3, Index, `selftest`.
+
 ## 2026-12-03 : récompenses quotidiennes refaites (lots de l'auteur)
 
 - Lots choisis par l'auteur : 1 argent, 2 tokens (+5, provisoire), 3 chance ×2 sur la journée (24 h réelles), 4 +3 recherche,
@@ -1914,3 +1933,121 @@ achat Epic refusé faute de tokens, Basic payé 1 token, argent inchangé, selft
 - Testé dans Studio (FreshSave) : jours 1 à 7 réclamés un par un, chaque lot reçu (tokens, chance ×2 dans les effets,
   recherche, caisses, 7 200 s de x2 Money, mystère), menu capturé, selftest PASS, aucune erreur. Pas testé : la fin de la
   chance après 24 h, l'affichage téléphone.
+
+## 2026-12-03 : funnel d'arrivée allégé (tutoriel en 9 étapes, zone gaming au prestige 1)
+
+Demande de l'auteur : « le début est trop intense, trop d'informations, trop complexe ». Funnel dicté par l'auteur ;
+ordre « Gift → Drill → Dig », 3 bulles dans la leçon et cadenas visible proposés par Claude, approuvés par l'auteur.
+- **Tutoriel** (9 étapes au lieu de 11) : Go Find Treasure → Open the Crate → Place the Treasure → Do Research →
+  Tap the Visitor (3 bulles : la 1re figée comme avant, puis 2 visiteurs proches ont aussitôt une bulle et attendent) →
+  Claim the Gift → Buy a Drill → Go Find Treasure. « Go Practice » et « Collect Money » retirées (l'argent se ramasse en
+  passant ; rappel COLLECT MONEY! après le tutoriel). `Config.TutorialWish/Gift/Drill/Done` = 5/6/7/9,
+  `Config.WishLessonTaps` = 3, `data.wishTaps`. Sauvegardes `tutorialV` 8 (v7 : étapes ≥ 5 reculent de 2, au moins 5).
+- **Zone gaming et boss fermés avant le prestige 1** (`Config.Practice.minPrestige` = 1) : pastille « 🔒 Prestige 1 »,
+  siège désactivé, bouton Gaming gris + cadenas dans le menu Museum, pas de GO PRACTICE!, écrans des boss
+  « 🔒 PRESTIGE 1 », compteur 🎮 caché, aucun combat. Après un prestige, déblocage pour presque rien :
+  `Config.Practice.unlock` = $1K × RunScale (`Config.SetupCost(0)`), puis la courbe des niveaux inchangée.
+- **Parcours après le prestige 1** refait (`Config.Tour`, `tourV` 2) : Do Research → Go Find Treasure (Open the Crate /
+  Place the Treasure) → Go Practice → Tap the Visitor assis sur le canapé (3 bulles, on s'entraîne en même temps) →
+  Buy an Upgrade → Go Find Treasure. Buy a Drill et Go to Floor 1 retirés (laissés aux notifications). Anciennes
+  parties : Buy an Upgrade reste Buy an Upgrade, les étapes retirées → parcours fini.
+- **Caméra** : assis sur le canapé, la caméra regarde la télé et les visiteurs sont dans le dos (trouvé au test). Quand
+  la bulle à toucher est hors de l'écran, la caméra se tourne vers elle en 0,6 s (une fois par bulle, 25° de côté et
+  14 studs de haut pour que le personnage ne la cache pas).
+- Funnel d'analytics : 9 étapes + Prestige Ready + Prestige 1 (« Practiced » et « Money Collected » retirées, « Visitors
+  Tapped »). `StudioDebug gamingBuy` = achat comme la pastille jaune.
+- **Simulation v5** (12 joueurs × 6 h, avant → après), enfant téléphone / moyen / actif PC : prestige 1 22 → 21 min /
+  16 → 14 min / 10 → 10 min (l'argent n'est plus dépensé dans l'installation avant P1) ; tutoriel 5 → 4 min pour
+  l'enfant ; zone gaming, boss (🎮 20K ≈ 50 min) et prestige 2 inchangés. Aucun prix retouché.
+- Testé dans Studio (FreshSave, trois parties) : zone fermée à P0 (pastille, siège, menu, boss à 50K 🎮 sans combat,
+  compteur caché) ; leçon 1re bulle figée puis 2 visiteurs en attente, 3e bulle → Claim the Gift ; cadeau → foreuse →
+  étape 8 ; prestige 1 → Research → trésor → Go Practice (déblocage $1K) → assis → Tap the Visitor (caméra tournée) →
+  3 bulles (+$90K) → Buy an Upgrade → fouille → parcours fini. `selftest` et `saveTest` PASS, aucune erreur. Pas testé :
+  une vraie partie à la main (fouille et pose à la souris), le téléphone, la conversion d'une vraie ancienne sauvegarde.
+
+## 2026-12-03 : niveaux des trésors × 3, menu Museum de partout, icône de la recherche
+
+Retours de l'auteur :
+- « Monter un objet de niveau ne le fait même pas × 2 » : `Config.Museum.levelMult` 1,55 → **3** (Lv 2 = × 3, Lv 3 = × 9
+  au lieu de × 1,55 / × 2,4 ; l'auteur proposait × 3 ou × 4). `economy_sim_v5.py` relit maintenant `levelMult` dans
+  Config. Simulation (8 joueurs, 8 h) : début presque inchangé (Prestige 1 joueur moyen 13 → 11 min, Monde 4 1 h 14 →
+  59 min) ; plus loin tout va plus vite : Monde 4 au max 2 h 12 → 1 h 47, **Prestige 2 vers 4 h** (avant : pas atteint
+  en 8 h par la moitié des joueurs). **Décision de l'auteur : garder × 3 et ce rythme, prix pas recalés.**
+- Menu Museum (bouton My Museum) : ne s'ouvrait que dans le musée, car loin du musée avec une caisse ou un trésor à poser
+  le bouton clignotait et téléportait directement. Maintenant il ouvre le menu de partout après le tutoriel ; la bonne
+  destination bat dans le menu (Drop Zone ou Teleport du Floor 0). Pendant le tutoriel : inchangé.
+- Icône de la recherche : l'ancienne icône 3D `hud_research` remplacée par la potion `ui_potion` du compteur du HUD dans
+  le menu Museum (Research), la notification RESEARCH! / YOU CAN NOW RESEARCH, l'encadré « +1 Research » des caisses et
+  l'emoji 🔬 (`UIKit.EMOJI_ICONS`).
+- Testé dans Studio (FreshSave) : `selftest` PASS ; joueur au bac de fouille (≈160 studs du musée) avec une caisse en
+  main, My Museum clignote → le menu s'ouvre, Drop Zone bat, icône Research = potion ; Drop Zone téléporte ; +30
+  recherche → notification RESEARCH! avec la potion. Aucune erreur de script. Pas testé : le téléphone.
+
+## 2026-12-03 — Analyse de la session de l'auteur (50 min, 3 parties) et projections
+
+- `AnalyzePlaylog({ 4, 3, 2 })` : parties de la même sauvegarde mises bout à bout. Nouvelles sections « revenu par
+  trésor » et « projections » ; `PlaylogService` garde la dernière photo du musée (`museum`) et compte le boss
+  (`bosses` dans `br.f`).
+- Constats (niveaux × 1,55) : le monde 3 fait 99,1 % du revenu, le monde 2 0,8 %, le monde 1 0,1 % (61 K$/s sur
+  57,3 M$/s). Le Legendary du monde 3 ×4 le revenu (monde 4 en 1,2 h au lieu de 4,8 h) ; prestige 2 ≈ 11,5 h avec le
+  monde 4 trouvé, 4 h avec le monde 4 au max (1 h avec les niveaux × 3). Les 192 jours affichés avant = prix ÷ revenu
+  du moment, sans le monde 4.
+
+## 2026-12-03 : Skip de la roue plus réactif
+
+Retour de l'auteur : après Skip, l'attente avant la carte du trésor était trop longue. `BoxUI.roulette` : la pause après l'arrêt de la roue passe de 0,35 s à 0,08 s quand on a appuyé sur Skip (0,35 s gardé à l'arrêt normal). Non testé en Play.
+
+## 2026-12-03 : foreuses après le prestige 1, texte de la quête Research
+
+Retours de l'auteur :
+- « Après le prestige 1, la 1re foreuse doit être autour de 1 million, et après elle augmente un peu vite » et « la 2e
+  foreuse est à peine trop chère » : `Config.DrillCost` sépare la plus récente foreuse de la partie et les plus
+  anciennes. Plus récente : `unlockRun` $1B → **$750M** (toute l'échelle 25 % moins chère, LV 10 $1T → $750B). Plus
+  anciennes : ÷ `olderDiscount` (8 → **750**) puis × `olderGrowth` (**3,5**) par niveau : foreuse 1 au prestige 1 = $1M,
+  $3.5M, $10M, $45M… $80B au LV 10 (avant : $125M, $650M… $126B). Lu « augmente un peu vite » comme voulu (prix qui
+  grimpe vite après un déblocage pas cher), **confirmé par l'auteur**. Simulation (joueur moyen, minutes après le
+  prestige 1, avant → après) : foreuse 1 13 → 3, sa LV 3 16 → 9, foreuse 2 15 → 14, LV 3 de la foreuse 2 46 → 38,
+  LV 10 des deux 55-58 → 42-48. `economy_sim_v5.py` suit le nouveau calcul.
+- Quête « Unlock 10 Research » lue comme 10 sortes de recherche : texte → « Unlock %s Research Bubbles » (mot de
+  l'auteur, « bulles de recherche »). Le compteur comptait déjà une bulle achetée = +1.
+- Vente des doublons (« 20 s de revenu, il faut au moins 1 min ») : déjà traité par la session « Ajustements gameplay
+  monde 3 » (doublon au max dans la barre, vendu au stand Sell = 60 s de revenu, `Config.Sell.seconds`) ; pas touché ici.
+- Testé dans Studio (FreshSave) : `selftest` PASS, prix relus (`Config.DrillCost`), quête affichée en entier dans le
+  panneau Quests. Pas testé : un achat réel de foreuse au prestige 1 en jeu.
+
+## 2026-12-03 : 7 retours de l'auteur (foreuses, Legendary mondes 3-4, trésor max gardé, télé, quêtes, caisses en main)
+
+- **Prix des foreuses après P1** (« le niveau 2 de la foreuse 1 coûte plus que la foreuse 2 ») : réglé par une autre
+  session en même temps (`unlockRun` $750M, `olderDiscount` 750, `olderGrowth` 3,5 : foreuse 1 LV 2 = $3.5M, foreuse 2
+  = $750M au prestige 1) ; rien d'autre changé ici.
+- **Cadence des foreuses** (décision de l'auteur) : 2 min du niveau 1 au 7, 90 s aux niveaux 8 à 10 (avant 90 s / 60 s).
+- **Legendary dans toute caisse des mondes 3 et 4** : `Config.Regions[3/4].crateLegendary = 1` et `Config.BoxWeights` →
+  caisse Common 81 / 15 / 3 / **1 %** (les Rare / Epic / Legendary en avaient déjà). Tirage, taux affichés (barre, Crate
+  Shop), roulette et prix interne du Crate Shop passent par `BoxWeights` (`BoxOdds` prend le monde).
+- **Trésor déjà au max** : plus vendu par la caisse ; il va dans l'inventaire (carte « MAX! » qui file vers la barre, case
+  « ×n »), à vendre au stand Sell ou à poser (un exemplaire au max de plus). Pas de « Place the Treasure » pour ces
+  exemplaires (`C.itemToPlace`). `out` (vendu) seulement quand le dernier exemplaire part. `selftest` accepte plusieurs
+  exemplaires d'un objet au max. `Config.Museum.sellSeconds` supprimé. Pas de migration de sauvegarde (format inchangé).
+- **Zone gaming** : la télé ne grandit plus (`Config.Practice.tvScreen` = 5, plus de rétroéclairage) ; seul le canapé
+  prend les couleurs du décor (demande de l'auteur).
+- **Quêtes** : une récompense franchie grossit puis s'envole avec son texte (« +5 », « 15 min »…) vers son compteur du
+  HUD (argent, recherche, chance ; caisse → barre d'objets), qui saute. L'auteur a dit « en bas à droite » : les compteurs
+  sont en bas à gauche, c'est là qu'elle va.
+- **Caisses en main** : après la dernière caisse d'un monde posée, la main prend la caisse suivante, même d'un autre monde.
+- **Simulation v5** (40 joueurs × 10 h, avant → après, mêmes prix de foreuses ; hypothèse : le joueur vend ses exemplaires
+  au max au stand, 60 s de revenu au lieu de 20 s), enfant téléphone / moyen / actif PC :
+
+  | Étape | Avant | Après |
+  |---|---|---|
+  | Prestige 1 | 17 / 12 / 8 min | 18 / 12 / 8 min |
+  | 1er Legendary | 57 / 38 / 31 min | 1 h 02 / 35 / 26 min |
+  | Monde 4 | 1 h 22 / 58 / 43 min | 1 h 19 / 53 / 39 min |
+  | Monde 3 au max (moyen) | 1 h 42 | 1 h 06 |
+  | Prestige 2 | 4 h 45 / 4 h 16 / 4 h 01 | 4 h 20 / 3 h 42 / 3 h 36 |
+
+  Prix non retouchés (à décider par l'auteur).
+- Testé dans Studio (FreshSave) : taux affichés mondes 2-5 ; 6 exemplaires d'un objet → Lv 3 au 5e, le 6e dans
+  l'inventaire ; barre « ×9 » / « ×2 » sans flèche de pose ; télé petite avec canapé coloré (setup 17) ; quêtes : 15 min
+  versé, puis Epic + +5 qui s'envolent (recherche 6 → 11) ; `selftest` PASS ; aucune erreur de script ; `check_texts` 0.
+  **Pas testé** : la prise de la caisse suivante (pose au doigt / E impossible par script), la vente d'un exemplaire au
+  stand Sell, le téléphone.

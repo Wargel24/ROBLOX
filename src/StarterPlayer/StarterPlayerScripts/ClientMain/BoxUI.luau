@@ -73,7 +73,7 @@ function BoxUI.roulette(C, res)
 		if i == winIndex then
 			id = res.id
 		else
-			local r = pickWeighted(box.weights) or "Common"
+			local r = pickWeighted(Config.BoxWeights(res.box, res.region)) or "Common"
 			local list = pool[r]
 			if #list == 0 then
 				list = pool.all
@@ -127,9 +127,11 @@ function BoxUI.roulette(C, res)
 			end
 		end
 	end)
+	local skipped = false
 	local function skip()
 		-- « Skip » : on saute à la fin (le résultat est déjà décidé par le serveur)
 		if tween.PlaybackState == Enum.PlaybackState.Playing and os.clock() - t0 > 0.4 then
+			skipped = true
 			tween:Cancel()
 			strip.Position = UDim2.fromOffset(targetX, 0)
 		end
@@ -146,7 +148,8 @@ function BoxUI.roulette(C, res)
 		UIKit.jump(winSlot)
 	end
 	UIKit.sound("reveal" .. rar.rank, 1, 0.8)
-	task.wait(0.35)
+	-- Après un Skip, la carte du trésor arrive presque tout de suite (retour de l'auteur 2026-12-03 : 0,35 s était trop long)
+	task.wait(skipped and 0.08 or 0.35)
 	overlay:Destroy()
 end
 
@@ -262,14 +265,15 @@ function BoxUI.showCard(C, res, sequence)
 		Text = string.upper(rar.name), Outline = true, OutlinePx = 3, Max = 30, TextXAlignment = Enum.TextXAlignment.Left,
 		Position = UDim2.fromScale(0.07, 0.8), Size = UDim2.fromScale(0.42, 0.14), ZIndex = 3, Parent = card,
 	})
-	local money = res.sold and ("+$" .. Config.Format(res.sold)) or ("$" .. Config.Format(res.income or 0) .. "/s")
+	local money = "$" .. Config.Format(res.income or 0) .. "/s"
 	UIKit.text({
 		Text = money, Outline = true, OutlinePx = 3.5, Max = 50, TextColor3 = UIKit.Theme.money, TextXAlignment = Enum.TextXAlignment.Right,
 		Position = UDim2.fromScale(0.45, 0.76), Size = UDim2.fromScale(0.49, 0.19), ZIndex = 3, Parent = card,
 	})
 
 	-- Pastille « NEW! », « LEVEL UP! »… penchée sur le coin de la carte (rien pour un simple double)
-	local tag = res.isNew and "NEW!" or res.back and "BACK!" or res.sold and "SOLD!" or res.maxed and "MAX!" or res.levelUp and "LEVEL UP!" or nil
+	-- (exemplaire de plus d'un objet au max, res.extra : « MAX! », il va dans la barre au lieu d'être vendu, 2026-12-03)
+	local tag = res.isNew and "NEW!" or res.back and "BACK!" or (res.maxed or res.extra) and "MAX!" or res.levelUp and "LEVEL UP!" or nil
 	local sticker
 	if tag then
 		sticker = UIKit.text({
@@ -358,7 +362,7 @@ function BoxUI.showCard(C, res, sequence)
 		UIKit.corner(researchBox, roomRight and 0.14 or 0.3)
 		rarityFill(C, researchBox, purple)
 		UIKit.new("UIStroke", { Color = outline, Thickness = UIKit.px(4.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = researchBox })
-		local iconImg = Config.Icons and Config.Icons.hud_research
+		local iconImg = Config.Icons and Config.Icons.ui_potion -- (potion 🧪 du HUD, 2026-12-03)
 		local iconPos, iconSize = UDim2.fromScale(0.2, 0.06), UDim2.fromScale(0.6, 0.56)
 		local textPos, textSize = UDim2.fromScale(0.05, 0.64), UDim2.fromScale(0.9, 0.3)
 		if not roomRight then
@@ -470,7 +474,7 @@ function BoxUI.showCard(C, res, sequence)
 
 	-- La carte file vers sa case de la barre d'objets ; le reste s'efface
 	C.hud.Visible = true
-	local target = not res.sold and C.Build and C.Build.slotFor("i:" .. res.id)
+	local target = C.Build and C.Build.slotFor("i:" .. res.id)
 	local fade = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 	TweenService:Create(overlay, fade, { BackgroundTransparency = 1 }):Play()
 	beams:Destroy()

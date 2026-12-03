@@ -95,6 +95,8 @@ local luckLabel = UIKit.new("TextLabel", {
 	TextSize = UIKit.textPx(28), AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), LayoutOrder = 5, Parent = researchPill,
 })
 UIKit.outlineText(luckLabel, UIKit.px(3), UIKit.Theme.outline)
+-- Compteurs du HUD où arrivent les récompenses qui volent (barre des quêtes, Panels.questFly)
+C.hudCounters = { money = moneyPill, tokens = tokenPill, research = researchPill, luck = luckIcon }
 -- Chance ×5 achetée (produit luck5 du Store) : « 🍀 x5 9:42 » en or à la place du pourcentage, le temps qui reste
 -- est décompté ici (le serveur l'envoie dans l'état : st.luckBoostLeft)
 local LUCK_GREEN, LUCK_GOLD = luckLabel.TextColor3, Color3.fromRGB(255, 215, 40)
@@ -763,6 +765,21 @@ function C.prestigeGuide(st)
 	return st ~= nil and (st.tutorial or 0) >= Config.TutorialDone and (st.prestige or 0) == 0 and st.canPrestige == true
 end
 
+-- Premier trésor de la barre à poser (nil si aucun). Un exemplaire de plus d'un objet déjà exposé (objet au max,
+-- BoxService.Grant, 2026-12-03 : à poser ou à vendre, au choix du joueur) ne réclame rien : pas de signal pour lui.
+function C.itemToPlace(st)
+	local shown = {}
+	for _, p in st.placed or {} do
+		shown[p.id] = true
+	end
+	for _, id in st.inventory or {} do
+		if not shown[id] then
+			return id
+		end
+	end
+	return nil
+end
+
 -- Un seul signal fort à la fois
 local function nextAction(st)
 	local t = st.tutorial
@@ -776,10 +793,6 @@ local function nextAction(st)
 		return "inventory"
 	elseif t == 4 then
 		return "research"
-	elseif t == Config.TutorialPractice then
-		return "practice"
-	elseif t == Config.TutorialCollect then
-		return "collect"
 	elseif t == Config.TutorialWish then
 		return "wish"
 	elseif t == Config.TutorialGift then
@@ -792,7 +805,7 @@ local function nextAction(st)
 	if C.prestigeGuide(st) then
 		return "prestige"
 	end
-	if #st.inventory > 0 then
+	if C.itemToPlace(st) then
 		return "inventory"
 	end
 	if (st.depositsReady or 0) > 0 then
@@ -801,19 +814,30 @@ local function nextAction(st)
 	if C.totalBoxes(st) > 0 and st.deposits < (st.depositMax or Config.Deposit.max) then
 		return "box"
 	end
-	-- Parcours après le prestige 1 (Config.Tour) : pas encore de quoi payer → ramasser l'argent des trésors
+	-- Parcours après le prestige 1 (Config.Tour, refait le 2026-12-03) : pas encore de quoi payer → ramasser l'argent
+	-- des trésors
 	local T, tour = Config.Tour, st.tour or 0
 	if tour == T.research and C.affordableNode(st) then
 		return "research"
-	elseif tour == T.upgrade or tour == T.drill then
-		local cost = tour == T.upgrade and C.cheapestUpgrade(st) or Config.DrillCost(1, 0)
+	elseif tour == T.practice or (tour == T.wish and not (C.practiceSeated and C.practiceSeated())) then
+		-- Go Practice : déblocage pour presque rien (Config.SetupCost(0)), puis s'asseoir ; Tap the Visitor se fait
+		-- assis, donc levé on y retourne
+		local locked = type(st.practice) == "table" and st.practice.locked == true
+		if locked and st.money < Config.SetupCost(0, st.prestige or 0) and (st.bank or 0) >= 1 then
+			return "collect"
+		end
+		return "practice"
+	elseif tour == T.wish then
+		return "wish"
+	elseif tour == T.upgrade then
+		local cost = C.cheapestUpgrade(st)
 		if cost and st.money >= cost then
-			return tour == T.upgrade and "upgrade" or "drill"
+			return "upgrade"
 		elseif (st.bank or 0) >= 1 then
 			return "collect"
 		end
-	elseif tour == T.floor then
-		return "floor"
+	elseif tour == T.redig then
+		return "dig"
 	end
 	local drill1 = st.drills and st.drills["1"]
 	if not drill1 and st.money >= (Config.DrillCost(1, 0) or math.huge) then
@@ -906,9 +930,9 @@ local function crateIcon(st)
 	return "box_Basic"
 end
 -- Textes des étapes choisis par l'auteur (2026-12-01), chacun suivi de son icône :
--- Go Find Treasure → Open the Crate (la poser puis l'ouvrir) → Place the Treasure → Do Research →
--- Go Practice (manette) → Collect Money → Claim the Gift → Buy a Drill → Go Find Treasure (« Buy an Upgrade » retirée
--- par l'auteur le 2026-12-01)
+-- Go Find Treasure → Open the Crate (la poser puis l'ouvrir) → Place the Treasure → Do Research → Tap the Visitor →
+-- Claim the Gift → Buy a Drill → Go Find Treasure (« Buy an Upgrade » retirée par l'auteur le 2026-12-01 ; « Go Practice »
+-- et « Collect Money » retirées le 2026-12-03 : Go Practice revient dans le parcours après le prestige 1)
 local function tutorialPicto(st)
 	local t = st.tutorial
 	if t == 0 or t == Config.TutorialDone - 1 then
@@ -919,11 +943,7 @@ local function tutorialPicto(st)
 		local id = st.inventory[1]
 		return { { t = "Place the Treasure" }, (id and UIKit.icon(id)) and { img = id } or { img = "hud_museum" } }
 	elseif t == 4 then
-		return { { t = "Do Research" }, { e = "🔬" } }
-	elseif t == Config.TutorialPractice then
-		return { { t = "Go Practice" }, { e = "🎮" } }
-	elseif t == Config.TutorialCollect then
-		return { { t = "Collect Money" }, { e = "💰" } } -- (texte de l'auteur 2026-12-01)
+		return { { t = "Do Research" }, { e = "🧪" } }
 	elseif t == Config.TutorialWish then
 		return { { t = "Tap the Visitor" }, { e = "💬" } } -- (texte validé par l'auteur le 2026-12-02)
 	elseif t == Config.TutorialGift then
@@ -935,27 +955,29 @@ local function tutorialPicto(st)
 	if C.prestigeGuide(st) then
 		return { { t = "Go Prestige" }, { e = "🔄" } }
 	end
-	-- Parcours après le prestige 1 (textes de l'auteur 2026-12-01) : Do Research → Go Find Treasure (puis
-	-- Open the Crate / Place the Treasure tant qu'il y a une caisse ou un trésor en main) → Buy an Upgrade →
-	-- Buy a Drill → Go to Floor 1
+	-- Parcours après le prestige 1 (textes de l'auteur 2026-12-01, ordre refait le 2026-12-03) : Do Research →
+	-- Go Find Treasure (puis Open the Crate / Place the Treasure tant qu'il y a une caisse ou un trésor en main) →
+	-- Go Practice → Tap the Visitor (assis sur le canapé) → Buy an Upgrade → Go Find Treasure
 	local T, tour = Config.Tour, st.tour or 0
 	if t >= Config.TutorialDone and tour >= T.research and tour < T.done then
 		if tour == T.research then
-			return { { t = "Do Research" }, { e = "🔬" } }
+			return { { t = "Do Research" }, { e = "🧪" } }
 		elseif tour == T.dig then
-			if #st.inventory > 0 then
-				local id = st.inventory[1]
+			local id = C.itemToPlace(st)
+			if id then
 				return { { t = "Place the Treasure" }, (id and UIKit.icon(id)) and { img = id } or { img = "hud_museum" } }
 			elseif C.totalBoxes(st) > 0 or (st.deposits or 0) > 0 then
 				return { { t = "Open the Crate" }, { img = crateIcon(st) } }
 			end
 			return { { t = "Go Find Treasure" }, { img = CHEST } }
+		elseif tour == T.practice then
+			return { { t = "Go Practice" }, { e = "🎮" } }
+		elseif tour == T.wish then
+			return { { t = "Tap the Visitor" }, { e = "💬" } }
 		elseif tour == T.upgrade then
 			return { { t = "Buy an Upgrade" }, { e = "⬆️" } }
-		elseif tour == T.drill then
-			return { { t = "Buy a Drill" }, { e = "⚙️" } }
-		elseif tour == T.floor then
-			return { { t = "Go to Floor 1" }, { e = "🛗" } }
+		elseif tour == T.redig then
+			return { { t = "Go Find Treasure" }, { img = CHEST } }
 		end
 	end
 	return nil
@@ -1099,7 +1121,7 @@ local refreshWorldIcons -- (icônes Prestige et labo de la partie gauche du terr
 
 -- PARTIE GAUCHE DU TERRAIN (demande de l'auteur 2026-12-01 : plus de boutons Research / Prestige à l'écran).
 -- Chez soi seulement : 🔄 Prestige qui flotte au-dessus du totem du musée (barre vers le prix, « ! » et
--- pulsation quand il est possible ; le toucher ouvre le menu Prestige) et 🔬 au-dessus du labo (« ! »
+-- pulsation quand il est possible ; le toucher ouvre le menu Prestige) et 🧪 au-dessus du labo (« ! »
 -- quand une recherche est payable). Les pastilles d'amélioration des autres terrains sont coupées chez nous.
 -- (Le jeu charge la carte par morceaux : les icônes sont recréées si leur support revient.)
 local worldIcons = { prestige = nil, lab = nil, clicks = {} }
@@ -1143,19 +1165,19 @@ refreshWorldIcons = function(st)
 			end)
 		end
 	end
-	-- 🔬 Labo
+	-- 🧪 Labo
 	local labIcon = lab and lab:FindFirstChild("LabIcon")
 	if labIcon then
 		local w = worldIcons.lab
 		if not (w and w.bb.Parent == labIcon) then
-			local bb, disc = floatingIcon("LabIconGui", "🔬", UIKit.Vivid.purple, nil)
+			local bb, disc = floatingIcon("LabIconGui", "🧪", UIKit.Vivid.purple, nil)
 			bb.Size = UDim2.fromScale(4.5, 4.5)
 			disc.Size = UDim2.fromScale(1, 1)
 			bb.Parent = labIcon
 			TweenService:Create(bb, TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { StudsOffset = Vector3.new(0, 1, 0) }):Play()
 			worldIcons.lab = { bb = bb, disc = disc }
 		end
-		worldIcons.lab.bb.Enabled = guide.icon ~= "🔬" -- (caché quand la flèche du chemin porte déjà le logo)
+		worldIcons.lab.bb.Enabled = guide.icon ~= "🧪" -- (caché quand la flèche du chemin porte déjà le logo)
 		local ready = (st.tutorial or 0) >= 4 and C.affordableNode(st) ~= nil
 		worldIcons.lab.disc.Badge.Visible = ready
 		UIKit.pulse(worldIcons.lab.disc, ready)
@@ -1275,15 +1297,23 @@ local function refreshHud(st)
 		setGuide(nil) -- (roue d'une caisse : l'objet n'est pas encore montré, la consigne de le poser attend)
 	elseif t == 0 or t == TUTORIAL_STEPS - 1 then
 		setGuide(not C.inDig and digSite or nil) -- (le panneau du bac montre déjà « ⛏️ DIG » + coffre)
-	elseif plot and t == Config.TutorialPractice then
-		-- Go Practice : le cercle autour du canapé de la zone gaming
+	elseif plot and act == "practice" then
+		-- Go Practice (parcours après le prestige 1) : la pastille « Unlock » tant que l'installation est verrouillée,
+		-- puis le cercle autour du canapé de la zone gaming
 		local gaming = plot:FindFirstChild("Wing") and plot.Wing:FindFirstChild("Gaming")
+		local locked = type(st.practice) == "table" and st.practice.locked == true
+		local pad = gaming and gaming:FindFirstChild("UpgradePad")
 		local ring = gaming and gaming:FindFirstChild("SeatRing")
-		setGuide(ring and ring.PrimaryPart, { e = "🎮" })
+		if locked and pad then
+			setGuide(pad, { e = "🎮" })
+		else
+			setGuide(ring and ring.PrimaryPart, { e = "🎮" })
+		end
 	elseif plot and act == "wish" then
 		-- Tap the Visitor : tant que la leçon n'a pas commencé (loin du musée), le tracé mène dans le musée ;
 		-- pendant la leçon, plus de tracé (le projecteur montre la bulle)
-		setGuide((not C.wishLesson) and plot:FindFirstChild("Floor") or nil, { e = "💬" })
+		local busyLesson = C.wishLesson or (C.lessonBubble and C.lessonBubble()) or (C.practiceSeated and C.practiceSeated())
+		setGuide((not busyLesson) and plot:FindFirstChild("Floor") or nil, { e = "💬" })
 	elseif plot and act == "prestige" then
 		-- Go Prestige : l'anneau du totem du musée (y entrer ouvre My Museum, dont le bouton Prestige)
 		local totem = plot:FindFirstChild("Totem")
@@ -1293,7 +1323,7 @@ local function refreshHud(st)
 		-- Do Research : l'anneau du labo (y entrer ouvre Research)
 		local lab = plot:FindFirstChild("Wing") and plot.Wing:FindFirstChild("Lab")
 		local zone = lab and lab:FindFirstChild("ShopZone")
-		setGuide(zone and zone.PrimaryPart, { e = "🔬", disc = UIKit.Vivid.purple })
+		setGuide(zone and zone.PrimaryPart, { e = "🧪", disc = UIKit.Vivid.purple })
 	elseif plot and (act == "collect" or ((st.bank or 0) > 0 and t == Config.TutorialDrill and st.money < (Config.DrillCost(1, 0) or 0))) then
 		-- Collect Money (étape 6, retour de l'auteur 2026-12-01), ou pas encore de
 		-- quoi payer la foreuse : le trésor qui porte le plus d'argent empilé (ou le premier posé)
@@ -1320,7 +1350,7 @@ local function refreshHud(st)
 		-- (la flèche seule, plus de main 👆 au-dessus de la caisse prête : demande de l'auteur 2026-12-03)
 		setGuide(target or (back and back:FindFirstChild("BoxDeposit")), nil)
 	elseif plot and (act == "inventory" or t == 3) then
-		local id = st.inventory[1]
+		local id = C.itemToPlace(st) or st.inventory[1]
 		setGuide(plot:FindFirstChild("Floor"), (id and UIKit.icon(id)) and { img = id } or { img = "hud_museum" })
 	elseif act == "daily" then
 		local gift = map and map:FindFirstChild("Stalls") and map.Stalls:FindFirstChild("Daily")
@@ -1336,21 +1366,18 @@ local function refreshHud(st)
 		local stall = map and map:FindFirstChild("Stalls") and map.Stalls:FindFirstChild("Upgrades")
 		local zone = stall and stall:FindFirstChild("ShopZone")
 		setGuide(zone and zone.PrimaryPart or (stall and stall:FindFirstChild("Counter")), { e = "⬆️" })
-	elseif plot and act == "floor" then
-		-- Go to Floor 1 (parcours après le prestige 1) : l'ascenseur du rez-de-chaussée
-		local elev = plot:FindFirstChild("Elevator0")
-		setGuide(elev and elev.PrimaryPart) -- (flèche seule, demande de l'auteur 2026-12-02)
 	else
 		setGuide(nil)
 	end
-	-- Quand le chemin mène au labo, son logo 🔬 « ! » est posé sur la flèche : celui qui flotte se cache
+	-- Quand le chemin mène au labo, son logo 🧪 « ! » est posé sur la flèche : celui qui flotte se cache
 	if worldIcons.lab then
-		worldIcons.lab.bb.Enabled = guide.icon ~= "🔬"
+		worldIcons.lab.bb.Enabled = guide.icon ~= "🧪"
 	end
 	-- (gestion du musée : anneau du totem à gauche de l'entrée, plus d'invite « Manage museum »)
 	-- Loin de son musée avec quelque chose à y faire : le bouton « My Museum » clignote
 	C.needMuseum = plot ~= nil and (act == "box" or act == "deposit" or act == "inventory")
-	-- …et le toucher y emmène directement (pas par le menu Museum) : la zone de dépôt pour une caisse, sinon le musée
+	-- …et le toucher ouvre le menu Museum avec la bonne destination qui bat (pendant le tutoriel : y emmène
+	-- directement) : la zone de dépôt pour une caisse, sinon le musée
 	C.needMuseumTo = act == "inventory" and "museum" or "crates"
 end
 
@@ -1917,18 +1944,20 @@ end
 for where, b in teleportButtons do
 	b.Activated:Connect(function()
 		-- My Museum (2026-12-03, demande de l'auteur) : ouvre le menu Museum (étages + zones) une fois le
-		-- tutoriel fini ; pendant le tutoriel, il emmène droit au musée (une étape de moins), et quand il clignote
-		-- (caisse à poser ou à ouvrir, trésor à placer) il emmène droit là où il faut aller
-		if where == "museum" and C.museumPulse then
-			C.teleport(C.needMuseumTo or "museum")
-			return
-		end
+		-- tutoriel fini, OÙ QU'ON SOIT sur la carte (retour de l'auteur 2026-12-03 : loin du musée, le bouton
+		-- clignotait et téléportait direct, le menu ne s'ouvrait que dans le musée). Quand il clignote (caisse à
+		-- poser ou à ouvrir, trésor à placer), le menu fait battre la bonne destination. Pendant le tutoriel, il
+		-- emmène droit au musée (une étape de moins), ou là où il faut aller s'il clignote.
 		if where == "museum" and C.state and C.state.tutorial >= TUTORIAL_STEPS then
 			if Panels.current() == "teleport" then
 				Panels.close()
 			else
 				Panels.teleportMenu(C)
 			end
+			return
+		end
+		if where == "museum" and C.museumPulse then
+			C.teleport(C.needMuseumTo or "museum")
 			return
 		end
 		C.teleport(where)
@@ -2012,10 +2041,14 @@ local function practiceSeated()
 	local seat = hum and hum.SeatPart
 	return seat ~= nil and seat.Name == "PracticeSeat"
 end
+C.practiceSeated = practiceSeated
 game:GetService("RunService").Heartbeat:Connect(function()
 	local now = practiceSeated()
 	if now ~= wishSeated then
 		wishSeated = now
+		if C.state then
+			refreshHud(C.state) -- (parcours « Tap the Visitor » : assis = toucher les bulles, levé = retourner au canapé)
+		end
 		for copy in wishCopies do
 			sizeWish(copy, true)
 		end
@@ -2116,11 +2149,42 @@ end
 -- Rectangle du projecteur : la bulle au-dessus du visiteur (BillboardGui WishGui : 3,3 studs, 3,1 studs plus haut)
 function C.wishSpot()
 	local l = C.wishLesson
-	local cam = workspace.CurrentCamera
-	if not l or not l.body.Parent or not cam then
+	return l and C.bubbleSpot(l.body) or nil
+end
+-- Leçon en cours sans écran figé (bulles 2 et 3 du tutoriel, étape « Tap the Visitor » du parcours après le
+-- prestige 1, 2026-12-03) : le visiteur de son musée qui attend avec une bulle (le serveur le fige, Hold), le plus
+-- proche du joueur
+function C.lessonBubble()
+	local st = C.state
+	if not st or C.busy or not hud.Visible then
 		return nil
 	end
-	local center = l.body.Position + Vector3.new(0, 3.1, 0)
+	local tutorialNext = st.tutorial == Config.TutorialWish and (st.wishTaps or 0) > 0
+	local tour = st.tutorial >= Config.TutorialDone and (st.tour or 0) == Config.Tour.wish and practiceSeated()
+	if not tutorialNext and not tour then
+		return nil
+	end
+	local plot = myPlot()
+	local folder = plot and plot:FindFirstChild("Visitors")
+	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local best, bestD
+	for _, v in folder and folder:GetChildren() or {} do
+		local body = v:FindFirstChild("Body")
+		if body and v:GetAttribute("Wish") and body:GetAttribute("Hold") then
+			local d = hrp and (body.Position - hrp.Position).Magnitude or 0
+			if not bestD or d < bestD then
+				best, bestD = body, d
+			end
+		end
+	end
+	return best
+end
+function C.bubbleSpot(body)
+	local cam = workspace.CurrentCamera
+	if not body or not body.Parent or not cam then
+		return nil
+	end
+	local center = body.Position + Vector3.new(0, 3.1, 0)
 	local a = cam:WorldToViewportPoint(center)
 	local b = cam:WorldToViewportPoint(center + cam.CFrame.RightVector * 1.65)
 	local r = (Vector2.new(b.X, b.Y) - Vector2.new(a.X, a.Y)).Magnitude
@@ -2131,7 +2195,7 @@ task.spawn(function()
 	while true do
 		task.wait(0.2)
 		local st = C.state
-		local active = st ~= nil and st.tutorial == Config.TutorialWish
+		local active = st ~= nil and st.tutorial == Config.TutorialWish and (st.wishTaps or 0) == 0 -- (1re bulle seulement)
 		if C.wishLesson then
 			local v = C.wishLesson.visitor
 			if not active or not v.Parent or not v:GetAttribute("Wish") then
@@ -2145,6 +2209,45 @@ task.spawn(function()
 				if v:GetAttribute("Wish") and body and body:GetAttribute("Hold") then
 					startWishLesson(v)
 					break
+				end
+			end
+		end
+	end
+end)
+
+-- Bulle à toucher hors de l'écran (bulles 2 et 3 du tutoriel, et surtout l'étape « Tap the Visitor » du parcours :
+-- assis sur le canapé, la caméra regarde la télé et les visiteurs sont dans le dos ; test du 2026-12-03) : la caméra
+-- se tourne en 0,6 s vers la bulle, une fois par bulle, puis le joueur la reprend (caméra de Roblox inchangée).
+local TURN_CAM = "WishTurnCamera"
+local RunServiceTurn = game:GetService("RunService")
+local turnedTo = setmetatable({}, { __mode = "k" }) -- [corps du visiteur] = true : déjà montré
+task.spawn(function()
+	while true do
+		task.wait(0.3)
+		local body = not C.wishLesson and not Panels.current() and C.lessonBubble and C.lessonBubble()
+		local cam = workspace.CurrentCamera
+		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if body and cam and hrp and not turnedTo[body] then
+			local target = body.Position + Vector3.new(0, 3.1, 0)
+			local pt, onScreen = cam:WorldToViewportPoint(target)
+			local vp = cam.ViewportSize
+			local inside = onScreen and pt.X > vp.X * 0.1 and pt.X < vp.X * 0.9 and pt.Y > vp.Y * 0.1 and pt.Y < vp.Y * 0.9
+			turnedTo[body] = true
+			if not inside then
+				local dir = (target - hrp.Position) * Vector3.new(1, 0, 1)
+				if dir.Magnitude > 1 then
+					-- (tournée de 25° et haute de 14 studs : le joueur, assis devant, passe sous la bulle et ne la cache pas)
+					dir = CFrame.Angles(0, math.rad(25), 0):VectorToWorldSpace(dir.Unit)
+					local from = cam.CFrame
+					local goal = CFrame.lookAt(hrp.Position - dir * 14 + Vector3.new(0, 14, 0), target)
+					local t0 = os.clock()
+					RunServiceTurn:BindToRenderStep(TURN_CAM, Enum.RenderPriority.Camera.Value + 10, function()
+						local k = math.clamp((os.clock() - t0) / 0.6, 0, 1)
+						cam.CFrame = from:Lerp(goal, 1 - (1 - k) ^ 3)
+						if k >= 1 then
+							RunServiceTurn:UnbindFromRenderStep(TURN_CAM)
+						end
+					end)
 				end
 			end
 		end
@@ -2295,7 +2398,7 @@ local function teleportHint(t, plot)
 	if not hrp or not floor then
 		return nil
 	end
-	local museumSteps = { [4] = true, [Config.TutorialPractice] = true, [Config.TutorialCollect] = true, [Config.TutorialWish] = true, [Config.TutorialDrill] = true }
+	local museumSteps = { [4] = true, [Config.TutorialWish] = true, [Config.TutorialDrill] = true }
 	if museumSteps[t] then
 		-- Sur son terrain : repère du sol, terrain de 126 × 145 autour de (13, 27)
 		local v = floor.CFrame:PointToObjectSpace(hrp.Position)
@@ -2333,6 +2436,12 @@ function C.spotTarget()
 	-- Leçon de la bulle : tout l'écran assombri sauf la bulle du visiteur
 	if C.wishLesson then
 		return C.wishSpot()
+	end
+	-- Bulles suivantes de la leçon et étape « Tap the Visitor » du parcours : anneau + flèche sur la bulle la plus
+	-- proche, sans assombrir l'écran (le jeu continue)
+	local bubble = not Panels.current() and C.lessonBubble and C.lessonBubble()
+	if bubble then
+		return C.bubbleSpot(bubble), true
 	end
 	-- Go Prestige (suite du parcours) : dans My Museum puis dans Prestige, le bouton à toucher
 	if C.prestigeGuide(st) then

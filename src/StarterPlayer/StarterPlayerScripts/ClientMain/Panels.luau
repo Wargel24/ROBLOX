@@ -1238,7 +1238,7 @@ local function renderCrates(C, content)
 			})
 			-- Taux de tirage affichés (garde-fou public jeune), chance du joueur comprise : affiché = tiré
 			smallLabel(C, {
-				Text = Config.BoxOddsText(kind, st.effects and st.effects.luck or 0), Max = 13, TextColor3 = UIKit.Light.muted,
+				Text = Config.BoxOddsText(kind, st.effects and st.effects.luck or 0, region), Max = 13, TextColor3 = UIKit.Light.muted,
 				TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.23, 0.62), Size = UDim2.fromScale(0.36, 0.26), Parent = row,
 			})
 			if locked then
@@ -2487,6 +2487,83 @@ local function renderQuests(C, content)
 	end
 end
 
+-- Récompense débloquée sur la barre de la semaine (retour de l'auteur 2026-12-03) : son icône et son texte (« +5 »,
+-- « 15 min »…) grossissent puis s'envolent jusqu'au compteur du HUD qui la reçoit (argent, recherche, chance) ou jusqu'à
+-- la caisse de la barre d'objets ; le compteur saute en la recevant. Gros lot : une icône par partie, sans texte.
+local function rewardFlights(C, r)
+	local Config, UIKit = C.Config, C.UIKit
+	local hud = C.hudCounters or {}
+	local out = {}
+	for _, p in r.parts do
+		local f = {}
+		if p.kind == "money" then
+			f.target, f.icon = hud.money, Config.Icons.hud_money
+		elseif p.kind == "research" then
+			f.target, f.icon = hud.research, Config.Icons.hud_flask
+		elseif p.boost == "qLuck" then
+			f.target, f.icon = hud.luck, UIKit.icon("ui_clover")
+		elseif p.boost == "qMoney" then
+			f.target, f.icon = hud.money, UIKit.icon("ui_cash")
+		elseif p.kind == "crate" then
+			f.icon = Config.Icons["box_" .. tostring(p.crate)]
+			f.target = C.Build and (C.Build.slotButton("b") or C.Build.slotFor(""))
+		end
+		table.insert(out, f)
+	end
+	if #out == 1 then
+		out[1].text = r.title
+	end
+	return out
+end
+
+local function flyReward(C, fromObj, f, delay)
+	local UIKit, gui = C.UIKit, C.gui
+	local side = math.max(fromObj.AbsoluteSize.X, fromObj.AbsoluteSize.Y * 0.72, UIKit.px(40))
+	local from = fromObj.AbsolutePosition + fromObj.AbsoluteSize / 2 - gui.AbsolutePosition
+	task.delay(delay, function()
+		local holder = UIKit.new("Frame", {
+			BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(from.X, from.Y),
+			Size = UDim2.fromOffset(side, side), ZIndex = 100, Parent = gui,
+		})
+		local sc = UIKit.getScale(holder)
+		UIKit.image({ Image = f.icon or "", Size = UDim2.fromScale(1, 1), ZIndex = 101, Parent = holder })
+		if f.text then
+			local twoLines = f.text:find("\n") ~= nil
+			UIKit.text({
+				Text = f.text, Outline = true, OutlinePx = 2.5, Max = 24, TextColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0.5, 0),
+				Position = UDim2.fromScale(0.5, 0.8), Size = UDim2.fromScale(1.9, twoLines and 0.62 or 0.38), ZIndex = 102, Parent = holder,
+			})
+		end
+		-- Elle grossit sur place, puis file vers son compteur en rapetissant
+		sc.Scale = 0.6
+		local pop = TweenService:Create(sc, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.4 })
+		pop:Play()
+		pop.Completed:Wait()
+		task.wait(0.2)
+		local target = f.target
+		local to
+		if target and target.Parent and target.AbsoluteSize.X > 0 then
+			-- (vers l'icône du compteur : le carré de gauche de la pastille)
+			local s = target.AbsoluteSize
+			to = target.AbsolutePosition + Vector2.new(math.min(s.X, s.Y) / 2, s.Y / 2) - gui.AbsolutePosition
+		else
+			target = nil
+			to = Vector2.new(gui.AbsoluteSize.X * 0.08, gui.AbsoluteSize.Y * 0.88)
+		end
+		local info = TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		local fly = TweenService:Create(holder, info, { Position = UDim2.fromOffset(to.X, to.Y), Rotation = math.random(-20, 20) })
+		fly:Play()
+		TweenService:Create(sc, info, { Scale = 0.45 }):Play()
+		fly.Completed:Wait()
+		holder:Destroy()
+		if target then
+			UIKit.jump(target)
+			UIKit.burst(gui, target, Color3.fromRGB(255, 230, 80), 8)
+		end
+		UIKit.sound("coin", 1.2, 0.55)
+	end)
+end
+
 -- Vol des étoiles : du bouton réclamé vers la barre, puis la barre se remplit (res = { before, pts, rewards })
 function Panels.questFly(C, fromBtn, res)
 	local UIKit = C.UIKit
@@ -2527,11 +2604,18 @@ function Panels.questFly(C, fromBtn, res)
 		tw:Play()
 		tw.Completed:Connect(function()
 			v:Destroy()
+			local wave = 0
 			for _, i in res.rewards or {} do
 				local ic = b.icons[i]
+				local r = C.Config.Quests.track[i]
 				if ic and ic.holder.Parent then
 					UIKit.jump(ic.holder)
 					UIKit.burst(gui, ic.holder, Color3.fromRGB(255, 230, 80), 12)
+					-- (puis la récompense s'envole vers son compteur du HUD, une après l'autre)
+					for _, f in r and rewardFlights(C, r) or {} do
+						flyReward(C, ic.img, f, 0.25 + wave * 0.3)
+						wave += 1
+					end
 				end
 			end
 			if #(res.rewards or {}) > 0 then
@@ -2689,7 +2773,7 @@ end
 -- gauche les étages de SON musée (Floor 0 = rez-de-chaussée, en haut) avec leurs trésors et un bouton Teleport,
 -- à droite les zones du musée (Research, Gaming, Drills, Drop Zone). Le serveur vérifie chaque destination.
 local MUSEUM_ZONES = {
-	{ tp = "lab", text = "Research", icon = "hud_research", color = Color3.fromRGB(160, 80, 250) },
+	{ tp = "lab", text = "Research", icon = "ui_potion", color = Color3.fromRGB(160, 80, 250) }, -- (potion 🧪 du HUD, 2026-12-03)
 	{ tp = "practice", text = "Gaming", icon = "r1_vague", color = Color3.fromRGB(30, 140, 255) },
 	{ tp = "drill:1", text = "Drills", icon = "ui_gear", color = Color3.fromRGB(255, 150, 20) },
 	{ tp = "crates", text = "Drop Zone", icon = "box_Basic", color = Color3.fromRGB(170, 110, 70) },
@@ -2724,6 +2808,10 @@ function Panels.teleportMenu(C)
 		floorStrip(C, f, floorItems(C, k), UDim2.fromScale(0.03, 0.44), UDim2.fromScale(0.6, 0.5))
 		local b = UIKit.roleButton({ Role = "go", Text = "Teleport", Position = UDim2.fromScale(0.66, 0.15), Size = UDim2.fromScale(0.31, 0.7), Parent = f })
 		UIKit.minTouch(b)
+		-- « My Museum » clignotait (trésor à placer) : le Teleport du Floor 0 bat
+		if k == 0 and C.museumPulse and C.needMuseumTo == "museum" then
+			UIKit.pulse(b, true)
+		end
 		b.Activated:Connect(function()
 			-- Floor 0 = l'entrée du musée (même arrivée qu'avant), les autres = sortie de l'ascenseur
 			go(k == 0 and "museum" or ("floor:" .. k))
@@ -2735,7 +2823,10 @@ function Panels.teleportMenu(C)
 	local n = #MUSEUM_ZONES
 	for i, z in MUSEUM_ZONES do
 		local h = 1 / n
-		local b = UIKit.roleButton({ Name = z.text, Role = "none", Color = z.color, Text = "",
+		-- Zone gaming fermée avant le prestige 1 (2026-12-03) : bouton gris avec un cadenas (on peut quand même y aller
+		-- voir le cadenas « 🔒 Prestige 1 »)
+		local closed = z.tp == "practice" and (st.prestige or 0) < (C.Config.Practice.minPrestige or 0)
+		local b = UIKit.roleButton({ Name = z.text, Role = "none", Color = closed and Color3.fromRGB(125, 125, 135) or z.color, Text = "",
 			Position = UDim2.fromScale(0, (i - 1) * h + 0.02), Size = UDim2.fromScale(1, h - 0.05), Parent = col })
 		UIKit.minTouch(b)
 		local icon = UIKit.icon(z.icon)
@@ -2745,6 +2836,14 @@ function Panels.teleportMenu(C)
 		end
 		UIKit.text({ Text = z.text, Outline = true, OutlinePx = 2.5, Max = 34, TextXAlignment = Enum.TextXAlignment.Left,
 			AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.36, 0.5), Size = UDim2.fromScale(0.6, 0.5), ZIndex = b.ZIndex + 2, Parent = b })
+		if closed then
+			UIKit.label({ Text = "🔒", AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(0.99, 0.02), Size = UDim2.fromScale(0.42, 0.42),
+				SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = b.ZIndex + 3, Parent = b })
+		end
+		-- « My Museum » clignotait (caisse à poser ou à ouvrir) : le bouton Drop Zone bat
+		if C.museumPulse and C.needMuseumTo == z.tp then
+			UIKit.pulse(b, true)
+		end
 		b.Activated:Connect(function()
 			go(z.tp)
 		end)

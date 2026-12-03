@@ -43,7 +43,8 @@ BOXES = {
     "Legendary": dict(w=3, h=2, open=120, weights={"Common": 0, "Rare": 0, "Epic": 72, "Legendary": 28}),
 }
 LUCK_FACTOR = {"Rare": 0.5, "Epic": 1, "Legendary": 1.5}
-MAX_LEVEL, LEVEL_COPIES, LEVEL_MULT, PITY = 3, [1, 3], 1.55, 30  # niveaux 2026-12-02
+MAX_LEVEL, LEVEL_COPIES, PITY = 3, [1, 3], 30  # niveaux 2026-12-02
+LEVEL_MULT = float(re.search(r"levelMult = ([\d.]+)", CONFIG).group(1))  # relu dans Config (× 3 depuis le 2026-12-03)
 INDEX_FOUND, INDEX_MAXED = 0.10, 0.25  # Config.IndexBonus
 DIG = dict(baseTime=15, damage=1.25, grains=4, maxSide=10, critArea=2.5, reveal=0.8, maxHps=14, rareAt=6)
 MUSEUM = dict(wishInterval=12, wishReward=50, boostMult=2, boostTime=20, sellSeconds=20,
@@ -95,6 +96,7 @@ DRILLS = dict(count=int(re.search(r"count = (\d+)", _dr).group(1)), unlock=float
               first=_nums(re.search(r"first = \{([^}]*)\}", _dr).group(1)),
               unlockRun=float(re.search(r"unlockRun = ([\de.]+)", _dr).group(1)),
               older=float(re.search(r"olderDiscount = ([\d.]+)", _dr).group(1)),
+              olderGrowth=float(re.search(r"olderGrowth = ([\d.]+)", _dr).group(1)),
               growth=float(re.search(r"levelGrowth = ([\d.]+)", _dr).group(1)))
 # PRIX FIXES PAR PARTIE (Config.PriceRun / RunScale / UpgradeCost / SetupCost / DrillCost, 2026-12-02)
 RUN_STEP = float(re.search(r"Config.RunScaleStep = ([\de.]+)", CONFIG).group(1))
@@ -113,6 +115,8 @@ def upgrade_cost(level, prestige):
 
 
 def setup_cost(level, prestige):
+    if level <= 0 and PRACTICE.get("unlock"):
+        return round_price(PRACTICE["unlock"] * run_scale(prestige))  # déblocage (Config.SetupCost, 2026-12-03)
     b, g = SETUP_PRICE[min(max(prestige, 0), 1)]
     return b * g ** level * run_scale(prestige)
 
@@ -125,7 +129,11 @@ def drill_cost(i, level, prestige):
         return DRILLS["first"][level]
     newest = min(DRILLS["count"], prestige + 1)
     unlock = DRILLS["unlockRun"] * run_scale(prestige) / DRILLS["older"] ** (newest - i)
-    return unlock if level <= 0 else unlock * 5 * DRILLS["growth"] ** (level - 1)
+    if level <= 0:
+        return unlock
+    if newest > i:  # foreuse plus ancienne : × olderGrowth par niveau (2026-12-03)
+        return unlock * DRILLS["olderGrowth"] ** level
+    return unlock * 5 * DRILLS["growth"] ** (level - 1)
 _pr = _block(r"Config\.Practice")
 PRACTICE = dict(levelBase=float(re.search(r"levelBase = ([\d.]+)", _pr).group(1)),
                 levelGrowth=float(re.search(r"levelGrowth = ([\d.]+)", _pr).group(1)),
@@ -133,7 +141,11 @@ PRACTICE = dict(levelBase=float(re.search(r"levelBase = ([\d.]+)", _pr).group(1)
                 setupMax=int(re.search(r"setupMax = (\d+)", _pr).group(1)),
                 setupGain=float(re.search(r"setupGain = ([\d.]+)", _pr).group(1)),
                 gain1=20,
+                # zone gaming verrouillée avant le prestige 1, puis déblocage pour presque rien (2026-12-03)
+                minPrestige=int((re.search(r"minPrestige = (\d+)", _pr) or re.search(r"()", "")).group(1) or 0),
+                unlock=float((re.search(r"unlock = ([\de.]+)", _pr) or re.search(r"()", "")).group(1) or 0),
                 setupLuck=float((re.search(r"setupLuck = ([\d.]+)", _pr) or re.search(r"()", "")).group(1) or 0))
+TUT_DONE = int(re.search(r"Config\.TutorialDone = (\d+)", CONFIG).group(1))
 _bx = _block(r"Config\.Boxes")
 for _k in BOX_ORDER:
     _m = re.search(_k + r" = \{[^}]*?openTime = (\d+),\s*weights = \{ Common = (\d+), Rare = (\d+), Epic = (\d+), Legendary = (\d+) \}", _bx)
@@ -173,6 +185,21 @@ for m in re.finditer(r'\{ id = (\d+), name = "([^"]+)".*?\n\s*layers = (\d+), la
                      shape=re.findall(r'"([.#]+)"', m.group(9)), prestige=int(pre.group(1)) if pre else 0,
                      weights=dict(zip(BOX_ORDER, (int(m.group(k)) for k in range(10, 14)))))
 assert len(WORLDS) == len(re.findall(r"\n\t\{ id = \d+, name = ", CONFIG)), WORLDS.keys()
+# Config.BoxWeights (2026-12-03) : dans un monde avec `crateLegendary`, toute caisse a au moins ce % de Legendary (pris
+# sur les Common)
+for _chunk in re.split(r"\n\t\{ id = ", _block(r"Config\.Regions"))[1:]:
+    _cl = re.search(r"crateLegendary = ([\d.]+)", _chunk)
+    WORLDS[int(re.match(r"\d+", _chunk).group(0))]["crateLegendary"] = float(_cl.group(1)) if _cl else 0
+SELL_SECONDS = float(re.search(r"Config\.Sell = \{\s*seconds = ([\d.]+)", CONFIG).group(1))
+
+
+def box_weights(kind, region):
+    w = dict(BOXES[kind]["weights"])
+    need = sum(w.values()) * WORLDS.get(region, {}).get("crateLegendary", 0) / 100 - w["Legendary"]
+    if need > 0:
+        w["Legendary"] += need
+        w["Common"] = max(0, w["Common"] - need)
+    return w
 
 # Foreuses (Config.DrillWorlds / DrillWeights, 2026-12-02) : la foreuse n sort les mondes du prestige n - 1 ; taux du
 # 1er monde au niveau 1, du dernier au niveau max, en ligne droite
@@ -277,7 +304,8 @@ class Player:
         self.rare_gift = False
         self.magnet = False
         self.practice_points, self.setup = 0.0, 1
-        self.setup_locked = False  # installation gaming verrouillée après un prestige (2026-12-02)
+        # installation gaming verrouillée après un prestige (2026-12-02) et avant le prestige 1 (2026-12-03)
+        self.setup_locked = PRACTICE["minPrestige"] > 0
         # compteur 🎮 des boss (2026-12-03) : mêmes points que l'entraînement, jamais remis à zéro
         self.power = 0.0
         self.power_marks = [1e4, 2e4, 5e4, 1e5, 2.5e5, 5e5, 1e6, 2.5e6, 5e6, 1e7, 2.5e7, 5e7, 1e8, 2.5e8, 5e8, 1e9]
@@ -381,7 +409,7 @@ class Player:
             gain = inc * (dt + boosted * (MUSEUM["boostMult"] - 1))
             self.bank += gain  # toujours empilé sur les trésors (même pendant le tutoriel)
             # envies exaucées (après le tutoriel, dans le musée)
-            if in_museum and self.tutorial >= 11 and self.placed:
+            if in_museum and self.tutorial >= TUT_DONE and self.placed:
                 n = self.poisson(dt / MUSEUM["wishInterval"] * self.p["wish"])
                 for _ in range(n):
                     a = self.rng.choice(self.placed)
@@ -621,7 +649,7 @@ class Player:
 
     # --- caisses ---
     def roll(self, kind, region, e):
-        w = {k: v * (1 + LUCK_FACTOR.get(k, 0) * e["luck"]) for k, v in BOXES[kind]["weights"].items()}
+        w = {k: v * (1 + LUCK_FACTOR.get(k, 0) * e["luck"]) for k, v in box_weights(kind, region).items()}
         rar = self.rng.choices(list(w), weights=list(w.values()))[0]
         if RANK[rar] < 3 and self.pity + 1 >= PITY - e["pityReduce"]:
             rar = "Epic"
@@ -662,7 +690,8 @@ class Player:
                     self.world_maxed.add(r)
                     self.mark(f"Monde {r} au max")
         else:
-            self.earn(self.item_base(aid) * self.income_mult(e) * self.visit_mult(e) * MUSEUM["sellSeconds"])
+            # (2026-12-03 : plus vendu tout seul ; il va dans la barre et le joueur le vend au stand Sell, Config.Sell)
+            self.earn(self.item_base(aid) * self.income_mult(e) * self.visit_mult(e) * SELL_SECONDS)
         return False
 
     def arrange(self):
@@ -789,7 +818,7 @@ class Player:
                 self.mark("3 ouvriers" + self.suffix())
         # canapé : améliorer l'installation (pastille jaune, à côté du musée)
         # (2026-12-02 : prix sur le revenu de la partie ; après un prestige, déblocage au prix du 1er niveau)
-        if self.setup_locked and not self.saving():
+        if self.setup_locked and self.prestige >= PRACTICE["minPrestige"] and not self.saving():
             c = setup_cost(0, self.prestige)
             if self.money >= c:
                 self.money -= c
@@ -863,7 +892,7 @@ class Player:
         self.practice_points, self.setup, self.setup_locked = 0.0, 1, True
         self.reset_run()
 
-    # --- tutoriel (11 étapes) ---
+    # --- tutoriel (9 étapes, 2026-12-03) ---
     def tutorial_run(self):
         P = self.p
         self.advance(P["learn"] * 0.3)
@@ -879,22 +908,26 @@ class Player:
         self.tutorial = 4
         self.advance(P["lab_trip"] + P["learn"] * 0.15)
         self.buy_research()
-        self.tutorial = 5  # Go Practice (plus d'étape « Buy an Upgrade »)
-        self.advance(P["lab_trip"] + P["learn"] * 0.15)
-        self.advance(5, on_couch=True)
-        self.tutorial = 7
-        self.advance(P["learn"] * 0.15)
+        # 5 Tap the Visitor (3 bulles), 6 cadeau, 7 foreuse, 8 re-creuser, 9 fini (2026-12-03 : plus de canapé
+        # ni de « Collect Money » ; l'argent empilé se ramasse en passant devant ses trésors)
+        self.tutorial = 5
+        self.advance(P["learn"] * 0.2)
+        a = self.rng.choice(self.placed) if self.placed else None
+        for _ in range(3):
+            if a:
+                self.earn(MUSEUM["wishReward"] * self.item_base(a) * self.income_mult(self.eff()))
+            self.advance(2)
         self.advance(P["collect"])
         self.earn(self.bank)
         self.bank = 0
-        self.tutorial = 8
+        self.tutorial = 6
         self.advance(P["shop_trip"] + P["learn"] * 0.1)
         self.claim_daily()
         self.advance(P["shop_trip"])
         self.shop_backroom()
-        self.tutorial = 10
+        self.tutorial = 8
         self.advance(P["travel"] / 2 + P["learn"] * 0.15)
-        self.tutorial = 11
+        self.tutorial = TUT_DONE
         self.mark("Tutoriel fini")
         self.last_shop = self.t
 
@@ -923,7 +956,7 @@ class Player:
     # --- boucle de jeu ---
     def play(self, seconds):
         end = self.t + seconds
-        if self.tutorial < 11:
+        if self.tutorial < TUT_DONE:
             self.tutorial_run()
         P = self.p
         while self.t < end:
@@ -938,7 +971,7 @@ class Player:
                 self.advance(P["shop_trip"])
                 self.shop_center()
                 self.last_shop = self.t
-            if P["couch_every"] and self.t - self.last_couch >= P["couch_every"]:
+            if P["couch_every"] and not self.setup_locked and self.t - self.last_couch >= P["couch_every"]:
                 self.advance(P["couch_dur"], on_couch=True)
                 self.last_couch = self.t
             if self.money >= prestige_need(self.prestige):
@@ -953,7 +986,7 @@ class Player:
 
     def session_start(self):
         """Début d'une séance (jeu en plusieurs jours) : cadeau du jour, argent empilé hors ligne."""
-        if self.tutorial >= 11:
+        if self.tutorial >= TUT_DONE:
             if self.claim_daily():
                 self.advance(self.p["shop_trip"])
 

@@ -275,7 +275,21 @@ function Progression.SellPrice(data, id)
 	return Config.RoundPrice(Progression.ArtifactValue(data, id) / Progression.VisitorInterval(data) * Config.Sell.seconds)
 end
 
--- Vend des objets de l'inventaire (ids en double ou absents ignorés). Renvoie le nombre vendu et le total.
+-- Le joueur a-t-il encore un exemplaire de l'objet `id`, posé ou dans l'inventaire ?
+function Progression.OwnsCopy(data, id)
+	if table.find(data.inventory, id) then
+		return true
+	end
+	for _, p in data.placed do
+		if p.id == id then
+			return true
+		end
+	end
+	return false
+end
+
+-- Vend des objets de l'inventaire (un id absent est ignoré ; un id donné deux fois vend deux exemplaires s'il y en a
+-- deux, objet au max). Renvoie le nombre vendu et le total.
 function Progression.SellItems(player, data, ids)
 	local count, total = 0, 0
 	for _, id in ids do
@@ -284,7 +298,11 @@ function Progression.SellItems(player, data, ids)
 		if owned then
 			local price = Progression.SellPrice(data, id)
 			table.remove(data.inventory, pos)
-			owned.out = true -- vendu : reste trouvé (Index, collections), revient s'il ressort d'une caisse
+			-- Vendu : reste trouvé (Index, collections), revient s'il ressort d'une caisse. Seulement s'il n'en reste aucun
+			-- exemplaire (un objet au max peut en avoir plusieurs, posés ou dans la barre : BoxService.Grant)
+			if not Progression.OwnsCopy(data, id) then
+				owned.out = true
+			end
 			Progression.Earn(data, price, "sell")
 			count += 1
 			total += price
@@ -326,7 +344,7 @@ function Progression.CratePrice(data, key)
 		return nil
 	end
 	local total, ev = 0, 0
-	for rarity, w in box.weights do
+	for rarity, w in Config.BoxWeights(kind, region) do
 		total += w
 		ev += w * Config.Rarity[rarity].baseValue
 	end
@@ -395,9 +413,6 @@ end
 -- pas prêt (déjà pris) et « Buy a Drill » si la foreuse 1 est déjà là (le joueur ne reste jamais bloqué
 -- sur une étape impossible)
 function Progression.CheckTutorial(data)
-	if data.tutorial == Config.TutorialCollect and next(data.placed) == nil then
-		data.tutorial = Config.TutorialWish
-	end
 	-- (Tap the Visitor : sans trésor posé, aucun visiteur n'entre)
 	if data.tutorial == Config.TutorialWish and next(data.placed) == nil then
 		data.tutorial = Config.TutorialGift
@@ -411,20 +426,18 @@ function Progression.CheckTutorial(data)
 	if data.tutorial == Config.TutorialDrill and data.drills["1"] then
 		data.tutorial = Config.TutorialDrill + 1
 	end
-	-- Parcours après le prestige 1 : chaque étape faite (même dans le désordre) passe à la suivante.
-	-- « Go to Floor 1 » avance dans la remote Elevator (MuseumService).
+	-- Parcours après le prestige 1 (refait le 2026-12-03) : Research → Dig (jusqu'au 1er trésor posé) → Practice
+	-- (assis sur le canapé : PracticeService) → Tap the Visitor (bulles touchées : MuseumService) → Upgrade →
+	-- re-creuser (DigService)
 	local T = Config.Tour
 	if data.tour == T.research and next(data.nodes) ~= nil then
 		data.tour = T.dig
 	end
 	if data.tour == T.dig and next(data.placed) ~= nil then
-		data.tour = T.upgrade
+		data.tour = T.practice
 	end
 	if data.tour == T.upgrade and ((data.upgrades.ticket or 0) + (data.upgrades.flow or 0)) > 0 then
-		data.tour = T.drill
-	end
-	if data.tour == T.drill and data.drills["1"] then
-		data.tour = T.floor
+		data.tour = T.redig
 	end
 end
 
@@ -477,6 +490,7 @@ function Progression.BuildState(player, data)
 		workers = data.workers,
 		tutorial = data.tutorial,
 		tour = data.tour,
+		wishTaps = tonumber(data.wishTaps) or 0, -- bulles touchées dans la leçon en cours (Config.WishLessonTaps)
 		currentRegion = data.currentRegion,
 		regions = data.regions,
 		nodes = data.nodes,
@@ -754,6 +768,7 @@ local function doPrestige(player, data)
 	data.peakIncome = 0 -- (peakEver est gardé)
 	if data.prestige == 1 then
 		data.tour = Config.Tour.research -- 1er prestige : parcours guidé vers ce qui est nouveau ou à refaire
+		data.wishTaps = 0
 	end
 	-- conservés : collections, caisses connues du Crate Shop, tutoriel, DAYPASS ; un étage de plus
 end
@@ -802,7 +817,8 @@ function Progression.Start()
 		data.nodes[nodeId] = 1
 		S.Quest.Add(data, "research", 1)
 		if data.tutorial == 4 then
-			data.tutorial = Config.TutorialPractice -- étape suivante : jouer sur le canapé (Go Practice)
+			data.tutorial = Config.TutorialWish -- étape suivante : toucher les bulles des visiteurs (Tap the Visitor)
+			data.wishTaps = 0
 		end
 		Progression.MarkDirty(player)
 		return true

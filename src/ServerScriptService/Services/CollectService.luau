@@ -83,9 +83,6 @@ function takeBank(player, plot, data, pick)
 	end
 	if got then
 		S.Progression.Earn(data, total, "collect")
-		if data.tutorial == Config.TutorialCollect then
-			data.tutorial = Config.TutorialWish -- Collect Money fait : étape suivante, toucher la bulle d'un visiteur
-		end
 		S.Progression.MarkDirty(player)
 	end
 	return got

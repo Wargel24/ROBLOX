@@ -1,16 +1,16 @@
 # Répartition des trésors sur 9 mondes (choix de l'auteur, 2026-12-02)
 
 Faite dans l'outil `tools/repartition_objets.html` (artifact https://claude.ai/artifact/T1YNtiuKMV8BbwZBHLZMSZ).
-Pas encore appliquée dans `Config`.
+Appliquée dans `Config.Artifacts` (qui fait foi).
 
-Plan visé (C / R / E / L) : M1 2/1/0/0 · M2 2/1/1/0 · M3 3/1/2/0 · M4 0/1/2/1 · M5 1/1/1/2 · M6 0/1/2/1 ·
-M7 1/1/2/2 · M8 1/1/1/2 · M9 0/0/0/3 → 40 objets (10 C, 8 R, 11 E, 11 L). Aucun nouveau modèle nécessaire.
+Plan visé (C / R / E / L) : M1 2/1/0/0 · M2 2/1/1/0 · M3 3/1/1/1 · M4 0/1/2/1 · M5 1/1/1/2 · M6 0/1/2/1 ·
+M7 1/1/2/2 · M8 1/1/1/2 · M9 0/0/0/3 → 40 objets (10 C, 8 R, 10 E, 12 L). Aucun nouveau modèle nécessaire.
 
 | Monde | Objets |
 |---|---|
 | 1 (3) | Arcade Joystick [C], Patatstion Controller [C], PAPLE Phone X [R] |
 | 2 (4) | INT ENDO Controller [C], PAPLE Phone 6 [C], Patatstion [R], TIBOX 360 [E] |
-| 3 (6) | Gamer Headset [C], Gamer Mouse [C], Patatstion Vita [C], INT ENDO Motion Console [R], Curved Monitor [E], Patatstion 4 [E] |
+| 3 (6) | Gamer Headset [C], Gamer Mouse [C], Patatstion Vita [C], INT ENDO Motion Console [R], Curved Monitor [L], Patatstion 4 [E] |
 | 4 (4) | INT ENDO Pocket Console [R], Flat TV [E], PAPLE Book [E], Patatstion 5 [L] |
 | 5 (5) | TIBOX 360 Controller [C], Touch Tablet [R], Gamer Tower [E], PAPLE Phone 18 Pro [L], Volt Energy Can [L] |
 | 6 (4) | Retro Studio Mic [R], Patatstion 2 [E], TIBOX Series X [E], TIBOX One S [L] |
@@ -18,7 +18,7 @@ M7 1/1/2/2 · M8 1/1/1/2 · M9 0/0/0/3 → 40 objets (10 C, 8 R, 11 E, 11 L). Au
 | 8 (5) | Hard Drive [C], TIBOX Controller [R], PAPLE Bubble Computer [E], TATARI 2026 [L], TIBOX [L] |
 | 9 (3) | AI Robot [L], BLOXSUNG VR Headset [L], Monster Graphics Card [L] |
 
-Rareté changée (11) : Patatstion C→R, TIBOX 360 C→E, Curved Monitor R→E, Volt Energy Can C→L,
+Rareté changée (11) : Patatstion C→R, TIBOX 360 C→E, Curved Monitor R→E (puis E→L le 2026-12-03 : un Legendary dès le monde 3), Volt Energy Can C→L,
 TIBOX Series X L→E, TIBOX One S C→L, BLOXSUNG Galaxy Ultra R→E, Gamer Chair R→L, Sky Drone E→L,
 TATARI 2026 C→L, TIBOX R→L.
 

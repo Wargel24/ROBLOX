@@ -24,7 +24,13 @@ local BAND = {
 	beaten = { text = "✅ BEATEN", color = Color3.fromRGB(60, 160, 40) },
 	fight = { text = "⚔️ FIGHT!", color = Color3.fromRGB(230, 140, 20) },
 	locked = { text = "🔒 LOCKED", color = Color3.fromRGB(95, 95, 100) },
+	prestige = { text = "🔒 PRESTIGE 1", color = Color3.fromRGB(95, 95, 100) }, -- (arène fermée avant le prestige 1, 2026-12-03)
 }
+-- Arène et compteur 🎮 fermés avant le prestige 1, comme la zone gaming (funnel d'arrivée allégé, 2026-12-03)
+local function closed()
+	local st = C and C.state
+	return st ~= nil and (st.prestige or 0) < (Config.Practice.minPrestige or 0)
+end
 
 local function state()
 	local g = C.state and C.state.gaming
@@ -134,6 +140,9 @@ local function refreshScreen(i)
 	local def = Config.Bosses[i]
 	local power, beaten = state()
 	local kind = beaten[tostring(i)] and "beaten" or (power >= def.need and "fight" or "locked")
+	if closed() and kind ~= "beaten" then
+		kind = "prestige"
+	end
 	if kind == "locked" then
 		s.need.Text = ("🎮 %s / %s"):format(Config.Format(math.floor(power)), Config.Format(def.need))
 		s.need.TextColor3 = RED
@@ -351,6 +360,8 @@ function Boss.init(ctx)
 	local shown -- (nil tant que l'état n'est pas arrivé : pas de « +300K » à l'arrivée en jeu)
 
 	local function refresh()
+		row.Visible = not closed()
+		pops.Visible = row.Visible
 		local power = math.floor(state())
 		if C.state and type(C.state.gaming) == "table" and power ~= shown then
 			if rollTween then

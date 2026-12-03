@@ -59,14 +59,40 @@ function Config.ApplyLuck(weights, luck)
 	return out
 end
 
--- Taux réels d'une caisse pour ce joueur (chance comprise, pity non compris), en % arrondis :
--- liste { {rarity, pct} } dans l'ordre des raretés. Affichés = tirés (garde-fou public jeune).
-function Config.BoxOdds(kind, luck)
+-- Poids d'une caisse de ce type et de ce monde (sans la chance) : ceux de Config.Boxes, sauf dans un monde qui a
+-- `crateLegendary` (mondes 3 et 4, décision de l'auteur 2026-12-03 : toute caisse du monde peut donner son
+-- Legendary, même la Common) : la part Legendary est montée à au moins `crateLegendary` %, prise sur les Common.
+function Config.BoxWeights(kind, region)
 	local box = Config.Boxes[kind]
 	if not box then
 		return {}
 	end
-	local w = Config.ApplyLuck(box.weights, luck)
+	local reg = Config.Regions[tonumber(region) or 0]
+	local min = reg and reg.crateLegendary
+	if not min then
+		return box.weights
+	end
+	local w = table.clone(box.weights)
+	local sum = 0
+	for _, v in w do
+		sum += v
+	end
+	local need = sum * min / 100 - (w.Legendary or 0)
+	if need > 0 then
+		w.Legendary = (w.Legendary or 0) + need
+		w.Common = math.max(0, (w.Common or 0) - need)
+	end
+	return w
+end
+
+-- Taux réels d'une caisse de ce monde pour ce joueur (chance comprise, pity non compris), en % arrondis :
+-- liste { {rarity, pct} } dans l'ordre des raretés. Affichés = tirés (garde-fou public jeune).
+function Config.BoxOdds(kind, luck, region)
+	local box = Config.Boxes[kind]
+	if not box then
+		return {}
+	end
+	local w = Config.ApplyLuck(Config.BoxWeights(kind, region), luck)
 	local sum = 0
 	for _, v in w do
 		sum += v
@@ -81,9 +107,9 @@ function Config.BoxOdds(kind, luck)
 	end
 	return out
 end
-function Config.BoxOddsText(kind, luck)
+function Config.BoxOddsText(kind, luck, region)
 	local parts = {}
-	for _, o in Config.BoxOdds(kind, luck) do
+	for _, o in Config.BoxOdds(kind, luck, region) do
 		table.insert(parts, ("%s %s%%"):format(Config.Rarity[o[1]].name, tostring(o[2])))
 	end
 	return table.concat(parts, " · ")
@@ -91,7 +117,8 @@ end
 
 -- NIVEAUX DES TRÉSORS (décision de l'auteur 2026-12-02, remplace celle du 2026-12-01 : 3 / 4 / 5 doubles, max 4) :
 -- 1 double → niveau 2 (affiché « 2/2 » : 2 exemplaires sur 2), puis 3 nouveaux doubles → niveau 3 (« 0/3 » → « 3/3 »),
--- qui est le maximum. Le niveau monte tout seul quand la copie sort d'une caisse. Au max, un double est vendu.
+-- qui est le maximum. Le niveau monte tout seul quand la copie sort d'une caisse. Au max, un double n'est plus vendu
+-- tout seul (2026-12-03) : il va dans la barre, à vendre au stand Sell ou à poser au musée (un exemplaire au max de plus).
 Config.MaxLevel = 3
 Config.LevelCopies = { 1, 3 } -- [niveau actuel] = doubles à réunir pour passer au suivant
 -- Avancement vers le niveau suivant tel qu'on l'affiche : au niveau 1 on compte les exemplaires (1/2, 2/2), ensuite
@@ -186,25 +213,28 @@ Config.Dig = {
 Config.StartGifts = { rareOpen = 4, epicRegion = 2, epicDig = 2 }
 
 -- TUTORIEL (la boucle du jeu) : 0 creuser → 1 poser la caisse → 2 l'ouvrir → 3 poser l'objet →
--- 4 acheter une compétence (Research) → 5 aller jouer sur le canapé de la zone gaming (Go Practice, ajouté par
--- l'auteur le 2026-12-01) → 6 ramasser l'argent empilé sur ses trésors (Collect Money ; l'argent s'empile dès le
--- 1er trésor posé, décision de l'auteur 2026-12-01) → 7 toucher la bulle au-dessus d'un visiteur (Tap the Visitor,
--- demande de l'auteur 2026-12-02 : le jeu s'arrête, caméra sur le visiteur, écran assombri sauf la bulle ; ça rapporte
--- gros, le joueur doit en prendre le réflexe) → 8 prendre le cadeau DAYPASS de la place (Claim the Gift : le jour 1
--- donne de quoi payer la foreuse) → 9 acheter la 1re foreuse (Buy a Drill) → 10 re-creuser → 11 terminé.
--- (« Buy an Upgrade », ancienne étape 5, retirée par l'auteur le 2026-12-01 ; « Tap the Visitor » ajoutée en 7 :
--- sauvegardes tutorialV 7)
-Config.TutorialPractice = 5
-Config.TutorialCollect = 6
-Config.TutorialWish = 7
-Config.TutorialGift = 8
-Config.TutorialDrill = 9
-Config.TutorialDone = 11
+-- 4 acheter une compétence (Research) → 5 toucher les bulles au-dessus des visiteurs (Tap the Visitor : la 1re avec le
+-- jeu figé, caméra sur le visiteur et écran assombri sauf la bulle ; puis 2 autres visiteurs proches ont aussitôt une
+-- bulle et attendent qu'on les touche ; Config.WishLessonTaps bulles en tout) → 6 prendre le cadeau DAYPASS de la place
+-- (Claim the Gift : le jour 1 donne de quoi payer la foreuse) → 7 acheter la 1re foreuse (Buy a Drill) → 8 re-creuser
+-- → 9 terminé.
+-- Funnel d'arrivée allégé (décision de l'auteur 2026-12-03 : « le début est trop intense, trop d'informations ») :
+-- « Go Practice » et « Collect Money » retirées (la zone gaming est verrouillée jusqu'au prestige 1 ; l'argent se
+-- ramasse en passant, et le rappel COLLECT MONEY! existe après le tutoriel). Sauvegardes tutorialV 8.
+Config.TutorialWish = 5
+Config.TutorialGift = 6
+Config.TutorialDrill = 7
+Config.TutorialDone = 9
+Config.WishLessonTaps = 3 -- bulles à toucher dans la leçon (tutoriel « Tap the Visitor » et parcours après le prestige 1)
 
--- PARCOURS APRÈS LE PRESTIGE 1 (demande de l'auteur 2026-12-01) : tout a été remis à zéro, on guide le joueur
--- vers ce qui est nouveau ou à refaire. data.tour : 0 = aucun, puis les étapes ci-dessous, `done` = fini.
--- Textes de l'auteur : Do Research → Go Find Treasure → Buy an Upgrade → Buy a Drill → Go to Floor 1.
-Config.Tour = { research = 1, dig = 2, upgrade = 3, drill = 4, floor = 5, done = 6 }
+-- PARCOURS APRÈS LE PRESTIGE 1 (demande de l'auteur 2026-12-01, refait le 2026-12-03) : tout a été remis à zéro,
+-- on guide le joueur vers ce qui est nouveau ou à refaire. data.tour : 0 = aucun, puis les étapes ci-dessous,
+-- `done` = fini. Do Research → Go Find Treasure (puis Open the Crate et Place the Treasure tant qu'une caisse ou un
+-- trésor attend : une seule étape côté serveur) → Go Practice (la zone gaming se débloque pour presque rien, puis
+-- s'asseoir) → Tap the Visitor (assis sur le canapé : on s'entraîne ET on touche les bulles, qui rapportent) →
+-- Buy an Upgrade → Go Find Treasure. Les foreuses et l'étage 1 sont laissés aux notifications (NEW DRILL!,
+-- Floor 1 unlocked!) ; le Crate Shop et le reste, le joueur les découvre (décision de l'auteur 2026-12-03).
+Config.Tour = { research = 1, dig = 2, practice = 3, wish = 4, upgrade = 5, redig = 6, done = 7 }
 
 -- DÉPLACEMENT : plus de sprint (bouton 🏃 et Maj retirés, décision de l'auteur 2026-12-03) ; une seule
 -- vitesse, entre l'ancienne marche (16) et l'ancien sprint (30)
@@ -281,8 +311,10 @@ Config.Museum = {
 	wishReward = 50, -- secondes de revenu de l'artefact voulu (au rythme de base)
 	boostMult = 2,
 	boostTime = 20,
-	levelMult = 1.55, -- valeur × 1,55 par niveau : niveau 3 (max) = × 2,4, comme l'ancien niveau 4 (2026-12-02 : max 3 au lieu de 4)
-	sellSeconds = 20, -- un doublon d'un objet déjà au max se vend 20 s de son revenu
+	-- valeur × 3 par niveau : niveau 2 = × 3, niveau 3 (max) = × 9 (demande de l'auteur 2026-12-03 : « monter un objet
+	-- de niveau doit être vraiment important, × 3, × 4 » ; avant : × 1,55, niveau 3 = × 2,4). Rythme gardé tel quel
+	-- (prix pas recalés) : Prestige 2 vers 4 h de jeu au lieu de plus de 8 h (tools/sim/economy_sim_v5.py)
+	levelMult = 3,
 	offlineCapHours = 4,
 	offlineRate = 0.5,
 }
@@ -465,13 +497,22 @@ Config.Practice = {
 	-- du début de cette partie (retour de l'auteur 2026-12-02 : ≈ $4K/s au début du prestige 1, $1B était inabordable) :
 	-- déblocage $60K, puis $120K, $240K, $480K… ($1T au niveau 25).
 	price = { { base = 70, growth = 2 }, { base = 60e3, growth = 2 } },
+	-- 2026-12-03, décision de l'auteur (funnel d'arrivée allégé) : zone gaming VERROUILLÉE avant le prestige 1 (cadenas
+	-- « 🔒 Prestige 1 », boss compris) ; ensuite elle se débloque pour presque rien (`unlock` dollars × RunScale : $1K au
+	-- prestige 1, ≈ quelques secondes de revenu ; étape « Go Practice » du parcours), puis les niveaux suivent price[2].
+	-- (price[1], la courbe de la partie d'avant le prestige 1, ne sert plus.)
+	minPrestige = 1,
+	unlock = 1e3,
+	-- Télé : la même à tous les niveaux (largeur de l'écran en studs ; retour de l'auteur 2026-12-03 : en grandissant
+	-- avec le décor elle cachait les visiteurs) ; seul le canapé prend les couleurs du décor (`couch`, `neon`).
+	tvScreen = 5,
 	tiers = {
-		{ name = "Old TV", gain = 20, price = 0, couch = Color3.fromRGB(150, 96, 70), neon = Color3.fromRGB(255, 200, 120), screen = 5 },
-		{ name = "Flat Screen", gain = 60, price = 1e3, couch = Color3.fromRGB(70, 110, 200), neon = Color3.fromRGB(80, 200, 255), screen = 6 },
-		{ name = "Gamer Couch", gain = 200, price = 1e7, couch = Color3.fromRGB(120, 60, 200), neon = Color3.fromRGB(200, 90, 255), screen = 7 },
-		{ name = "RGB Setup", gain = 600, price = 1e12, couch = Color3.fromRGB(30, 30, 40), neon = Color3.fromRGB(80, 255, 120), screen = 8 },
-		{ name = "Mega Screen", gain = 2000, price = 1e17, couch = Color3.fromRGB(200, 40, 70), neon = Color3.fromRGB(255, 70, 110), screen = 10 },
-		{ name = "Golden Setup", gain = 6000, price = 3e21, couch = Color3.fromRGB(235, 180, 40), neon = Color3.fromRGB(255, 230, 90), screen = 11 },
+		{ name = "Old TV", gain = 20, price = 0, couch = Color3.fromRGB(150, 96, 70), neon = Color3.fromRGB(255, 200, 120) },
+		{ name = "Flat Screen", gain = 60, price = 1e3, couch = Color3.fromRGB(70, 110, 200), neon = Color3.fromRGB(80, 200, 255) },
+		{ name = "Gamer Couch", gain = 200, price = 1e7, couch = Color3.fromRGB(120, 60, 200), neon = Color3.fromRGB(200, 90, 255) },
+		{ name = "RGB Setup", gain = 600, price = 1e12, couch = Color3.fromRGB(30, 30, 40), neon = Color3.fromRGB(80, 255, 120) },
+		{ name = "Mega Screen", gain = 2000, price = 1e17, couch = Color3.fromRGB(200, 40, 70), neon = Color3.fromRGB(255, 70, 110) },
+		{ name = "Golden Setup", gain = 6000, price = 3e21, couch = Color3.fromRGB(235, 180, 40), neon = Color3.fromRGB(255, 230, 90) },
 	},
 }
 -- Niveau d'entraînement atteint avec `points` points cumulés, points faits dans le niveau en cours et points
@@ -504,6 +545,9 @@ end
 -- (run = partie du prestige, Config.PriceRun) × Config.RunScale(prestige) au-delà.
 function Config.SetupCost(level, prestige)
 	local P = Config.Practice
+	if (tonumber(level) or 0) <= 0 then
+		return Config.RoundPrice(P.unlock * Config.RunScale(prestige), true) -- déblocage (2026-12-03)
+	end
 	local c = P.price[Config.PriceRun(prestige)]
 	return Config.RoundPrice(c.base * c.growth ^ math.max(0, tonumber(level) or 0) * Config.RunScale(prestige), true)
 end
@@ -609,24 +653,31 @@ Config.Textures = {
 -- foreuse n° i devient achetable au prestige i - 1. Le prestige remet tout à zéro (plus aucune foreuse, piles vidées) :
 -- on les rachète. Prix FIXES en dollars (Config.Drills.prices), qui ne suivent pas le revenu : juste après le
 -- déblocage, un joueur moyen peut faire 1 ou 2 améliorations en 10 min (détail des prix : commentaire de `first`).
--- Cadence : 1 caisse toutes les 90 s jusqu'au niveau 7, 60 s aux niveaux 8 à 10 (décision de l'auteur 2026-12-02).
+-- Cadence : 1 caisse toutes les 2 min jusqu'au niveau 7, 90 s aux niveaux 8 à 10 (décision de l'auteur 2026-12-03 ;
+-- avant : 90 s puis 60 s).
 -- La foreuse continue quand le joueur est AFK ou hors ligne (pile de `stock` caisses au plus devant elle) ;
 -- le joueur ramasse la pile avec l'invite « Collect » (vers son sac, au plus `maxBag` caisses).
 Config.Drills = {
 	count = 4,
 	unlock = 1200, -- prix de la 1re foreuse (tutoriel « Buy a Drill »)
 	maxLevel = 10,
-	interval = { 90, 90, 90, 90, 90, 90, 90, 60, 60, 60 }, -- secondes entre deux caisses, par niveau
+	interval = { 120, 120, 120, 120, 120, 120, 120, 90, 90, 90 }, -- secondes entre deux caisses, par niveau
 	maxBag = 25,
 	stock = 6, -- caisses empilées devant une foreuse au plus (2 × 2 au sol, 2 par-dessus, à gauche du pupitre)
 	-- PRIX FIXES (2026-12-02 soir, retour de l'auteur « on peut les améliorer trop vite ») : avant le prestige 1,
 	-- foreuse 1 = `first` (déblocage $1.2K puis × 3 par niveau : 1 ou 2 achats dans les 10 min) ; à partir du prestige 1,
 	-- la plus récente foreuse de la partie se débloque à `unlockRun` ($1B au prestige 1, × RunScale ensuite), chaque
-	-- foreuse plus ancienne 4 fois moins cher ; niveau 2 = 5 × son déblocage, puis × `levelGrowth` (1,94) par niveau :
-	-- LV 10 ≈ 1 h de jeu après le prestige 1 (simulation v5).
+	-- foreuse plus ancienne `olderDiscount` fois moins cher ; niveau 2 = 5 × son déblocage, puis × `levelGrowth` (1,94)
+	-- par niveau : LV 10 ≈ 1 h de jeu après le prestige 1 (simulation v5).
+	-- APRÈS LE PRESTIGE 1, retours de l'auteur 2026-12-03 : « la 2e foreuse est à peine trop chère » → unlockRun
+	-- $1B → $750M (toute son échelle 25 % moins chère) ; « la 1re foreuse doit être autour de 1 million » → les foreuses
+	-- plus anciennes se débloquent `olderDiscount` (750) fois moins cher que la plus récente ($1M au prestige 1), puis
+	-- × `olderGrowth` (3,5) par niveau : leur prix monte vite ($3.5M, $12M… LV 10 ≈ $79B au prestige 1). Comme
+	-- olderDiscount ≈ RunScaleStep, une foreuse garde à peu près son prix d'une partie à l'autre une fois dépassée.
 	first = { 1200, 2500, 8000, 25e3, 75e3, 230e3, 700e3, 2e6, 6e6, 18e6 },
-	unlockRun = 1e9,
-	olderDiscount = 4,
+	unlockRun = 7.5e8,
+	olderDiscount = 750,
+	olderGrowth = 3.5,
 	levelGrowth = 1.94,
 }
 
@@ -645,9 +696,13 @@ function Config.DrillCost(i, level, _ref, prestige)
 		return D.first[level + 1]
 	end
 	local newest = math.min(D.count, prestige + 1)
-	local unlock = D.unlockRun * Config.RunScale(prestige) / D.olderDiscount ^ (newest - i)
+	local gap = newest - i -- 0 = la plus récente foreuse de la partie
+	local unlock = D.unlockRun * Config.RunScale(prestige) / D.olderDiscount ^ gap
 	if level <= 0 then
 		return Config.RoundPrice(unlock)
+	end
+	if gap > 0 then
+		return Config.RoundPrice(unlock * D.olderGrowth ^ level)
 	end
 	return Config.RoundPrice(unlock * 5 * D.levelGrowth ^ (level - 1))
 end
@@ -815,11 +870,13 @@ Config.Regions = {
 		layers = 3, layerHp = 3.5, unlockCost = 3.5e7, valueMult = 2e2, boxCount = { 3, 4 },
 		shape = { ".######.", "########", "########", "########", ".######.", "..####.." }, -- carrière, 40 blocs
 		boxWeights = { Basic = 48, Rare = 33, Epic = 15, Legendary = 4 },
+		crateLegendary = 1, -- toute caisse de ce monde : au moins 1 % de Legendary (Config.BoxWeights)
 		layerColors = { rgb(180, 180, 175), rgb(135, 135, 132), rgb(95, 95, 96) }, hole = rgb(45, 45, 48) },
 	{ id = 4, name = "Gamer Town", theme = "Gaming Setup", emoji = "🏙️", soil = "Cobblestone", minPrestige = 1,
 		layers = 4, layerHp = 4, unlockCost = 1e12, valueMult = 2e4, boxCount = { 3, 5 },
 		shape = { "...####...", "##########", "##########", "##########", "##########", "..######.." }, -- croix, 50 blocs
 		boxWeights = { Basic = 36, Rare = 35, Epic = 21, Legendary = 8 },
+		crateLegendary = 1,
 		layerColors = { rgb(190, 110, 90), rgb(160, 88, 72), rgb(120, 66, 56) }, hole = rgb(48, 30, 28) },
 	{ id = 5, name = "Legend Volcano", theme = "Legendary Tech", emoji = "🌋", soil = "Rock", minPrestige = 2,
 		layers = 4, layerHp = 4.5, unlockCost = 1e18, valueMult = 2e6, boxCount = { 4, 5 },
@@ -867,12 +924,13 @@ Config.Artifacts = {
 	{ id = "r3_brique", region = 2, rarity = "Common", name = "PAPLE Phone 6", size = 0.14, emoji = "📱" },
 	{ id = "r1_grise", region = 2, rarity = "Rare", name = "Patatstion", size = 0.27, emoji = "💿" },
 	{ id = "r1_boite", region = 2, rarity = "Epic", name = "TIBOX 360", size = 0.31, emoji = "💡" },
-	-- Monde 3 : 3 Common, 1 Rare, 2 Epic
+	-- Monde 3 : 3 Common, 1 Rare, 1 Epic, 1 Legendary (Curved Monitor Epic → Legendary le 2026-12-03, décision de
+	-- l'auteur : un Legendary dès le monde 3)
 	{ id = "r4_casque", region = 3, rarity = "Common", name = "Gamer Headset", size = 0.2, emoji = "🎧" },
 	{ id = "r4_souris", region = 3, rarity = "Common", name = "Gamer Mouse", size = 0.13, emoji = "🖱️" },
 	{ id = "r1_portable", region = 3, rarity = "Common", name = "Patatstion Vita", size = 0.18, emoji = "📱" },
 	{ id = "r1_mouvement", region = 3, rarity = "Rare", name = "INT ENDO Motion Console", size = 0.22, emoji = "🎮" },
-	{ id = "r3_ecran", region = 3, rarity = "Epic", name = "Curved Monitor", size = 0.8, emoji = "🖥️" },
+	{ id = "r3_ecran", region = 3, rarity = "Legendary", name = "Curved Monitor", size = 0.8, emoji = "🖥️" },
 	{ id = "r1_blanche", region = 3, rarity = "Epic", name = "Patatstion 4", size = 0.3, emoji = "🎮" },
 	-- Monde 4 : 1 Rare, 2 Epic, 1 Legendary
 	{ id = "r1_poche", region = 4, rarity = "Rare", name = "INT ENDO Pocket Console", size = 0.15, emoji = "📟" },
@@ -1463,7 +1521,7 @@ Config.Quests = {
 		{ id = "crates", emoji = "📦", color = Color3.fromRGB(220, 130, 30), text = "Open %s Crates", goals = { 20, 40, 80, 150, 300 } },
 		-- collection : le premier monde débloqué pas encore réclamé ; finie quand sa collection est complète (data.collections)
 		{ id = "world", emoji = "🌍", color = Color3.fromRGB(150, 90, 255), text = "Complete a Collection", points = 30 },
-		{ id = "research", emoji = "🔬", color = Color3.fromRGB(40, 170, 255), text = "Unlock %s Research", goals = { 5, 10, 15, 25, 40 } },
+		{ id = "research", emoji = "🔬", color = Color3.fromRGB(40, 170, 255), text = "Unlock %s Research Bubbles", goals = { 5, 10, 15, 25, 40 } }, -- (« bulles de recherche » : mot de l'auteur 2026-12-03, une bulle = un point de l'arbre acheté)
 	},
 	-- Barre de la semaine : `at` = points ⭐ ; `parts` = ce qu'on reçoit ; boost = data.boosts[clé] (secondes de jeu)
 	track = {

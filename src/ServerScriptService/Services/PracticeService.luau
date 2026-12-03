@@ -58,9 +58,15 @@ end
 local function nextCost(data, level)
 	return Config.SetupCost(level, data and data.prestige or 0)
 end
--- Installation verrouillée (après un prestige, 2026-12-02) : elle se rachète au prix de son 1er niveau
+-- Zone gaming fermée avant le prestige 1 (funnel d'arrivée allégé, décision de l'auteur 2026-12-03) : cadenas
+-- « 🔒 Prestige 1 », rien à acheter, on ne peut pas s'asseoir
+local function prestigeLocked(data)
+	return data ~= nil and (tonumber(data.prestige) or 0) < (Config.Practice.minPrestige or 0)
+end
+-- Installation verrouillée (après un prestige, 2026-12-02 ; avant le prestige 1, 2026-12-03) : après un prestige,
+-- elle se rachète pour presque rien (Config.SetupCost(0))
 local function isLocked(data)
-	return data ~= nil and type(data.practice) == "table" and data.practice.locked == true
+	return prestigeLocked(data) or (data ~= nil and type(data.practice) == "table" and data.practice.locked == true)
 end
 
 local function ownerOf(plot)
@@ -121,13 +127,14 @@ local function buildSetup(plot, t)
 	seat.CanCollide = false
 	seat.Parent = m
 
-	-- Télé sur son meuble, écran vers le canapé
+	-- Télé sur son meuble, écran vers le canapé. Même télé à tous les niveaux (retour de l'auteur 2026-12-03 : en
+	-- grandissant avec le décor, elle cachait les visiteurs du musée) : seul le canapé prend les couleurs du décor.
 	local tv = tvSpot.CFrame * CFrame.new(0, -tvSpot.Size.Y / 2, 0)
-	local sw = tier.screen
+	local sw = Config.Practice.tvScreen
 	local sh = sw * 0.6
 	part({ Name = "Cabinet", Size = Vector3.new(sw + 1, 2, 2.6), CFrame = tv * CFrame.new(0, 1, 0.6), Color = Color3.fromRGB(70, 50, 40) }, m)
-	local deep = t == 1 and 2.8 or 0.5 -- niveau 1 : vieille télé à tube
-	part({ Name = "TvBody", Size = Vector3.new(sw + 0.6, sh + 0.6, deep), CFrame = tv * CFrame.new(0, 2 + sh / 2 + 0.4, 0.6 + (deep - 0.5) / 2), Color = t == 1 and Color3.fromRGB(150, 150, 160) or Color3.fromRGB(20, 20, 26) }, m)
+	local deep = 0.5
+	part({ Name = "TvBody", Size = Vector3.new(sw + 0.6, sh + 0.6, deep), CFrame = tv * CFrame.new(0, 2 + sh / 2 + 0.4, 0.6 + (deep - 0.5) / 2), Color = Color3.fromRGB(20, 20, 26) }, m)
 	local screen = part({ Name = "Screen", Size = Vector3.new(sw, sh, 0.2), CFrame = tv * CFrame.new(0, 2 + sh / 2 + 0.4, 0.3), Color = Color3.fromRGB(20, 30, 60), Material = Enum.Material.Neon, CanCollide = false }, m)
 	local sg = Instance.new("SurfaceGui")
 	sg.Name = "Screen"
@@ -186,10 +193,6 @@ local function buildSetup(plot, t)
 	-- Console sous la télé, voyant à la couleur du niveau
 	part({ Name = "Console", Size = Vector3.new(2.4, 0.6, 1.6), CFrame = tv * CFrame.new(0, 2.3, 1.2), Color = Color3.fromRGB(235, 235, 240) }, m)
 	part({ Name = "ConsoleLight", Size = Vector3.new(1.6, 0.15, 0.1), CFrame = tv * CFrame.new(0, 2.3, 0.38), Color = tier.neon, Material = Enum.Material.Neon, CanCollide = false, CanQuery = false }, m)
-	if t >= 3 then
-		-- bande lumineuse derrière la télé
-		part({ Name = "Backlight", Size = Vector3.new(sw + 2, sh + 2, 0.1), CFrame = tv * CFrame.new(0, 2 + sh / 2 + 0.4, 0.6 + deep + 0.1), Color = tier.neon, Material = Enum.Material.Neon, CanCollide = false, CanQuery = false }, m)
-	end
 	m.PrimaryPart = seat
 	m:SetAttribute("Tier", t)
 	m.Parent = gaming
@@ -288,7 +291,18 @@ local function updateLabels(plot, data)
 	end
 	local P = Config.Practice
 	local prompt = gaming.UpgradePad:FindFirstChild("UpgradePrompt")
-	if isLocked(data) then
+	if prestigeLocked(data) then
+		bb.Title.Text = "🔒 Gaming Setup"
+		bb.Level.Text = ""
+		bb.Gain.Text = ""
+		bb.Luck.Text = ""
+		bb.Price.Text = "🔒 Prestige 1"
+		bb.Price.TextColor3 = Color3.fromRGB(255, 255, 255)
+		bb.Arrow.Visible = false
+		if prompt then
+			prompt.Enabled = false
+		end
+	elseif isLocked(data) then
 		local price = nextCost(data, 0)
 		bb.Title.Text = "🔒 Gaming Setup"
 		bb.Level.Text = "Lv 1"
@@ -339,6 +353,9 @@ function Practice.Upgrade(player, plot)
 		return false, "This isn't your gaming zone!"
 	end
 	local lv = levelOf(data)
+	if prestigeLocked(data) then
+		return false, "Prestige 1 needed!"
+	end
 	if isLocked(data) then
 		-- Déblocage après un prestige : prix du 1er niveau, l'installation repart au niveau 1
 		local price = nextCost(data, 0)
@@ -445,8 +462,10 @@ local function step()
 				if type(data.gaming) == "table" then
 					data.gaming.power = (tonumber(data.gaming.power) or 0) + gain
 				end
-				if data.tutorial == Config.TutorialPractice then
-					data.tutorial = Config.TutorialCollect -- Go Practice fait : étape suivante, ramasser l'argent des trésors
+				if data.tour == Config.Tour.practice then
+					-- Go Practice fait (parcours après le prestige 1) : étape suivante, toucher les bulles sans se lever
+					data.tour = Config.Tour.wish
+					data.wishTaps = 0
 				end
 				local after = Config.PracticeLevel(data.practice.points)
 				popGain(player, gain, after > before and after or nil)

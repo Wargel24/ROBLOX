@@ -98,7 +98,14 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
 - Caisses déposées à l'arrière sur des emplacements fixes (`Config.DepositSlots` : 9 ouverts + Bigger Drop Zone ; cubes
   blancs + invite E côté client dans `Build`) : `DropBox`, minuteur, `OpenDeposit`.
 - Tirage, pity, doublons → niveaux (`Config.LevelCopies` : 1 double → Lv 2, 3 de plus → Lv 3 = max ;
-  `Config.LevelProgress` pour l'affichage).
+  `Config.LevelProgress` pour l'affichage). Valeur × `Config.Museum.levelMult` (3) par niveau : Lv 2 = × 3, Lv 3 = × 9.
+- **Exemplaire de plus d'un objet au max** (2026-12-03) : plus vendu tout seul ; il va dans l'inventaire et la barre
+  (`res.extra`, carte « MAX! », case « ×n ») : le vendre au stand Sell ou le poser (plusieurs exemplaires au max peuvent
+  être exposés ; `owned.out` seulement quand le dernier exemplaire est vendu, `Progression.OwnsCopy`). Il ne déclenche
+  pas le signal « Place the Treasure » (`C.itemToPlace` côté client). Idée de l'auteur pour plus tard : 2 exemplaires au
+  max fusionnés en un trésor en or.
+- Poids des caisses par monde : `Config.BoxWeights(kind, region)` (tirage, taux affichés `Config.BoxOdds(kind, luck,
+  region)`, roulette) ; mondes avec `crateLegendary` (3 et 4) = au moins 1 % de Legendary dans toute caisse.
 - Collections : +3 recherche par collection finie et au 1er Legendary ; 1er exemplaire d'un Epic = `Config.Research.perNewEpic`.
 - **Bonus de l'Index par monde** (`Config.IndexBonus`, `Config.WorldBonus`) : monde complet `data.collections["n"]` = bonus
   sur l'argent des trésors de CE monde, tout au max `data.worldMaxed["n"]` (`Box.CheckMaxed`) = bonus de plus ; gardés au
@@ -126,9 +133,9 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
   tutoriel), attribut `Hold` = figés. Likes : un par musée et par jour (`data.liked`).
 - **Remote `Teleport`** (`Museum.TeleportTarget`, 1 fois / 1,5 s, refusé pendant une fouille) :
   - numérotation des étages partout à partir de 0 (Floor 0 = rez-de-chaussée ; menu Museum, ascenseur, cérémonie de
-    prestige « Floor n unlocked! », « Go to Floor 1 ») ;
+    prestige « Floor n unlocked! ») ;
   - barre du haut / menu Museum : `dig`, `museum` (entrée du musée = Floor 0), `shops`, `floor:<n>` (sortie de l'ascenseur
-    de l'étage n, refusé si l'étage n'est pas construit, `FloorsBuilt` ; compte pour « Go to Floor 1 » du parcours après P1) ;
+    de l'étage n, refusé si l'étage n'est pas construit, `FloorsBuilt`) ;
   - zones (menu Museum et notifications) : `lab` (anneau du labo, Research s'ouvre), `practice` (cercle du canapé : on
     s'assoit), `drill` (prochaine foreuse à débloquer) / `drill:<n>`, `crates` (devant la 1re caisse prête ; sans caisse
     posée : bord de la zone de dépôt), `prestige` (anneau du totem), `gift` (anneau du cadeau géant), `upgrades` (anneau du
@@ -158,21 +165,28 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
   déjà débloqués). `Config.DrillWeights` : niveau 1 = taux de la fouille de son 1er monde, niveau 10 = ceux de son dernier
   monde, en ligne droite, jamais mieux que la fouille (`Config.DrillOdds`), avec la chance du joueur (`Config.ApplyLuck`).
   Rythme : voir `Config.Drills`.
-- **Prix fixes** en dollars (`Config.DrillCost(i, level, _, prestige)` : `first` avant le prestige 1, puis `unlockRun` ×
-  `levelGrowth`). Chaque foreuse s'achète, la n° i à partir du
+- **Prix fixes** en dollars (`Config.DrillCost(i, level, _, prestige)` : `first` avant le prestige 1 ; ensuite la plus
+  récente foreuse de la partie = `unlockRun` × RunScale, niveau 2 = × 5 puis × `levelGrowth` ; les plus anciennes =
+  ÷ `olderDiscount` par prestige d'écart puis × `olderGrowth` par niveau : au prestige 1, foreuse 1 = $1M → $80B,
+  foreuse 2 = $750M → $750B). Chaque foreuse s'achète, la n° i à partir du
   prestige i - 1 ; le prestige les retire toutes.
 - Caisses empilées devant sur une plaque en fer, ancrées (`renderPile`, `Rig.Pile`, au plus `Config.Drills.stock`,
   `data.drills[i] = { level, at, crates }`) ; elle tourne joueur AFK ou hors ligne (rattrapage) ; invite « Collect »
   (`Drill.Collect`, vers le sac, max `maxBag`). Notifications « NEW DRILL! » / « DRILL UPGRADE! » (`Guide`).
 
 ### PracticeService (zone gaming)
-- Canapé + télé au niveau de l'installation (`Config.Practice.tiers`), cercle qui assoit le propriétaire ; points
+- Canapé aux couleurs du niveau de l'installation (`Config.Practice.tiers`) ; télé toujours la même
+  (`Config.Practice.tvScreen`, 2026-12-03 : en grandissant elle cachait les visiteurs) ; cercle qui assoit le propriétaire ; points
   d'entraînement par seconde assis (`data.practice.points`) → niveaux (`Config.PracticeLevel`) ; chance par niveau
   d'entraînement (`Config.PracticeLuck`, ajoutée dans `GetEffects` ; l'installation ne donne plus de chance, `setupLuck` = 0).
 - Barre du niveau sur la télé et dans le HUD au-dessus du EXIT (`Gamer`) ; pastille jaune « Upgrade » (niveau, points/s
   avant ▶ après, prix fixe `Config.SetupCost`, `Config.Practice.price`). Installation à 25 niveaux, décor tous les 4 niveaux (anciennes parties à
   100 niveaux converties à gain égal, `practice.sv` = 2).
-- Au prestige l'installation est verrouillée (`data.practice.locked`, siège désactivé) et se rachète (« Unlock »).
+- **Fermée avant le prestige 1** (`Config.Practice.minPrestige`, 2026-12-03) : pastille « 🔒 Gaming Setup / 🔒 Prestige 1 »,
+  invite désactivée, siège désactivé ; bouton Gaming gris avec cadenas dans le menu Museum, pas de rappel GO PRACTICE!.
+- Au prestige l'installation est verrouillée (`data.practice.locked`, siège désactivé) et se rachète (« Unlock ») pour
+  presque rien : `Config.SetupCost(0)` = `Config.Practice.unlock` × RunScale ($1K au prestige 1). S'asseoir fait avancer
+  l'étape « Go Practice » du parcours après P1.
 - Gain de chaque seconde : remote `PracticePop` (serveur → tous les clients : joueur, gain, nouveau niveau) ; `Gamer` dessine
   « +61 » + manette `r1_vague` au-dessus de la tête (gros, contour épais, rebond, monte, s'efface ; « LEVEL n! » en or).
 
@@ -182,7 +196,8 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
   zéro, même au prestige (ancienne partie = ses points d'entraînement). Boss battus `data.gaming.beaten["i"]` (jamais remis à
   zéro).
 - Arène `Map.Arena.Boss1..4` (BuildMap, sur la place entre Upgrades et Crate Shop) : écran, boss en briques, table, tabouret
-  `BossSeat`, anneau `Ring`. Entrer dans l'anneau : compteur ≥ `Config.Bosses[i].need` → assis `Config.Boss.fightTime` s
+  `BossSeat`, anneau `Ring`. Fermée avant le prestige 1 comme la zone gaming (écrans « 🔒 PRESTIGE 1 », compteur 🎮 du
+  HUD caché, aucun combat). Entrer dans l'anneau : compteur ≥ `Config.Bosses[i].need` → assis `Config.Boss.fightTime` s
   puis boss battu (pas de hasard, décision de l'auteur) ; sinon rien (l'écran tremble). Tabouret pris par un autre joueur :
   le combat démarre dès qu'il se libère (on reste dans l'anneau). Tabouret désactivé hors combat, aussi quand le joueur
   quitte le jeu en plein combat.
@@ -218,13 +233,15 @@ Bonus non sauvegardés posés dans `Progression.Extra[data]` et lus par `GetEffe
 - Réglages `Config.Quests`. 4 quêtes qui montent d'un palier à chaque réclamation (`ClaimQuest`) : bulles des visiteurs
   (`MuseumService.ServeVisitor`), caisses ouvertes (`Box.OpenCrate`), collections (palier 1 « Complete a Collection » = plus
   petit monde débloqué pas encore réclamé, `data.questWorlds` ; puis « Max a Collection », « Max 2 Collections »… = mondes au
-  niveau max pas encore réclamés, `data.questMaxed` ; ces deux listes ne sont jamais remises à zéro), recherches achetées
-  (`BuyNode`). Pas de quête « Earn » (retirée par l'auteur).
+  niveau max pas encore réclamés, `data.questMaxed` ; ces deux listes ne sont jamais remises à zéro), bulles de recherche
+  achetées (« Unlock N Research Bubbles », +1 par `BuyNode`). Pas de quête « Earn » (retirée par l'auteur).
 - Chaque réclamation donne des points ⭐ (`Config.QuestPoints`) ; barre de la semaine `Config.Quests.track` (7 récompenses
   données dès que la barre les atteint : argent en minutes de revenu, caisse dans le sac, recherche, bonus à durée
   `data.boosts.qLuck` / `qMoney` qui ne filent qu'en jeu) ; `data.quests` remis à zéro chaque lundi 00:00 UTC.
 - Client : bouton 📜 Quests à gauche d'INDEX (pastille = quêtes à réclamer), panneau `quests` de `Panels` (étoiles qui
-  volent du bouton à la barre, `Panels.questFly`).
+  volent du bouton à la barre, `Panels.questFly`). Récompense franchie : son icône et son texte grossissent puis
+  s'envolent vers le compteur du HUD qui la reçoit (`C.hudCounters` : argent, recherche, chance ; caisse → barre
+  d'objets), qui saute à l'arrivée (`rewardFlights` / `flyReward`).
 
 ### StatsService
 Seul module qui appelle `AnalyticsService` : funnel d'onboarding (Joined + une étape par étape du tutoriel, puis « Prestige
@@ -237,7 +254,8 @@ But : retracer le parcours d'un joueur sans qu'il ait à le raconter.
 - Toutes les 20 s une photo de la partie : zone (museum / museum-fN / backroom / lab / gaming / totem / plot-outside / dig /
   shop:<stand> / visit:PlotN / city), activité (digging / sitting / still / moving), argent, $ empilé, revenu/s et revenu
   décomposé `br` (base × facteurs), gains et dépenses par origine, prix des prochains achats `prices`, boosts, tutoriel,
-  prestige, mondes, trésors, caisses, recherche, foreuses, aimant, gaming.
+  prestige, mondes, trésors, caisses, recherche, foreuses, aimant, gaming. Dernière photo du musée `museum` (trésors
+  posés et leur niveau, trésors possédés, Index) gardée à part dans le document.
 - Événements datés : funnel et événements de `StatsService`, changements de zone, **moments clés** `touch` (vérifiés chaque
   seconde : tout changement de prestige, mondes, améliorations, nœuds, foreuses, gaming, aimant, trésors / niveaux,
   collections, boosts, amis → revenu avant/après, prix payé, rentabilité), caisses `dig` / `drill` / `open` (rareté, chance
@@ -246,8 +264,10 @@ But : retracer le parcours d'un joueur sans qu'il ait à le raconter.
   les 60 s et au départ, liste `index_<UserId>` ; lignes `[PLAYLOG]` dans l'Output ; StudioDebug `playlog` (n).
 - Lecture après Stop : `tools/ReadPlaylog.luau` (chronologie ; `(2)` = l'avant-dernière, `("list")`, `(1, nil, true)` = JSON
   brut) et `tools/AnalyzePlaylog.luau` (résumé et jalons, origine de l'argent, courbe du revenu, moments clés et part de la
-  croissance par famille, poids de chaque bonus, prix des prochains achats en temps de revenu, taux de drop observés contre
-  attendus, rythme et temps morts).
+  croissance par famille, poids de chaque bonus, revenu par trésor posé et par monde, projections (monde en cours
+  complet / au max, monde suivant trouvé / au max → délai du monde suivant et du prochain prestige), prix des prochains
+  achats en temps de revenu, taux de drop observés contre attendus, rythme et temps morts). `({ 3, 2, 1 })` = parties de
+  la même sauvegarde mises bout à bout ; journal sans `museum` (avant le 2026-12-03) : lit la vraie sauvegarde actuelle.
 
 ### LeaderboardService
 3 panneaux de classement (visiteurs, argent gagné, likes) : OrderedDataStore une fois publié, sinon joueurs du serveur.
@@ -266,9 +286,11 @@ d'action au sol des stands (`ShopZone` devant le comptoir : le client ouvre le m
   My Collection (objets exposés + STORE).
 - **Barre du haut** : GO DIG et **My Museum**. Après le tutoriel, My Museum ouvre le **menu Museum**
   (`Panels.teleportMenu`) : à gauche les étages construits (« Floor 0 » = rez-de-chaussée en haut, trésors posés les plus
-  rares d'abord, bouton Teleport), à droite Research / Gaming / Drills / Drop Zone. Pendant le tutoriel il emmène droit au
-  musée ; quand il clignote (`C.museumPulse` : caisse à poser ou à ouvrir, trésor à placer, joueur loin), il emmène droit
-  là où il faut aller (`C.needMuseumTo` : `crates` ou `museum`). Textes du menu provisoires (à valider par l'auteur).
+  rares d'abord, bouton Teleport), à droite Research / Gaming / Drills / Drop Zone. Le menu s'ouvre de partout sur la
+  carte ; quand le bouton clignote (`C.museumPulse` : caisse à poser ou à ouvrir, trésor à placer, joueur loin), la bonne
+  destination bat dans le menu (`C.needMuseumTo` : Drop Zone pour `crates`, Teleport du Floor 0 pour `museum`). Pendant
+  le tutoriel il emmène droit au musée (ou droit à `C.needMuseumTo` s'il clignote). Textes du menu provisoires (à valider
+  par l'auteur).
 - Anneau du totem = menu My Museum (trésors exposés → My Collection, ouvriers, prestige ; après le tutoriel) ; Research =
   anneau du labo ; Prestige = icône 🔄 qui flotte au-dessus du totem (`refreshWorldIcons`).
 - Clics caisses / visiteurs (ClickDetector ; bulle d'envie cliquable via une copie dans PlayerGui), fouille 2D, roulette,
@@ -288,7 +310,8 @@ Modèles 3D des objets posés et des caisses, partagés serveur / fantôme clien
 Barre d'objets (1-5), fantôme de pose, R = rotation ; trésor en main = cube bleu + invite E sur chaque place libre de
 l'étage où l'on est ; caisse en main = cubes blancs du dépôt. Poser, ouvrir une caisse prête, ramasser les caisses d'une
 foreuse, débloquer / améliorer foreuse et zone gaming = **appui long `Config.HoldTime`** (E tenu, clic gauche tenu ou doigt
-posé, barre qui se remplit ; un clic court ne fait rien).
+posé, barre qui se remplit ; un clic court ne fait rien). Dernière caisse d'un type posée : la main prend la caisse
+suivante de la barre, même d'un autre monde (`Build.refresh`, 2026-12-03).
 
 ### Guide
 - Chemin de flèches au sol vers la prochaine action (PathfindingService, texture `Config.Textures.guideArrow`).
@@ -299,7 +322,7 @@ posé, barre qui se remplit ; un clic court ne fait rien).
   carte titre + ✕, icône, texte, bouton GO qui téléporte, barre de temps. Jamais pendant une fouille, une ouverture de
   caisse, une animation, ni **quand un menu est ouvert** (une carte déjà là se retire et revient après). Joueur inactif 7 à
   10 s : la chose à faire la moins récemment proposée, COLLECT MONEY! si de l'argent attend, sinon GO DIG! / GO PRACTICE! à
-  tour de rôle. Même habillage cartoon que les panneaux.
+  tour de rôle (GO PRACTICE! seulement quand la zone gaming est ouverte et débloquée). Même habillage cartoon que les panneaux.
 
 ### Gamer
 Canapé de la zone gaming : bouton EXIT + pose « il joue » (manette ; humeurs tirées au sort avec fondu, `MOODS` / `NEXT` :
@@ -327,17 +350,26 @@ Un menu se redessine quand sa clé (`key`) change.
 
 ## Tutoriel et parcours (textes de l'auteur)
 
+Funnel d'arrivée allégé le 2026-12-03 (décision de l'auteur : « le début est trop intense ») : la zone gaming et les boss
+attendent le prestige 1, le Crate Shop et les autres boutons se découvrent seuls.
+
 1. Go Find Treasure → 2. Open the Crate → 3. Place the Treasure → 4. Do Research (tracé vers le labo) →
-5. Go Practice (🎮, canapé, `Config.TutorialPractice`) → 6. Collect Money (💰, argent empilé sur ses trésors,
-`Config.TutorialCollect`) → 7. Tap the Visitor (💬, `Config.TutorialWish` : joueur et visiteurs figés (`Hold`), caméra sur
-le visiteur le plus proche qui a une bulle, écran assombri sauf la bulle, `C.wishLesson` ; les bulles d'envie ne sortent
-qu'après) → 8. Claim the Gift (🎁, `Config.TutorialGift`) → 9. Buy a Drill (⚙️, `Config.TutorialDrill`) →
-10. Go Find Treasure → fini (`Config.TutorialDone`, pictos `tutorialPicto` dans `ClientMain`, sauvegardes `tutorialV`).
-Une étape impossible est sautée (`Progression.CheckTutorial`).
+5. Tap the Visitor (💬, `Config.TutorialWish`, `Config.WishLessonTaps` = 3 bulles, compte `data.wishTaps`) : 1re bulle =
+joueur et visiteurs figés (`Hold`), caméra sur le visiteur le plus proche, écran assombri sauf la bulle (`C.wishLesson`) ;
+2e et 3e = le jeu repart, les 2 visiteurs les plus proches ont aussitôt une bulle et attendent sur place (seuls eux sont
+figés), projecteur sans voile sur la plus proche (`C.lessonBubble`), caméra tournée vers elle si elle est hors de l'écran ;
+les bulles d'envie ordinaires ne sortent qu'après → 6. Claim the Gift (🎁, `Config.TutorialGift`) → 7. Buy a Drill (⚙️,
+`Config.TutorialDrill`) → 8. Go Find Treasure → fini (`Config.TutorialDone` = 9, pictos `tutorialPicto` dans `ClientMain`,
+sauvegardes `tutorialV` 8). Une étape impossible est sautée (`Progression.CheckTutorial`).
 
 Après le tutoriel : dès que le joueur peut payer le prestige 1, bandeau « Go Prestige » + 🔄, flèches vers l'anneau du
-totem, projecteur sur le bouton Prestige de My Museum puis du menu Prestige (`C.prestigeGuide`). Après le prestige 1 :
-parcours `Config.Tour` (dont « Go to Floor 1 »).
+totem, projecteur sur le bouton Prestige de My Museum puis du menu Prestige (`C.prestigeGuide`).
+
+Après le prestige 1 : parcours `Config.Tour` (`data.tour`, `tourV` 2) : Do Research → Go Find Treasure (puis Open the Crate
+/ Place the Treasure tant qu'une caisse ou un trésor attend : une seule étape serveur) → Go Practice (flèche vers la
+pastille « Unlock » à $1K, puis le cercle du canapé ; `PracticeService` avance l'étape quand il est assis) → Tap the
+Visitor (assis : mêmes bulles 2 et 3 que le tutoriel, 3 bulles ; levé, la flèche ramène au canapé) → Buy an Upgrade →
+Go Find Treasure (fin de la fouille : `DigService`). Les foreuses et l'étage 1 sont laissés aux notifications.
 
 ## Mondes et objets
 
@@ -356,8 +388,10 @@ parcours `Config.Tour` (dont « Go to Floor 1 »).
   suivi d'une espace, montre l'image (`NoGlyph = true` pour garder l'emoji ; `UIKit.textOf(label)` = texte d'origine).
   Nouvel emoji à remplacer : icône dans `ui/`, envoi, une ligne dans `Config.Icons` et dans `EMOJI_ICONS`.
 - Panneaux du monde : emoji en tête du texte seulement (le mettre en tête côté serveur) ; `WORLD_GLYPH_FORCE` impose une
-  image (CRATE DROP = `box_Basic`) ; 🎮 = icône de `r1_vague`, 🏛 / 🔬 / 🛗 = `hud_*`, ⬇ = `ui_arrow` ; bulle d'envie des
+  image (CRATE DROP = `box_Basic`) ; 🎮 = icône de `r1_vague`, 🏛 / 🛗 = `hud_*`, ⬇ = `ui_arrow` ; bulle d'envie des
   visiteurs = icône 3D de l'objet.
+- **Recherche = potion `ui_potion`** partout (🧪 et 🔬, compteur du HUD, menu Museum, notification RESEARCH!, encadré
+  « +1 Research » des caisses) ; l'ancienne icône 3D `hud_research` n'est plus utilisée (2026-12-03).
 
 ## Sons
 

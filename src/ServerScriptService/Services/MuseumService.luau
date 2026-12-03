@@ -1396,9 +1396,15 @@ function Museum.Start()
 	end)
 
 	-- LEÇON DE LA BULLE (tutoriel « Tap the Visitor », demande de l'auteur 2026-12-02 : le jeu s'arrête et on apprend
-	-- à toucher l'icône au-dessus des visiteurs, qui rapporte gros). Quand le joueur est dans son musée : tous les
-	-- visiteurs montrés se figent (Hold) et le plus proche de lui a tout de suite une envie. Le client fige le joueur,
-	-- pose la caméra sur ce visiteur et assombrit l'écran sauf la bulle. Toucher la bulle (ServeVisitor) relâche tout.
+	-- à toucher l'icône au-dessus des visiteurs, qui rapporte gros). Quand le joueur est dans son musée :
+	-- 1re bulle : tous les visiteurs montrés se figent (Hold) et le plus proche de lui a tout de suite une envie ; le
+	-- client fige le joueur, pose la caméra sur ce visiteur et assombrit l'écran sauf la bulle.
+	-- Bulles suivantes (2026-12-03, l'auteur : « les personnages du début en ont plusieurs ») : le jeu repart, et les
+	-- 2 visiteurs les plus proches ont aussitôt une bulle et l'attendent sur place (seuls eux restent figés), jusqu'à
+	-- Config.WishLessonTaps bulles touchées (data.wishTaps).
+	-- Parcours après le prestige 1, étape « Tap the Visitor » (2026-12-03) : même chose que les bulles suivantes, tant
+	-- que le joueur est assis sur son canapé (on s'entraîne ET on touche les bulles).
+	local LESSON_RANGE = 90 -- studs autour du joueur (le canapé est au bord du rez-de-chaussée)
 	task.spawn(function()
 		while true do
 			task.wait(0.5)
@@ -1408,44 +1414,58 @@ function Museum.Start()
 				if not data or not list then
 					continue
 				end
-				local lesson = data.tutorial == Config.TutorialWish
-				local wishing
+				local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+				local practicing = hum ~= nil and hum.SeatPart ~= nil and hum.SeatPart.Name == "PracticeSeat"
+				local taps = tonumber(data.wishTaps) or 0
+				local tutorialLesson = data.tutorial == Config.TutorialWish
+				local frozen = tutorialLesson and taps == 0 -- (1re bulle du tutoriel : tout le monde se fige)
+				local lesson = tutorialLesson or (data.tour == Config.Tour.wish and practicing)
+				local nWishing = 0
 				for _, v in list do
 					if v.Parent and v.Body then
-						if lesson then
+						local hold = frozen or (lesson and v:GetAttribute("Wish") ~= nil)
+						if hold then
 							v.Body:SetAttribute("Hold", true)
-							if v:GetAttribute("Wish") then
-								wishing = v
-							end
 						elseif v.Body:GetAttribute("Hold") then
-							v.Body:SetAttribute("Hold", nil) -- (étape passée autrement : on relâche)
+							v.Body:SetAttribute("Hold", nil) -- (étape passée ou bulle touchée : il repart)
+						end
+						if lesson and v:GetAttribute("Wish") then
+							nWishing += 1
 						end
 					end
 				end
-				if not lesson or wishing or next(data.placed) == nil then
+				if not lesson or next(data.placed) == nil then
+					continue
+				end
+				local want = frozen and 1 or math.min(Config.WishLessonTaps - taps, 2)
+				if nWishing >= want then
 					continue
 				end
 				local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 				if not hrp then
 					continue
 				end
-				-- Le visiteur le plus proche du joueur, au sol (pas celui qui repart par le toit), à moins de 70 studs
+				-- Les visiteurs les plus proches du joueur, au sol (pas ceux qui repartent par le toit), sans envie
 				local floorY = Museum.FloorCFrame(plot, 0, 0, 0).Position.Y + BODY_HALF
-				local best, bestD
+				local near = {}
 				for _, v in list do
-					if v.Parent and v.Body and math.abs(v.Body.Position.Y - floorY) < 1.5 then
+					if v.Parent and v.Body and not v:GetAttribute("Wish") and math.abs(v.Body.Position.Y - floorY) < 1.5 then
 						local d = (v.Body.Position - hrp.Position).Magnitude
-						if d < 70 and (not bestD or d < bestD) then
-							best, bestD = v, d
+						if d < LESSON_RANGE then
+							table.insert(near, { v = v, d = d })
 						end
 					end
 				end
-				if best then
-					local ids = {}
-					for _, p in data.placed do
-						table.insert(ids, p.id)
-					end
-					setWish(best, ids[rng:NextInteger(1, #ids)])
+				table.sort(near, function(a, b)
+					return a.d < b.d
+				end)
+				local ids = {}
+				for _, p in data.placed do
+					table.insert(ids, p.id)
+				end
+				for k = 1, math.min(want - nWishing, #near) do
+					setWish(near[k].v, ids[rng:NextInteger(1, #ids)])
+					near[k].v.Body:SetAttribute("Hold", true)
 				end
 			end
 		end
@@ -1469,12 +1489,21 @@ function Museum.Start()
 		S.Quest.Add(data, "wish", 1)
 		boosts[player] = os.clock() + Config.Museum.boostTime
 		popMoney(visitor.Body, amount)
-		if data.tutorial == Config.TutorialWish then
-			-- Leçon de la bulle réussie : le jeu repart (visiteurs relâchés), étape suivante du tutoriel
-			data.tutorial = Config.TutorialGift
-			S.Progression.CheckTutorial(data)
+		if data.tutorial == Config.TutorialWish or data.tour == Config.Tour.wish then
+			-- Leçon de la bulle : une bulle de plus ; le jeu repart (visiteurs sans bulle relâchés) ; au bout de
+			-- Config.WishLessonTaps bulles, étape suivante (tutoriel : Claim the Gift ; parcours : Buy an Upgrade)
+			data.wishTaps = (tonumber(data.wishTaps) or 0) + 1
+			if data.wishTaps >= Config.WishLessonTaps then
+				data.wishTaps = 0
+				if data.tutorial == Config.TutorialWish then
+					data.tutorial = Config.TutorialGift
+					S.Progression.CheckTutorial(data)
+				else
+					data.tour = Config.Tour.upgrade
+				end
+			end
 			for _, v in visitorsByPlot[plot] or {} do
-				if v.Parent and v.Body then
+				if v.Parent and v.Body and not v:GetAttribute("Wish") then
 					v.Body:SetAttribute("Hold", nil)
 				end
 			end
@@ -1503,13 +1532,6 @@ function Museum.Start()
 		end
 		lastTeleport[player] = now
 		Museum.MoveCharacter(char, cf + Vector3.new(0, 4, 0))
-		-- Parcours après le prestige 1 : « Go to Floor 1 » fait aussi par le menu Museum (comme l'ascenseur)
-		local f = tonumber(string.match(where, "^floor:(%d+)$"))
-		local data = f and f >= 1 and S.Data.Get(player)
-		if data and data.tour == Config.Tour.floor then
-			data.tour = Config.Tour.done
-			S.Progression.MarkDirty(player)
-		end
 		return true
 	end
 
@@ -1546,12 +1568,6 @@ function Museum.Start()
 		local from = Museum.FloorCFrame(plot, floor, E.x, E.z).Position + Vector3.new(0, 3.5, 0)
 		local center = Museum.FloorCFrame(plot, floor, 0, 0).Position + Vector3.new(0, 3.5, 0)
 		Museum.MoveCharacter(char, CFrame.lookAt(from, center))
-		-- Parcours après le prestige 1 : « Go to Floor 1 » fait (dans son propre musée)
-		local data = S.Data.Get(player)
-		if data and owner == player and floor >= 1 and data.tour == Config.Tour.floor then
-			data.tour = Config.Tour.done
-			S.Progression.MarkDirty(player)
-		end
 		return true
 	end
 

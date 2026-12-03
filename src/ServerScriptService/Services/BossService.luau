@@ -154,7 +154,9 @@ local function step()
 		if found ~= inside[player] then
 			inside[player] = found
 			if found and now - (lastEnd[player] or 0) >= Config.Boss.retry then
-				if Boss.Power(data) >= Config.Bosses[found].need then
+				-- (arène fermée avant le prestige 1, comme la zone gaming qui remplit le compteur : 2026-12-03)
+				local open = (tonumber(data.prestige) or 0) >= (Config.Practice.minPrestige or 0)
+				if open and Boss.Power(data) >= Config.Bosses[found].need then
 					if not startFight(player, data, found, hum) then
 						-- tabouret pris par un autre joueur : on réessaie à chaque passage, le combat démarre dès qu'il
 						-- se libère (sans avoir à ressortir de l'anneau)

@@ -46,7 +46,7 @@ local ITEMS = { -- { icône, rareté } de chaque objet de Config.Artifacts
 	{ "rbxassetid://80064810324394", "Common" }, -- r4_souris
 	{ "rbxassetid://96790873398382", "Common" }, -- r1_portable
 	{ "rbxassetid://98769043066731", "Rare" }, -- r1_mouvement
-	{ "rbxassetid://100335457347766", "Epic" }, -- r3_ecran
+	{ "rbxassetid://100335457347766", "Legendary" }, -- r3_ecran
 	{ "rbxassetid://108939483568854", "Epic" }, -- r1_blanche
 	{ "rbxassetid://104478718562935", "Rare" }, -- r1_poche
 	{ "rbxassetid://126650996623012", "Epic" }, -- r4_tele

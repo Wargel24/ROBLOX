@@ -183,6 +183,7 @@ local function breakdown(data)
 		flow = Config.Upgrades.flow.visitors ^ up("flow"), -- stand Upgrades « More Visitors »
 		visPrestige = Config.Prestige.visitorMult ^ data.prestige,
 		visFriends = 1 + e.friendVisitors,
+		bosses = e.bossVisitors or 1, -- boss battus (Config.Bosses : BOWSBLOX = × visiteurs)
 	}
 	local base = P.BaseIncomePerSecond(data)
 	local rate = P.IncomePerSecond(data)
@@ -438,6 +439,17 @@ local function sample(player, log)
 		snap.br = br
 		snap.prices = prices(data, e)
 	end
+	-- Musée du moment (trésors posés et leur niveau, trésors possédés, Index) : sert aux projections
+	-- d'AnalyzePlaylog (revenu si le monde suivant est trouvé ou au max) ; seule la dernière photo est gardée
+	local museum = { prestige = data.prestige, placed = {}, owned = {},
+		collections = table.clone(data.collections or {}), worldMaxed = table.clone(data.worldMaxed or {}) }
+	for _, p in data.placed do
+		museum.placed[p.id] = (data.artifacts[p.id] and data.artifacts[p.id].level) or 1
+	end
+	for id, a in data.artifacts do
+		museum.owned[id] = a.level or 1
+	end
+	log.museum = museum
 	table.insert(log.samples, snap)
 	log.earn, log.spend = {}, {}
 	log.dirty = true
@@ -464,6 +476,7 @@ local function save(player, log)
 		sample = PlayLog.SAMPLE,
 		samples = log.samples,
 		events = log.events,
+		museum = log.museum,
 	}
 	local ok, err = pcall(function()
 		-- lihfolk-ignore: datastore-setasync-player (clé propre à une seule partie de test, un seul serveur l'écrit ; pas la sauvegarde du joueur)

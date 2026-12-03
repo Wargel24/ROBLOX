@@ -522,7 +522,7 @@ local function notices(st)
 		local bench = lab and lab:FindFirstChild("Bench")
 		table.insert(list, {
 			key = "research", title = "RESEARCH!", sub = "YOU CAN NOW RESEARCH",
-			name = node.name or "Research", icon = { img = "hud_research" }, color = UIKit.Vivid.purple,
+			name = node.name or "Research", icon = { img = "ui_potion" }, color = UIKit.Vivid.purple,
 			tp = "lab", near = bench and bench.Position,
 		})
 	end
@@ -593,16 +593,22 @@ local function idleGoals()
 	local plot = C.myPlot and C.myPlot()
 	local wing = plot and plot:FindFirstChild("Wing")
 	local gaming = wing and wing:FindFirstChild("Gaming")
-	return {
+	local list = {
 		{
 			key = "idle:dig", title = "GO DIG!", sub = "MORE TREASURE IS WAITING", name = "Dig Site",
 			icon = { img = "hud_dig" }, color = UIKit.Vivid.orange, tp = "dig", near = posOf(dig), nearDist = dig and (dig:GetAttribute("Radius") or 28) + 2, -- (dans le bac seulement)
 		},
-		{
+	}
+	-- GO PRACTICE! seulement quand la zone gaming est ouverte (prestige 1, et installation débloquée : 2026-12-03)
+	local st = C.state
+	local pr = st and st.practice
+	if st and (st.prestige or 0) >= (C.Config.Practice.minPrestige or 0) and not (type(pr) == "table" and pr.locked == true) then
+		table.insert(list, {
 			key = "idle:practice", title = "GO PRACTICE!", sub = "PLAY ON YOUR COUCH FOR MORE LUCK", name = "Gaming Setup",
 			icon = { e = "🎮" }, color = UIKit.Vivid.purple, tp = "practice", near = posOf(gaming),
-		},
-	}
+		})
+	end
+	return list
 end
 
 local function isNear(n)

@@ -58,7 +58,9 @@ local function defaultData()
 		peakEver = 0, -- meilleur revenu/s de toutes les parties (prix de l'installation gaming)
 		tutorial = 0,
 		tour = 0, -- parcours guidé après le prestige 1 (Config.Tour)
-		tutorialV = 7, -- v7 : 11 étapes, « Tap the Visitor » en 7 (v6 : 10 étapes, « Buy an Upgrade » retirée ; v5 : 11 étapes, « Collect Money » en 7 ; v4 : 10 = terminé ; v3 : 8 ; v2 : 7 ; avant : 5)
+		tourV = 2, -- v2 (2026-12-03) : Research, Dig, Practice, Tap the Visitor, Upgrade, re-creuser (v1 : Research, Dig, Upgrade, Drill, Floor 1)
+		wishTaps = 0, -- bulles touchées pendant la leçon en cours (tutoriel « Tap the Visitor » ou parcours), Config.WishLessonTaps
+		tutorialV = 8, -- v8 (2026-12-03) : 9 étapes, « Go Practice » et « Collect Money » retirées ; v7 : 11 étapes, « Tap the Visitor » en 7 (v6 : 10 étapes, « Buy an Upgrade » retirée ; v5 : 11 étapes, « Collect Money » en 7 ; v4 : 10 = terminé ; v3 : 8 ; v2 : 7 ; avant : 5)
 		practice = { points = 0, tier = 1 }, -- zone gaming : points de chance gagnés sur le canapé, décor de l'installation ; `setup` = niveau de l'installation (1..Config.Practice.setupMax, posé par PracticeService, ancien `tier` t → (t-1) × setupPerTier + 1) (gardés au prestige)
 		collections = {}, -- ["1"] = true
 		firstLegendary = false,
@@ -458,12 +460,14 @@ function Data.Load(player)
 		if loaded.statsStep == nil then
 			loaded.statsStep = 99 -- partie d'avant le module de stats : pas de funnel d'onboarding
 		end
+		-- (les conversions ci-dessous mènent d'abord à la numérotation v7, où 11 = terminé, puis v7 → v8)
+		local V7_DONE = 11
 		if loaded.tutorialV == nil and type(loaded.tutorial) == "number" and loaded.tutorial >= 5 then
-			loaded.tutorial = Config.TutorialDone -- ancien tutoriel en 5 étapes déjà fini
+			loaded.tutorial = V7_DONE -- ancien tutoriel en 5 étapes déjà fini
 		elseif loaded.tutorialV == 2 and type(loaded.tutorial) == "number" and loaded.tutorial >= 7 then
-			loaded.tutorial = Config.TutorialDone -- tutoriel v2 (7 = fini) : l'étape « Go Practice » s'est glissée avant la fin
+			loaded.tutorial = V7_DONE -- tutoriel v2 (7 = fini) : l'étape « Go Practice » s'est glissée avant la fin
 		elseif loaded.tutorialV == 3 and type(loaded.tutorial) == "number" and loaded.tutorial >= 8 then
-			loaded.tutorial = Config.TutorialDone -- tutoriel v3 (8 = fini) : « Claim the Gift » et « Buy a Drill » ajoutées en 7 et 8
+			loaded.tutorial = V7_DONE -- tutoriel v3 (8 = fini) : « Claim the Gift » et « Buy a Drill » ajoutées en 7 et 8
 		end
 		if loaded.tutorialV == 4 and type(loaded.tutorial) == "number" and loaded.tutorial >= 7 then
 			loaded.tutorial += 1 -- tutoriel v4 : « Collect Money » s'est glissée en 7 (Gift, Drill, re-creuser, fin décalés)
@@ -474,10 +478,21 @@ function Data.Load(player)
 		if (loaded.tutorialV == 4 or loaded.tutorialV == 5 or loaded.tutorialV == 6) and type(loaded.tutorial) == "number" and loaded.tutorial >= 7 then
 			loaded.tutorial += 1 -- tutoriel v6 : « Tap the Visitor » s'est glissée en 7 (Gift, Drill, re-creuser, fin décalés)
 		end
+		if (tonumber(loaded.tutorialV) or 0) <= 7 and type(loaded.tutorial) == "number" and loaded.tutorial >= 5 then
+			-- tutoriel v7 : « Go Practice » (5) et « Collect Money » (6) retirées (2026-12-03) ; Tap the Visitor 7 → 5,
+			-- Gift 8 → 6, Drill 9 → 7, re-creuser 10 → 8, fin 11 → 9
+			loaded.tutorial = math.max(Config.TutorialWish, loaded.tutorial - 2)
+		end
 		if type(loaded.tutorial) == "number" then
 			loaded.tutorial = math.clamp(loaded.tutorial, 0, Config.TutorialDone)
 		end
-		loaded.tutorialV = 7
+		loaded.tutorialV = 8
+		-- Parcours après le prestige 1, v1 → v2 (2026-12-03) : 3 Buy an Upgrade → Buy an Upgrade ; 4 Buy a Drill,
+		-- 5 Go to Floor 1, 6 fini → fini (étapes retirées) ; 1 et 2 (Research, Dig) inchangées
+		if loaded.tourV == nil and type(loaded.tour) == "number" and loaded.tour >= 3 then
+			loaded.tour = loaded.tour == 3 and Config.Tour.upgrade or Config.Tour.done
+		end
+		loaded.tourV = 2
 		-- Compteur 🎮 des boss (2026-12-03) : une partie d'avant les boss part des points d'entraînement qu'elle a déjà
 		if type(loaded.gaming) ~= "table" then
 			local pr = type(loaded.practice) == "table" and loaded.practice or {}

@@ -9,6 +9,7 @@
 		tutorial n                       saute à l'étape n du tutoriel (0 à Config.TutorialDone)
 		tour n                           étape n du parcours après le prestige 1 (0 à Config.Tour.done)
 		gaming "n" ou "n:points"         installation de la zone gaming au niveau n (et points d'entraînement) → chance
+		gamingBuy                        achète comme la pastille jaune de la zone gaming (Unlock, puis niveau suivant)
 		boss (n | "beat:i" | "unbeat:i" | "goto:i")  compteur 🎮 = n, boss i battu / plus battu, devant l'anneau du boss i ; → état
 		box "Basic"|"Rare"|"Epic"|"Legendary"
 		state                            données du joueur en JSON
@@ -179,10 +180,15 @@ local function checkPlayer(S, player, override)
 
 	count()
 	local seen, cells = {}, {}
+	-- (plusieurs exemplaires d'un même objet, posés ou en inventaire : seulement au niveau max, BoxService.Grant 2026-12-03)
+	local function maxed(id)
+		local a = data.artifacts[id]
+		return a ~= nil and (a.level or 1) >= Config.MaxLevel
+	end
 	for uid, p in data.placed do
 		check(type(p) == "table" and data.artifacts[p.id] ~= nil, "objet posé non possédé : " .. tostring(uid))
 		if type(p) == "table" then
-			check(not seen[p.id], "objet posé deux fois : " .. tostring(p.id))
+			check(not seen[p.id] or maxed(p.id), "objet pas au max posé deux fois : " .. tostring(p.id))
 			seen[p.id] = true
 			check(Config.TreasureSlotIndex(p.f, p.x, p.z) ~= nil, "objet posé hors des places fixes : " .. tostring(uid))
 			check(isNumber(p.f) and p.f >= 0 and p.f <= data.prestige, "objet posé sur un étage verrouillé : " .. tostring(uid))
@@ -194,9 +200,12 @@ local function checkPlayer(S, player, override)
 			check(p.bank == nil or (isNumber(p.bank) and p.bank >= 0), "argent empilé invalide : " .. tostring(uid))
 		end
 	end
+	local inInv = {}
 	for _, id in data.inventory do
 		check(data.artifacts[id] ~= nil, "objet en inventaire non possédé : " .. tostring(id))
-		check(not seen[id], "objet à la fois posé et en inventaire : " .. tostring(id))
+		check(not seen[id] or maxed(id), "objet pas au max à la fois posé et en inventaire : " .. tostring(id))
+		check(not inInv[id] or maxed(id), "objet pas au max deux fois en inventaire : " .. tostring(id))
+		inInv[id] = true
 		check(not (data.artifacts[id] and data.artifacts[id].out), "objet vendu encore en inventaire : " .. tostring(id))
 	end
 	for id, owned in data.artifacts do
@@ -672,6 +681,10 @@ return function(S)
 			local e = S.Progression.GetEffects(data)
 			S.Progression.MarkDirty(player)
 			return ("setup %d, points %d, chance d'entraînement +%.1f %%"):format(data.practice.setup, data.practice.points, e.practiceLuck * 100)
+		elseif cmd == "gamingBuy" then
+			-- même chemin que l'invite « Unlock » / « Upgrade » de la pastille jaune (les invites ne s'affichent pas
+			-- quand Studio n'a pas le focus clavier)
+			return tostring(S.Practice.Upgrade(player, S.Museum.GetPlot(player)))
 		elseif cmd == "tour" then
 			data.tour = math.clamp(math.floor(tonumber(value) or 0), 0, Config.Tour.done) -- étape du parcours après prestige
 		elseif cmd == "box" then

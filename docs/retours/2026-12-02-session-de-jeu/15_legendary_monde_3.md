@@ -1,5 +1,7 @@
 # 15 — Un Legendary dans le monde 3 (répartition faite par l'auteur)
 
+**Fait le 2026-12-03** : Curved Monitor Epic → Legendary (voir JOURNAL_V2, même date). Reste : test dans Studio.
+
 **Lis d'abord `00_REGLES_COMMUNES.md` (même dossier).** L'auteur fait lui-même la répartition dans l'outil ;
 cette conversation **applique** son export.
 

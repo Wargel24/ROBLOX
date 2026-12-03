@@ -3,13 +3,15 @@
 	bonus, les prix comparés au revenu, les moments clés (achats, prestige, trésors posés…), les taux de drop
 	observés contre les taux attendus, et le rythme (temps morts).
 	En Édition (après Stop) : require(game.ServerStorage.Tools.AnalyzePlaylog:Clone())(back, userId)
-	- back : 1 = dernière partie (défaut), 2 = l'avant-dernière… ; userId : défaut = compte connecté à Studio
+	- back : 1 = dernière partie (défaut), 2 = l'avant-dernière… ; { 3, 2, 1 } = ces parties bout à bout (même
+	  sauvegarde jouée en plusieurs fois) ; userId : défaut = compte connecté à Studio
 	Les taux attendus sont recalculés avec le Config actuel (le même que pendant la partie s'il n'a pas changé).
 ]]
 local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
 local StudioService = game:GetService("StudioService")
-local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Config"))
+-- copie : en Édition, un `require` du module garde l'ancienne version en mémoire après une mise à jour par Rojo
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Config"):Clone())
 
 local function short(x)
 	x = tonumber(x)
@@ -101,12 +103,34 @@ return function(back, userId)
 	if not okList or type(list) ~= "table" or #list == 0 then
 		return "aucune partie enregistrée (" .. tostring(list) .. ")"
 	end
-	local key = list[#list - ((tonumber(back) or 1) - 1)]
-	local okDoc, json = pcall(store.GetAsync, store, key or "")
-	if not okDoc or type(json) ~= "string" then
-		return "lecture impossible : " .. tostring(json)
+	-- back = { 3, 2, 1 } : plusieurs parties de la même sauvegarde mises bout à bout (temps de jeu cumulé,
+	-- pauses hors ligne retirées), dans l'ordre donné
+	local backs = type(back) == "table" and back or { back }
+	local doc, key
+	for _, b in backs do
+		local k = list[#list - ((tonumber(b) or 1) - 1)]
+		local okDoc, json = pcall(store.GetAsync, store, k or "")
+		if not okDoc or type(json) ~= "string" then
+			return "lecture impossible : " .. tostring(json)
+		end
+		local part = HttpService:JSONDecode(json)
+		if not doc then
+			doc, key = part, k
+		else
+			local offset = doc.duration or (doc.samples[#doc.samples] and doc.samples[#doc.samples].t) or 0
+			for _, s in part.samples do
+				s.t += offset
+				table.insert(doc.samples, s)
+			end
+			table.insert(doc.events, { t = offset, k = "join", x = "nouvelle partie " .. k .. " (" .. tostring(part.startedUtc) .. " UTC)" })
+			for _, e in part.events do
+				e.t += offset
+				table.insert(doc.events, e)
+			end
+			doc.duration = offset + (part.duration or 0)
+			key ..= " + " .. k
+		end
 	end
-	local doc = HttpService:JSONDecode(json)
 	local S, E = doc.samples, doc.events
 	local out = {}
 	local function line(...)
@@ -306,6 +330,118 @@ return function(back, userId)
 			tostring(b1.luckParts and b1.luckParts.boost or 1)))
 	else
 		line("  (journal v1 : pas de décomposition)")
+	end
+
+	---------------------------------------------------------------- 5 bis. trésors et projections
+	-- Musée de la fin de partie (doc.museum, journal depuis le 2026-12-03) ; sinon la vraie sauvegarde actuelle
+	local museum, museumNote = doc.museum, "fin de partie"
+	if not museum and not doc.fresh then
+		local okSave, save = pcall(function()
+			return DataStoreService:GetDataStore("FouillesMusee_v2"):GetAsync("p_" .. userId)
+		end)
+		if okSave and type(save) == "table" then
+			museum = { prestige = save.prestige, placed = {}, owned = {}, collections = save.collections or {},
+				worldMaxed = save.worldMaxed or {} }
+			for _, p in save.placed or {} do
+				museum.placed[p.id] = save.artifacts[p.id] and save.artifacts[p.id].level or 1
+			end
+			for id, a in save.artifacts or {} do
+				museum.owned[id] = a.level or 1
+			end
+			museumNote = "sauvegarde actuelle (journal sans photo du musée)"
+		end
+	end
+	if museum and (last.rate or 0) > 0 then
+		local Mu = Config.Museum
+		local function value(id, level, coll, maxed)
+			local def = Config.ArtifactsById[id]
+			return def and def.value * Mu.levelMult ^ ((level or 1) - 1) * Config.WorldBonus(coll, maxed, def.region) or 0
+		end
+		local function sum(placed, coll, maxed)
+			local t = 0
+			for id, lv in placed do
+				t += value(id, lv, coll, maxed)
+			end
+			return t
+		end
+		local baseNow = sum(museum.placed, museum.collections, museum.worldMaxed)
+		-- multiplicateurs communs à tous les trésors (prestige, recherche, Upgrades, boss…) : par les facteurs
+		-- du journal (indépendants du multiplicateur de niveau), `chk` rattrapant un facteur oublié
+		local M
+		if last.br and last.br.f then
+			M = Mu.visitorPay / Mu.visitorInterval * (last.br.chk or 1)
+			for k, v in last.br.f do
+				if k ~= "collections" then
+					M *= v
+				end
+			end
+		else
+			M = last.rate / math.max(baseNow, 1e-9)
+		end
+		title(("REVENU PAR TRÉSOR (%s ; niveaux × %s, Config actuel)"):format(museumNote, tostring(Mu.levelMult)))
+		local rows, byWorld = {}, {}
+		for id, lv in museum.placed do
+			local def = Config.ArtifactsById[id]
+			if def then
+				local v = value(id, lv, museum.collections, museum.worldMaxed)
+				table.insert(rows, { id = id, def = def, lv = lv, v = v })
+				byWorld[def.region] = (byWorld[def.region] or 0) + v
+			end
+		end
+		table.sort(rows, function(a, b)
+			return a.v > b.v
+		end)
+		for _, r in rows do
+			line(("  monde %d  %-22s %-9s niv %d  %10s/s  %6.2f%%"):format(r.def.region, tostring(r.def.name or r.id):sub(1, 22),
+				tostring(r.def.rarity), r.lv, short(r.v * M), baseNow > 0 and r.v / baseNow * 100 or 0))
+		end
+		local worlds = {}
+		for w in byWorld do
+			table.insert(worlds, w)
+		end
+		table.sort(worlds)
+		for _, w in worlds do
+			line(("  → monde %d : %s/s, %.2f%% du revenu"):format(w, short(byWorld[w] * M), byWorld[w] / baseNow * 100))
+		end
+		line(("  revenu recalculé %s/s (enregistré : %s/s)"):format(short(baseNow * M), short(last.rate)))
+
+		title("PROJECTIONS (mêmes bonus qu'à la fin ; tout trésor trouvé est posé)")
+		local R = tonumber(last.regions) or 1
+		local prestige = tonumber(museum.prestige) or 0
+		local nextRegion = Config.Regions[R + 1]
+		local need = Config.PrestigeNeed(prestige)
+		local function scenario(placed, coll, maxed, world, maxLevel)
+			placed, coll, maxed = table.clone(placed), table.clone(coll), table.clone(maxed)
+			local list = Config.ArtifactsByRegion[world]
+			for _, id in list and list.all or {} do
+				placed[id] = maxLevel and Config.MaxLevel or math.max(placed[id] or 0, museum.owned[id] or 1)
+			end
+			coll[tostring(world)] = true
+			if maxLevel then
+				maxed[tostring(world)] = true
+			end
+			return placed, coll, maxed
+		end
+		local beforeNext = true -- monde suivant pas encore débloqué dans le scénario : on montre son délai
+		local function row(name, placed, coll, maxed)
+			local inc = sum(placed, coll, maxed) * M
+			line(("  %-34s %10s/s  ×%-7s %-20s prestige %d dans %s"):format(name, short(inc), short(inc / last.rate),
+				(beforeNext and nextRegion) and ("monde " .. (R + 1) .. " dans " .. dur(nextRegion.unlockCost / inc)) or "",
+				prestige + 1, dur(need / inc)))
+			return placed, coll, maxed
+		end
+		local p, c, m = row("fin de partie", museum.placed, museum.collections, museum.worldMaxed)
+		p, c, m = row(("monde %d complet (manquants niv 1)"):format(R), scenario(p, c, m, R, false))
+		p, c, m = row(("monde %d au max"):format(R), scenario(p, c, m, R, true))
+		beforeNext = false
+		if nextRegion and (nextRegion.minPrestige or 0) <= prestige then
+			p, c, m = row(("+ monde %d trouvé (niv 1)"):format(R + 1), scenario(p, c, m, R + 1, false))
+			row(("+ monde %d au max"):format(R + 1), scenario(p, c, m, R + 1, true))
+		elseif nextRegion then
+			line(("  (monde %d : demande le prestige %d)"):format(R + 1, nextRegion.minPrestige))
+		end
+		line("  (hors ligne en plus : jusqu'à " .. Mu.offlineCapHours .. " h à " .. math.floor(Mu.offlineRate * 100)
+			.. " % par pause ; recherche, Upgrades, boss et chance à venir non comptés)")
 	end
 
 	---------------------------------------------------------------- 6. prix

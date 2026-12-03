@@ -23,11 +23,12 @@ local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Config
 -- Étapes du funnel : [valeur de data.tutorial atteinte] = nom de l'étape franchie (Config.Tutorial*)
 -- Étape 1 = Joined ; atteindre la valeur t = étape t + 1. Après le tutoriel (2026-12-02, demande de l'auteur : le
 -- funnel continue vers le prestige) : Config.TutorialDone + 1 = de quoi payer le prestige 1, + 2 = prestige 1 fait.
+-- (2026-12-03 : tutoriel en 9 étapes, « Practiced » et « Money Collected » retirées ; « Visitors Tapped » = les
+-- Config.WishLessonTaps bulles de la leçon)
 Stats.Steps = {
 	[1] = "Crate Found", [2] = "Crate Dropped", [3] = "Crate Opened", [4] = "Treasure Placed",
-	[5] = "Research Bought", [6] = "Practiced", [7] = "Money Collected", [8] = "Visitor Tapped",
-	[9] = "Gift Claimed", [10] = "Drill Bought", [11] = "Tutorial Done", [12] = "Prestige Ready",
-	[13] = "Prestige 1",
+	[5] = "Research Bought", [6] = "Visitors Tapped", [7] = "Gift Claimed", [8] = "Drill Bought",
+	[9] = "Tutorial Done", [10] = "Prestige Ready", [11] = "Prestige 1",
 }
 local CURRENCY = "Money"
 local TYPES = { -- origine → type de transaction des graphiques Roblox
