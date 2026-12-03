@@ -77,16 +77,16 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
 - **Ouvriers** : débloqués par le monde 3 (`Config.Workers.unlockRegion`, prix fixes `costs`).
 - **Récompenses quotidiennes** : `ClaimDaily`, `Config.Daily`, fenêtre DAYPASS ; on les prend au cadeau géant
   `Map.Stalls.Daily` (plus de bouton).
-  Lots (2026-12-03) : argent, +5 tokens, chance ×2 pendant 24 h **réelles** (`data.daily.luckUntil`/`luckMult`,
-  `Progression.DailyLuck`, fin surveillée par la boucle de PassService ; HUD « 🍀 x2 23:41 »), +3 recherche, caisse
-  Legendary, x2 Money 2 h (même bonus `boosts.money` que le Store, temps de jeu), cadeau mystère (Legendary + 20 tokens
-  + 2 h de revenus). Test : `StudioDebug daily (n)` rend le jour n prêt.
+  Lots (2026-12-03) : argent, +40 tokens, chance ×2 pendant 24 h **réelles** (`data.daily.luckUntil`/`luckMult`,
+  `Progression.DailyLuck`, fin surveillée par la boucle de PassService ; HUD « 🍀 x2 23:41 »), +5 recherche, x2 Money
+  6 h (même bonus `boosts.money` que le Store, temps de jeu), 12 h de revenus d'un coup, cadeau mystère (Legendary + 20
+  tokens + 2 h de revenus). Test : `StudioDebug daily (n)` rend le jour n prêt.
 - **Stand Crate Shop** : `BuyCrate(key)`, payé en **tokens seulement** depuis le 2026-12-03 (`Config.Tokens.crate`, prix fixe ;
   `CratePrice` en dollars ne sert plus qu'à savoir si la caisse est en vente), caisses connues `data.crates` (`NoteCrates`), état `crateShop`. La caisse achetée s'ouvre
   au comptoir (`Box.OpenCrate` → roulette + carte `C.showOpened`, puis le menu revient).
-- **Tokens** (`Config.Tokens`) : monnaie gagnée seulement en jouant, 1 toutes les 180 s de jeu (`data.tokens`,
+- **Tokens** (`Config.Tokens`) : monnaie gagnée seulement en jouant, 1 toutes les 60 s de jeu (`data.tokens`,
   `data.tokenTime`, comptés dans `PassService`, gardés au prestige). Ils paient les caisses du stand
-  (prix fixe par type `Config.Tokens.crate`) ; **jamais le Store Robux**. HUD « 🪙 n +1/3min » au-dessus de l'argent (icône
+  (prix fixe par type `Config.Tokens.crate`) ; **jamais le Store Robux**. HUD « 🪙 n +1/1min » au-dessus de l'argent (icône
   `ui_token`) ; même ligne en haut du Crate Shop, un seul bouton violet (rôle `token`) par caisse : le bouton en dollars a
   été retiré (décision de l'auteur 2026-12-03).
 - **Stand Sell** : `SellItems`, prix `Config.Sell`, état `sellPrices` ; objet vendu = `artifacts[id].out` (reste dans

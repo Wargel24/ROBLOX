@@ -172,11 +172,11 @@ Config.Daily = {
 		-- jour 1 : tant que la foreuse 1 n'est pas débloquée, juste ce qu'il manque pour la payer (retour de l'auteur
 		-- 2026-12-01 : à la fin du tutoriel, le tracé mène au cadeau, qui donne de quoi s'offrir la première foreuse)
 		{ kind = "money", minutes = 10, min = 120, drill = 1, title = "Money" },
-		{ kind = "tokens", amount = 5, title = "+5 Tokens" },
+		{ kind = "tokens", amount = 40, title = "+40 Tokens" }, -- (2026-12-03, auteur)
 		{ kind = "luck", mult = 2, hours = 24, title = "x2 Luck 24h" },
-		{ kind = "research", amount = 3, title = "+3 Research" },
-		{ kind = "crate", crate = "Legendary", title = "Legendary Crate" },
-		{ kind = "boost", boost = "money", minutes = 120, title = "x2 Money 2h" }, -- (même bonus que « 2x Money » du Store)
+		{ kind = "research", amount = 5, title = "+5 Research" }, -- (2026-12-03, auteur)
+		{ kind = "boost", boost = "money", minutes = 360, title = "x2 Money 6h" }, -- (2026-12-03, auteur : remplace la caisse Légendaire)
+		{ kind = "money", minutes = 720, min = 5000, title = "12h of Money" }, -- (2026-12-03, auteur : 12 h de revenus d'un coup ; min provisoire)
 		{ kind = "mystery", crate = "Legendary", tokens = 20, minutes = 120, min = 5000, title = "Mystery Gift!" },
 	},
 }
@@ -944,7 +944,7 @@ Config.Store = { -- (Open All Crates retiré : décision de l'auteur 2026-12-03)
 -- secondes passées en jeu, data.tokenTime), jamais vendue. Elle achète les caisses du stand Crate Shop (seule monnaie
 -- du stand depuis le 2026-12-03), ouvertes tout de suite au comptoir : `crate` = prix fixe en tokens par type de caisse (tous mondes ;
 -- proposé, à régler par l'auteur ; 20 tokens par heure de jeu). Le Store (Robux) n'accepte pas les tokens.
-Config.Tokens = { every = 180, per = 1, crate = { Basic = 1, Rare = 3, Epic = 8, Legendary = 20 } }
+Config.Tokens = { every = 60, per = 1, crate = { Basic = 1, Rare = 3, Epic = 8, Legendary = 20 } }
 
 Config.StoreById = {}
 for _, item in Config.Store do

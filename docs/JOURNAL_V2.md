@@ -2390,3 +2390,11 @@ grains en plus (103), dessinés par `DigUI`, pas d'erreur ✅. Non vérifié : r
 - Giant Magnet recréé en **passe** : gamepassId 2108802097 dans `Config` (vérifié : bien un passe ; au moment du test il
   n'était pas encore en vente, sans prix). Les produits « Giant Magnet » 3739141524 et « Giant Magnet ! » 3739143854 ne
   servent pas (à retirer de la vente).
+
+## 2026-12-03 — Tokens et récompenses de la semaine
+
+- Décisions de l'auteur : 1 token par minute de jeu (`Config.Tokens.every` 180 → 60 ; le Crate Shop affiche « +1 /1min »
+  tout seul). Récompenses : jour 2 +40 tokens (au lieu de 5), jour 4 +5 recherche (au lieu de 3), jour 5 x2 Money 6 h
+  (remplace la caisse Legendary), jour 6 12 h de revenus d'un coup (`kind = "money"`, `minutes = 720`, `min = 5000`
+  provisoire ; remplace x2 Money 2 h). Titres : « +40 Tokens », « +5 Research », « x2 Money 6h », « 12h of Money ».
+- Non testé en partie (Studio déjà en Play) : à vérifier avec `StudioDebug daily (n)`.
