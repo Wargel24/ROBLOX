@@ -419,6 +419,16 @@ function DigUI.run(C, info)
 				end
 			end
 		end
+		-- Power Dig : grains d'autres couches que `l` cassés en plus par le serveur (liste `f`)
+		for _, g in u.f or {} do
+			if grains[g] and not open[g] then
+				cr[g] += 1
+				grains[g].BackgroundColor3 = layerColor(cr[g])
+				local gx, gy = (g - 1) % W + 1, (g - 1) // W + 1
+				bx0, by0 = math.min(bx0 or gx, gx), math.min(by0 or gy, gy)
+				bx1, by1 = math.max(bx1 or gx, gx), math.max(by1 or gy, gy)
+			end
+		end
 		for _, g in u.o or {} do
 			if grains[g] then
 				open[g] = true

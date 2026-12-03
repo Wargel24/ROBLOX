@@ -248,6 +248,20 @@ Config.Dig = {
 	grains = 4, -- grains par côté de bloc
 	maxChunkSide = 10, -- côté maximal d'un éclat, en grains
 	critArea = 2.5, -- Lucky Strike : éclat × 2,5 (au moins un bloc et demi) qui descend jusqu'au fond
+	-- Power Dig I..IV (demande de l'auteur 2026-12-03 : « parfois elle casse 2 petits carrés, c'est ça qui casse tout ») :
+	-- un coup ne cassait que les grains de l'éclat restés à la couche tapée ; sur un sol en escalier il n'en restait que
+	-- 2 ou 3. Chaque niveau de Power Dig enlève peu à peu les petits coups :
+	-- fill[n] = part des grains encore fermés de l'éclat qui perdent une couche à coup sûr (complétée avec les grains
+	-- des autres couches, les plus hauts d'abord : le sol s'aplanit) ; areaMin[n] = taille minimale de l'éclat (× la
+	-- taille normale, tirée jusqu'à × 1,25 ; 0,8 sans Power Dig) ; shape[n] = écart des proportions (0,75 à 1,3 sans
+	-- Power Dig : un éclat long et fin en devient moins probable). Coups du joueur seulement (pas les ouvriers).
+	-- Sim (tools/sim/dig_power_sim.py, 150 coups au hasard) : caisses sorties monde 3 = 92 % → 100 % et monde 4 = 22 %
+	-- → 78 % à Power Dig IV ; coups de 3 grains ou moins 7 % → 1 %.
+	powerDig = {
+		fill = { 0.4, 0.6, 0.8, 1 },
+		areaMin = { 0.9, 1, 1.05, 1.1 },
+		shape = { { 0.8, 1.2 }, { 0.85, 1.15 }, { 0.9, 1.1 }, { 0.95, 1.05 } },
+	},
 	revealShare = 0.8, -- une caisse sort quand 80 % de sa surface est dégagée (pas de chasse aux derniers grains)
 	maxHitsPerSecond = 14, -- anti-autoclicker
 	looseArtifactChance = 0, -- artefact enterré seul, sans caisse : désactivé (on ne trouve un objet qu'en ouvrant une caisse)
@@ -1098,7 +1112,7 @@ Config.TreeSeries = {
 	-- au-dessus, II = aussi en creusant juste à côté, III = dès 2 couches au-dessus
 	{ id = "hint", branch = "dig", name = "Treasure Sense", emoji = "👁️", desc = "Crates glow when you're close", effect = { hints = 1 },
 		costs = { 1, 2, 2 }, parent = "shovel_2", start = { 2, 1 }, dir = { 0, 1 } },
-	{ id = "power", tag = "++", branch = "dig", name = "Power Dig", emoji = "💪", desc = "+0.25 shovel damage", effect = { damage = 0.25 },
+	{ id = "power", tag = "++", branch = "dig", name = "Power Dig", emoji = "💪", desc = "+0.25 shovel damage", effect = { damage = 0.25, powerDig = 1 },
 		costs = { 1, 1, 2, 2 }, parent = "time_2", start = { 1, -2 }, dir = { 1, 0 } },
 	{ id = "crit", tag = "%", branch = "dig", name = "Lucky Strike", emoji = "⚡", desc = "+8% chance of a mega hit that digs to the bottom", effect = { crit = 0.08 },
 		costs = { 2, 2, 2 }, parent = "shovel_4", start = { 4, 1 }, dir = { 0, 1 } },

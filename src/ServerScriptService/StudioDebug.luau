@@ -441,18 +441,18 @@ local function digTest(S)
 		end
 	end
 	local data = { stats = { digs = 10, crates = 0, rareGift = true } }
-	local cases = { { 0, 0 }, { 6, 0 }, { 0, 0.3 } } -- { bonus de dégâts, Lucky Strike }
+	local cases = { { 0, 0, 0 }, { 6, 0, 0 }, { 0, 0.3, 0 }, { 1, 0, 4 } } -- { bonus de dégâts, Lucky Strike, Power Dig }
 	for _, region in Config.Regions do
 		local senses = 0 -- Treasure Sense III dans ce monde : des caisses doivent briller, et rien d'autre
 		for _, case in cases do
-			local tutorial = region.id == 1 and case[1] == 0 and case[2] == 0
-			local total, runs = 0, tutorial and 2 or 4
+			local tutorial = region.id == 1 and case[1] == 0 and case[2] == 0 and case[3] == 0
+			local total, runs, tiny = 0, tutorial and 2 or 4, 0
 			for run = 1, runs do
-				local e = { damage = case[1], crit = case[2], luck = 0, hints = 3 }
+				local e = { damage = case[1], crit = case[2], luck = 0, hints = 3, powerDig = case[3] }
 				local s = S.Dig.NewSession(data, e, region, tutorial and run == 1)
 				s.test = true
 				local sensedBox = {} -- caisses déjà signalées par Treasure Sense dans cette fouille
-				local where = ("monde %d dégâts +%g crit %g"):format(region.id, case[1], case[2])
+				local where = ("monde %d dégâts +%g crit %g power %d"):format(region.id, case[1], case[2], case[3])
 				local hits = 0
 				while not s.done and hits < 5000 do
 					local cand = {}
@@ -464,10 +464,29 @@ local function digTest(S)
 					if #cand == 0 then
 						break
 					end
+					local before = table.clone(s.gr)
 					local upd = S.Dig.Hit(nil, s, cand[math.random(1, #cand)], false)
 					hits += 1
 					check(upd ~= nil, where .. " : coup sur un grain fermé sans effet")
 					if upd then
+						-- Power Dig (2026-12-03) : coups minuscules comptés ; à Power Dig IV tout grain fermé de l'éclat
+						-- perd au moins une couche
+						local moved = 0
+						for y = upd.y0, upd.y1 do
+							for x = upd.x0, upd.x1 do
+								local j = (y - 1) * s.W + x
+								if s.gn[j] and before[j] < s.gn[j] then
+									if s.gr[j] > before[j] then
+										moved += 1
+									else
+										check(case[3] < 4, where .. " : Power Dig IV a laissé un grain de l'éclat intact")
+									end
+								end
+							end
+						end
+						if moved <= 3 then
+							tiny += 1
+						end
 						check(upd.x0 >= 1 and upd.y0 >= 1 and upd.x1 <= s.W and upd.y1 <= s.H and upd.x0 <= upd.x1 and upd.y0 <= upd.y1, where .. " : éclat hors zone")
 						for _, sn in upd.sense or {} do
 							senses += 1
@@ -502,7 +521,7 @@ local function digTest(S)
 				end
 				total += hits
 			end
-			table.insert(lines, ("monde %d, dégâts +%g, crit %g%s : %.0f coups par fouille"):format(region.id, case[1], case[2], tutorial and " (tutoriel inclus)" or "", total / runs))
+			table.insert(lines, ("monde %d, dégâts +%g, crit %g, Power Dig %d%s : %.0f coups par fouille, %.0f %% de coups de 3 grains ou moins"):format(region.id, case[1], case[2], case[3], tutorial and " (tutoriel inclus)" or "", total / runs, 100 * tiny / math.max(1, total)))
 		end
 		check(senses > 0, ("monde %d : Treasure Sense n'a fait briller aucune caisse"):format(region.id))
 	end

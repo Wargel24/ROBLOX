@@ -2318,3 +2318,20 @@ Vu en aperçu navigateur avec les couleurs du code ; non vérifié en jeu (Studi
 - Testé dans Studio (FreshSave) : prestige 1 → `prestige1`, mondes 2-4 → `world4` (rien aux mondes 2 et 3), objet
   Common posé → rien, Legendary posé → `legendary` ; fenêtre « Veux-tu ajouter … à tes préférés ? Oui / Non » ouverte
   dans le CoreGui. `selftest` et `saveTest` PASS. Pas testé sur téléphone.
+
+## 2026-12-03 : Power Dig enlève les petits coups de pioche
+
+Demande de l'auteur : la pioche reste trop faible malgré l'arbre, trop de caisses ratées aux mondes 3 et 4 ; « parfois
+elle casse 2 petits carrés, c'est ça qui casse tout », Power Dig doit l'enlever de plus en plus.
+
+| Quoi | Détail |
+|---|---|
+| Cause | un coup ne cassait que les grains de l'éclat restés à la couche tapée : sur un sol en escalier, 2-3 grains seulement |
+| Règle | `Config.Dig.powerDig` : Power Dig I..IV oblige le coup à casser 40 / 60 / 80 / 100 % des grains fermés de l'éclat (complété avec les autres couches, les plus hautes d'abord), éclat moins petit (`areaMin` 0,9 → 1,1 au lieu de 0,8) et moins étiré (`shape`) ; coups du joueur seulement |
+| Effet | `effect = { damage = 0.25, powerDig = 1 }` (dégâts inchangés) ; `DigService` `s.power`, grains en plus dans `upd.f`, cassés aussi par `DigUI` |
+| Sim | `tools/sim/dig_power_sim.py` (150 coups au hasard, Stronger Shovel V) : caisses sorties monde 3 = 92 % → 100 %, monde 4 = 22 % → 78 % à Power Dig IV ; coups de 3 grains ou moins 7 % → 1 % |
+| Texte | « +0.25 shovel damage » inchangé (texte à choisir par l'auteur) |
+
+Tests (Play, FreshSave) : `digTest` PASS dans les 9 mondes, avec un cas Power Dig IV qui vérifie qu'aucun grain fermé de
+l'éclat ne reste intact ✅ ; fouille du monde 3 avec Power Dig IV achetée par `BuyNode` : 20 coups sur 24 cassent des
+grains en plus (103), dessinés par `DigUI`, pas d'erreur ✅. Non vérifié : ressenti en vraie partie de l'auteur.

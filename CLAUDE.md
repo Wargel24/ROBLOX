@@ -35,7 +35,7 @@ récupération). Place locale : `FouillesMusee.rbxl` (hors git). Toute modificat
 | `tools/Lighting.luau` | éclairage « plein soleil » |
 | `tools/ImportItemModels.luau` | range les modèles importés dans `ReplicatedStorage.ItemModels` |
 | `tools/ReadPlaylog.luau`, `tools/AnalyzePlaylog.luau` | lire / analyser une partie de test (voir Tester) |
-| `tools/sim/` | simulation d'économie (`economy_sim_v5.py`, `tune_v5.py` : calage des prix) |
+| `tools/sim/` | simulation d'économie (`economy_sim_v5.py`, `tune_v5.py` : calage des prix) ; `dig_power_sim.py` : coups de pioche et caisses sorties (Power Dig) |
 | `tools/check_texts.py` | doit répondre 0 chaîne française |
 | `tools/make_page.py`, `docs/page/` | brouillons de la page du jeu (icône, miniatures, textes) |
 | `tools/repartition_objets.html`, `tools/arbre_recherche.html` | outils hors Studio (répartition des objets, arbre de recherche) |

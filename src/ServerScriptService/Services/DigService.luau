@@ -204,7 +204,11 @@ function Dig.Hit(player, s, g, byWorker)
 
 	-- Taille de l'éclat : un peu au hasard, plus ou moins large (rectangles du dessin de l'auteur)
 	local crit = s.crit > 0 and not byWorker and rng:NextNumber() < s.crit
-	local area = s.chunkArea * (0.8 + 0.45 * rng:NextNumber())
+	-- Power Dig (Config.Dig.powerDig) : éclats moins petits et moins étirés, coups du joueur seulement
+	local pd = Config.Dig.powerDig
+	local power = byWorker and 0 or s.power
+	local areaMin = power > 0 and pd.areaMin[power] or 0.8
+	local area = s.chunkArea * (areaMin + (1.25 - areaMin) * rng:NextNumber())
 	if byWorker then
 		area /= s.shovelMult or 1 -- la pelle dorée ne compte que pour les coups du joueur
 	end
@@ -212,7 +216,8 @@ function Dig.Hit(player, s, g, byWorker)
 		area = math.max(area * Config.Dig.critArea, s.G * s.G * 1.5)
 	end
 	local maxSide = Config.Dig.maxChunkSide
-	local cw = math.clamp(math.floor(math.sqrt(area) * (0.75 + 0.55 * rng:NextNumber()) + 0.5), 1, maxSide)
+	local shape = power > 0 and pd.shape[power] or { 0.75, 1.3 }
+	local cw = math.clamp(math.floor(math.sqrt(area) * (shape[1] + (shape[2] - shape[1]) * rng:NextNumber()) + 0.5), 1, maxSide)
 	local ch = math.clamp(math.floor(area / cw + 0.5), 1, maxSide)
 	local x0 = gx - cw // 2 + ((cw % 2 == 0) and rng:NextInteger(0, 1) or 0)
 	local y0 = gy - ch // 2 + ((ch % 2 == 0) and rng:NextInteger(0, 1) or 0)
@@ -239,24 +244,50 @@ function Dig.Hit(player, s, g, byWorker)
 	end
 
 	local opened, changed = {}, false
+	local closed, others = 0, {} -- grains encore fermés de l'éclat ; ceux d'une autre couche que L
+	local function breakOne(j, nj)
+		s.gr[j] = crit and nj or s.gr[j] + 1
+		changed = true
+		if s.gr[j] >= nj then
+			table.insert(opened, j)
+			s.blockOpen[s.gb[j]] += 1
+		end
+	end
+	local broken = 0
 	for y = y0, y1 do
 		for x = x0, x1 do
 			local j = (y - 1) * W + x
 			local nj = s.gn[j]
-			if nj and s.gr[j] < nj and (crit or s.gr[j] == L) then
-				s.gr[j] = crit and nj or s.gr[j] + 1
-				changed = true
-				if s.gr[j] >= nj then
-					table.insert(opened, j)
-					s.blockOpen[s.gb[j]] += 1
+			if nj and s.gr[j] < nj then
+				closed += 1
+				if crit or s.gr[j] == L then
+					breakOne(j, nj)
+					broken += 1
+				else
+					table.insert(others, j)
 				end
 			end
+		end
+	end
+	-- Power Dig : l'éclat casse au moins fill × ses grains fermés, en prenant aussi les grains des autres couches
+	-- (les plus hauts d'abord). `f` = ces grains en plus, envoyés au client (il ne peut pas les deviner)
+	local extra
+	local need = power > 0 and math.ceil(pd.fill[power] * closed - 1e-9) or 0
+	if broken < need and #others > 0 then
+		table.sort(others, function(a, b)
+			return s.gr[a] < s.gr[b]
+		end)
+		extra = {}
+		for i = 1, math.min(need - broken, #others) do
+			local j = others[i]
+			breakOne(j, s.gn[j])
+			table.insert(extra, j)
 		end
 	end
 	if not changed then
 		return nil
 	end
-	local upd = { x0 = x0, y0 = y0, x1 = x1, y1 = y1, l = L, o = opened }
+	local upd = { x0 = x0, y0 = y0, x1 = x1, y1 = y1, l = L, o = opened, f = extra }
 	if crit then
 		upd.k = true
 	end
@@ -357,6 +388,7 @@ function Dig.NewSession(data, e, region, tutorial)
 	local s = {
 		id = nextId, region = region.id, cells = {}, boxes = {}, occupied = {}, loose = {}, looseFound = {}, found = {},
 		damage = (Config.Dig.baseDamage + e.damage) * (e.shovelMult or 1), shovelMult = e.shovelMult or 1, layerHp = region.layerHp, crit = math.min(0.5, e.crit),
+		power = math.clamp(math.floor(e.powerDig or 0), 0, #Config.Dig.powerDig.fill), -- niveaux de Power Dig (Config.Dig.powerDig)
 		ended = false, hitWindowStart = os.clock(), hitCount = 0,
 		tutorial = tutorial,
 		sense = (not tutorial) and math.clamp(e.hints or 0, 0, 3) or 0, -- Treasure Sense

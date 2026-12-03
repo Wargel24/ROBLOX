@@ -90,6 +90,11 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
 - Grille générée côté serveur, fouille « par éclats » : blocs coupés en `Config.Dig.grains`² grains, un coup casse un
   rectangle de la couche visible ; caisse visible par les trous, sortie à `revealShare` dégagée ; même nombre de couches sur
   toute la zone et à chaque fouille du monde (`Config.Regions[i].layers`). Limite de coups/s, ouvriers, tutoriel.
+- **Power Dig** (2026-12-03, `Config.Dig.powerDig`, effet `powerDig` = nombre de points, `s.power`) : sans lui, un coup
+  ne casse que les grains de l'éclat restés à la couche tapée (sur un sol en escalier : 2-3 grains). Chaque niveau
+  oblige le coup à casser une part `fill` des grains fermés de l'éclat (40 / 60 / 80 / 100 %), complétée avec les grains
+  des autres couches, les plus hauts d'abord ; il rend aussi l'éclat moins petit (`areaMin`) et moins étiré (`shape`).
+  Ces grains en plus partent au client dans `upd.f` (`DigUI` les casse aussi). Coups du joueur seulement.
 - **Treasure Sense** (`upd.sense`) : UN seul bloc par caisse, une fois, jamais sa taille ni sa rareté. I = 1 couche
   au-dessus, II = aussi en creusant à côté, III = dès 2 couches.
 - `StartDig` renvoie `crates` = caisses enterrées (compteur « 0/3 » de `DigUI`) ; fouilles par monde
