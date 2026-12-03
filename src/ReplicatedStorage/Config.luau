@@ -446,8 +446,9 @@ Config.Favorite = { prestige = 1, world = 4, delay = 2.5, maxWait = 180 }
 -- pour qu'on le reconnaisse depuis l'entrée du musée. maxSize : plus grande dimension maximale.
 Config.Display = { studsPerMeter = 12, minByRank = { 2.6, 2.9, 3.2, 3.4 }, maxSize = 6, defaultSize = 0.3 }
 -- Socle cube : couleur de la rareté de l'objet (le blanc disparaissait sur le sol blanc), liseré lumineux dès Epic.
--- top = largeur max d'un objet
-Config.Pedestal = { size = 3.6, height = 2.5, top = 3.4, glowFromRank = 3 }
+-- top = largeur max d'un objet. Hauteur 2,5 → 3,3 (retour de l'auteur 2026-12-03 : « un peu plus carré »), pour la
+-- place du badge 🌍 + numéro du monde sur ses côtés (Visuals.pedestal).
+Config.Pedestal = { size = 3.6, height = 3.3, top = 3.4, glowFromRank = 3 }
 
 -- PLACEMENT LIBRE au sol (repère local du sol du musée, en studs ; un objet par case, sur son socle)
 Config.Place = {

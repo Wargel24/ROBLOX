@@ -168,9 +168,50 @@ function Visuals.setBank(model, amount)
 	end
 end
 
+-- Badge du monde d'un objet sur les 4 côtés de son socle : la planète des icônes (Config.Icons.ui_planet, la même
+-- que « 🌍 » dans l'interface) avec le numéro du monde par-dessus (demande de l'auteur 2026-12-03, comme
+-- « 🌍 WORLD n » au-dessus des caisses).
+local function worldBadge(cube, region)
+	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left, Enum.NormalId.Right } do
+		local sg = Instance.new("SurfaceGui")
+		sg.Name = "World"
+		sg.Face = face
+		sg.LightInfluence = 0.2
+		sg.PixelsPerStud = 50
+		sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		sg.Parent = cube
+		local img = Instance.new("ImageLabel")
+		img.Name = "Planet"
+		img.BackgroundTransparency = 1
+		img.AnchorPoint = Vector2.new(0.5, 0.5)
+		img.Position = UDim2.fromScale(0.5, 0.5)
+		img.Size = UDim2.fromScale(0.72, 0.72)
+		img.SizeConstraint = Enum.SizeConstraint.RelativeYY
+		img.ScaleType = Enum.ScaleType.Fit
+		img.Image = Config.Icons.ui_planet or ""
+		img.Parent = sg
+		local t = Instance.new("TextLabel")
+		t.Name = "Number"
+		t.BackgroundTransparency = 1
+		t.AnchorPoint = Vector2.new(0.5, 0.5)
+		t.Position = UDim2.fromScale(0.5, 0.52)
+		t.Size = UDim2.fromScale(0.6, 0.6)
+		t.Font = Enum.Font.FredokaOne
+		t.TextScaled = true
+		t.TextColor3 = Color3.new(1, 1, 1)
+		t.Text = tostring(region)
+		t.Parent = img
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = Color3.new(0, 0, 0)
+		stroke.Thickness = 6
+		stroke.LineJoinMode = Enum.LineJoinMode.Round
+		stroke.Parent = t
+	end
+end
+
 -- Socle sous un objet posé : cube à la couleur de la rareté ; dès Config.Pedestal.glowFromRank, un liseré lumineux en haut.
 -- Plein (retour de l'auteur 2026-12-01) : personne ne le traverse ; les visiteurs le contournent (MuseumService).
-local function pedestal(m, rar)
+local function pedestal(m, rar, region)
 	local P = Config.Pedestal
 	local cube = part({
 		Name = "Pedestal",
@@ -180,6 +221,9 @@ local function pedestal(m, rar)
 		CanCollide = true,
 	})
 	Visuals.studs(cube, { Enum.NormalId.Top }, false)
+	if region then
+		worldBadge(cube, region)
+	end
 	cube.Parent = m
 	if rar.rank >= P.glowFromRank then
 		local rim = part({
@@ -257,7 +301,7 @@ function Visuals.item(id, level, opts)
 		body.Parent = m
 	end
 	if base > 0 then
-		pedestal(m, rar)
+		pedestal(m, rar, def.region)
 	end
 	local _, all = m:GetBoundingBox()
 	m.PrimaryPart = body

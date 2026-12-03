@@ -2398,3 +2398,10 @@ grains en plus (103), dessinés par `DigUI`, pas d'erreur ✅. Non vérifié : r
   (remplace la caisse Legendary), jour 6 12 h de revenus d'un coup (`kind = "money"`, `minutes = 720`, `min = 5000`
   provisoire ; remplace x2 Money 2 h). Titres : « +40 Tokens », « +5 Research », « x2 Money 6h », « 12h of Money ».
 - Non testé en partie (Studio déjà en Play) : à vérifier avec `StudioDebug daily (n)`.
+
+## 2026-12-03 : socles plus carrés + badge du monde (essai)
+
+- Demande de l'auteur : présentoirs « un peu plus carrés » et, dessus, la planète 🌍 avec le numéro du monde de l'objet
+  (comme « 🌍 WORLD n » au-dessus des caisses). Fait : `Config.Pedestal.height` 2,5 → 3,3 (largeur 3,6) ;
+  `Visuals.worldBadge` : SurfaceGui sur les 4 côtés du socle, image `ui_planet` + numéro blanc à contour noir.
+- Non vérifié en jeu : Studio était en Play à ce moment (à voir au prochain Play).

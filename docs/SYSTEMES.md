@@ -156,7 +156,8 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
   (24, 16), puis `Config.TreasureSlotSpare` (fond, (0, 24) d'abord).
 - Objets posés à « échelle musée » (`Visuals.displaySize`) : proportions réelles (`size` en mètres ×
   `Config.Display.studsPerMeter`), au moins `minByRank` selon la rareté, au plus `maxSize`, sur un socle cube à la couleur
-  de la rareté, liseré lumineux dès Epic (`Config.Pedestal`).
+  de la rareté, liseré lumineux dès Epic (`Config.Pedestal`), avec sur ses 4 côtés le badge du monde de l'objet
+  (planète `Config.Icons.ui_planet` + numéro, `worldBadge` dans `Visuals`).
 - Étages + ascenseur (`Elevator` : il faut être sur une plateforme ; étages jusqu'au prestige du propriétaire),
   `Museum.FloorCFrame(plot, f, x, z)`. Toit plat en tôle + plafonniers posé sur le dernier étage.
 - Rendu des caisses déposées (au-dessus : nom, « 🌍 WORLD n  🍀 +X% » = chance du joueur, minuteur).
