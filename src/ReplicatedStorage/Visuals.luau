@@ -332,13 +332,21 @@ end
 -- opts.cube : cube d'une case, quelle que soit la rareté (pile devant les foreuses).
 -- opts.solid : on ne passe pas au travers (caisses posées dans le monde, retour de l'auteur 2026-12-01 ;
 -- le fantôme de pose du client, lui, reste traversable).
-local function solidify(m, opts)
+-- La collision est un bloc invisible plein aux dimensions de la caisse, pas le modèle 3D : la collision
+-- automatique du MeshPart suit sa forme creuse et on tombait dedans en sautant sur la Legendary, assez large
+-- pour y loger un personnage (retour de l'auteur 2026-12-03). MuseumService (letOut) le rend traversable
+-- tant que quelqu'un est dans son emprise.
+local function solidify(m, opts, w, s, d)
 	if opts and opts.solid then
 		for _, p in m:GetDescendants() do
 			if p:IsA("BasePart") then
-				p.CanCollide = true
+				p.CanCollide = false
 			end
 		end
+		part({
+			Name = "Hitbox", Size = Vector3.new(w, s, d), CFrame = CFrame.new(0, s / 2, 0),
+			Transparency = 1, CanCollide = true, CastShadow = false, Parent = m,
+		})
 	end
 	return m
 end
@@ -383,7 +391,7 @@ function Visuals.box(kind, region, opts)
 		worldNumber(body, region)
 		m:SetAttribute("Height", s)
 		m:SetAttribute("Region", region)
-		return solidify(m, opts)
+		return solidify(m, opts, w, s, d)
 	end
 	local body = part({ Name = "Body", Size = Vector3.new(w, s, d), CFrame = CFrame.new(0, s / 2, 0), Color = rar.color })
 	Visuals.studs(body, { Enum.NormalId.Top }, false)
@@ -397,7 +405,7 @@ function Visuals.box(kind, region, opts)
 	m.PrimaryPart = body
 	m.WorldPivot = CFrame.new()
 	m:SetAttribute("Height", s)
-	return solidify(m, opts)
+	return solidify(m, opts, w, s, d)
 end
 
 return Visuals
