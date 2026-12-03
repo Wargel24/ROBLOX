@@ -3,7 +3,8 @@
 	2026-12-01, style « poste d'entraînement » de sa vidéo).
 	- canapé + télé construits ici, à l'apparence du niveau de l'installation du propriétaire
 	  (Config.Practice.tiers) ; entrer dans le cercle en pointillés assoit le propriétaire sur son canapé ;
-	- assis, il « joue à la console » : chaque seconde, + gain points d'entraînement (« +20 🍀 » qui monte) ;
+	- assis, il « joue à la console » : chaque seconde, + gain points d'entraînement (« +20 » + manette qui monte,
+	  dessiné par les clients : remote PracticePop) ;
 	  ils font monter son niveau d'entraînement (Config.PracticeLevel ; télé : niveau, barre, chance) et
 	  chaque niveau ajoute de la chance aux caisses et aux objets (Config.PracticeLuck, ajoutée dans GetEffects) ;
 	- la pastille jaune : ProximityPrompt « Upgrade », prix et gain du niveau suivant au-dessus ;
@@ -12,8 +13,6 @@
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
-local Debris = game:GetService("Debris")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 
@@ -376,35 +375,14 @@ function Practice.Upgrade(player, plot)
 	return true
 end
 
--- « +20 🎮 » qui monte au-dessus de la tête (« LEVEL 13! » en jaune, plus gros, au passage d'un niveau)
-local function popLuck(character, amount, newLevel)
-	local head = character:FindFirstChild("Head")
-	if not head then
-		return
+-- « +20 » + manette au-dessus de la tête (« LEVEL 13! » au passage d'un niveau) : dessiné par chaque client
+-- (Gamer.luau, animation fluide et icône r1_vague du jeu ; demande de l'auteur 2026-12-03). Remote PracticePop,
+-- serveur → clients seulement : (joueur, gain, nouveau niveau ou nil).
+local popRemote
+local function popGain(player, amount, newLevel)
+	if popRemote then
+		popRemote:FireAllClients(player, amount, newLevel)
 	end
-	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.new(4.5, 0, 1.5, 0)
-	bb.StudsOffset = Vector3.new(math.random(-10, 10) / 10, 1.5, 0)
-	bb.LightInfluence = 0
-	bb.MaxDistance = 90
-	local t = Instance.new("TextLabel")
-	t.Size = UDim2.fromScale(1, 1)
-	t.BackgroundTransparency = 1
-	t.Font = Enum.Font.FredokaOne
-	t.TextScaled = true
-	t.TextColor3 = Color3.fromRGB(110, 255, 120)
-	t.TextStrokeTransparency = 0
-	t.Text = ("+%s 🎮"):format(Config.Format(amount)) -- (points 🎮, comme la pastille « 🎮 +X/s » : plus de 🍀 ici)
-	if newLevel then
-		bb.Size = UDim2.new(7, 0, 2.2, 0)
-		t.TextColor3 = Color3.fromRGB(255, 225, 80)
-		t.Text = ("LEVEL %d!"):format(newLevel)
-	end
-	t.Parent = bb
-	bb.Parent = head
-	TweenService:Create(bb, TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { StudsOffset = bb.StudsOffset + Vector3.new(0, 3, 0) }):Play()
-	TweenService:Create(t, TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
-	Debris:AddItem(bb, 1.2)
 end
 
 local function step()
@@ -471,7 +449,7 @@ local function step()
 					data.tutorial = Config.TutorialCollect -- Go Practice fait : étape suivante, ramasser l'argent des trésors
 				end
 				local after = Config.PracticeLevel(data.practice.points)
-				popLuck(char, gain, after > before and after or nil)
+				popGain(player, gain, after > before and after or nil)
 				S.Progression.MarkDirty(player)
 			end
 		else
@@ -489,6 +467,13 @@ local function step()
 end
 
 function Practice.Start()
+	local remotes = ReplicatedStorage:WaitForChild("Remotes")
+	popRemote = remotes:FindFirstChild("PracticePop")
+	if not popRemote then
+		popRemote = Instance.new("RemoteEvent")
+		popRemote.Name = "PracticePop"
+		popRemote.Parent = remotes
+	end
 	-- Sauter du canapé : petit délai avant d'être rassis (sinon le cercle le rassoit aussitôt)
 	local function watch(player)
 		player.CharacterAdded:Connect(function(char)

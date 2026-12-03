@@ -1095,9 +1095,9 @@ local function keySell(C)
 	return table.concat(parts, ",")
 end
 
--- STAND CRATE SHOP : les caisses déjà obtenues (type + monde), avec leurs taux de tirage, achetées avec
--- l'argent du jeu ou avec des tokens (bouton violet, prix fixe Config.Tokens.crate ; solde « 🪙 n +1/3min » en haut,
--- demande de l'auteur 2026-12-03). Prix et liste viennent du serveur (st.crateShop).
+-- STAND CRATE SHOP : les caisses déjà obtenues (type + monde), avec leurs taux de tirage, achetées avec des
+-- tokens seulement (bouton violet, prix fixe Config.Tokens.crate ; solde « 🪙 n +1/3min » en haut ; plus de bouton
+-- en dollars, demandes de l'auteur 2026-12-03). Prix et liste viennent du serveur (st.crateShop).
 local function crateOrder(C, key)
 	local kind, region = C.Config.ParseBoxKey(key)
 	return region * 10 + (table.find(C.Config.BoxOrder, kind) or 9)
@@ -1119,11 +1119,7 @@ local function renderCrates(C, content)
 				count.Text = tostring(tonumber(s.tokens) or 0)
 			end
 			for _, e in buttons do
-				if e.tokens then
-					UIKit.recolor(e.b, (tonumber(s.tokens) or 0) >= e.tokens and UIKit.Role.token or UIKit.Role.off)
-				else
-					UIKit.recolor(e.b, s.money >= e.price and UIKit.Role.ok or UIKit.Role.off)
-				end
+				UIKit.recolor(e.b, (tonumber(s.tokens) or 0) >= e.tokens and UIKit.Role.token or UIKit.Role.off)
 			end
 		end
 	end
@@ -1216,25 +1212,18 @@ local function renderCrates(C, content)
 				end)
 				continue
 			end
+			-- Payée en tokens seulement (prix fixe ; bouton en dollars retiré, demande de l'auteur 2026-12-03)
+			local tokens = tonumber(e.tokens) or 0
 			local b = UIKit.roleButton({
-				Role = st.money >= e.price and "ok" or "off", Text = "$" .. Config.Format(e.price), Max = 24,
+				Name = "TokenBuy", Role = (tonumber(st.tokens) or 0) >= tokens and "token" or "off", Text = "🪙 " .. tokens, Max = 24,
 				AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.98, 0.5), Size = UDim2.fromScale(0.19, 0.66), Parent = row,
 			})
-			table.insert(buttons, { b = b, price = e.price })
-			-- Même caisse payée en tokens (prix fixe), à gauche du prix en dollars
-			local tb
-			if e.tokens then
-				tb = UIKit.roleButton({
-					Name = "TokenBuy", Role = (tonumber(st.tokens) or 0) >= e.tokens and "token" or "off", Text = "🪙 " .. e.tokens, Max = 24,
-					AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.78, 0.5), Size = UDim2.fromScale(0.17, 0.66), Parent = row,
-				})
-				table.insert(buttons, { b = tb, tokens = e.tokens })
-			end
-			local function buy(pay)
+			table.insert(buttons, { b = b, tokens = tokens })
+			b.Activated:Connect(function()
 				if C.busy then
 					return -- (une roulette tourne déjà)
 				end
-				local ok, msg = C.Remotes.BuyCrate:InvokeServer(e.key, pay)
+				local ok, msg = C.Remotes.BuyCrate:InvokeServer(e.key)
 				if ok then
 					UIKit.sound("buy", 1, 0.65)
 					-- Ouverte tout de suite au comptoir (décision de l'auteur 2026-12-02) : roulette puis carte de l'objet
@@ -1242,22 +1231,14 @@ local function renderCrates(C, content)
 						task.spawn(C.showOpened, msg)
 					end
 				else
-					UIKit.shake(pay == "tokens" and tb or b)
+					UIKit.shake(b)
 					C.toast(msg or "You can't buy that", "error")
 				end
-			end
-			b.Activated:Connect(function()
-				buy(nil)
 			end)
-			if tb then
-				tb.Activated:Connect(function()
-					buy("tokens")
-				end)
-			end
 		end
 	end
 	smallLabel(C, {
-		Text = "💡 Dig up a crate once to unlock it. Price goes up each time you buy.", Max = 16, TextColor3 = UIKit.Light.muted,
+		Text = "💡 Dig up a crate once to unlock it.", Max = 16, TextColor3 = UIKit.Light.muted,
 		Position = UDim2.fromScale(0, 0.93), Size = UDim2.fromScale(1, 0.07), Parent = content,
 	})
 end
@@ -1265,7 +1246,7 @@ end
 local function keyCrates(C)
 	local parts = {}
 	for _, e in C.state.crateShop or {} do
-		table.insert(parts, e.key .. ":" .. tostring(e.price or "locked"))
+		table.insert(parts, e.key .. ":" .. tostring(e.tokens or "locked"))
 	end
 	table.sort(parts)
 	return table.concat(parts, ",")

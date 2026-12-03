@@ -291,8 +291,8 @@ function Progression.SellItems(player, data, ids)
 	return count, total
 end
 
--- STAND CRATE SHOP : on n'achète (avec l'argent du jeu, jamais de Robux) que les caisses déjà obtenues
--- au moins une fois. Toutes les sources (fouille, foreuses, DAYPASS…) passent par data.boxes puis
+-- STAND CRATE SHOP : on n'achète (avec des tokens seulement depuis le 2026-12-03, jamais de dollars ni de Robux)
+-- que les caisses déjà obtenues au moins une fois. Toutes les sources (fouille, foreuses, DAYPASS…) passent par data.boxes puis
 -- data.deposits : on les note ici, à chaque construction de l'état.
 function Progression.NoteCrates(data)
 	local lists = { data.boxes, data.deposits }
@@ -438,15 +438,17 @@ function Progression.BuildState(player, data)
 		sellPrices[id] = Progression.SellPrice(data, id)
 	end
 	Progression.NoteCrates(data)
-	-- Stand Crate Shop : toutes les caisses des mondes débloqués ; celles déjà obtenues ont un prix, les
-	-- autres sont affichées verrouillées (locked) pour montrer ce qu'on peut encore trouver.
+	-- Stand Crate Shop : toutes les caisses des mondes débloqués ; celles déjà obtenues ont un prix en tokens
+	-- (seule monnaie du stand depuis le 2026-12-03), les autres sont affichées verrouillées (locked) pour montrer
+	-- ce qu'on peut encore trouver.
 	local crateShop = {}
 	for r in Config.Regions do
 		if Progression.HasRegion(data, r) then
 			for _, kind in Config.BoxOrder do
 				local key = Config.BoxKey(kind, r)
-				local price = Progression.CratePrice(data, key)
-				table.insert(crateShop, price and { key = key, price = price, tokens = Config.Tokens.crate[kind] } or { key = key, locked = true })
+				local cost = Config.Tokens.crate[kind]
+				local forSale = cost and Progression.CratePrice(data, key)
+				table.insert(crateShop, forSale and { key = key, tokens = cost } or { key = key, locked = true })
 			end
 		end
 	end
@@ -888,42 +890,32 @@ function Progression.Start()
 
 	-- Stand Crate Shop : key = "type:monde" d'une caisse déjà obtenue ; elle s'ouvre tout de suite au comptoir (décision de
 	-- l'auteur 2026-12-02 : plus de passage par le sac ni de minuteur) → renvoie le résultat du tirage (roulette côté client).
-	-- pay = "tokens" : payée en tokens (Config.Tokens.crate, prix fixe ; demande de l'auteur 2026-12-03), sinon en dollars.
+	-- Payée en tokens seulement (Config.Tokens.crate, prix fixe ; demande de l'auteur 2026-12-03 : plus de paiement
+	-- en dollars, CratePrice ne sert plus qu'à savoir si la caisse est en vente).
 	local lastCrate = {}
-	-- lihfolk-ignore: remote-unvalidated-args (pay : nil ou "tokens" seulement, vérifié en tête du gestionnaire)
-	Remotes.BuyCrate.OnServerInvoke = function(player, key, pay)
+	Remotes.BuyCrate.OnServerInvoke = function(player, key)
 		local now = os.clock()
 		if lastCrate[player] and now - lastCrate[player] < 0.2 then
 			return false
 		end
 		lastCrate[player] = now
 		local data = S.Data.Get(player)
-		if not data or type(key) ~= "string" or (pay ~= nil and pay ~= "tokens") then
+		if not data or type(key) ~= "string" then
 			return false
 		end
 		if data.tutorial < Config.CrateShop.minTutorial then
 			return false, "Finish the tutorial first!"
 		end
-		local price = Progression.CratePrice(data, key)
-		if not price then
+		if not Progression.CratePrice(data, key) then
 			return false, "Find this crate by digging first!"
 		end
 		local kind, region = Config.ParseBoxKey(key)
-		if pay == "tokens" then
-			local cost = Config.Tokens.crate[kind]
-			if not cost or (tonumber(data.tokens) or 0) < cost then
-				return false, "Not enough tokens"
-			end
-			data.tokens -= cost -- (le prix en dollars ne monte pas)
-			S.Stats.Event(player, "CrateTokens", cost, { key })
-		else
-			if data.money < price then
-				return false, "Not enough money"
-			end
-			Progression.Spend(data, price, "crate")
-			data.crateBuys = data.crateBuys or {}
-			data.crateBuys[key] = (tonumber(data.crateBuys[key]) or 0) + 1 -- la prochaine coûte × growth
+		local cost = Config.Tokens.crate[kind]
+		if not cost or (tonumber(data.tokens) or 0) < cost then
+			return false, "Not enough tokens"
 		end
+		data.tokens -= cost
+		S.Stats.Event(player, "CrateTokens", cost, { key })
 		local res = S.Box.OpenCrate(player, data, kind, region)
 		Progression.MarkDirty(player)
 		return true, res

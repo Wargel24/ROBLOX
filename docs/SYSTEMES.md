@@ -69,15 +69,14 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
 - **Ouvriers** : débloqués par le monde 3 (`Config.Workers.unlockRegion`, prix fixes `costs`).
 - **Récompenses quotidiennes** : `ClaimDaily`, `Config.Daily`, fenêtre DAYPASS ; on les prend au cadeau géant
   `Map.Stalls.Daily` (plus de bouton).
-- **Stand Crate Shop** : `BuyCrate`, prix `Config.CrateShop` (argent du jeu, × `growth` par achat, arrondi fin
-  `Config.RoundPrice(x, true)`), caisses connues `data.crates` (`NoteCrates`), état `crateShop`. La caisse achetée s'ouvre
+- **Stand Crate Shop** : `BuyCrate(key)`, payé en **tokens seulement** depuis le 2026-12-03 (`Config.Tokens.crate`, prix fixe ;
+  `CratePrice` en dollars ne sert plus qu'à savoir si la caisse est en vente), caisses connues `data.crates` (`NoteCrates`), état `crateShop`. La caisse achetée s'ouvre
   au comptoir (`Box.OpenCrate` → roulette + carte `C.showOpened`, puis le menu revient).
 - **Tokens** (`Config.Tokens`) : monnaie gagnée seulement en jouant, 1 toutes les 180 s de jeu (`data.tokens`,
   `data.tokenTime`, comptés dans `PassService`, gardés au prestige). Ils paient les caisses du stand
-  (`BuyCrate(key, "tokens")`, prix fixe par type `Config.Tokens.crate`, le prix en dollars ne monte pas) ; **jamais le Store
-  Robux**. HUD « 🪙 n +1/3min » au-dessus de l'argent (icône `ui_token`) ; même ligne en haut du Crate Shop, bouton violet
-  (rôle `token`) à gauche du prix en dollars. Les deux prix (dollars ET tokens) restent sur chaque caisse (décision de
-  l'auteur).
+  (prix fixe par type `Config.Tokens.crate`) ; **jamais le Store Robux**. HUD « 🪙 n +1/3min » au-dessus de l'argent (icône
+  `ui_token`) ; même ligne en haut du Crate Shop, un seul bouton violet (rôle `token`) par caisse : le bouton en dollars a
+  été retiré (décision de l'auteur 2026-12-03).
 - **Stand Sell** : `SellItems`, prix `Config.Sell`, état `sellPrices` ; objet vendu = `artifacts[id].out` (reste dans
   l'Index, revient s'il ressort d'une caisse : `BoxService.Grant`).
 
@@ -170,6 +169,8 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
   avant ▶ après, prix fixe `Config.SetupCost`, `Config.Practice.price`). Installation à 25 niveaux, décor tous les 4 niveaux (anciennes parties à
   100 niveaux converties à gain égal, `practice.sv` = 2).
 - Au prestige l'installation est verrouillée (`data.practice.locked`, siège désactivé) et se rachète (« Unlock »).
+- Gain de chaque seconde : remote `PracticePop` (serveur → tous les clients : joueur, gain, nouveau niveau) ; `Gamer` dessine
+  « +61 » + manette `r1_vague` au-dessus de la tête (gros, contour épais, rebond, monte, s'efface ; « LEVEL n! » en or).
 
 ### BossService (boss de la zone gaming)
 - Script de la fonctionnalité : `docs/retours/2026-12-02-session-de-jeu/17_boss_zone_gaming.md`.
@@ -188,7 +189,7 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
 - Client `ClientMain/Boss` : compteur « 300K 🎮 » en bas à droite (tactile : à gauche du bouton Saut), écrans dessinés par
   chaque client (textes validés par l'auteur : EASY/MEDIUM/HARD/BOSS, nom, « 🎮 20K » ou « 🎮 1.2M / 5M » en rouge,
   récompense, ✅ BEATEN / ⚔️ FIGHT! / 🔒 LOCKED), deux barres pendant le combat, boss qui tombe, récompense en grand à la 1re
-  victoire ; pose « il joue » de `Gamer` sur le tabouret.
+  victoire ; pose « il joue » de `Gamer` sur le tabouret. À chaque gain, « +61 » vert sort au-dessus du compteur et le chiffre défile.
 - Test : StudioDebug `boss` (n = compteur, `"beat:i"` / `"unbeat:i"`, `"goto:i"` = devant l'anneau du boss i).
 
 ### PassService

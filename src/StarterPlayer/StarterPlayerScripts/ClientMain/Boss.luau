@@ -2,7 +2,7 @@
 	Boss (client) : compteur 🎮 en bas à droite, écrans de l'arène des boss, animation du combat
 	(demande de l'auteur 2026-12-03, Config.Bosses, BossService côté serveur).
 	• Compteur : nombre doré + manette (icône 🎮 = r1_vague), en bas à droite ; sur écran tactile, à gauche du bouton
-	  Saut de Roblox (jamais caché par lui).
+	  Saut de Roblox (jamais caché par lui). À chaque gain : « +61 » vert qui sort au-dessus et chiffre qui défile.
 	• Écrans (textes validés par l'auteur 2026-12-03) : difficulté en couleur, nom, « 🎮 20K » (sous le seuil :
 	  « 🎮 1.2M / 5M » en rouge), récompense en vert, bandeau ✅ BEATEN / ⚔️ FIGHT! / 🔒 LOCKED. Chaque client dessine
 	  SON état (SurfaceGui créée ici, invisible pour les autres joueurs).
@@ -317,18 +317,56 @@ function Boss.init(ctx)
 	UIKit.outlineText(value, UIKit.px(4), UIKit.Theme.outline)
 	UIKit.image({ Name = "Icon", Image = Config.Icons.r1_vague, Size = UDim2.fromScale(1.25, 1.25), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = 2, Parent = row })
 	local scale = UIKit.new("UIScale", { Parent = value })
-	local shown
+
+	-- Gain : « +61 » vert qui sort au-dessus du chiffre, monte et s'efface, pendant que le compteur défile de
+	-- l'ancienne valeur à la nouvelle (demande de l'auteur 2026-12-03)
+	local pops = UIKit.new("Frame", {
+		Name = "GainPops", BackgroundTransparency = 1, AnchorPoint = row.AnchorPoint, Position = row.Position,
+		Size = row.Size, SizeConstraint = row.SizeConstraint, Parent = C.hud,
+	})
+	local function gainPop(amount)
+		local h = row.AbsoluteSize.Y
+		local right = -(h * 1.25 + UIKit.px(6)) -- (au-dessus du chiffre, pas de l'icône)
+		local t = UIKit.new("TextLabel", {
+			Name = "Gain", BackgroundTransparency = 1, Font = Enum.Font.FredokaOne, Text = "+" .. Config.Format(amount),
+			TextColor3 = GREEN, TextSize = UIKit.textPx(30), TextXAlignment = Enum.TextXAlignment.Right,
+			AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, right, 0, 0), Size = UDim2.new(0, h * 3, 0, h * 0.7), Parent = pops,
+		})
+		local st = UIKit.outlineText(t, UIKit.px(3.5), UIKit.Theme.outline)
+		UIKit.popIn(t, 0.4)
+		TweenService:Create(t, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.new(1, right, 0, -h * 0.55) }):Play() -- (PC : ne monte pas jusqu'au bouton Collection)
+		task.delay(0.55, function()
+			local fade = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			TweenService:Create(t, fade, { TextTransparency = 1 }):Play()
+			TweenService:Create(st, fade, { Transparency = 1 }):Play()
+			task.wait(0.4)
+			t:Destroy()
+		end)
+	end
+	local roll = Instance.new("NumberValue")
+	roll.Changed:Connect(function(v)
+		value.Text = Config.Format(math.floor(v + 0.5))
+	end)
+	local rollTween
+	local shown -- (nil tant que l'état n'est pas arrivé : pas de « +300K » à l'arrivée en jeu)
 
 	local function refresh()
-		local power = state()
-		local text = Config.Format(math.floor(power))
-		if text ~= shown then
-			if shown then
+		local power = math.floor(state())
+		if C.state and type(C.state.gaming) == "table" and power ~= shown then
+			if rollTween then
+				rollTween:Cancel()
+			end
+			if shown and power > shown then
+				gainPop(power - shown)
 				scale.Scale = 1.2
 				TweenService:Create(scale, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+				rollTween = TweenService:Create(roll, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Value = power })
+				rollTween:Play()
+			else
+				roll.Value = power
+				value.Text = Config.Format(power)
 			end
-			shown = text
-			value.Text = text
+			shown = power
 		end
 		for i in Config.Bosses do
 			refreshScreen(i)

@@ -1871,3 +1871,19 @@ l'onglet ; page du monde : rangée des 2 paliers plus haute (la grille des carte
 Vérifié dans Studio (FreshSave, PC) : chiffres environ deux fois plus grands, aucune erreur. Pas vérifié en taille téléphone.
 Retour de l'auteur (« à peine trop gros ») : pastilles réduites d'environ 10 % (chiffre, onglets, rangée des paliers,
 pastille des cartes). Validé par l'auteur.
+
+## 2026-12-03 — Zone gaming : « +61 » plus visible, compteur qui défile ; Crate Shop en tokens seulement
+
+Demandes de l'auteur (captures du « +61 » et du Crate Shop).
+- « +61 » au-dessus de la tête : n'est plus un texte « +61 🎮 » créé par le serveur (petit, émoji brut) mais dessiné par
+  chaque client (remote `PracticePop`, `Gamer.popGain`) : chiffre vert ~1,5× plus grand, contour épais, un peu penché,
+  rebond à l'apparition, monte puis s'efface ; icône du jeu `r1_vague` (celle du compteur 🎮) à la place de l'émoji ;
+  « LEVEL n! » en or plus gros. Le sien passe devant le décor.
+- Compteur 🎮 en bas à droite (`Boss.luau`) : « +61 » vert qui sort au-dessus du chiffre à chaque gain, chiffre qui défile
+  de l'ancienne valeur à la nouvelle (pas de « +300K » à l'arrivée en jeu).
+- Crate Shop : bouton en dollars retiré, un seul bouton violet en tokens ; `BuyCrate` n'encaisse plus que des tokens.
+  Phrase du bas réduite à « 💡 Dig up a crate once to unlock it. » (« Price goes up each time you buy » devenu faux).
+  À noter : les caisses ne sont plus une dépense en dollars (la sim d'économie les comptait).
+Vérifié dans Studio (FreshSave, PC) : bulles « +233 » et « LEVEL 19! » lisibles avec l'icône, « +233 » au-dessus du compteur,
+achat Epic refusé faute de tokens, Basic payé 1 token, argent inchangé, selftest PASS. Menu du Crate Shop pas capturé
+(une autre session testait l'Index dans la même partie) ; pas vérifié en taille téléphone.

@@ -3,6 +3,7 @@
 	  • Bouton « EXIT » en bas au centre tant qu'on est assis sur son canapé (avant, seule la touche Espace
 	    faisait sortir) : il lève le joueur et le pose juste hors du cercle, côté caméra (sinon le cercle le
 	    rassoit au bout de Config.Practice.seatCooldown secondes).
+	  • Gain « +61 » + manette au-dessus de la tête de chaque joueur qui joue (remote PracticePop, popGain).
 	  • Animation « il joue » : tout joueur assis sur un canapé de jeu (le sien ou celui d'un autre) tient une
 	    manette, bras devant lui, pouces qui s'agitent, tête qui suit le jeu, et change d'humeur (MOODS :
 	    penché concentré, rage 😡, victoire 🎉 bras en V en rebondissant). Faite sur chaque client en
@@ -13,6 +14,7 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
 
 local Gamer = {}
 local player = Players.LocalPlayer
@@ -341,6 +343,91 @@ local function animate(t)
 	end
 end
 
+-- GAIN AU-DESSUS DE LA TÊTE ------------------------------------------------------------------------------
+-- « +61 » + manette (icône r1_vague, celle du compteur en bas à droite et de tout le jeu ; avant : texte
+-- « +61 🎮 » du serveur, petit et peu lisible) au-dessus de chaque joueur qui joue sur son canapé (demande de
+-- l'auteur 2026-12-03 : plus visible). Gros chiffre vert à contour épais, un peu penché, qui jaillit en rebond,
+-- monte puis s'efface ; « LEVEL 13! » en or, plus gros et plus long. Le sien passe devant le décor.
+-- Remote PracticePop (serveur → clients) : (joueur, gain, nouveau niveau ou nil).
+local POP_GREEN, POP_GOLD = Color3.fromRGB(110, 255, 120), Color3.fromRGB(255, 225, 80)
+
+local function popGain(who, amount, newLevel)
+	if typeof(who) ~= "Instance" or not who:IsA("Player") or type(amount) ~= "number" then
+		return
+	end
+	local char = who.Character
+	local head = char and char:FindFirstChild("Head")
+	local cam = workspace.CurrentCamera
+	local dist = head and cam and (cam.CFrame.Position - head.Position).Magnitude or math.huge
+	if dist > 90 then
+		return
+	end
+	local level = type(newLevel) == "number" and newLevel or nil
+	local text = level and ("LEVEL %d!"):format(level) or "+" .. C.Config.Format(amount)
+	local H = level and 2.6 or 2.2 -- hauteur en studs (avant : 1,5)
+	local textW = H * 0.62 * #text
+	local iconW = level and 0 or H * 1.2
+	local W = textW + iconW
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "PracticePop"
+	bb.Adornee = head
+	bb.Size = UDim2.new(W, 0, H, 0)
+	bb.StudsOffset = Vector3.new(math.random(-6, 6) / 10, 2.2, 0)
+	bb.LightInfluence = 0
+	bb.MaxDistance = 90
+	bb.AlwaysOnTop = who == player
+	bb.ResetOnSpawn = false
+	local holder = Instance.new("Frame")
+	holder.BackgroundTransparency = 1
+	holder.Size = UDim2.fromScale(1, 1)
+	holder.Rotation = math.random(-7, 7)
+	holder.Parent = bb
+	local scale = Instance.new("UIScale")
+	scale.Scale = 0.2
+	scale.Parent = holder
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Size = UDim2.fromScale(textW / W, 1)
+	t.Font = Enum.Font.FredokaOne
+	t.TextScaled = true
+	t.Text = text
+	t.TextColor3 = level and POP_GOLD or POP_GREEN
+	t.TextXAlignment = level and Enum.TextXAlignment.Center or Enum.TextXAlignment.Right
+	t.Parent = holder
+	-- contour proportionné à la taille à l'écran (épais de près, fin de loin)
+	local pxH = H / (2 * dist * math.tan(math.rad(cam.FieldOfView) / 2)) * cam.ViewportSize.Y
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = UIKit.Theme.outline
+	stroke.LineJoinMode = Enum.LineJoinMode.Round
+	stroke.Thickness = math.clamp(pxH * 0.08, 1.5, 6)
+	stroke.Parent = t
+	local icon
+	if not level then
+		icon = Instance.new("ImageLabel")
+		icon.BackgroundTransparency = 1
+		icon.ScaleType = Enum.ScaleType.Fit
+		icon.Image = C.Config.Icons.r1_vague
+		icon.AnchorPoint = Vector2.new(0, 0.5)
+		icon.Position = UDim2.fromScale(textW / W, 0.5)
+		icon.Size = UDim2.fromScale(iconW / W, 1.15)
+		icon.Parent = holder
+	end
+	bb.Parent = player:FindFirstChildOfClass("PlayerGui")
+	local life = level and 2 or 1.3
+	TweenService:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	TweenService:Create(bb, TweenInfo.new(life, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { StudsOffset = bb.StudsOffset + Vector3.new(0, 3, 0) }):Play()
+	task.delay(life - 0.45, function()
+		local fade = TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		TweenService:Create(t, fade, { TextTransparency = 1 }):Play()
+		TweenService:Create(stroke, fade, { Transparency = 1 }):Play()
+		TweenService:Create(scale, fade, { Scale = 0.8 }):Play()
+		if icon then
+			TweenService:Create(icon, fade, { ImageTransparency = 1 }):Play()
+		end
+	end)
+	Debris:AddItem(bb, life + 0.05)
+end
+
 -- BOUTON EXIT --------------------------------------------------------------------------------------------
 local exitBtn
 
@@ -391,6 +478,18 @@ function Gamer.init(ctx)
 	UIKit.text({ Text = "EXIT", Outline = true, OutlinePx = 4, Max = 60, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.8, 0.66), Parent = exitBtn })
 	UIKit.minTouch(exitBtn)
 	exitBtn.Activated:Connect(leave)
+
+	task.spawn(function()
+		local remote = C.Remotes:WaitForChild("PracticePop", 30)
+		if remote then
+			remote.OnClientEvent:Connect(function(who, amount, level)
+				local ok, err = pcall(popGain, who, amount, level)
+				if not ok then
+					warn("[Gamer] " .. tostring(err))
+				end
+			end)
+		end
+	end)
 
 	-- Barre du niveau d'entraînement, au-dessus du EXIT tant qu'on est assis (demande de l'auteur 2026-12-01) :
 	-- « 🎮 Lv 12 » à gauche, barre qui se remplit, « 🍀 +6% » à droite

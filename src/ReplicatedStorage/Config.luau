@@ -220,8 +220,10 @@ Config.City = {
 	stallPanels = { Upgrades = "upgrades", Sell = "sell", BoxShop = "crates", Daily = "daily" },
 }
 
--- STAND CRATE SHOP : acheter, avec l'argent du jeu (jamais de Robux), une caisse déjà obtenue au moins une
--- fois (type + monde, mondes débloqués). Prix = valeur moyenne d'un objet tiré × valueMult du monde ×
+-- STAND CRATE SHOP : acheter une caisse déjà obtenue au moins une fois (type + monde, mondes débloqués).
+-- Depuis le 2026-12-03 (demande de l'auteur), payée en tokens SEULEMENT (Config.Tokens.crate) : le prix en
+-- dollars ci-dessous n'est plus encaissé (il sert encore à savoir si la caisse est en vente, et au journal de
+-- test). Ancien prix en dollars = valeur moyenne d'un objet tiré × valueMult du monde ×
 -- multiplicateur de revenu × priceFactor de la caisse × growth^achats (monde 1, sans bonus, 1er achat :
 -- Basic $150, Rare $600, Epic $4K, Legendary $55K).
 -- Prix « ronds » des stands (retour de l'auteur 2026-12-01) : 2 chiffres significatifs, le 2e valant 0 ou 5
@@ -774,8 +776,8 @@ Config.Store = {
 }
 
 -- TOKENS (demande de l'auteur 2026-12-03) : monnaie gagnée seulement en jouant (`per` token toutes les `every`
--- secondes passées en jeu, data.tokenTime), jamais vendue. Elle achète les caisses du stand Crate Shop, ouvertes tout
--- de suite au comptoir, sans dépenser de dollars : `crate` = prix fixe en tokens par type de caisse (tous mondes ;
+-- secondes passées en jeu, data.tokenTime), jamais vendue. Elle achète les caisses du stand Crate Shop (seule monnaie
+-- du stand depuis le 2026-12-03), ouvertes tout de suite au comptoir : `crate` = prix fixe en tokens par type de caisse (tous mondes ;
 -- proposé, à régler par l'auteur ; 20 tokens par heure de jeu). Le Store (Robux) n'accepte pas les tokens.
 Config.Tokens = { every = 180, per = 1, crate = { Basic = 1, Rare = 3, Epic = 8, Legendary = 20 } }
 
