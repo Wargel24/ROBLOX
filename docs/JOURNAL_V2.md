@@ -2374,3 +2374,4 @@ grains en plus (103), dessinés par `DigUI`, pas d'erreur ✅. Non vérifié : r
 - Testé dans Studio (FreshSave) : selftest PASS, saveTest PASS (24, dont v7 → v9 et v8 → v9) ; achats par `BuyNode` :
   Strong Workers refusé tant qu'aucun voisin n'est acheté, puis Big Spenders acheté à l'envers depuis Power Dig VIII ;
   effets justes (ouvriers × 2 avec les deux points) ; arbre affiché dans le jeu ✅. Non vérifié : ressenti en vraie partie.
+- Validé par l'auteur : noms Big Crowds, Big Spenders, Strong Workers, texte « Workers dig 50% bigger chunks » et +50 %.

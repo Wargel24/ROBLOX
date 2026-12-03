@@ -1148,7 +1148,7 @@ Config.TreeSeries = {
 	-- depuis l'un OU l'autre (chaque point demande son voisin d'un côté ou de l'autre, `anyOf`).
 	-- v9 (décision de l'auteur) : les deux coins de la boucle (crew1, crew2) sont UN boost des ouvriers chacun :
 	-- leurs éclats sont plus grands (`workerArea`, DigService). Ce sont des suites-ponts d'un seul point.
-	-- Noms des nouvelles suites (Big Crowds, Big Spenders, Strong Workers) : provisoires, à valider par l'auteur.
+	-- Noms Big Crowds, Big Spenders, Strong Workers et le +50 % des ouvriers : validés par l'auteur (2026-12-03).
 	{ id = "power2", tag = "++", branch = "dig", name = "Power Dig", first = 5, emoji = "💪", desc = "+0.25 shovel damage", effect = { damage = 0.25 },
 		costs = { 1, 2, 2, 2 }, parent = "lucky", start = { 3, 5 }, dir = { 1, 0 } },
 	{ id = "crowd", tag = "+10%", branch = "museum", name = "Big Crowds", emoji = "👥", desc = "+10% visitors", effect = { visitorMult = 0.1 },
