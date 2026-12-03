@@ -1,7 +1,21 @@
 # Fouilles & Musée — jeu Roblox
 
-Jeu de fouille + musée (« Dig It! Treasure Museum »), tout public, en anglais, mobile d'abord. Doc de design :
+Jeu de fouille + musée, tout public, en anglais, mobile d'abord. Doc de design :
 https://claude.ai/artifact/WM59B9nxyj445VTo64hKfN.
+
+## Jeu en ligne (depuis le 2026-12-03)
+
+- Nom sur Roblox : **« Dig & Collect »** (placeId 131388188324465). Le code dit encore « Dig It! Treasure Museum »
+  (`Config.GameName`, titre de l'écran de chargement) : à renommer seulement si l'auteur le demande.
+- **De vrais joueurs ont des sauvegardes.** Toute modification de `DataService` ou de la forme des données passe par
+  `lihfolk:roblox-datastore-safety` : champ nouveau = valeur par défaut au chargement, jamais renommer ni supprimer un
+  champ sans migration, `saveTest` avant de publier. Une sauvegarde perdue est le pire bug possible.
+- **Version d'essai** : une 2e expérience « [TEST VERSION] DIG & Collect » (accès Testeurs) existe sur le compte de
+  l'auteur. Une mise à jour y est publiée et testée (multijoueur, téléphone) avant d'être publiée sur le vrai jeu.
+  Avant Alt+P, vérifier dans Studio quelle expérience est ouverte (`game.PlaceId`) : 131388188324465 = le vrai jeu.
+- Une session par mise à jour ; chaque mise à jour publiée = une entrée datée dans `JOURNAL_V2.md`.
+- Stats Roblox (Creator Hub > Analytique) : rien n'est envoyé depuis Studio ; les données du 1er au 2 déc. sont des
+  tests de l'auteur, lire les graphiques à partir de la mise en ligne.
 
 **Refonte v2 en cours : suivre [docs/SCRIPT_V2.md](docs/SCRIPT_V2.md)** (phases, tests, mise en situation, validation de
 l'auteur à chaque phase).
@@ -112,7 +126,8 @@ récupération). Place locale : `FouillesMusee.rbxl` (hors git). Toute modificat
 
 ## Pas encore fait
 
-Ids Robux faits le 2026-12-03 sauf Golden Shovel et VIP Worker (passes « Soon »), page du
-jeu à valider et mettre en ligne (`docs/page/`), *Max Players* = 6, musique par région, test multijoueur et sur téléphone,
+Ids Robux faits le 2026-12-03 sauf Golden Shovel et VIP Worker (passes « Soon »). Page du jeu en ligne (icône,
+miniatures, description) ; vidéo à ajouter. **Classement « 16 ans et plus » à corriger** (questionnaire de maturité,
+le jeu vise tout public). À vérifier : *Max Players* = 6. Musique par région, test multijoueur et sur téléphone,
 sauvegarde testée en vrai (serveurs publics), cadeaux de temps de jeu. Dernière évaluation :
 `docs/evaluations/2026-12-03-dig-it-treasure-museum.md` (71/100).
