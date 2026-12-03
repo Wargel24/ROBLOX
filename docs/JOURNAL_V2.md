@@ -2371,4 +2371,6 @@ grains en plus (103), dessinés par `DigUI`, pas d'erreur ✅. Non vérifié : r
   Nom, texte et +50 % : **provisoires, à valider par l'auteur**.
 - Sauvegarde v9 (au lieu de modifier la v8, déjà possiblement chargée par une partie Studio) : depuis v7 ou v8, points
   retirés remboursés (`REMOVED_COSTS`), puis `pruneTree` rembourse les points détachés du Camp ; `saveTest` cas 11 et 12.
-- Pas encore testé dans Studio (une partie était en cours) : selftest, saveTest, arbre dans le jeu.
+- Testé dans Studio (FreshSave) : selftest PASS, saveTest PASS (24, dont v7 → v9 et v8 → v9) ; achats par `BuyNode` :
+  Strong Workers refusé tant qu'aucun voisin n'est acheté, puis Big Spenders acheté à l'envers depuis Power Dig VIII ;
+  effets justes (ouvriers × 2 avec les deux points) ; arbre affiché dans le jeu ✅. Non vérifié : ressenti en vraie partie.
