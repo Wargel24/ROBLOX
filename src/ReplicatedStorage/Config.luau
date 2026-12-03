@@ -126,14 +126,32 @@ end
 -- 1 double → niveau 2 (affiché « 2/2 » : 2 exemplaires sur 2), puis 3 nouveaux doubles → niveau 3 (« 0/3 » → « 3/3 »),
 -- qui est le maximum. Le niveau monte tout seul quand la copie sort d'une caisse. Au max, un double n'est plus vendu
 -- tout seul (2026-12-03) : il va dans la barre, à vendre au stand Sell ou à poser au musée (un exemplaire au max de plus).
-Config.MaxLevel = 3
-Config.LevelCopies = { 1, 3 } -- [niveau actuel] = doubles à réunir pour passer au suivant
--- Avancement vers le niveau suivant tel qu'on l'affiche : au niveau 1 on compte les exemplaires (1/2, 2/2), ensuite
--- les nouveaux doubles (0/3 … 3/3). nil, nil au niveau max.
-function Config.LevelProgress(level, copies)
+-- NIVEAU MAX PAR PRESTIGE (décision de l'auteur 2026-12-03) : chaque prestige fait depuis l'ouverture d'un monde
+-- (Config.Regions[r].minPrestige) donne +1 niveau max à ses trésors. Mondes 1-2 : 3 au prestige 0, 4 au P1, 5 au P2… ;
+-- mondes 3-4 : 3 au P1, 4 au P2… Doubles pour aller plus haut : 3 → 4 = 4, 4 → 5 = 5… (niveau + 1).
+Config.MaxLevel = 3 -- niveau max d'un monde au prestige où il s'ouvre
+Config.LevelCopies = { 1, 3 } -- [niveau actuel] = doubles à réunir pour passer au suivant (au-delà : Config.LevelNeed)
+function Config.LevelNeed(level)
 	level = tonumber(level) or 1
-	local need = Config.LevelCopies[level]
-	if not need or level >= Config.MaxLevel then
+	return Config.LevelCopies[level] or (level + 1)
+end
+-- Niveau max des trésors du monde `region` pour un joueur qui a fait `prestige` prestiges
+function Config.MaxLevelFor(region, prestige)
+	local reg = Config.Regions[tonumber(region) or 1]
+	local open = reg and reg.minPrestige or 0
+	return Config.MaxLevel + math.max(0, math.floor(tonumber(prestige) or 0) - open)
+end
+-- Niveau max du trésor `id`
+function Config.ItemMaxLevel(id, prestige)
+	local def = Config.ArtifactsById[id]
+	return Config.MaxLevelFor(def and def.region or 1, prestige)
+end
+-- Avancement vers le niveau suivant tel qu'on l'affiche : au niveau 1 on compte les exemplaires (1/2, 2/2), ensuite
+-- les nouveaux doubles (0/3 … 3/3). nil, nil au niveau max (`maxLevel`, Config.MaxLevel par défaut).
+function Config.LevelProgress(level, copies, maxLevel)
+	level = tonumber(level) or 1
+	local need = Config.LevelNeed(level)
+	if level >= (tonumber(maxLevel) or Config.MaxLevel) then
 		return nil, nil
 	end
 	local extra = level == 1 and 1 or 0
@@ -165,25 +183,50 @@ Config.Daily = {
 -- BONUS DE L'INDEX PAR MONDE (décision de l'auteur 2026-12-02, remplace « +10 % de tout le revenu par collection ») :
 -- tous les trésors d'un monde trouvés (data.collections["n"]) = +10 % d'argent sur les trésors DE CE MONDE ; tous au
 -- niveau max (data.worldMaxed["n"]) = +25 % de plus (+35 % en tout). Gagnés pour toujours (gardés au prestige).
-Config.IndexBonus = { found = 0.10, maxed = 0.25 }
+-- Niveau max qui monte au prestige (2026-12-03) : data.worldMaxed["n"] = plus haut niveau atteint par TOUS les trésors
+-- du monde (3 ou plus ; `true` des anciennes parties = 3). Bonus = +25 % au niveau 3, +20 % par niveau de plus
+-- (niveau 4 = +45 %, 5 = +65 %…), à la place du palier d'avant (pas en plus).
+Config.IndexBonus = { found = 0.10, maxed = 0.25, perLevel = 0.20 }
+-- Palier ⭐ gagné pour le monde `region` (niveau, ou nil)
+function Config.WorldMaxedLevel(maxed, region)
+	local v = maxed and maxed[tostring(region)]
+	if v == true then
+		return Config.MaxLevel
+	end
+	return tonumber(v)
+end
+-- Bonus ⭐ d'un monde dont tous les trésors sont au niveau `level` (0 sous le niveau 3)
+function Config.MaxedBonus(level)
+	level = tonumber(level)
+	if not level or level < Config.MaxLevel then
+		return 0
+	end
+	return Config.IndexBonus.maxed + (level - Config.MaxLevel) * Config.IndexBonus.perLevel
+end
 function Config.WorldBonus(collections, maxed, region)
 	local k = tostring(region)
 	return 1 + ((collections and collections[k]) and Config.IndexBonus.found or 0)
-		+ ((maxed and maxed[k]) and Config.IndexBonus.maxed or 0)
+		+ Config.MaxedBonus(Config.WorldMaxedLevel(maxed, region))
 end
--- Tous les trésors du monde `region` sont-ils au niveau max dans `artifacts` ?
-function Config.WorldAllMaxed(artifacts, region)
+-- Plus petit niveau des trésors du monde `region` dans `artifacts` (0 s'il en manque un)
+function Config.WorldMinLevel(artifacts, region)
 	local list = Config.ArtifactsByRegion and Config.ArtifactsByRegion[region]
 	if not list or #list.all == 0 then
-		return false
+		return 0
 	end
+	local low = math.huge
 	for _, id in list.all do
 		local a = artifacts[id]
-		if not a or (a.level or 1) < Config.MaxLevel then
-			return false
+		if not a then
+			return 0
 		end
+		low = math.min(low, tonumber(a.level) or 1)
 	end
-	return true
+	return low
+end
+-- Le monde `region` est-il fini au niveau max du moment (palier ⭐ gagné à ce niveau) ?
+function Config.WorldAtMax(maxed, region, prestige)
+	return (Config.WorldMaxedLevel(maxed, region) or 0) >= Config.MaxLevelFor(region, prestige)
 end
 -- INDEX : par monde et par rareté, les N premiers objets pas encore trouvés sont montrés (image + nom +
 -- « To Dig ») au lieu d'un « ? », pour donner envie (retour de l'auteur 2026-12-01)
@@ -1207,8 +1250,26 @@ Config.ArtifactsByRegion = {}
 for _, r in Config.Regions do
 	Config.ArtifactsByRegion[r.id] = { Common = {}, Rare = {}, Epic = {}, Legendary = {}, all = {} }
 end
+-- Ordre de l'index : par monde, puis par rareté (le Legendary en dernier, retour de l'auteur 2026-12-03), puis dans
+-- l'ordre de Config.Artifacts ; le numéro (#001…) suit cet ordre. Config.Artifacts lui-même n'est pas réordonné.
+local indexOrder = {}
 for i, a in Config.Artifacts do
+	a._i = i
+	table.insert(indexOrder, a)
+end
+table.sort(indexOrder, function(a, b)
+	if a.region ~= b.region then
+		return a.region < b.region
+	end
+	local ra, rb = Config.Rarity[a.rarity].rank, Config.Rarity[b.rarity].rank
+	if ra ~= rb then
+		return ra < rb
+	end
+	return a._i < b._i
+end)
+for i, a in indexOrder do
 	a.number = i -- numéro dans l'index (#001…)
+	a._i = nil
 	local region = Config.Regions[a.region]
 	a.value = Config.Rarity[a.rarity].baseValue * region.valueMult
 	Config.ArtifactsById[a.id] = a

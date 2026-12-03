@@ -2270,3 +2270,27 @@ Vu en aperçu navigateur avec les couleurs du code ; non vérifié en jeu (Studi
 - Vérifié : les fonctions de caisses du nouveau `Config` dans Studio (taux affichés, 100 000 tirages = 2,97 % de
   Legendary pour la Common Crate du monde 3) et la simulation relit les mêmes poids. Partie en Play non arrêtée :
   `selftest` et le jeu complet à refaire au prochain Play.
+
+## 2026-12-03 : Index trié par rareté
+
+- Retour de l'auteur : dans l'Index de Tech Quarry, le Legendary (Curved Monitor) n'était pas en dernier (il était écrit
+  avant la Patatstion 4 dans `Config.Artifacts`). `Config` trie maintenant chaque monde par rareté (Common → Legendary,
+  puis ordre de la liste) et les numéros #001… suivent ce tri : Patatstion 4 = #012, Curved Monitor = #013. Les autres
+  mondes ne bougent pas. Ordre vérifié hors Studio (relecture de la liste) ; à voir en jeu au prochain Play.
+
+## 2026-12-03 : niveau max des trésors qui monte au prestige
+
+- Décision de l'auteur : chaque prestige donne +1 niveau max aux trésors des mondes déjà ouverts
+  (`Config.MaxLevelFor` : mondes 1-2 = 3 / 4 / 5 / 6 / 7 aux prestiges 0 à 4 ; mondes 3-4 = 3 au P1, 4 au P2…).
+  Chiffres validés par l'auteur : 4 doubles pour passer de 3 à 4, puis niveau + 1 (5, 6…) (`Config.LevelNeed`) ; argent
+  toujours × 3 par niveau (Lv 4 = × 27) ; bonus ⭐ de l'Index selon le niveau atteint par tous les trésors du monde :
+  +25 % au niveau 3, +45 % au 4, +65 % au 5… (+20 % par niveau, à la place du palier d'avant ; 🏆 +10 % en plus).
+- `data.worldMaxed["n"]` devient un niveau (les `true` des anciennes parties = 3) ; foreuses, quête « Max a Collection »
+  et pastilles ⭐ de l'Index suivent le max du moment (`Config.WorldAtMax`). Après un prestige, un monde fini au niveau 3
+  redevient ouvert aux foreuses.
+- Message quand tous les trésors d'un monde atteignent un niveau sans être au max du moment (cas rare : ancien max
+  dépassé plus tard) : « ⭐ World 1 all Lv 4! +45% money from this world » — **texte provisoire, à valider**.
+- Testé dans Studio (FreshSave) : P0 max 3 puis doublon à vendre ; P1 : 3 → 4 en 4 doubles, palier ⭐ 4 quand les 3
+  trésors du monde 1 sont au niveau 4, Index « +45% » doré et « +55% » sur l'onglet ; P2 : cartes « 1/5 → ⭐ MAX »,
+  pastille « +65% » grise, « 0/3 MAX ». `saveTest` (2 cas ajoutés : ancienne partie au P1, niveau 5 ramené à 3) et
+  `selftest` PASS. Pas refait : simulation d'économie (`tools/sim`, ne compte pas ces niveaux).

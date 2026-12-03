@@ -128,6 +128,7 @@ return function(back, userId)
 				table.insert(doc.events, e)
 			end
 			doc.duration = offset + (part.duration or 0)
+			doc.museum = part.museum or doc.museum -- musée de la dernière partie
 			key ..= " + " .. k
 		end
 	end
@@ -414,15 +415,16 @@ return function(back, userId)
 			placed, coll, maxed = table.clone(placed), table.clone(coll), table.clone(maxed)
 			local list = Config.ArtifactsByRegion[world]
 			for _, id in list and list.all or {} do
-				placed[id] = maxLevel and Config.MaxLevel or math.max(placed[id] or 0, museum.owned[id] or 1)
+				placed[id] = maxLevel and Config.MaxLevelFor(world, prestige) or math.max(placed[id] or 0, museum.owned[id] or 1)
 			end
 			coll[tostring(world)] = true
 			if maxLevel then
-				maxed[tostring(world)] = true
+				maxed[tostring(world)] = Config.MaxLevelFor(world, prestige)
 			end
 			return placed, coll, maxed
 		end
-		local beforeNext = true -- monde suivant pas encore débloqué dans le scénario : on montre son délai
+		-- monde suivant pas encore débloqué dans le scénario et achetable à ce prestige : on montre son délai
+		local beforeNext = nextRegion ~= nil and (nextRegion.minPrestige or 0) <= prestige
 		local function row(name, placed, coll, maxed)
 			local inc = sum(placed, coll, maxed) * M
 			line(("  %-34s %10s/s  ×%-7s %-20s prestige %d dans %s"):format(name, short(inc), short(inc / last.rate),

@@ -996,7 +996,7 @@ local function renderCollection(C, content)
 		})
 		UIKit.corner(chip, 0.5)
 		UIKit.stroke(chip, BAR_GOLD, UIKit.px(2))
-		UIKit.text({ Text = lv >= Config.MaxLevel and ("⭐ Lv " .. lv) or ("Lv " .. lv), Outline = true, OutlinePx = 2, Max = 12, TextColor3 = BAR_GOLD, AnchorPoint = Vector2.new(0.5, 0.5),
+		UIKit.text({ Text = lv >= Config.ItemMaxLevel(e.id, st.prestige) and ("⭐ Lv " .. lv) or ("Lv " .. lv), Outline = true, OutlinePx = 2, Max = 12, TextColor3 = BAR_GOLD, AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.84, 0.78), ZIndex = 7, Parent = chip })
 		-- Nom (blanc à contour, comme dans l'Index), revenu, rareté (à sa couleur, comme dans l'Index)
 		label(C, {
@@ -1783,10 +1783,12 @@ local function renderIndex(C, content)
 	-- Onglet des bonus du monde (demande de l'auteur 2026-12-02) : deux paliers, tous trouvés (+10 %) puis tous au max
 	-- (+25 %), sur l'argent des trésors de ce monde. Gagné = doré ; sinon gris avec l'avancement (5/7, 2/7).
 	do
+		-- (2026-12-03 : le max monte de 1 par prestige, Config.MaxLevelFor ; la pastille ⭐ montre le bonus de ce max)
+		local capLevel = Config.MaxLevelFor(indexRegion, st.prestige)
 		local maxedCount = 0
 		for _, id in list do
 			local a = st.artifacts[id]
-			if a and (a.level or 1) >= Config.MaxLevel then
+			if a and (a.level or 1) >= capLevel then
 				maxedCount += 1
 			end
 		end
@@ -1801,7 +1803,7 @@ local function renderIndex(C, content)
 		-- plus grosses, « /item », cadenas ouvert sur la 1re barre = c'est découvrir les trésors qui donne le bonus)
 		local steps = {
 			{ icon = "🔓", pct = Config.IndexBonus.found, got = st.collections[key] ~= nil, have = foundCount },
-			{ icon = "⭐", pct = Config.IndexBonus.maxed, got = (st.worldMaxed or {})[key] ~= nil, have = maxedCount, tag = " MAX" },
+			{ icon = "⭐", pct = Config.MaxedBonus(capLevel), got = Config.WorldAtMax(st.worldMaxed, indexRegion, st.prestige), have = maxedCount, tag = " MAX" },
 		}
 		for k, sp in steps do
 			-- (2026-12-03 : rangée plus haute et pastille plus large, pour que le bonus attire l'œil)
@@ -1871,7 +1873,8 @@ local function renderIndex(C, content)
 			UIKit.image({ Image = UIKit.icon(id), Position = UDim2.fromScale(0.12, 0.1), Size = UDim2.fromScale(0.76, 0.54), Parent = card })
 			label(C, { Text = def.name, Outline = true, Max = 18, TextWrapped = true, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0.04, 0.62), Size = UDim2.fromScale(0.92, 0.15), Parent = card })
 			local lv = owned.level or 1
-			local have, need = Config.LevelProgress(lv, owned.copies)
+			local capLevel = Config.ItemMaxLevel(id, st.prestige)
+			local have, need = Config.LevelProgress(lv, owned.copies, capLevel)
 			local lvRow = UIKit.new("Frame", { Name = "Level", BackgroundTransparency = 1, Position = UDim2.fromScale(0.04, 0.77), Size = UDim2.fromScale(0.92, 0.13), Parent = card })
 			local function lvChip(text, x, w)
 				local chip = UIKit.new("Frame", {
@@ -1886,15 +1889,15 @@ local function renderIndex(C, content)
 			lvChip("Lv " .. lv, 0)
 			if need then
 				-- Le niveau suivant est le max : « ⭐ MAX » au bout de la barre (lien avec le 2e bonus du monde)
-				local toMax = lv + 1 >= Config.MaxLevel
+				local toMax = lv + 1 >= capLevel
 				lvChip(toMax and "⭐ MAX" or ("Lv " .. (lv + 1)), 1, toMax and 0.38 or 0.26)
 				indexBar(C, lvRow, { Position = UDim2.fromScale(0.2, 0.14), Size = UDim2.fromScale(toMax and 0.48 or 0.6, 0.72), ratio = have / need, fill = BAR_GOLD, text = ("%d/%d"):format(have, need), Max = 12 })
 			else
 				indexBar(C, lvRow, { Position = UDim2.fromScale(0.2, 0.14), Size = UDim2.fromScale(0.8, 0.72), ratio = 1, fill = BAR_GOLD, text = "⭐ MAX", Max = 12 })
 				-- Objet au max : pastille « ⭐ +35% » en haut à droite (les 2 bonus du monde), dorée une fois le monde
 				-- entièrement au max, grise avant (même pastille que les bonus du monde : 2026-12-03)
-				local worldMax = (st.worldMaxed or {})[tostring(indexRegion)] ~= nil
-				bonusPill(C, card, math.floor((Config.IndexBonus.found + Config.IndexBonus.maxed) * 100 + 0.5), worldMax, {
+				local worldMax = Config.WorldAtMax(st.worldMaxed, indexRegion, st.prestige)
+				bonusPill(C, card, math.floor((Config.IndexBonus.found + Config.MaxedBonus(capLevel)) * 100 + 0.5), worldMax, {
 					Name = "MaxStar", icon = "⭐", suffix = false, AnchorPoint = Vector2.new(1, 1),
 					Position = UDim2.fromScale(0.97, 0.64), Size = UDim2.fromScale(0.48, 0.145), ZIndex = 6, halo = 3, order = j,
 				})
@@ -2316,9 +2319,10 @@ local function keyIndex(C)
 	for k in st.collections do
 		table.insert(parts, "c" .. k)
 	end
-	for k in st.worldMaxed or {} do
-		table.insert(parts, "m" .. k)
+	for k, v in st.worldMaxed or {} do
+		table.insert(parts, "m" .. k .. "=" .. tostring(v))
 	end
+	table.insert(parts, "p" .. tostring(st.prestige))
 	table.insert(parts, #st.regions)
 	return table.concat(parts, ",")
 end

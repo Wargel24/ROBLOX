@@ -171,11 +171,16 @@ local function checkPlayer(S, player, override)
 	count()
 	for id, owned in data.artifacts do
 		check(Config.ArtifactsById[id] ~= nil, "artefact inconnu possédé : " .. tostring(id))
-		check(isNumber(owned.level) and owned.level >= 1 and owned.level <= Config.MaxLevel, "niveau hors limites pour " .. tostring(id))
-		if isNumber(owned.level) and owned.level < Config.MaxLevel then
+		local maxLevel = Config.ItemMaxLevel(id, data.prestige) -- (monte de 1 par prestige, 2026-12-03)
+		check(isNumber(owned.level) and owned.level >= 1 and owned.level <= maxLevel, "niveau hors limites pour " .. tostring(id))
+		if isNumber(owned.level) and owned.level < maxLevel then
 			local c = owned.copies or 0
-			check(isNumber(c) and c >= 0 and c < Config.LevelCopies[owned.level], "doubles hors limites pour " .. tostring(id))
+			check(isNumber(c) and c >= 0 and c < Config.LevelNeed(owned.level), "doubles hors limites pour " .. tostring(id))
 		end
+	end
+	for k, v in data.worldMaxed or {} do
+		check(Config.Regions[tonumber(k) or 0] ~= nil and (v == true or (isNumber(v) and v >= Config.MaxLevel)),
+			"palier ⭐ de l'Index invalide : " .. tostring(k) .. " = " .. tostring(v))
 	end
 
 	count()
@@ -184,7 +189,7 @@ local function checkPlayer(S, player, override)
 	-- jamais deux fois au musée, décision de l'auteur 2026-12-03)
 	local function maxed(id)
 		local a = data.artifacts[id]
-		return a ~= nil and (a.level or 1) >= Config.MaxLevel
+		return a ~= nil and (a.level or 1) >= Config.ItemMaxLevel(id, data.prestige)
 	end
 	for uid, p in data.placed do
 		check(type(p) == "table" and data.artifacts[p.id] ~= nil, "objet posé non possédé : " .. tostring(uid))
@@ -386,6 +391,27 @@ local function saveTest(S)
 		check(d ~= nil and d.money == 0 and fake.values["p_-105"]._lock.job == game.JobId,
 			"verrou d'arrivée d'un autre serveur : repris, partie neuve")
 		S.Data.Release(p5)
+
+		-- 10. Niveau max par prestige (2026-12-03) : ancienne partie (⭐ = true) au prestige 1, trésors du monde 1 au
+		-- niveau 3 → palier ⭐ 3, ils peuvent monter au niveau 4 (0 double sur 4) ; au prestige 0, un niveau 5 redescend à 3
+		local p6 = { UserId = -106, Name = "SaveTest6" }
+		local w1 = Config.ArtifactsByRegion[1].all
+		local arts = {}
+		for _, id in w1 do
+			arts[id] = { level = 3, sold = 0 }
+		end
+		fake.values["p_-106"] = { money = 1, version = 3, prestige = 1, floors = 1, artifacts = arts, collections = { ["1"] = true }, worldMaxed = { ["1"] = true } }
+		d = S.Data.Load(p6)
+		local a1 = d and d.artifacts[w1[1]]
+		check(d ~= nil and d.worldMaxed["1"] == 3 and a1 and a1.level == 3 and a1.copies == 0,
+			"ancienne partie au prestige 1 : palier ⭐ 3, trésor niveau 3 → vers le niveau 4 (0 double)")
+		S.Data.Release(p6)
+		local p7 = { UserId = -107, Name = "SaveTest7" }
+		fake.values["p_-107"] = { money = 1, version = 3, prestige = 0, artifacts = { [w1[1]] = { level = 5, sold = 0 } } }
+		d = S.Data.Load(p7)
+		a1 = d and d.artifacts[w1[1]]
+		check(a1 and a1.level == 3 and a1.copies == nil, "prestige 0 : niveau 5 ramené au max 3")
+		S.Data.Release(p7)
 	end)
 	S.Data.SwapStoreForTest(previous)
 	for k, v in saved do
@@ -735,7 +761,9 @@ return function(S)
 			if not Config.ArtifactsById[value] then
 				return "objet inconnu : " .. tostring(value)
 			end
-			S.Box.Grant(player, data, value)
+			local res = S.Box.Grant(player, data, value)
+			S.Progression.MarkDirty(player)
+			return res and HttpService:JSONEncode(res) or nil
 		elseif cmd == "state" then
 			return HttpService:JSONEncode(data)
 		elseif cmd == "reset" then

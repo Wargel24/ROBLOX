@@ -36,7 +36,7 @@ local function defaultData()
 		money = 0,
 		research = 0,
 		prestige = 0,
-		worldMaxed = {}, -- ["n"] = true : tous les trésors du monde n au niveau max (bonus de l'Index, gardé au prestige)
+		worldMaxed = {}, -- ["n"] = niveau (3 ou plus) atteint par tous les trésors du monde n (bonus de l'Index, gardé au prestige)
 		artifacts = {}, -- [id] = { level, copies (doubles vers le niveau suivant), sold, out (vendu au stand Sell : ni posé ni en inventaire) }
 		inventory = {}, -- ids des objets possédés pas encore posés
 		placed = {}, -- ["<uid>"] = { id, f (étage), x, z, r (quart de tour 0..3), bank (argent empilé à ramasser) } : objets posés au sol
@@ -565,26 +565,35 @@ function Data.Load(player)
 		-- valeur ne baisse pas, levelMult a été relevé pour que le niveau 3 vaille l'ancien niveau 4). Les doubles déjà
 		-- réunis suivent la règle du moment (Config.LevelCopies : 1 puis 3) : ils font monter le niveau tout de suite,
 		-- avec les points de recherche du niveau gagné (rien n'est perdu, rien n'est donné deux fois : doubles consommés).
-		for _, owned in data.artifacts do
+		-- (2026-12-03 : le max dépend du monde et du prestige, Config.ItemMaxLevel ; au max, copies = nil, et un trésor
+		-- au max dont le max monte (prestige) repart à 0 double vers le niveau suivant)
+		local prestige = tonumber(data.prestige) or 0
+		for id, owned in data.artifacts do
 			if type(owned) == "table" then
-				owned.level = math.clamp(math.floor(tonumber(owned.level) or 1), 1, Config.MaxLevel)
-				owned.copies = owned.level < Config.MaxLevel and math.max(0, math.floor(tonumber(owned.copies) or 0)) or nil
-				while owned.copies and owned.copies >= Config.LevelCopies[owned.level] do
-					owned.copies -= Config.LevelCopies[owned.level]
+				local maxLevel = Config.ItemMaxLevel(id, prestige)
+				owned.level = math.clamp(math.floor(tonumber(owned.level) or 1), 1, maxLevel)
+				owned.copies = owned.level < maxLevel and math.max(0, math.floor(tonumber(owned.copies) or 0)) or nil
+				while owned.copies and owned.copies >= Config.LevelNeed(owned.level) do
+					owned.copies -= Config.LevelNeed(owned.level)
 					owned.level += 1
 					data.research = (tonumber(data.research) or 0) + Config.Research.perLevelUp
-					if owned.level >= Config.MaxLevel then
+					if owned.level >= maxLevel then
 						owned.copies = nil
 					end
 				end
 			end
 		end
-		-- 2e palier de l'Index (2026-12-02) : mondes déjà tous au max dans une ancienne partie
+		-- 2e palier de l'Index (2026-12-02) : plus haut niveau atteint par tous les trésors du monde (`true` des
+		-- anciennes parties = niveau 3, Config.WorldMaxedLevel ; 2026-12-03)
 		data.worldMaxed = type(data.worldMaxed) == "table" and data.worldMaxed or {}
 		for r in Config.Regions do
-			if Config.WorldAllMaxed(data.artifacts, r) then
-				data.worldMaxed[tostring(r)] = true
+			local key = tostring(r)
+			local best = Config.WorldMaxedLevel(data.worldMaxed, r)
+			local low = Config.WorldMinLevel(data.artifacts, r)
+			if low >= Config.MaxLevel and low > (best or 0) then
+				best = low
 			end
+			data.worldMaxed[key] = best
 		end
 	else
 		data = defaultData()

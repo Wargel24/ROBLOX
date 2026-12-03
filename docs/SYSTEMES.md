@@ -99,8 +99,12 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
 ### BoxService
 - Caisses déposées à l'arrière sur des emplacements fixes (`Config.DepositSlots` : 9 ouverts + Bigger Drop Zone ; cubes
   blancs + invite E côté client dans `Build`) : `DropBox`, minuteur, `OpenDeposit`.
-- Tirage, pity, doublons → niveaux (`Config.LevelCopies` : 1 double → Lv 2, 3 de plus → Lv 3 = max ;
-  `Config.LevelProgress` pour l'affichage). Valeur × `Config.Museum.levelMult` (3) par niveau : Lv 2 = × 3, Lv 3 = × 9.
+- Tirage, pity, doublons → niveaux (`Config.LevelNeed` : 1 double → Lv 2, 3 de plus → Lv 3, puis niveau + 1 doubles :
+  4 pour Lv 4, 5 pour Lv 5… ; `Config.LevelProgress(level, copies, max)` pour l'affichage). Valeur × `Config.Museum.levelMult`
+  (3) par niveau : Lv 2 = × 3, Lv 3 = × 9, Lv 4 = × 27…
+- **Niveau max par prestige** (2026-12-03) : `Config.MaxLevelFor(monde, prestige)` = 3 + prestiges faits depuis l'ouverture
+  du monde (`Config.Regions[r].minPrestige`) : mondes 1-2 = 3 / 4 / 5… aux prestiges 0 / 1 / 2, mondes 3-4 = 3 au P1, 4 au P2…
+  (`Config.ItemMaxLevel(id, prestige)`, `res.maxLevel` renvoyé par `Grant`). Au chargement, niveaux ramenés à ce max.
 - **Doublon d'un objet au max** (2026-12-03) : plus vendu tout seul ; il va dans l'inventaire et la barre
   (`res.extra`, carte « DUPLICATE! » + « Go sell it at the shop! », case « ×n ») pour être vendu au stand Sell. Il sort
   **au niveau 1** et se vend à ce prix (`Progression.SellLevel` : trésor posé ou plusieurs exemplaires dans le sac →
@@ -117,10 +121,16 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
   `Config.CrateLegendary.fromRegion` (3) la part Legendary fixée par type (3 / 5 / 10 / 35 %, prise sur les Common).
 - Type des caisses enterrées : `Config.Dig.crateWeights`, les mêmes dans tous les mondes ; seul le nombre
   (`Config.Regions[i].boxCount`) monte. `Config.Regions[i].drillWeights` ne sert plus qu'aux foreuses (`Config.DrillWeights`).
+- Ordre de l'Index et numéros (#001…) : par monde, puis par rareté (Legendary en dernier), puis dans l'ordre de
+  `Config.Artifacts` (tri dans `Config`, section INDEX) ; ajouter un trésor n'importe où dans la liste suffit.
 - Collections : +3 recherche par collection finie et au 1er Legendary ; 1er exemplaire d'un Epic = `Config.Research.perNewEpic`.
 - **Bonus de l'Index par monde** (`Config.IndexBonus`, `Config.WorldBonus`) : monde complet `data.collections["n"]` = bonus
   sur l'argent des trésors de CE monde, tout au max `data.worldMaxed["n"]` (`Box.CheckMaxed`) = bonus de plus ; gardés au
-  prestige ; onglet 🏆 / ⭐ en haut de la page du monde dans l'Index.
+  prestige ; onglet 🏆 / ⭐ en haut de la page du monde dans l'Index. `worldMaxed["n"]` = plus haut niveau (≥ 3) atteint
+  par TOUS les trésors du monde (`true` des anciennes parties = 3, `Config.WorldMaxedLevel`) ; bonus ⭐ =
+  `Config.MaxedBonus` : +25 % au niveau 3, +20 % par niveau de plus (Lv 4 = +45 %), à la place du palier d'avant.
+  Monde « au max » = palier ≥ max du moment (`Config.WorldAtMax`) : sert aux foreuses, aux quêtes « Max a Collection »
+  et à la pastille ⭐ de l'Index (qui montre le bonus du max du moment, gris tant qu'il n'est pas atteint).
 - Coups de pouce du début (`Config.StartGifts`) : la 4e caisse ouverte donne au moins un Rare de son monde ; la caisse Epic
   offerte du monde 2 (`data.stats.epicGift` "found" → "done") donne l'Epic du monde 2 (`Box.PickOfRarity` : un objet pas
   encore trouvé d'abord). Test : StudioDebug `giftTest`.
@@ -175,7 +185,7 @@ Point d'entrée : charge les services (`Init(S)` puis `Start()`), arrivée / dé
   couleurs chance comprise, bouton) + ProximityPrompt (Unlock / Upgrade).
 - Une foreuse marche comme la fouille : elle tire la rareté de chaque caisse selon son niveau (10 niveaux) et **ses mondes**
   (`Config.DrillWorlds` : foreuse 1 = mondes 1-2, 2 = 3-4, 3 = 5-6, 4 = 7-8 ; caisses tirées seulement parmi ses mondes
-  déjà débloqués, **sauf ceux finis au max** (`data.worldMaxed`) ; tous ses mondes au max : de nouveau tous). `Config.DrillWeights` : niveau 1 = taux de la fouille de son 1er monde, niveau 10 = ceux de son dernier
+  déjà débloqués, **sauf ceux finis au max du moment** (`Config.WorldAtMax` : le max monte au prestige, le monde redevient ouvert) ; tous ses mondes au max : de nouveau tous). `Config.DrillWeights` : niveau 1 = taux de la fouille de son 1er monde, niveau 10 = ceux de son dernier
   monde, en ligne droite, jamais mieux que la fouille (`Config.DrillOdds`), avec la chance du joueur (`Config.ApplyLuck`).
   Rythme : voir `Config.Drills`.
 - **Prix fixes** en dollars (`Config.DrillCost(i, level, _, prestige)` : `first` avant le prestige 1 ($1.2K → $10K) ;

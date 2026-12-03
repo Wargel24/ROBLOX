@@ -73,13 +73,15 @@ end
 -- max pas encore réclamés pour ça, data.questMaxed). Ces deux listes ne sont jamais remises à zéro : un monde ne compte
 -- qu'une fois pour chaque étape. Plus aucun monde à compléter : on passe directement aux étapes « Max ».
 local function worldMaxed(data, r)
-	if data.worldMaxed and data.worldMaxed[tostring(r)] then
+	-- (2026-12-03 : au max du moment, qui monte de 1 par prestige : Config.MaxLevelFor)
+	if Config.WorldAtMax(data.worldMaxed, r, data.prestige) then
 		return true, #Config.ArtifactsByRegion[r].all
 	end
+	local maxLevel = Config.MaxLevelFor(r, data.prestige)
 	local n = 0
 	for _, id in Config.ArtifactsByRegion[r].all do
 		local a = data.artifacts[id]
-		if a and (a.level or 1) >= Config.MaxLevel then
+		if a and (a.level or 1) >= maxLevel then
 			n += 1
 		end
 	end

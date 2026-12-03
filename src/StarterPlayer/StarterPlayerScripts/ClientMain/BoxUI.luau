@@ -305,7 +305,7 @@ function BoxUI.showCard(C, res, sequence)
 	-- du 2e exemplaire (retour de l'auteur 2026-12-01) : il arrive en rebondissant pour montrer qu'on peut monter de niveau.
 	local levelBox
 	if not isNew then
-		local have, need = Config.LevelProgress(res.level, res.copies)
+		local have, need = Config.LevelProgress(res.level, res.copies, res.maxLevel)
 		if res.extra then
 			have, need = nil, nil -- (doublon à vendre, niveau 1 : pas de montée de niveau à montrer)
 		end

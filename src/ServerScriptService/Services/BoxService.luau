@@ -111,16 +111,24 @@ function Box.CheckCollection(player, data, regionId)
 	S.Progression.Notify(player, ("🏆 %s collection complete! +%d research and +%d%% money from this world"):format(region.theme, Config.Research.perCollection, math.floor(Config.IndexBonus.found * 100 + 0.5)), "big")
 end
 
--- 2e palier de l'Index : tous les trésors du monde au niveau max → +Config.IndexBonus.maxed pour toujours
+-- 2e palier de l'Index : tous les trésors du monde au niveau 3 ou plus → Config.MaxedBonus(niveau) pour toujours
+-- (data.worldMaxed["n"] = plus haut niveau atteint par tous ; il monte avec le niveau max, qui monte au prestige)
 function Box.CheckMaxed(player, data, regionId)
 	local key = tostring(regionId)
 	data.worldMaxed = data.worldMaxed or {}
-	if data.worldMaxed[key] or not Config.WorldAllMaxed(data.artifacts, regionId) then
+	local low = Config.WorldMinLevel(data.artifacts, regionId)
+	if low < Config.MaxLevel or low <= (Config.WorldMaxedLevel(data.worldMaxed, regionId) or 0) then
 		return
 	end
-	data.worldMaxed[key] = true
-	S.Stats.Event(player, "WorldMaxed", regionId, { "World " .. regionId })
-	S.Progression.Notify(player, ("⭐ World %d maxed! +%d%% money from this world"):format(regionId, math.floor(Config.IndexBonus.maxed * 100 + 0.5)), "big")
+	data.worldMaxed[key] = low
+	S.Stats.Event(player, "WorldMaxed", regionId, { "World " .. regionId, "Lv " .. low })
+	local pct = math.floor(Config.MaxedBonus(low) * 100 + 0.5)
+	if low >= Config.MaxLevelFor(regionId, data.prestige) then
+		S.Progression.Notify(player, ("⭐ World %d maxed! +%d%% money from this world"):format(regionId, pct), "big")
+	else
+		-- (texte provisoire, à valider par l'auteur : tous au niveau `low`, pas encore au max du moment)
+		S.Progression.Notify(player, ("⭐ World %d all Lv %d! +%d%% money from this world"):format(regionId, low, pct), "big")
+	end
 end
 
 -- Donne un artefact : nouveau, doublon (compte vers le niveau suivant) ou, s'il est déjà au max, un doublon dans la
@@ -128,7 +136,8 @@ end
 -- est déjà au musée : un seul exemplaire par trésor, décision de l'auteur 2026-12-03)
 function Box.Grant(player, data, id)
 	local def = Config.ArtifactsById[id]
-	local res = { id = id, rarity = def.rarity }
+	local maxLevel = Config.MaxLevelFor(def.region, data.prestige) -- (monte de 1 par prestige : Config.MaxLevelFor)
+	local res = { id = id, rarity = def.rarity, maxLevel = maxLevel }
 	local owned = data.artifacts[id]
 	if not owned then
 		data.artifacts[id] = { level = 1, copies = 0, sold = 0 }
@@ -147,7 +156,7 @@ function Box.Grant(player, data, id)
 			S.Progression.Notify(player, ("🌟 First Legendary! +%d research"):format(Config.Research.firstLegendary), "big")
 		end
 		Box.CheckCollection(player, data, def.region)
-	elseif owned.out or owned.level < Config.MaxLevel then
+	elseif owned.out or owned.level < maxLevel then
 		-- Objet vendu au stand Sell : il revient dans la barre (et monte d'un niveau s'il peut)
 		if owned.out then
 			owned.out = nil
@@ -155,24 +164,24 @@ function Box.Grant(player, data, id)
 			table.insert(data.inventory, id)
 			S.Progression.HotbarAdd(data, "i:" .. id)
 		end
-		-- Un double compte vers le niveau suivant (Config.LevelCopies) ; l'objet qui revient n'en est pas un
-		if not res.back and owned.level < Config.MaxLevel then
+		-- Un double compte vers le niveau suivant (Config.LevelNeed) ; l'objet qui revient n'en est pas un
+		if not res.back and owned.level < maxLevel then
 			owned.copies = (owned.copies or 0) + 1
-			if owned.copies >= Config.LevelCopies[owned.level] then
+			if owned.copies >= Config.LevelNeed(owned.level) then
 				owned.level += 1
-				owned.copies = owned.level < Config.MaxLevel and 0 or nil
+				owned.copies = owned.level < maxLevel and 0 or nil
 				res.levelUp = true
 				data.research += Config.Research.perLevelUp
 				res.research = Config.Research.perLevelUp
-				if owned.level >= Config.MaxLevel then
+				if owned.level >= maxLevel then
 					res.maxed = true
-					Box.CheckMaxed(player, data, def.region)
 				end
+				Box.CheckMaxed(player, data, def.region) -- (palier ⭐ dès que tous sont au niveau 3 ou plus)
 			end
 		end
 		res.level = owned.level
 		res.copies = owned.copies
-		res.need = Config.LevelCopies[owned.level]
+		res.need = owned.level < maxLevel and Config.LevelNeed(owned.level) or nil
 	else
 		-- Doublon d'un objet déjà au max : plus vendu tout seul (retour de l'auteur 2026-12-03). Il va dans la barre,
 		-- à vendre au stand Sell. Un seul exemplaire par trésor au musée (Museum.Place). Idée de l'auteur pour une mise
