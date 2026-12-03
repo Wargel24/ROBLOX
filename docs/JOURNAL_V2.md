@@ -2335,3 +2335,16 @@ elle casse 2 petits carrés, c'est ça qui casse tout », Power Dig doit l'enlev
 Tests (Play, FreshSave) : `digTest` PASS dans les 9 mondes, avec un cas Power Dig IV qui vérifie qu'aucun grain fermé de
 l'éclat ne reste intact ✅ ; fouille du monde 3 avec Power Dig IV achetée par `BuyNode` : 20 coups sur 24 cassent des
 grains en plus (103), dessinés par `DigUI`, pas d'erreur ✅. Non vérifié : ressenti en vraie partie de l'auteur.
+
+## 2026-12-03 — Prestiges de plus en plus longs (P4 20 h, P5 35 h, P6 60 h)
+
+- Constat (simulation, jeu continu, joueur moyen) : P2 3 h 17, P3 10 h 10, P4 18 h 19, puis P5 21 h 40 et environ 1 h
+  par prestige ensuite (plus de nouveau monde, mais × 600 de prestige et + 1 niveau max des trésors : le revenu monte
+  plus vite que le prix).
+- Décision de l'auteur : écarts qui grandissent (3, 7, 10, 15, 25 h). `tools/sim/tune_v6.py` (jeu continu) : P1 à P4
+  gardent leurs prix ; monde 8 $1.5Oc → $8.5Oc (vers 13 h 30, milieu de la partie du prestige 3), monde 9 $100No →
+  $2.5Dc (vers 22 h 50), P5 4.5e34 → 2e35, P6 2e37 → 1.2e39 ; au-delà, × 5 000 par prestige (provisoire).
+- Vérifié (simulation 75 h, 4 joueurs moyens) : P1 12 min, P2 3 h 11, P3 10 h 09, P4 19 h 59, P5 34 h 23, P6 59 h 04 ;
+  boss 1 à 4 toujours un par prestige. Prix des achats (`RunScale` × 1 000 par prestige) inchangés : ils suivent le
+  revenu du début de chaque partie (× 100 à × 1 450 mesuré), mais dans les longues parties (P4 et plus) foreuses,
+  installation et mondes se rachètent en moins d'une heure, puis seuls les niveaux des trésors font avancer.

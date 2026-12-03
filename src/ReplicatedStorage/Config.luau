@@ -877,8 +877,11 @@ Config.Prestige = {
 	-- monde 2 ($2K, choix de l'auteur) 14 min, P1 ($25K) 26 min, monde 3 40 min, monde 4 2 h, P2 3 h 45, monde 5 6 h 20,
 	-- monde 6 8 h 45, P3 12 h 40, monde 7 16 h, monde 8 18 h 15, P4 21 h 45, monde 9 25 h 20 ; puis P5 30 h 30, P6 34 h,
 	-- P7 36 h 30, P8 41 h, P9 44 h 30, P10 51 h (un prestige toutes les 3 à 6 h, écarts qui grandissent).
-	need = { 2.5e4, 9.5e14, 3e22, 5.5e29, 4.5e34, 2e37, 2e40, 1.5e43, 1e46, 1.5e49 },
-	needStep = 1e3, -- au-delà de P10 (environ × 1 000 par prestige comme P6 à P10)
+	-- 2026-12-03, décision de l'auteur (« de plus en plus dur, sans exploser ») : en JEU CONTINU, joueur moyen
+	-- (tools/sim/tune_v6.py), P2 3 h, P3 10 h, P4 20 h, P5 35 h, P6 60 h (écarts 3, 7, 10, 15, 25 h) ; P1 à P4 gardent
+	-- leurs prix, P5 et P6 recalés (avant : P5 en 21 h 40, puis environ 1 h par prestige). Au-delà de P6 : × needStep.
+	need = { 2.5e4, 9.5e14, 3e22, 5.5e29, 2e35, 1.2e39 },
+	needStep = 5e3, -- au-delà de P6 (provisoire : à recaler par la simulation)
 	incomeMult = 600,
 	visitorMult = 1.3, -- +30 % de visiteurs par prestige
 	research = 5,
@@ -1001,12 +1004,12 @@ Config.Regions = {
 		drillWeights = { Basic = 0, Rare = 30, Epic = 40, Legendary = 30 },
 		layerColors = { rgb(190, 150, 235), rgb(145, 105, 200), rgb(100, 70, 150) }, hole = rgb(40, 25, 70) },
 	{ id = 8, name = "Sky Islands", theme = "Retro Relics", emoji = "☁️", soil = "Cloud", minPrestige = 3,
-		layers = 4, layerHp = 5, unlockCost = 1.5e27, valueMult = 2e12, boxCount = { 5, 6 },
+		layers = 4, layerHp = 5, unlockCost = 8.5e27, valueMult = 2e12, boxCount = { 5, 6 },
 		shape = { "#####..#####", "############", "############", "############", "############", "#####..#####" }, -- deux îles, 68 blocs
 		drillWeights = { Basic = 0, Rare = 25, Epic = 40, Legendary = 35 },
 		layerColors = { rgb(240, 245, 255), rgb(200, 215, 240), rgb(150, 170, 210) }, hole = rgb(60, 80, 130) },
 	{ id = 9, name = "Golden Temple", theme = "Ultimate Tech", emoji = "🏛️", soil = "Gold", minPrestige = 4,
-		layers = 4, layerHp = 5.5, unlockCost = 1e32, valueMult = 2e14, boxCount = { 5, 6 },
+		layers = 4, layerHp = 5.5, unlockCost = 2.5e33, valueMult = 2e14, boxCount = { 5, 6 },
 		shape = { "############", "############", "############", "############", "############", "############" }, -- temple, 72 blocs
 		drillWeights = { Basic = 0, Rare = 15, Epic = 40, Legendary = 45 }, -- ce monde n'a que des Legendary : toute caisse en donne un
 		layerColors = { rgb(250, 220, 120), rgb(220, 180, 70), rgb(170, 130, 40) }, hole = rgb(80, 55, 15) },

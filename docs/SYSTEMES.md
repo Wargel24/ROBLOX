@@ -506,6 +506,8 @@ l'ajout d'un objet. Test : attribut `HoldLoading` (s) sur ReplicatedFirst.
 - `tools/sim/economy_sim_v5.py` + `tune_v5.py` : simulation d'économie (relit `Config`) ; `tune_v5.py` cale les prix des
   mondes et des prestiges sur un rythme visé (joueur moyen, séances de 30 min séparées de 6 h hors ligne : le jeu rapporte
   surtout hors ligne ; ~30 h de jeu actif pour les 9 mondes). Les prix fixes des améliorations y sont calés.
+  `tune_v6.py` (2026-12-03) : cale les mondes 8-9 et les prestiges 4 à 6 en jeu CONTINU (joueur moyen) sur P4 20 h,
+  P5 35 h, P6 60 h (écarts qui grandissent d'environ × 1,5), sans toucher P1 à P3.
 - `tools/repartition_objets.html` (artifact https://claude.ai/artifact/T1YNtiuKMV8BbwZBHLZMSZ) : répartir les trésors dans
   les mondes (quotas par rareté, export texte + Luau).
 - `tools/arbre_recherche.html` (artifact https://claude.ai/artifact/DDpoUo3g4aKwxwJwhuxbi8) : arbre de recherche hors Studio,
