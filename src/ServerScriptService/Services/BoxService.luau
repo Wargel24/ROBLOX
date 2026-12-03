@@ -343,6 +343,7 @@ function Box.OpenCrate(player, data, kind, region)
 		res.bonus.box = d.k
 	end
 	data.stats.opened += 1
+	S.Quest.Add(data, "crates", 1)
 	if data.tutorial == 2 then
 		data.tutorial = 3
 	end

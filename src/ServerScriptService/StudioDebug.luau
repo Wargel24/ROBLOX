@@ -9,6 +9,7 @@
 		tutorial n                       saute à l'étape n du tutoriel (0 à Config.TutorialDone)
 		tour n                           étape n du parcours après le prestige 1 (0 à Config.Tour.done)
 		gaming "n" ou "n:points"         installation de la zone gaming au niveau n (et points d'entraînement) → chance
+		boss (n | "beat:i" | "unbeat:i" | "goto:i")  compteur 🎮 = n, boss i battu / plus battu, devant l'anneau du boss i ; → état
 		box "Basic"|"Rare"|"Epic"|"Legendary"
 		state                            données du joueur en JSON
 		reset                            données neuves (comme un nouveau joueur)
@@ -126,6 +127,18 @@ local function checkPlayer(S, player, override)
 		for _, b in type(stock) == "table" and stock or {} do
 			check(type(b) == "table" and Config.Boxes[b.k] ~= nil and Config.Regions[b.r] ~= nil, "caisse de foreuse invalide : " .. tostring(key))
 		end
+	end
+
+	count() -- compteur 🎮 et boss battus (Config.Bosses)
+	check(type(data.gaming) == "table" and isNumber(data.gaming.power) and data.gaming.power >= 0, "compteur 🎮 invalide")
+	for key, v in type(data.gaming) == "table" and type(data.gaming.beaten) == "table" and data.gaming.beaten or {} do
+		check(type(key) == "string" and Config.Bosses[tonumber(key) or 0] ~= nil and v == true, "boss battu invalide : " .. tostring(key))
+	end
+	do -- bonus des boss = Config.BossBonus des boss battus
+		local e = S.Progression.GetEffects(data)
+		local bb = Config.BossBonus(type(data.gaming) == "table" and data.gaming.beaten or nil)
+		check(e.bossVisitors == bb.visitors and e.bossWorker == bb.worker, "bonus des boss mal appliqués")
+		check(math.abs((1 + e.drillLuck) - (1 + e.luck) * bb.drillLuck) < 1e-9, "chance des foreuses mal calculée")
 	end
 
 	count()
@@ -550,6 +563,54 @@ return function(S)
 			S.Progression.Earn(data, value or 1000) -- comme un gain en jeu : compte pour le prestige
 		elseif cmd == "research" then
 			data.research += value or 10
+		elseif cmd == "tokens" then
+			-- tokens (Config.Tokens) : n en plus ; "tick" = finit l'attente du prochain token
+			if value == "tick" then
+				data.tokenTime = Config.Tokens.every
+			else
+				data.tokens = (data.tokens or 0) + (value or 10)
+			end
+		elseif cmd == "boss" then
+			-- boss de l'arène : n = compteur 🎮 mis à n ; "beat:i" = boss i battu ; "unbeat:i" = plus battu ;
+			-- "goto:i" = devant l'anneau du boss i ; sans valeur = état (compteur, battus, bonus)
+			local s = tostring(value or "")
+			local verb, arg = s:match("^(%a+):(%d+)$")
+			local i = tonumber(arg)
+			if tonumber(s) then
+				data.gaming.power = math.max(0, tonumber(s))
+			elseif verb == "beat" and Config.Bosses[i] then
+				S.Boss.Beat(player, data, i)
+			elseif verb == "unbeat" and Config.Bosses[i] then
+				data.gaming.beaten[tostring(i)] = nil
+			elseif verb == "goto" and Config.Bosses[i] then
+				local ring = workspace.Map.Arena["Boss" .. i].Ring
+				local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+				if hrp then
+					local out = (Vector3.zero - ring.Position) * Vector3.new(1, 0, 1)
+					local p = ring.Position + out.Unit * (Config.Boss.ringRadius + 4) + Vector3.new(0, 3.2, 0)
+					hrp.CFrame = CFrame.lookAt(p, ring.Position + Vector3.new(0, 3.2, 0))
+				end
+			end
+			S.Progression.MarkDirty(player)
+			local e = S.Progression.GetEffects(data)
+			return HttpService:JSONEncode({ power = data.gaming.power, beaten = data.gaming.beaten, visitors = e.bossVisitors,
+				luck = e.bossLuck or 1, drillLuck = (1 + e.drillLuck) / (1 + e.luck), worker = e.bossWorker })
+		elseif cmd == "quests" then
+			-- quêtes de la semaine : "done" = toutes les quêtes à compteur finies ; "reset" = semaine neuve ; n = ⭐ en plus
+			if value == "reset" then
+				data.quests = nil
+				data.questWorlds = nil
+				data.questMaxed = nil
+			elseif value == "done" then
+				local st = S.Quest.State(data)
+				for _, q in st.list do
+					if q.id ~= "world" then
+						S.Quest.Add(data, q.id, q.goal)
+					end
+				end
+			else
+				S.Quest.Ensure(data).pts += tonumber(value) or 0
+			end
 		elseif cmd == "skipTutorial" then
 			data.tutorial = Config.TutorialDone
 		elseif cmd == "tutorial" then
@@ -582,7 +643,7 @@ return function(S)
 			local lv, di = string.match(tostring(value or "1"), "^(%d+):?(%d*)$")
 			local level = math.clamp(math.floor(tonumber(lv) or 1), 1, Config.Drills.maxLevel)
 			local drillN = math.clamp(tonumber(di) or 1, 1, Config.Drills.count)
-			local luck = S.Progression.GetEffects(data).luck
+			local luck = S.Progression.GetEffects(data).drillLuck
 			local w = Config.ApplyLuck(Config.DrillWeights(level, drillN), luck)
 			local got, n = {}, 20000
 			for _ = 1, n do

@@ -523,6 +523,18 @@ function Museum.TeleportTarget(player, where)
 		local plot = playerPlot[player]
 		local spawn = plot and plot:FindFirstChild("SpawnPoint")
 		return spawn and spawn.CFrame
+	elseif string.match(where, "^floor:%d+$") then
+		-- Menu Museum de la barre du haut (2026-12-03) : étage n de SON musée (0 = rez-de-chaussée), seulement
+		-- s'il est construit ; on arrive à la sortie de l'ascenseur, tourné vers le centre de l'étage
+		local plot = playerPlot[player]
+		local f = tonumber(string.match(where, "^floor:(%d+)$"))
+		if not (plot and plot:FindFirstChild("Floor")) or f > (plot:GetAttribute("FloorsBuilt") or 0) then
+			return nil
+		end
+		local E = Config.Elevator
+		local from = Museum.FloorCFrame(plot, f, E.x, E.z).Position
+		local center = Museum.FloorCFrame(plot, f, 0, 0).Position
+		return CFrame.lookAt(from, Vector3.new(center.X, from.Y, center.Z))
 	elseif where == "dig" then
 		return S.City.DigTarget()
 	elseif where == "shops" then
@@ -615,6 +627,13 @@ function Museum.TeleportTarget(player, where)
 				dir = dir.Magnitude > 0 and dir.Unit or Vector3.new(0, 0, -1)
 				spot = Vector3.new(p.X, zone.Position.Y + zone.Size.Y / 2, p.Z) + dir * 6
 				look = p
+			elseif zone then
+				-- Aucune caisse posée (bouton Drop Zone du menu Museum) : au bord de la zone, côté musée
+				local dir = (floor.Position - zone.Position) * Vector3.new(1, 0, 1)
+				dir = dir.Magnitude > 0 and dir.Unit or Vector3.new(0, 0, -1)
+				local top = zone.Position + Vector3.new(0, zone.Size.Y / 2, 0)
+				spot = top + dir * 6
+				look = top
 			end
 		end
 		if not spot then
@@ -1100,18 +1119,21 @@ function updateQueueSign(player, plot, data)
 	if not rows then
 		return
 	end
-	local vpm, bonus, income, base = 0, "+0%", 0, 0
+	local vpm, bonus, income, base = 0, "x1", 0, 0
 	if data then
 		base = S.Progression.BaseIncomePerSecond(data)
 		vpm = next(data.placed) ~= nil and 60 / S.Progression.VisitorInterval(data) or 0
 		local boost = Museum.GetBoost(player)
-		local mult = S.Progression.IncomeMultiplier(data) * boost
-		-- « +35% » ; au-delà de × 10 (prestiges), « x600 » se lit mieux qu'un pourcentage géant
-		bonus = mult < 10 and ("+%d%%"):format(math.floor((mult - 1) * 100 + 0.5)) or ("x" .. Config.Format(mult))
+		income = S.Progression.IncomePerSecond(data) * boost
+		-- « 🔄 x600 💵 » : tout ce qui multiplie l'argent d'un visiteur (prestiges, Upgrades, recherche, bonus de
+		-- l'Index des mondes, amis, boosts), calculé pour que le panneau tombe juste :
+		-- trésors × (visiteurs / rythme de base) × ce multiplicateur = total
+		local visitorRatio = Config.Museum.visitorInterval / S.Progression.VisitorInterval(data)
+		local mult = base > 0 and income / (base * visitorRatio) or S.Progression.IncomeMultiplier(data) * boost
+		bonus = "x" .. (mult < 10 and (("%.2f"):format(mult):gsub("%.?0+$", "")) or Config.Format(mult))
 		if boost > 1 then
 			bonus ..= " ⚡"
 		end
-		income = S.Progression.IncomePerSecond(data) * boost
 	end
 	if rows:FindFirstChild("Treasures") then
 		rows.Treasures.Value.Text = "$" .. Config.Format(base) .. "/s"
@@ -1444,6 +1466,7 @@ function Museum.Start()
 		-- (ArtifactValue = ce que paie un visiteur ; ÷ visitorPay = revenu par seconde au rythme de base)
 		local amount = Config.Museum.wishReward * S.Progression.ArtifactValue(data, wish) / Config.Museum.visitorPay * (1 + e.wishMult)
 		S.Progression.Earn(data, amount, "wish")
+		S.Quest.Add(data, "wish", 1)
 		boosts[player] = os.clock() + Config.Museum.boostTime
 		popMoney(visitor.Body, amount)
 		if data.tutorial == Config.TutorialWish then
@@ -1480,6 +1503,13 @@ function Museum.Start()
 		end
 		lastTeleport[player] = now
 		Museum.MoveCharacter(char, cf + Vector3.new(0, 4, 0))
+		-- Parcours après le prestige 1 : « Go to Floor 1 » fait aussi par le menu Museum (comme l'ascenseur)
+		local f = tonumber(string.match(where, "^floor:(%d+)$"))
+		local data = f and f >= 1 and S.Data.Get(player)
+		if data and data.tour == Config.Tour.floor then
+			data.tour = Config.Tour.done
+			S.Progression.MarkDirty(player)
+		end
 		return true
 	end
 

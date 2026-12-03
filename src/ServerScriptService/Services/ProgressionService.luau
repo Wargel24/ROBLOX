@@ -63,6 +63,24 @@ function Progression.GetEffects(data)
 	if boosts and (tonumber(boosts.money) or 0) > 0 then
 		e.passIncome *= Config.StoreById.income2.mult
 	end
+	-- Bonus des récompenses de quêtes (Config.Quests.boosts : x1.5 chance, x1.5 argent ; s'ajoutent au Store)
+	if boosts and (tonumber(boosts.qLuck) or 0) > 0 then
+		e.questLuck = Config.Quests.boosts.qLuck
+		e.luck = (1 + e.luck) * Config.Quests.boosts.qLuck - 1
+	end
+	if boosts and (tonumber(boosts.qMoney) or 0) > 0 then
+		e.questMoney = Config.Quests.boosts.qMoney
+		e.passIncome *= Config.Quests.boosts.qMoney
+	end
+	-- Bonus permanents des boss battus (Config.Bosses, gardés au prestige) : × visiteurs (VisitorInterval), × chance,
+	-- × chance des foreuses seulement (e.drillLuck, lue par DrillService), + ouvriers pendant les fouilles (DigService)
+	local bb = Config.BossBonus(type(data.gaming) == "table" and data.gaming.beaten or nil)
+	e.bossVisitors, e.bossWorker = bb.visitors, bb.worker
+	if bb.luck ~= 1 then
+		e.bossLuck = bb.luck
+		e.luck = (1 + e.luck) * bb.luck - 1
+	end
+	e.drillLuck = (1 + e.luck) * bb.drillLuck - 1
 	if extra then
 		for id in extra.passes or {} do
 			local item = Config.StoreById[id]
@@ -242,7 +260,8 @@ function Progression.VisitorInterval(data)
 	local e = Progression.GetEffects(data)
 	local flow = Config.Upgrades.flow.visitors ^ Progression.UpgradeLevel(data, "flow")
 	local prestige = Config.Prestige.visitorMult ^ data.prestige -- bonus définitif de chaque prestige
-	return Config.Museum.visitorInterval / ((1 + e.visitorMult) * flow * prestige * (1 + e.friendVisitors))
+	-- (× bonus du boss BOWSBLOX une fois battu, Config.Bosses)
+	return Config.Museum.visitorInterval / ((1 + e.visitorMult) * flow * prestige * (1 + e.friendVisitors) * (e.bossVisitors or 1))
 end
 
 -- Prix de vente d'un objet de l'inventaire au stand Sell (Config.Sell)
@@ -427,7 +446,7 @@ function Progression.BuildState(player, data)
 			for _, kind in Config.BoxOrder do
 				local key = Config.BoxKey(kind, r)
 				local price = Progression.CratePrice(data, key)
-				table.insert(crateShop, price and { key = key, price = price } or { key = key, locked = true })
+				table.insert(crateShop, price and { key = key, price = price, tokens = Config.Tokens.crate[kind] } or { key = key, locked = true })
 			end
 		end
 	end
@@ -474,6 +493,8 @@ function Progression.BuildState(player, data)
 		magnetUse = data.magnetUse, -- aimant choisi dans le menu des aimants (nil = le meilleur)
 		giantMagnet = S.Collect.HasGiant(player),
 		passes = S.Pass.OwnedList(player), -- gamepasses du Store possédés (« Owned »)
+		tokens = data.tokens or 0, -- monnaie gagnée en jouant (Config.Tokens) : caisses du Crate Shop
+		tokenLeft = math.max(0, Config.Tokens.every - (tonumber(data.tokenTime) or 0)), -- secondes avant le prochain token
 		luckBoostLeft = type(data.boosts) == "table" and tonumber(data.boosts.luck) or 0, -- secondes de chance ×5 restantes
 		boosts = type(data.boosts) == "table" and data.boosts or {}, -- secondes restantes de chaque bonus acheté (cartes du Store)
 		daily =(function()
@@ -502,6 +523,8 @@ function Progression.BuildState(player, data)
 		prestigeNeed = Progression.PrestigeNeed(data),
 		canPrestige = Progression.CanPrestige(data),
 		practice = data.practice, -- { points, tier } (zone gaming)
+		gaming = data.gaming, -- { power = compteur 🎮, beaten = { ["i"] = true } } (boss, BossService)
+		quests = S.Quest.State(data), -- quêtes de la semaine (QuestService)
 	}
 end
 
@@ -733,6 +756,7 @@ function Progression.Start()
 		end
 		data[cur] -= cost
 		data.nodes[nodeId] = 1
+		S.Quest.Add(data, "research", 1)
 		if data.tutorial == 4 then
 			data.tutorial = Config.TutorialPractice -- étape suivante : jouer sur le canapé (Go Practice)
 		end
@@ -863,9 +887,10 @@ function Progression.Start()
 	end
 
 	-- Stand Crate Shop : key = "type:monde" d'une caisse déjà obtenue ; elle s'ouvre tout de suite au comptoir (décision de
-	-- l'auteur 2026-12-02 : plus de passage par le sac ni de minuteur) → renvoie le résultat du tirage (roulette côté client)
+	-- l'auteur 2026-12-02 : plus de passage par le sac ni de minuteur) → renvoie le résultat du tirage (roulette côté client).
+	-- pay = "tokens" : payée en tokens (Config.Tokens.crate, prix fixe ; demande de l'auteur 2026-12-03), sinon en dollars.
 	local lastCrate = {}
-	Remotes.BuyCrate.OnServerInvoke = function(player, key)
+	Remotes.BuyCrate.OnServerInvoke = function(player, key, pay)
 		local now = os.clock()
 		if lastCrate[player] and now - lastCrate[player] < 0.2 then
 			return false
@@ -882,13 +907,22 @@ function Progression.Start()
 		if not price then
 			return false, "Find this crate by digging first!"
 		end
-		if data.money < price then
-			return false, "Not enough money"
-		end
 		local kind, region = Config.ParseBoxKey(key)
-		Progression.Spend(data, price, "crate")
-		data.crateBuys = data.crateBuys or {}
-		data.crateBuys[key] = (tonumber(data.crateBuys[key]) or 0) + 1 -- la prochaine coûte × growth
+		if pay == "tokens" then
+			local cost = Config.Tokens.crate[kind]
+			if not cost or (tonumber(data.tokens) or 0) < cost then
+				return false, "Not enough tokens"
+			end
+			data.tokens -= cost -- (le prix en dollars ne monte pas)
+			S.Stats.Event(player, "CrateTokens", cost, { key })
+		else
+			if data.money < price then
+				return false, "Not enough money"
+			end
+			Progression.Spend(data, price, "crate")
+			data.crateBuys = data.crateBuys or {}
+			data.crateBuys[key] = (tonumber(data.crateBuys[key]) or 0) + 1 -- la prochaine coûte × growth
+		end
 		local res = S.Box.OpenCrate(player, data, kind, region)
 		Progression.MarkDirty(player)
 		return true, res

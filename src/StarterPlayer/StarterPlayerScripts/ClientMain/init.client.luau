@@ -64,7 +64,28 @@ UIKit.new("UIListLayout", {
 local LEFT = Enum.HorizontalAlignment.Left
 -- Case d'icône commune (largeur du coffre de l'argent) : icônes centrées en colonne, textes alignés
 local ICON_SLOT = 0.2 * 1.15
-local moneyPill, moneyLabel = UIKit.counter({ Name = "Money", Image = Config.Icons.hud_safe, Text = "$0", Color = T.money, Height = 0.2, Max = 50, OutlinePx = 4, Align = LEFT, Slot = ICON_SLOT, LayoutOrder = 2, Parent = stats })
+local moneyPill, moneyLabel = UIKit.counter({ Name = "Money", Image = Config.Icons.ui_cash, Text = "$0", Color = T.money, Height = 0.2, Max = 50, OutlinePx = 4, Align = LEFT, Slot = ICON_SLOT, LayoutOrder = 2, Parent = stats })
+-- Tokens (demande de l'auteur 2026-12-03) : au-dessus de l'argent, « 🪙 203  +1/3min » (gagnés en jouant, cartes du Store)
+local TOKEN_COLOR = T.token
+local tokenPill, tokenLabel = UIKit.counter({ Name = "Tokens", Image = Config.Icons.ui_token, Text = "0", Color = TOKEN_COLOR, Height = 0.15, Max = 30, Align = LEFT, Slot = ICON_SLOT, LayoutOrder = 1, Parent = stats })
+local tokenRate = UIKit.new("TextLabel", {
+	Name = "Rate", BackgroundTransparency = 1, Font = Enum.Font.FredokaOne,
+	Text = ("+%d/%dmin"):format(Config.Tokens.per, Config.Tokens.every // 60), TextColor3 = Color3.new(1, 1, 1),
+	TextSize = UIKit.textPx(24), AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 0.8), LayoutOrder = 3, Parent = tokenPill,
+})
+UIKit.outlineText(tokenRate, UIKit.px(2.5), UIKit.Theme.outline)
+local tokenScale = UIKit.new("UIScale", { Parent = tokenLabel })
+local lastTokens
+local function setTokens(n)
+	tokenLabel.Text = tostring(n)
+	if lastTokens and n > lastTokens then
+		-- (le compteur saute quand un token arrive)
+		tokenScale.Scale = 1.35
+		TweenService:Create(tokenScale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		UIKit.sound("coin", 1.3, 0.5)
+	end
+	lastTokens = n
+end
 -- (Plus de ligne « +$/s · 🚶/min » ici : le panneau derrière la file d'attente du musée la montre,
 -- demande de l'auteur 2026-12-01)
 local researchPill, researchLabel = UIKit.counter({ Name = "Research", Icon = "🧪", IconScale = 1.45, IconOutline = 3, Text = "0", Color = Color3.fromRGB(80, 230, 255), Height = 0.15, Max = 28, Align = LEFT, Slot = ICON_SLOT, LayoutOrder = 4, Parent = stats })
@@ -386,13 +407,18 @@ layoutTop()
 task.delay(2, layoutTop) -- la fenêtre de chat se met en place après le HUD
 
 -- MENUS DU JEU (grosses icônes à droite, sous les monnaies, au-dessus du bouton Saut mobile) ---
+-- Colonne de 3 boutons de même taille (Quests, Index, Collection ; 2026-12-03) : elle commence sous la carte de
+-- notification (sinon la carte cache Quests) et s'arrête au-dessus du bouton Saut mobile ; les boutons gardent la
+-- taille de l'ancien bouton Collection tant que la place le permet (téléphone : un peu plus petits).
+local SIDE_TOP = UIKit.compact() and 0.31 or 0.255
+local SIDE_H = math.min(0.34 * UIKit.touchScale() * 1.64, UIKit.compact() and 0.46 or 0.58)
 local side = UIKit.new("Frame", {
-	Name = "Menus", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(0.985, UIKit.compact() and 0.31 or 0.335),
-	Size = UDim2.fromScale(0.42 * UIKit.touchScale(), 0.34 * UIKit.touchScale()), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
+	Name = "Menus", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(0.985, SIDE_TOP),
+	Size = UDim2.fromScale(0.42 * UIKit.touchScale(), SIDE_H), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
 })
 UIKit.new("UIListLayout", {
 	-- Une colonne : Index en haut, Collection dessous et plus grande (retours de l'auteur 2026-12-01 / 2026-12-02)
-	FillDirection = Enum.FillDirection.Vertical, Padding = UDim.new(0.04, 0),
+	FillDirection = Enum.FillDirection.Vertical, Padding = UDim.new(0.025, 0),
 	HorizontalAlignment = Enum.HorizontalAlignment.Right, SortOrder = Enum.SortOrder.LayoutOrder, Parent = side,
 })
 
@@ -405,8 +431,8 @@ local function iconButton(emoji, text, parent, color, props)
 end
 
 -- (contour plus fin que les autres tuiles : « trop de contour noir », retour de l'auteur 2026-12-02)
-local function sideButton(emoji, text, order, color, size)
-	local b = iconButton(emoji, text, side, color, { LayoutOrder = order, Size = size, StrokePx = 2.5, OutlinePx = 1.5 })
+local function sideButton(emoji, text, order, color, size, parent)
+	local b = iconButton(emoji, text, parent or side, color, { LayoutOrder = order, Size = size, StrokePx = 2.5, OutlinePx = 1.5 })
 	local badge = UIKit.badge(b)
 	badge.Size = UDim2.fromScale(0.36, 0.36)
 	badge.Position = UDim2.fromScale(0.92, 0.04)
@@ -415,12 +441,22 @@ end
 
 -- Flanc droit : Index et My Collection (la carte s'ouvre au moment de creuser, le panneau du musée depuis
 -- l'entrée de son musée ; Research = le labo et Prestige = l'icône qui flotte, à gauche du musée)
-local indexBtn, indexBadge = sideButton("📖", "INDEX", 2, UIKit.Vivid.blue, UDim2.fromScale(0.31, 0.44))
-local collectionBtn = sideButton("🏛️", "Collection", 3, UIKit.Vivid.green, UDim2.fromScale(0.37, 0.52))
+-- QUÊTES (demande de l'auteur 2026-12-03) : en haut de la colonne ; Quests, Index et Collection de la même taille
+-- (retour de l'auteur 2026-12-03) ; pastille = quêtes à réclamer
+-- (hauteur = un tiers de la colonne ; largeur = proportions de l'ancien bouton Collection)
+local BIG = UDim2.fromScale(1, (1 - 2 * 0.025) / 3)
+local function bigSide(emoji, text, order, color)
+	local b, badge = sideButton(emoji, text, order, color, BIG)
+	UIKit.new("UIAspectRatioConstraint", { AspectRatio = 0.88, DominantAxis = Enum.DominantAxis.Height, Parent = b })
+	return b, badge
+end
+local questsBtn, questsBadge = bigSide("📜", "Quests", 1, UIKit.Vivid.orange)
+local indexBtn, indexBadge = bigSide("📖", "INDEX", 2, UIKit.Vivid.blue)
+local collectionBtn = bigSide("🏛️", "Collection", 3, UIKit.Vivid.green)
 
 -- BOUTIQUE : juste au-dessus de l'argent (les récompenses quotidiennes sont au cadeau géant de la place,
 -- plus de bouton DAYPASS : écran épuré, retour de l'auteur 2026-12-01) ---------------------------------
-local shopRow = UIKit.new("Frame", { Name = "ShopRow", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 0.27), LayoutOrder = 1, Parent = stats })
+local shopRow = UIKit.new("Frame", { Name = "ShopRow", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 0.27), LayoutOrder = 0, Parent = stats }) -- (au-dessus des tokens)
 UIKit.new("UIListLayout", {
 	FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
 	Padding = UDim.new(0.04, 0), SortOrder = Enum.SortOrder.LayoutOrder, Parent = shopRow,
@@ -1134,6 +1170,7 @@ local function refreshHud(st)
 	local t = st.tutorial
 	rollMoney(st.money)
 	researchLabel.Text = tostring(st.research)
+	setTokens(tonumber(st.tokens) or 0)
 	luckPct = st.effects and tonumber(st.effects.luck) or 0
 	local boostLeft = tonumber(st.luckBoostLeft) or 0
 	luckBoostEnd = boostLeft > 0 and os.clock() + boostLeft or 0
@@ -1143,10 +1180,20 @@ local function refreshHud(st)
 	friendsLabel.Text = ("+%d%%"):format(math.floor(friendBonus * 100 + 0.5))
 	moneyPill.Visible = t >= 3
 	researchPill.Visible = t >= 3
+	tokenPill.Visible = t >= 3
 
 	-- (Research et Prestige ne sont plus des boutons : labo et icône qui flotte, à gauche du musée)
 	showButton(indexBtn, t >= 4)
 	showButton(collectionBtn, t >= 4)
+	showButton(questsBtn, t >= TUTORIAL_STEPS)
+	local ready = 0
+	for _, q in (st.quests and st.quests.list) or {} do
+		if q.done then
+			ready += 1
+		end
+	end
+	questsBadge.Text = tostring(ready)
+	questsBadge.Visible = ready > 0
 	showButton(storeBtn, t >= TUTORIAL_STEPS)
 	showButton(inviteBtn, t >= TUTORIAL_STEPS)
 	showButton(magnetBtn, t >= TUTORIAL_STEPS)
@@ -1203,6 +1250,7 @@ local function refreshHud(st)
 	UIKit.pulse(digBtn, act == "dig" and canDig)
 	-- Un bouton qui a quelque chose à prendre ou à faire (pastille) bat (retour de l'auteur 2026-12-01)
 	UIKit.pulse(indexBtn, indexBadge.Visible)
+	UIKit.pulse(questsBtn, questsBadge.Visible and questsBtn.Visible)
 
 	-- Tracé au sol vers l'endroit où aller ensuite (tutoriel, puis après chaque fouille) : box à
 	-- poser → dépôt derrière le musée ; box prête → la box ; objet en main → la salle du musée ;
@@ -1614,6 +1662,9 @@ end)
 collectionBtn.Activated:Connect(function()
 	Panels.open(C, "collection")
 end)
+questsBtn.Activated:Connect(function()
+	Panels.open(C, "quests")
+end)
 storeBtn.Activated:Connect(function()
 	Panels.open(C, "store")
 end)
@@ -1853,6 +1904,16 @@ function C.teleport(where)
 end
 for where, b in teleportButtons do
 	b.Activated:Connect(function()
+		-- My Museum (2026-12-03, demande de l'auteur) : ouvre le menu Museum (étages + zones) une fois le
+		-- tutoriel fini ; pendant le tutoriel, il emmène droit au musée (une étape de moins)
+		if where == "museum" and C.state and C.state.tutorial >= TUTORIAL_STEPS then
+			if Panels.current() == "teleport" then
+				Panels.close()
+			else
+				Panels.teleportMenu(C)
+			end
+			return
+		end
 		C.teleport(where)
 	end)
 end
@@ -2316,6 +2377,7 @@ function C.spotTarget()
 end
 Guide.init(C)
 Gamer.init(C) -- (canapé de la zone gaming : bouton EXIT, animation « il joue »)
+require(script:WaitForChild("Boss")).init(C) -- (compteur 🎮 en bas à droite, écrans et combats de l'arène des boss)
 
 -- Icônes 3D : on les charge dès l'arrivée (sinon la roue et les cartes s'affichent d'abord vides)
 task.spawn(function()
@@ -2336,49 +2398,19 @@ hotbar:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeDig)
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeDig)
 placeDig()
 
--- Caméra et déplacements : ceux de Roblox par défaut (décision de l'auteur, 2026-11-30), plus un SPRINT
--- (2026-12-01) : Maj gauche maintenue sur PC ; bouton rond 🏃 (bascule) à gauche du bouton Saut sur téléphone.
-local UserInputService = game:GetService("UserInputService")
-local sprintKey, sprintToggle = false, false
-local sprintBtn = UIKit.chunky({
-	Name = "Sprint", Color = UIKit.Vivid.blue, AnchorPoint = Vector2.new(1, 1), Round = 0.5, StrokePx = 3,
-	Position = UDim2.new(1, -20, 1, -20), Size = UDim2.fromScale(0.13, 0.13), SizeConstraint = Enum.SizeConstraint.RelativeYY, Parent = hud,
-})
-UIKit.label({ Text = "🏃", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), Size = UDim2.fromScale(0.56, 0.56), ZIndex = 3, Parent = sprintBtn })
--- « RUN » blanc à contour noir sous le bonhomme (retour de l'auteur 2026-12-02 : on ne comprenait pas le bouton)
-UIKit.text({ Text = "RUN", Outline = true, OutlinePx = 2.5, Max = 30, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.74), Size = UDim2.fromScale(0.8, 0.32), ZIndex = 4, Parent = sprintBtn })
-UIKit.minTouch(sprintBtn)
-local function applySprint()
-	local on = sprintKey or sprintToggle
+-- Caméra et déplacements : ceux de Roblox par défaut (décision de l'auteur, 2026-11-30). Plus de sprint
+-- (bouton 🏃 et Maj retirés, décision de l'auteur 2026-12-03) : une seule vitesse, Config.Move.walkSpeed.
+local function applySpeed()
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if hum then
-		local speed = on and Config.Move.sprintSpeed or Config.Move.walkSpeed
+		local speed = Config.Move.walkSpeed
 		if hum:GetAttribute("LessonWalk") ~= nil then
 			hum:SetAttribute("LessonWalk", speed) -- (joueur figé par la leçon de la bulle : vitesse rendue après)
 		else
 			hum.WalkSpeed = speed
 		end
 	end
-	UIKit.recolor(sprintBtn, on and UIKit.Role.ok or UIKit.Vivid.blue)
 end
-sprintBtn.Activated:Connect(function()
-	sprintToggle = not sprintToggle
-	applySprint()
-end)
--- (pas de test « processed » : le verrouillage Maj de Roblox marque la touche comme utilisée ; on ignore
--- seulement la frappe dans une zone de texte, comme le chat)
-UserInputService.InputBegan:Connect(function(input)
-	if input.KeyCode == Enum.KeyCode.LeftShift and not UserInputService:GetFocusedTextBox() then
-		sprintKey = true
-		applySprint()
-	end
-end)
-UserInputService.InputEnded:Connect(function(input)
-	if input.KeyCode == Enum.KeyCode.LeftShift then
-		sprintKey = false
-		applySprint()
-	end
-end)
 -- Pas de saut automatique au téléphone (retour de l'auteur 2026-12-02) : en s'approchant d'une caisse ou d'un
 -- socle, Roblox faisait sauter le personnage dessus. Comme dans Minecraft : on y monte en sautant (bouton
 -- Saut), pas en marchant contre.
@@ -2394,24 +2426,6 @@ if player.Character then
 end
 player.CharacterAdded:Connect(function(char)
 	noAutoJump(char)
-	applySprint()
+	applySpeed()
 end)
-applySprint()
--- Sur téléphone : juste à gauche du bouton Saut de Roblox (créé après nous, et déplacé quand l'écran tourne)
-local function placeSprint()
-	local touch = player.PlayerGui:FindFirstChild("TouchGui")
-	local jump = touch and touch:FindFirstChild("JumpButton", true)
-	if jump and jump.Visible and jump.AbsoluteSize.X > 0 then
-		local s = jump.AbsoluteSize.X * 0.8
-		sprintBtn.SizeConstraint = Enum.SizeConstraint.RelativeXY
-		sprintBtn.Size = UDim2.fromOffset(s, s)
-		local inset = gui.AbsolutePosition
-		sprintBtn.Position = UDim2.fromOffset(jump.AbsolutePosition.X - inset.X - 10, jump.AbsolutePosition.Y - inset.Y + jump.AbsoluteSize.Y)
-	end
-end
-task.spawn(function()
-	while true do
-		placeSprint()
-		task.wait(2)
-	end
-end)
+applySpeed()

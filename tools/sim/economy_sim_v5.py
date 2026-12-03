@@ -278,6 +278,9 @@ class Player:
         self.magnet = False
         self.practice_points, self.setup = 0.0, 1
         self.setup_locked = False  # installation gaming verrouillée après un prestige (2026-12-02)
+        # compteur 🎮 des boss (2026-12-03) : mêmes points que l'entraînement, jamais remis à zéro
+        self.power = 0.0
+        self.power_marks = [1e4, 2e4, 5e4, 1e5, 2.5e5, 5e5, 1e6, 2.5e6, 5e6, 1e7, 2.5e7, 5e7, 1e8, 2.5e8, 5e8, 1e9]
         self.peak_ever = 0.0
         self.drill_bought = False
         self.tutorial = 0
@@ -386,6 +389,9 @@ class Player:
                     self.boost_until = self.clock + self.rng.uniform(0, dt) + MUSEUM["boostTime"]
         if on_couch and not self.setup_locked:
             self.practice_points += PRACTICE["gain1"] * PRACTICE["setupGain"] ** (self.setup - 1) * dt
+            self.power += PRACTICE["gain1"] * PRACTICE["setupGain"] ** (self.setup - 1) * dt
+            while self.power_marks and self.power >= self.power_marks[0]:
+                self.mark(f"🎮 {fmt_money(self.power_marks.pop(0))[1:]}")
         self.tick_drills(self.clock + dt)
         self.t += dt
         self.clock += dt

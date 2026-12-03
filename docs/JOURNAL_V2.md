@@ -1730,3 +1730,71 @@ de côté si le monde suivant coûte moins de 2 h de revenu. Constat : depuis qu
 monde 4 avant son déblocage, le revenu plafonne vers $250M/s pendant ~1 h avant le monde 4 ($1T) ; prestige 1 à 14 min,
 monde 4 à 1 h 45, 1 Qa à 3 h 49. **À décider avec l'auteur : baisser le prix du monde 4.**
 Tests (Play, FreshSave) : file 8 personnes stable, entrées ≈ 1/s ; prix gaming / Upgrades du prestige 1 lus dans Config.
+
+## 2026-12-03 — Plus de sprint
+
+Retour de l'auteur : bouton 🏃 RUN retiré (et la touche Maj sur PC) ; une seule vitesse de marche, 23
+(`Config.Move.walkSpeed`, entre l'ancienne marche 16 et l'ancien sprint 30 ; `CharacterWalkSpeed` de BuildMap aussi à 23).
+
+## 2026-12-03 — Icône du solde : billets au lieu du coffre-fort
+
+Retour de l'auteur : le coffre-fort `hud_safe` n'avait pas de sens à côté du solde. Le compteur d'argent du HUD prend
+`Config.Icons.ui_cash` (liasse de billets du Free Icon Pack, déjà envoyée). `hud_safe` reste dans `Config.Icons`, plus utilisé.
+
+## 2026-12-03 — Tokens : une monnaie gagnée en jouant
+
+Demande de l'auteur : une monnaie qu'on gagne seulement en jouant (1 toutes les 3 min) et qui achète les caisses du
+Crate Shop, ouvertes tout de suite, pour avancer sans payer. (1er essai : sur les cartes du Store Robux ; corrigé par
+l'auteur, le Store est payant en argent réel : plus aucun token dans le Store.) `Config.Tokens = { every = 180, per = 1,
+crate = { Basic = 1, Rare = 3, Epic = 8, Legendary = 20 } }` (prix proposés, à régler par l'auteur ; temps de jeu compté
+côté serveur, `data.tokenTime`, gardé au prestige). `BuyCrate(key, "tokens")` : prix fixe, le prix en dollars ne monte
+pas. Icône « Purple Coin 1st Outline » (Free Icon Pack) envoyée : `ui_token`. HUD : « 🪙 n +1/3min » au-dessus de
+l'argent (le chiffre saute quand un token arrive) ; même ligne en haut du Crate Shop ; bouton violet à gauche du prix en
+dollars de chaque caisse.
+Décision de l'auteur (2026-12-03) : on garde les deux prix, dollars ET tokens, sur chaque caisse.
+
+## 2026-12-03 — Bouton My Museum du haut : menu Museum (étages + zones)
+
+Demande de l'auteur (modèle : un menu « Ma base » d'un autre jeu) : le bouton My Museum de la barre du haut ouvre un menu
+au lieu de téléporter. `Panels.teleportMenu` : à gauche les étages construits de SON musée (« Floor 0 » = rez-de-chaussée,
+en haut ; trésors posés de l'étage, les plus rares d'abord ; bouton Teleport), à droite 4 zones : Research (`lab`),
+Gaming (`practice`, assis sur le canapé), Drills (`drill:1`), Drop Zone (`crates`). Pendant le tutoriel le bouton
+téléporte toujours droit au musée (`museum`).
+Serveur (`Museum.TeleportTarget`) : nouvelle destination `floor:<n>` (sortie de l'ascenseur de l'étage n, refusée si
+l'étage n'est pas construit, `FloorsBuilt`) ; « Go to Floor 1 » du parcours après P1 compte aussi par ce menu ; `crates`
+sans caisse posée = bord de la zone de dépôt (avant : rien).
+Textes provisoires (à valider par l'auteur) : « Museum », « Floor n », « Teleport », « Research », « Gaming », « Drills »,
+« Drop Zone ». L'ascenseur numérote encore à partir de « Floor 1 ».
+Tests (Play, FreshSave, tutoriel passé, 2 étages) : menu ouvert par My Museum ✅ (3 étages, vignette d'un trésor posé au
+Floor 0) ; clic Teleport du Floor 2 → étage 2 ✅ ; clic Drop Zone → bord du dépôt sans caisse ✅ ; serveur : museum,
+floor:0..2, lab, practice (assis), drill:1, crates ✅, floor:3 (pas construit) refusé ✅ ; selftest PASS ; check_texts 0 ;
+console sans erreur de script. Non vérifié : bouton pendant le tutoriel (téléportation directe), téléphone. Vu : une
+notification (GO DIG!) passe par-dessus la croix des menus ouverts.
+
+## 2026-12-03 — Pas de notification quand un menu est ouvert
+
+Retour de l'auteur : un menu ouvert veut dire que le joueur fait quelque chose, donc aucune notification. Une nouvelle carte
+était déjà bloquée, mais une carte affichée AVANT l'ouverture du menu restait (elle cachait la croix du menu Museum).
+`Guide` : la carte affichée se retire aussi dès qu'un menu est ouvert (`Panels.current()`), remise en tête de file.
+Test (Play, FreshSave, tutoriel passé) : carte à l'écran → menu Museum ouvert → carte retirée ✅, aucune carte pendant 8 s
+menu ouvert ✅, menu fermé → carte revenue 8 s après ✅ ; console sans erreur de script.
+
+## 2026-12-03 — Boss de la zone gaming (compteur 🎮, arène, bonus permanents)
+
+Demande de l'auteur (script `docs/retours/2026-12-02-session-de-jeu/17_boss_zone_gaming.md`, décisions dans le script).
+- **Compteur 🎮** `data.gaming.power` : chaque point gagné sur le canapé s'y ajoute aussi (même courbe que l'entraînement) ;
+  jamais remis à zéro, même au prestige (l'entraînement, lui, repart à zéro). Ancienne partie : compteur = ses points
+  d'entraînement. HUD : « 300K » doré + manette (`r1_vague`) en bas à droite ; tactile : à gauche du bouton Saut.
+- **Arène** sur la place, entre Upgrades (180°) et le Crate Shop (-60°) : pyramide déplacée à 84°, arbres de -95° et
+  -145° retirés. 4 postes : écran haut (au-dessus du boss), boss en briques (parodies : BOWSBLOX, THARNOS, JOKKER,
+  CUBEMAN), table orange, tabouret, anneau au sol de la couleur de la difficulté.
+- **Combat** : entrer dans l'anneau avec compteur ≥ seuil → assis 6 s (pose « il joue »), deux barres sur l'écran, le boss
+  tombe à la renverse ; 1re victoire : récompense en grand + confettis. Sous le seuil : l'écran tremble. Pas de hasard.
+- **Seuils** (sim v5, joueur moyen 30 min/jour) : 20K (≈ J2), 250K (≈ J4), 1M (≈ J8), 5M (≈ J21-29, vers P4).
+- **Bonus permanents** : visiteurs × 1,25 ; chance × 1,25 ; chance des foreuses × 1,25 (`e.drillLuck`) ; + 1 ouvrier.
+- Sim : `economy_sim_v5.py` note les jalons « 🎮 10K … 1B ».
+Tests (Play, FreshSave) : compteur visible ; combat THARNOS → BEATEN, chance +0 % → +25 % ; JOKKER → foreuses × 1,25 ;
+barres pendant le combat ; CUBEMAN sous le seuil : pas de combat ; les 4 bonus via `boss beat:i` ; selftest PASS ;
+saveTest PASS ; check_texts 0 ; console sans erreur de script. Non vérifié : téléphone (bouton Saut), plusieurs joueurs en
+même temps, migration d'une vraie ancienne partie (code relu seulement). Carte reconstruite par BuildMap dans Studio :
+**place pas encore enregistrée**.

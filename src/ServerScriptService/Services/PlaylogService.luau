@@ -268,6 +268,13 @@ local function flat(data, e)
 		magnet = data.magnet,
 		gaming = data.practice and data.practice.setup,
 		practiceLv = Config.PracticeLevel(data.practice and data.practice.points),
+		bosses = (function() -- boss battus (Config.Bosses : bonus permanents)
+			local n = 0
+			for _ in type(data.gaming) == "table" and data.gaming.beaten or {} do
+				n += 1
+			end
+			return n
+		end)(),
 		["up.ticket"] = S.Progression.UpgradeLevel(data, "ticket"),
 		["up.flow"] = S.Progression.UpgradeLevel(data, "flow"),
 		collections = S.Progression.CollectionCount(data),
@@ -420,6 +427,7 @@ local function sample(player, log)
 		workers = data.workers,
 		practice = Config.PracticeLevel(data.practice and data.practice.points),
 		setup = data.practice and data.practice.setup,
+		power = data.gaming and math.floor(tonumber(data.gaming.power) or 0), -- compteur 🎮 des boss
 		visitors = data.stats.visitors,
 		peak = round(data.peakIncome, 2),
 		boosts = data.boosts and table.clone(data.boosts) or nil, -- secondes restantes des produits du Store

@@ -28,6 +28,7 @@ tests, journal, commit après validation).
 | 14 | Ouvriers animés dans la fouille | grosse | `DigUI`, `DigService` |
 | 15 | Legendary dans le monde 3 (export de l'outil de répartition) | petite | `Config.Artifacts` |
 | 16 | Crate Shop : prix qui monte (bug) + ouverture au comptoir | moyenne | `ProgressionService`, `Panels` |
+| 17 | Boss de la zone gaming : compteur 🎮, 4 boss à seuils, bonus permanents (ajouté le 2026-12-03) | grosse | `Config`, `PracticeService`, `BossService`, `DataService`, `BuildMap`, HUD, sim |
 
 ## Ordre conseillé
 
@@ -41,6 +42,7 @@ se marchent dessus pendant les Play.
 | 3 | **08** recherche · **04** fin de fouille + TP · **16** Crate Shop |
 | 4 | **02** bonus Index (après 05) · **12** Treasure Sense (après 08) · **13** étages (après 15) |
 | 5 | **09** gaming, puis **10** foreuses (l'une après l'autre : même simulation) · **14** ouvriers (après 04 et 12) |
+| 6 | **17** boss (après 09, 10 et 14 : `PracticeService`, `DrillService`, `DigService`, sim) |
 
 À ne **jamais** faire en même temps : 06 + 10 (`DrillService`), 09 + 10 (simulation d'économie),
 04 + 12 + 14 (`DigUI` / `DigService`), 08 + 12 (arbre de recherche), 05 + 02.

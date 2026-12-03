@@ -117,7 +117,7 @@ local remotes = Instance.new("Folder")
 remotes.Name = "Remotes"
 for _, n in {
 	"StartDig", "BuyNode", "BuyWorker", "UnlockRegion", "SelectRegion", "Prestige", "ServeVisitor", "Teleport",
-	"PlaceItem", "StoreItem", "SetHotbar", "DropBox", "OpenDeposit", "Elevator", "BuyUpgrade", "ClaimDaily",
+	"PlaceItem", "StoreItem", "SetHotbar", "DropBox", "OpenDeposit", "Elevator", "BuyUpgrade", "ClaimDaily", "ClaimQuest",
 	"SellItems", "BuyCrate", "BuyMagnet", "ClaimOffline", "CollectAll",
 } do
 	local r = Instance.new("RemoteFunction")
@@ -783,15 +783,138 @@ local function facingCenter(deg, r)
 	return CFrame.lookAt(polar(deg, r), Vector3.zero)
 end
 giftStand(facingCenter(0, 68), map:FindFirstChild("Stalls")) -- à la place de l'ancien dinosaure
-pyramid(facingCenter(-120, 72), decor)
+-- (pyramide passée de -120° à 84° et arbres de -95° / -145° retirés : place libre pour l'arène des boss, 2026-12-03)
+pyramid(facingCenter(84, 78), decor)
 stoneHead(facingCenter(165, 72), decor)
 for _, deg in { -60, 60, 180 } do
 	ruins(facingCenter(deg, 86), decor)
 end
-for _, deg in { -25, 25, -95, -145 } do
+for _, deg in { -25, 25 } do
 	tree(facingCenter(deg, 88), decor, 0.8)
 	bush(facingCenter(deg + 6, 80), decor)
 end
+task.wait()
+
+-- ARÈNE DES BOSS (demande de l'auteur 2026-12-03, Config.Bosses, BossService) : entre le stand Upgrades (180°) et le
+-- Crate Shop (-60°), 4 postes côte à côte face au centre. Repère local : -Z = vers le centre de la place.
+-- Chaque poste : grand écran (le client y dessine SON état : nom, seuil, récompense, 🔒 / ⚔️ / ✅), boss en briques
+-- debout devant, table, tabouret `BossSeat` (le joueur s'y assoit pendant le combat), anneau `Ring` au sol (y entrer
+-- lance le combat si le compteur 🎮 atteint le seuil).
+local BOSS_LOOKS = {
+	-- skin, haut, bas, détails (fonction qui ajoute les pièces propres au boss)
+	{ skin = Color3.fromRGB(250, 190, 60), top = Color3.fromRGB(255, 235, 170), legs = Color3.fromRGB(250, 190, 60) }, -- BOWSBLOX
+	{ skin = Color3.fromRGB(150, 95, 200), top = Color3.fromRGB(255, 200, 40), legs = Color3.fromRGB(40, 70, 160) }, -- THARNOS
+	{ skin = Color3.fromRGB(245, 245, 245), top = Color3.fromRGB(120, 50, 170), legs = Color3.fromRGB(120, 50, 170) }, -- JOKKER
+	{ skin = Color3.fromRGB(235, 190, 150), top = Color3.fromRGB(120, 125, 135), legs = Color3.fromRGB(40, 40, 50) }, -- CUBEMAN
+}
+local function bossFigure(cf, i, parent)
+	local look = BOSS_LOOKS[i]
+	local m = model("Figure", parent)
+	local function part(name, size, x, y, z, color, props)
+		local p = P({ Name = name, Size = size, CFrame = cf * CFrame.new(x, GROUND + y, z), Color = color, Parent = m })
+		for k, v in props or {} do
+			p[k] = v
+		end
+		return p
+	end
+	-- corps : 1,6 × la taille d'un joueur (≈ 8 studs)
+	for _, x in { -1, 1 } do
+		part("Leg", Vector3.new(1.6, 3.4, 1.8), x * 0.95, 1.7, 0, look.legs)
+		part("Arm", Vector3.new(1.4, 3.4, 1.6), x * 2.75, 5.0, 0, look.skin)
+	end
+	local torso = part("Torso", Vector3.new(4, 3.6, 2), 0, 5.2, 0, look.top)
+	local headSize = i == 4 and 3.4 or 2.6
+	local head = part("Head", Vector3.new(headSize, headSize, headSize), 0, 7 + headSize / 2, 0, look.skin)
+	for _, x in { -1, 1 } do -- yeux (face -Z = vers le joueur)
+		part("Eye", Vector3.new(0.45, 0.6, 0.1), x * headSize * 0.2, 7 + headSize * 0.6, -headSize / 2 - 0.05, Color3.fromRGB(20, 20, 25), { CanCollide = false })
+	end
+	local hy, top = 7 + headSize / 2, 7 + headSize
+	if i == 1 then -- BOWSBLOX : carapace verte à pointes, crinière rouge, cornes, ventre clair
+		part("Shell", Vector3.new(4.6, 4.2, 1.8), 0, 5.2, 1.8, Color3.fromRGB(60, 160, 60))
+		for _, y in { 4.2, 6.2 } do
+			for _, x in { -1.3, 1.3 } do
+				part("Spike", Vector3.new(0.8, 0.8, 0.9), x, y, 3.05, Color3.fromRGB(250, 250, 240))
+			end
+		end
+		part("Mane", Vector3.new(3, 1, 2.8), 0, top + 0.3, 0.3, Color3.fromRGB(230, 60, 40))
+		for _, x in { -1, 1 } do
+			part("Horn", Vector3.new(0.5, 1.2, 0.5), x * 1.1, top + 0.9, -0.6, Color3.fromRGB(250, 250, 240))
+		end
+		part("Snout", Vector3.new(1.8, 1, 0.8), 0, hy - 0.6, -headSize / 2 - 0.35, Color3.fromRGB(255, 225, 140))
+	elseif i == 2 then -- THARNOS : armure dorée, gros gant doré, menton strié
+		part("Helmet", Vector3.new(2.8, 0.6, 2.8), 0, top + 0.1, 0, Color3.fromRGB(255, 200, 40))
+		part("Gauntlet", Vector3.new(1.9, 1.9, 2), 2.75, 3.1, 0, Color3.fromRGB(255, 205, 50), { Material = Enum.Material.Neon })
+		for k = 0, 3 do
+			part("Chin", Vector3.new(1.6, 0.15, 0.1), 0, hy - 0.4 - k * 0.25, -headSize / 2 - 0.05, Color3.fromRGB(110, 70, 160), { CanCollide = false })
+		end
+	elseif i == 3 then -- JOKKER : cheveux verts, grand sourire rouge, nœud orange
+		part("Hair", Vector3.new(2.9, 1, 2.9), 0, top + 0.3, 0.1, Color3.fromRGB(60, 200, 80))
+		part("Smile", Vector3.new(1.8, 0.35, 0.1), 0, hy - 0.55, -headSize / 2 - 0.05, Color3.fromRGB(220, 30, 40), { CanCollide = false })
+		part("Tie", Vector3.new(1.2, 0.6, 0.2), 0, 6.6, -1.1, Color3.fromRGB(255, 140, 30))
+	else -- CUBEMAN : grosse tête cube, chapeau noir, barbe
+		part("HatBrim", Vector3.new(4.4, 0.3, 4.4), 0, top + 0.15, 0, Color3.fromRGB(25, 25, 30))
+		part("Hat", Vector3.new(3, 1.4, 3), 0, top + 1, 0, Color3.fromRGB(25, 25, 30))
+		part("Beard", Vector3.new(2.6, 1.1, 0.3), 0, hy - 1.05, -headSize / 2 - 0.1, Color3.fromRGB(110, 70, 40), { CanCollide = false })
+	end
+	m.PrimaryPart = torso
+	return m, head
+end
+
+local arenaFolder = Instance.new("Folder")
+arenaFolder.Name = "Arena"
+for i, def in Config.Bosses do
+	local deg = -142.5 + (i - 1) * 15
+	local cf = facingCenter(deg, 80)
+	local function L(x, y, z)
+		return cf * CFrame.new(x, y, z)
+	end
+	local m = Instance.new("Model")
+	m.Name = "Boss" .. i
+	m:SetAttribute("Boss", i)
+	-- Estrade en briques sous le boss et l'écran
+	brick({ Name = "Stage", Size = Vector3.new(16, 1, 10), CFrame = L(0, GROUND + 0.5, 3), Color = tint(def.color:Lerp(Color3.new(0.35, 0.3, 0.3), 0.55), 0.03), Parent = m })
+	-- Écran : face -Z (vers la place) ; le client y pose sa SurfaceGui. Assez haut pour que le boss (≈ 11 studs) ne
+	-- cache pas son bas (bandeau d'état, récompense)
+	local SCREEN_Y = 18
+	local screen = P({ Name = "Screen", Size = Vector3.new(13, 9, 0.6), CFrame = L(0, GROUND + SCREEN_Y, 7), Color = Color3.fromRGB(6, 30, 60), Material = Enum.Material.SmoothPlastic, Parent = m })
+	screen:SetAttribute("Boss", i)
+	for _, f in { { 0, 4.9, 14.6, 1 }, { 0, -4.9, 14.6, 1 }, { -6.8, 0, 1, 10.8 }, { 6.8, 0, 1, 10.8 } } do
+		brick({ Name = "ScreenFrame", Size = Vector3.new(f[3], f[4], 1.2), CFrame = L(f[1], GROUND + SCREEN_Y + f[2], 7.1), Color = Color3.fromRGB(45, 45, 55), Parent = m })
+	end
+	for _, x in { -4.5, 4.5 } do
+		brick({ Name = "ScreenLeg", Size = Vector3.new(1.2, SCREEN_Y - 4.5, 1.2), CFrame = L(x, GROUND + (SCREEN_Y - 4.5) / 2, 7.2), Color = Color3.fromRGB(45, 45, 55), Parent = m })
+	end
+	-- Boss debout sur l'estrade, devant l'écran, tourné vers le joueur
+	bossFigure(L(0, 1, 3), i, m)
+	-- Table orange entre le boss et le joueur
+	brick({ Name = "Table", Size = Vector3.new(9, 0.8, 3.4), CFrame = L(0, GROUND + 3.2, -3.2), Color = Color3.fromRGB(235, 100, 40), Parent = m })
+	for _, x in { -3.8, 3.8 } do
+		for _, z in { -1.3, 1.3 } do
+			brick({ Name = "TableLeg", Size = Vector3.new(0.8, 2.8, 0.8), CFrame = L(x, GROUND + 1.4, -3.2 + z), Color = Color3.fromRGB(200, 80, 30), Parent = m })
+		end
+	end
+	-- Tabouret : le joueur assis regarde le boss (+Z)
+	brick({ Name = "Stool", Size = Vector3.new(2.6, 2, 2.6), CFrame = L(0, GROUND + 1, -6.4), Color = Color3.fromRGB(70, 60, 80), Parent = m })
+	local seat = Instance.new("Seat")
+	seat.Name = "BossSeat"
+	seat.Anchored = true
+	seat.Size = Vector3.new(2.4, 0.4, 2.4)
+	seat.CFrame = L(0, GROUND + 2.2, -6.4) * CFrame.Angles(0, math.pi, 0)
+	seat.Transparency = 1
+	seat.CanCollide = false
+	seat.Disabled = true
+	seat.Parent = m
+	-- Anneau au sol devant le poste (couleur de la difficulté)
+	local ring = P({
+		Name = "Ring", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, Config.Boss.ringRadius * 2, Config.Boss.ringRadius * 2),
+		CFrame = L(0, GROUND + 0.12, -11) * CFrame.Angles(0, 0, math.rad(90)), Color = def.color, Material = Enum.Material.Neon,
+		Transparency = 0.35, CanCollide = false, CanQuery = false, Parent = m,
+	})
+	ring:SetAttribute("Radius", Config.Boss.ringRadius)
+	m.PrimaryPart = screen
+	m.Parent = arenaFolder
+end
+arenaFolder.Parent = map
 task.wait()
 
 
@@ -1145,7 +1268,8 @@ for idx = 1, 6 do
 		local ROWS = {
 			{ "Treasures", "🏛️", "$0/s", Color3.fromRGB(120, 220, 255) }, -- (logo musée : les trésors exposés, retour de l'auteur)
 			{ "Visitors", "🚶", "0/min", Color3.fromRGB(255, 160, 220) },
-			{ "Bonus", "💵", "+0%", Color3.fromRGB(120, 255, 120) },
+			-- 🔄 x600 💵 : multiplicateur d'argent (retour de l'auteur 2026-12-02 : logo prestige, puis le nombre, puis l'argent)
+			{ "Bonus", "🔄", "x1", Color3.fromRGB(120, 255, 120), "💵" },
 			{ "Income", "=", "$0/s", Color3.fromRGB(255, 225, 70) },
 		}
 		local line = Instance.new("Frame")
@@ -1162,14 +1286,39 @@ for idx = 1, 6 do
 			row.Position = UDim2.fromScale(0, (i - 1) / #ROWS)
 			row.Size = UDim2.fromScale(1, 1 / #ROWS)
 			row.Parent = rows
-			for j, t in { { "Icon", r[2], 0, 0.22 }, { "Value", r[3], 0.25, 0.75 } } do
+			-- r[5] = icône APRÈS le nombre (ligne Bonus : « x600 💵 ») : la ligne se range de gauche à droite,
+			-- le nombre prend sa largeur (taille fixe) et l'icône le suit
+			local unit = r[5]
+			if unit then
+				local lay = Instance.new("UIListLayout")
+				lay.FillDirection = Enum.FillDirection.Horizontal
+				lay.VerticalAlignment = Enum.VerticalAlignment.Center
+				lay.SortOrder = Enum.SortOrder.LayoutOrder
+				lay.Padding = UDim.new(0.03, 0)
+				lay.Parent = row
+			end
+			local cells = { { "Icon", r[2], 0, 0.22 }, { "Value", r[3], 0.25, 0.75 } }
+			if unit then
+				table.insert(cells, { "Unit", unit, 0, 0 })
+			end
+			for j, t in cells do
 				local lbl = Instance.new("TextLabel")
 				lbl.Name = t[1]
+				lbl.LayoutOrder = j
 				lbl.BackgroundTransparency = 1
 				lbl.Position = UDim2.fromScale(t[3], 0.05)
 				lbl.Size = UDim2.fromScale(t[4], 0.9)
 				lbl.Font = Enum.Font.FredokaOne
 				lbl.TextScaled = true
+				if unit and t[1] == "Value" then
+					lbl.TextScaled = false
+					lbl.TextSize = 100 -- (même taille que les autres lignes en TextScaled : SurfaceGui de 800 × 600, ligne de 132 px)
+					lbl.AutomaticSize = Enum.AutomaticSize.X
+					lbl.Size = UDim2.fromScale(0, 0.9)
+				elseif t[1] == "Unit" then
+					lbl.SizeConstraint = Enum.SizeConstraint.RelativeYY
+					lbl.Size = UDim2.fromScale(0.9, 0.9)
+				end
 				lbl.Text = t[2]
 				lbl.TextColor3 = j == 1 and Color3.new(1, 1, 1) or r[4]
 				lbl.TextXAlignment = j == 1 and Enum.TextXAlignment.Center or Enum.TextXAlignment.Left
@@ -1285,7 +1434,7 @@ for idx = 1, 6 do
 	task.wait()
 end
 
-game:GetService("StarterPlayer").CharacterWalkSpeed = 22
+game:GetService("StarterPlayer").CharacterWalkSpeed = 23 -- = Config.Move.walkSpeed (plus de sprint, 2026-12-03)
 -- Téléphone : paysage seulement (tout le HUD est pensé en paysage ; 2026-12-01)
 game:GetService("StarterGui").ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
 game:GetService("Lighting").ClockTime = 14 -- le reste de l'éclairage : tools/Lighting.luau

@@ -1095,7 +1095,8 @@ local function keySell(C)
 end
 
 -- STAND CRATE SHOP : les caisses déjà obtenues (type + monde), avec leurs taux de tirage, achetées avec
--- l'argent du jeu. Prix et liste viennent du serveur (st.crateShop).
+-- l'argent du jeu ou avec des tokens (bouton violet, prix fixe Config.Tokens.crate ; solde « 🪙 n +1/3min » en haut,
+-- demande de l'auteur 2026-12-03). Prix et liste viennent du serveur (st.crateShop).
 local function crateOrder(C, key)
 	local kind, region = C.Config.ParseBoxKey(key)
 	return region * 10 + (table.find(C.Config.BoxOrder, kind) or 9)
@@ -1110,13 +1111,38 @@ local function renderCrates(C, content)
 		return crateOrder(C, a.key) < crateOrder(C, b.key)
 	end)
 	local buttons = {}
+	local count -- (solde de tokens en haut du stand)
 	if current then
 		current.live = function(s)
+			if count then
+				count.Text = tostring(tonumber(s.tokens) or 0)
+			end
 			for _, e in buttons do
-				UIKit.recolor(e.b, s.money >= e.price and UIKit.Role.ok or UIKit.Role.off)
+				if e.tokens then
+					UIKit.recolor(e.b, (tonumber(s.tokens) or 0) >= e.tokens and UIKit.Role.token or UIKit.Role.off)
+				else
+					UIKit.recolor(e.b, s.money >= e.price and UIKit.Role.ok or UIKit.Role.off)
+				end
 			end
 		end
 	end
+	-- Tokens du joueur en haut du stand
+	local bar = UIKit.new("Frame", { Name = "Tokens", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 0.09), Parent = content })
+	UIKit.new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, UIKit.px(8)), SortOrder = Enum.SortOrder.LayoutOrder, Parent = bar,
+	})
+	UIKit.image({ Image = Config.Icons.ui_token, Size = UDim2.fromScale(1.1, 1.1), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = 1, Parent = bar })
+	count = UIKit.new("TextLabel", {
+		Name = "Count", BackgroundTransparency = 1, Font = Enum.Font.FredokaOne, Text = tostring(tonumber(st.tokens) or 0), TextColor3 = UIKit.Theme.token,
+		TextSize = UIKit.textPx(34), AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), LayoutOrder = 2, Parent = bar,
+	})
+	UIKit.outlineText(count, UIKit.px(3.5), UIKit.Theme.outline)
+	local rate = UIKit.new("TextLabel", {
+		BackgroundTransparency = 1, Font = Enum.Font.FredokaOne, Text = ("+%d/%dmin"):format(Config.Tokens.per, Config.Tokens.every // 60),
+		TextColor3 = Color3.new(1, 1, 1), TextSize = UIKit.textPx(22), AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 0.8), LayoutOrder = 3, Parent = bar,
+	})
+	UIKit.outlineText(rate, UIKit.px(2.5), UIKit.Theme.outline)
 	if #list == 0 then
 		label(C, {
 			Text = "No crates yet!", Max = 30, Position = UDim2.fromScale(0.05, 0.3), Size = UDim2.fromScale(0.9, 0.14), Parent = content,
@@ -1128,7 +1154,7 @@ local function renderCrates(C, content)
 		return
 	end
 	local scroll = UIKit.new("ScrollingFrame", {
-		BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.fromScale(1, 0.92),
+		BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromScale(0, 0.1), Size = UDim2.fromScale(1, 0.82),
 		CanvasSize = UDim2.fromScale(1, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y,
 		ScrollBarThickness = UIKit.px(10), ScrollBarImageColor3 = UIKit.Theme.goldDark, Parent = content,
 	})
@@ -1168,16 +1194,16 @@ local function renderCrates(C, content)
 			label(C, { Text = tostring(region), Outline = true, OutlinePx = 2, Max = 20, ZIndex = 4, Size = UDim2.fromScale(1, 1), Parent = badge })
 			label(C, {
 				Text = box.name, Outline = true, OutlinePx = 2.5, Max = 24, TextColor3 = tint:Lerp(Color3.new(1, 1, 1), 0.2),
-				TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.23, 0.06), Size = UDim2.fromScale(0.5, 0.3), Parent = row,
+				TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.23, 0.06), Size = UDim2.fromScale(0.36, 0.3), Parent = row,
 			})
 			smallLabel(C, {
 				Text = ("World %d · %s"):format(region, reg.name), Max = 15, TextColor3 = UIKit.Light.muted,
-				TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.23, 0.36), Size = UDim2.fromScale(0.5, 0.22), Parent = row,
+				TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.23, 0.36), Size = UDim2.fromScale(0.36, 0.22), Parent = row,
 			})
 			-- Taux de tirage affichés (garde-fou public jeune), chance du joueur comprise : affiché = tiré
 			smallLabel(C, {
 				Text = Config.BoxOddsText(kind, st.effects and st.effects.luck or 0), Max = 13, TextColor3 = UIKit.Light.muted,
-				TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.23, 0.62), Size = UDim2.fromScale(0.5, 0.26), Parent = row,
+				TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.23, 0.62), Size = UDim2.fromScale(0.36, 0.26), Parent = row,
 			})
 			if locked then
 				local b = UIKit.roleButton({
@@ -1191,14 +1217,23 @@ local function renderCrates(C, content)
 			end
 			local b = UIKit.roleButton({
 				Role = st.money >= e.price and "ok" or "off", Text = "$" .. Config.Format(e.price), Max = 24,
-				AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.98, 0.5), Size = UDim2.fromScale(0.25, 0.66), Parent = row,
+				AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.98, 0.5), Size = UDim2.fromScale(0.19, 0.66), Parent = row,
 			})
 			table.insert(buttons, { b = b, price = e.price })
-			b.Activated:Connect(function()
+			-- Même caisse payée en tokens (prix fixe), à gauche du prix en dollars
+			local tb
+			if e.tokens then
+				tb = UIKit.roleButton({
+					Name = "TokenBuy", Role = (tonumber(st.tokens) or 0) >= e.tokens and "token" or "off", Text = "🪙 " .. e.tokens, Max = 24,
+					AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.78, 0.5), Size = UDim2.fromScale(0.17, 0.66), Parent = row,
+				})
+				table.insert(buttons, { b = tb, tokens = e.tokens })
+			end
+			local function buy(pay)
 				if C.busy then
 					return -- (une roulette tourne déjà)
 				end
-				local ok, msg = C.Remotes.BuyCrate:InvokeServer(e.key)
+				local ok, msg = C.Remotes.BuyCrate:InvokeServer(e.key, pay)
 				if ok then
 					UIKit.sound("buy", 1, 0.65)
 					-- Ouverte tout de suite au comptoir (décision de l'auteur 2026-12-02) : roulette puis carte de l'objet
@@ -1206,9 +1241,18 @@ local function renderCrates(C, content)
 						task.spawn(C.showOpened, msg)
 					end
 				else
+					UIKit.shake(pay == "tokens" and tb or b)
 					C.toast(msg or "You can't buy that", "error")
 				end
+			end
+			b.Activated:Connect(function()
+				buy(nil)
 			end)
+			if tb then
+				tb.Activated:Connect(function()
+					buy("tokens")
+				end)
+			end
 		end
 	end
 	smallLabel(C, {
@@ -1522,6 +1566,7 @@ local function renderIndex(C, content)
 			end
 		end
 		local chosen = i == indexRegion
+		local bonus = math.floor((Config.WorldBonus(st.collections, st.worldMaxed, i) - 1) * 100 + 0.5)
 		-- Monde pas débloqué : onglet gris (pas seulement le cadenas)
 		local tabColor = chosen and r.layerColors[1] or Color3.fromRGB(240, 228, 200)
 		if not unlocked then
@@ -1537,7 +1582,7 @@ local function renderIndex(C, content)
 		label(C, {
 			Text = r.name, Outline = chosen, Max = 20, TextXAlignment = Enum.TextXAlignment.Left,
 			TextColor3 = chosen and Color3.new(1, 1, 1) or (unlocked and colors.text or colors.muted),
-			Position = UDim2.fromScale(0.24, 0.06), Size = UDim2.fromScale(0.5, 0.48), Parent = tab,
+			Position = UDim2.fromScale(0.24, 0.06), Size = UDim2.fromScale(bonus > 0 and 0.39 or 0.6, 0.48), Parent = tab,
 		})
 		-- Barre de découverte du monde (retour de l'auteur 2026-12-02) : trésors trouvés / total, dorée une fois complet
 		local count = #Config.ArtifactsByRegion[i].all
@@ -1546,8 +1591,7 @@ local function renderIndex(C, content)
 			ratio = count > 0 and have / count or 0, fill = done and BAR_GOLD or BAR_GREEN,
 			text = done and "🏆 Complete!" or ("%d/%d"):format(have, count), Max = 12,
 		})
-		-- Bonus gagné : petite pastille ovale « 💵 +10% » à droite de l'onglet
-		local bonus = math.floor((Config.WorldBonus(st.collections, st.worldMaxed, i) - 1) * 100 + 0.5)
+		-- Bonus gagné : petite pastille ovale « 💵 +10% /item » à droite de l'onglet
 		if bonus > 0 then
 			bonusPill(C, tab, bonus, true, {
 				AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.97, 0.5), Size = UDim2.fromScale(0.31, 0.5), Max = 12,
@@ -1569,6 +1613,7 @@ local function renderIndex(C, content)
 	local r = Config.Regions[indexRegion]
 	local list = Config.ArtifactsByRegion[indexRegion].all
 	local done = st.collections[tostring(indexRegion)]
+	local regionOpen = table.find(st.regions, indexRegion) ~= nil
 	label(C, { Text = r.emoji .. " " .. r.name, Max = 32, Position = UDim2.fromScale(0.03, 0.02), Size = UDim2.fromScale(0.94, 0.09), Parent = right })
 	-- Onglet des bonus du monde (demande de l'auteur 2026-12-02) : deux paliers, tous trouvés (+10 %) puis tous au max
 	-- (+25 %), sur l'argent des trésors de ce monde. Gagné = doré ; sinon gris avec l'avancement (5/7, 2/7).
@@ -1641,6 +1686,15 @@ local function renderIndex(C, content)
 		local card = UIKit.new("Frame", { BackgroundColor3 = owned and rar.color or Color3.new(1, 1, 1), LayoutOrder = j, Parent = scroll })
 		UIKit.corner(card, 0.1)
 		UIKit.stroke(card, owned and UIKit.Theme.outline or rar.color, UIKit.px(owned and 3 or 2.5))
+		-- Monde pas débloqué : voile gris par-dessus la carte (on voit l'objet, mais on comprend qu'il n'est pas accessible)
+		if not regionOpen then
+			local veil = UIKit.new("Frame", {
+				Name = "LockedVeil", BackgroundColor3 = Color3.fromRGB(70, 70, 78), BackgroundTransparency = 0.4,
+				Size = UDim2.fromScale(1, 1), ZIndex = 9, Parent = card,
+			})
+			UIKit.corner(veil, 0.1)
+			label(C, { Text = "🔒", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.12), Size = UDim2.fromScale(0.2, 0.17), ZIndex = 10, Parent = veil })
+		end
 		smallLabel(C, { Text = ("#%03d"):format(def.number), Max = 14, Outline = owned ~= nil, TextColor3 = owned and Color3.new(1, 1, 1) or rar.color, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.06, 0.02), Size = UDim2.fromScale(0.5, 0.1), Parent = card })
 		if owned then
 			-- Carte (retour de l'auteur 2026-12-02) : modèle 3D, nom, puis barre « Lv 1 [1/2] Lv 2 »
@@ -1649,10 +1703,10 @@ local function renderIndex(C, content)
 			local lv = owned.level or 1
 			local have, need = Config.LevelProgress(lv, owned.copies)
 			local lvRow = UIKit.new("Frame", { Name = "Level", BackgroundTransparency = 1, Position = UDim2.fromScale(0.04, 0.81), Size = UDim2.fromScale(0.92, 0.14), Parent = card })
-			local function lvChip(text, x)
+			local function lvChip(text, x, w)
 				local chip = UIKit.new("Frame", {
 					BackgroundColor3 = Color3.fromRGB(30, 20, 12), AnchorPoint = Vector2.new(x, 0.5),
-					Position = UDim2.fromScale(x, 0.5), Size = UDim2.fromScale(0.26, 1), ZIndex = 6, Parent = lvRow,
+					Position = UDim2.fromScale(x, 0.5), Size = UDim2.fromScale(w or 0.26, 1), ZIndex = 6, Parent = lvRow,
 				})
 				UIKit.corner(chip, 0.5)
 				UIKit.stroke(chip, BAR_GOLD, UIKit.px(2))
@@ -1662,16 +1716,17 @@ local function renderIndex(C, content)
 			lvChip("Lv " .. lv, 0)
 			if need then
 				-- Le niveau suivant est le max : « ⭐ MAX » au bout de la barre (lien avec le 2e bonus du monde)
-				lvChip(lv + 1 >= Config.MaxLevel and "⭐ MAX" or ("Lv " .. (lv + 1)), 1)
-				indexBar(C, lvRow, { Position = UDim2.fromScale(0.2, 0.14), Size = UDim2.fromScale(0.6, 0.72), ratio = have / need, fill = BAR_GOLD, text = ("%d/%d"):format(have, need), Max = 12 })
+				local toMax = lv + 1 >= Config.MaxLevel
+				lvChip(toMax and "⭐ MAX" or ("Lv " .. (lv + 1)), 1, toMax and 0.38 or 0.26)
+				indexBar(C, lvRow, { Position = UDim2.fromScale(0.2, 0.14), Size = UDim2.fromScale(toMax and 0.48 or 0.6, 0.72), ratio = have / need, fill = BAR_GOLD, text = ("%d/%d"):format(have, need), Max = 12 })
 			else
 				indexBar(C, lvRow, { Position = UDim2.fromScale(0.2, 0.14), Size = UDim2.fromScale(0.8, 0.72), ratio = 1, fill = BAR_GOLD, text = "⭐ MAX", Max = 12 })
 				-- Objet au max : pastille « ⭐ +35% » en haut à droite (les 2 bonus du monde), dorée une fois le monde
 				-- entièrement au max, grise avant
 				local worldMax = (st.worldMaxed or {})[tostring(indexRegion)] ~= nil
 				local star = UIKit.new("Frame", {
-					Name = "MaxStar", BackgroundColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(1, 0),
-					Position = UDim2.fromScale(0.97, 0.03), Size = UDim2.fromScale(0.44, 0.12), ZIndex = 6, Parent = card,
+					Name = "MaxStar", BackgroundColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(1, 1),
+					Position = UDim2.fromScale(0.96, 0.63), Size = UDim2.fromScale(0.46, 0.13), ZIndex = 6, Parent = card,
 				})
 				UIKit.corner(star, 0.5)
 				if worldMax then
@@ -2120,6 +2175,301 @@ local function keyStore(C)
 	end
 	table.sort(active)
 	return table.concat(ids, ",") .. "|" .. tostring((st.deposits or 0) - (st.depositsReady or 0) > 0) .. "|" .. table.concat(active, ",")
+
+end
+
+-- QUÊTES DE LA SEMAINE (demande de l'auteur 2026-12-03, QuestService) -------------------------------------------
+-- 5 lignes (icône, but, barre d'avancement, bouton ⭐ +points) + barre de la semaine en bas : 7 récompenses posées le long
+-- de la barre. Réclamer : les étoiles partent du bouton et volent jusqu'à la barre, qui se remplit à leur arrivée ;
+-- chaque récompense atteinte saute et brille. La barre dessinée suit `questAnim.shown` (en retard sur le serveur
+-- pendant le vol), le reste suit l'état.
+local questAnim = { shown = nil, bar = nil }
+
+local function rewardIcon(C, r)
+	local Config, UIKit = C.Config, C.UIKit
+	if #r.parts > 1 then
+		return UIKit.icon("ui_chest") or Config.Icons.hud_gift
+	end
+	local p = r.parts[1]
+	if p.kind == "money" then
+		return Config.Icons.hud_money
+	elseif p.kind == "crate" then
+		return Config.Icons["box_" .. p.crate]
+	elseif p.kind == "research" then
+		return Config.Icons.hud_flask
+	elseif p.boost == "qLuck" then
+		return UIKit.icon("ui_clover")
+	end
+	return UIKit.icon("ui_cash")
+end
+
+local function questText(C, q, s)
+	local Config = C.Config
+	if q.id == "world" then
+		-- Complete a Collection → Max a Collection → Max 2 Collections… (QuestService)
+		if s.mode == "max" then
+			return (s.k or 1) <= 1 and "Max a Collection" or ("Max %d Collections"):format(s.k)
+		end
+		return s.mode == "complete" and q.text or "Unlock a New World"
+	end
+	return q.text:format(Config.Format(s.goal))
+end
+
+local function fmtLeft(left)
+	left = math.max(0, math.floor(left))
+	if left >= 86400 then
+		return ("%dd %02dh"):format(left // 86400, (left % 86400) // 3600)
+	end
+	return ("%dh %02dm %02ds"):format(left // 3600, (left % 3600) // 60, left % 60)
+end
+
+local function renderQuests(C, content)
+	local UIKit, Config = C.UIKit, C.Config
+	local st = C.state
+	local qs = st.quests or { pts = 0, got = {}, list = {}, left = 0 }
+	local track = Config.Quests.track
+	local maxPts = track[#track].at
+	clear(content)
+
+	-- En haut : compte à rebours de la semaine + bonus de quêtes en cours
+	local resetLbl = smallLabel(C, { Text = "", TextXAlignment = Enum.TextXAlignment.Left, Max = 22, Position = UDim2.fromScale(0.01, 0), Size = UDim2.fromScale(0.45, 0.06), Parent = content })
+	local boostLbl = smallLabel(C, { Text = "", TextXAlignment = Enum.TextXAlignment.Right, Max = 22, TextColor3 = UIKit.Light.good, Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromScale(0.49, 0.06), Parent = content })
+	local endAt = os.clock() + (qs.left or 0)
+	-- (le serveur n'envoie pas l'état à chaque seconde : le minuteur des bonus décompte ici depuis la dernière valeur reçue)
+	local seen = {}
+	local function left(k)
+		local v = tonumber(((C.state and C.state.boosts) or {})[k]) or 0
+		if not seen[k] or seen[k].v ~= v then
+			seen[k] = { v = v, at = os.clock() }
+		end
+		return math.max(0, math.floor(v - (os.clock() - seen[k].at)))
+	end
+	task.spawn(function()
+		while resetLbl.Parent do
+			resetLbl.Text = "⏳ Resets in " .. fmtLeft(endAt - os.clock())
+			local parts = {}
+			for _, b in { { "qLuck", "🍀" }, { "qMoney", "💰" } } do
+				local l = left(b[1])
+				if l > 0 then
+					table.insert(parts, ("%s x1.5 %d:%02d"):format(b[2], l // 60, l % 60))
+				end
+			end
+			boostLbl.Text = table.concat(parts, "   ")
+			task.wait(1)
+		end
+	end)
+
+	-- Lignes des quêtes
+	local rows = {}
+	local nQ = #Config.Quests.list
+	local ROW_GAP, TOP = 0.014, 0.07
+	local ROW_H = math.min(0.14, (0.68 - TOP - ROW_GAP * (nQ - 1)) / nQ)
+	for i, q in Config.Quests.list do
+		local s = qs.list[i] or { n = 0, goal = 1, t = 1, pts = 0 }
+		local row = UIKit.new("Frame", { BackgroundColor3 = Color3.fromRGB(52, 44, 50), Position = UDim2.fromScale(0, TOP + (i - 1) * (ROW_H + ROW_GAP)), Size = UDim2.fromScale(1, ROW_H), Parent = content })
+		UIKit.corner(row, 0.18)
+		UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(3), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = row })
+		local strip = UIKit.new("Frame", { BackgroundColor3 = q.color, BorderSizePixel = 0, Size = UDim2.fromScale(0.018, 1), Parent = row })
+		UIKit.corner(strip, 0.5)
+		label(C, { Text = q.emoji, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.03, 0.5), Size = UDim2.fromScale(0.07, 0.8), Parent = row })
+		label(C, {
+			Text = questText(C, q, s), Outline = true, OutlinePx = 2.5, TextColor3 = q.color:Lerp(Color3.new(1, 1, 1), 0.25), TextXAlignment = Enum.TextXAlignment.Left,
+			Max = 30, Position = UDim2.fromScale(0.11, 0.08), Size = UDim2.fromScale(0.5, 0.46), Parent = row,
+		})
+		local setBar = needBar(C, row, UDim2.fromScale(0.11, 0.58), UDim2.fromScale(0.5, 0.32), 20)
+		-- Bouton : ⭐ +points (vert et qui bat quand c'est fini). Étoile et chiffre = enfants du bouton (ils battent
+		-- avec lui ; l'étoile posée par le texte restait en place pendant le battement, retour de l'auteur 2026-12-03)
+		local btn = UIKit.roleButton({
+			Role = s.done and "ok" or "off", Text = "", AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.fromScale(0.985, 0.5), Size = UDim2.fromScale(0.3, 0.78), Parent = row,
+		})
+		UIKit.image({
+			Image = UIKit.icon("ui_star") or "", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.46, 0.5),
+			Size = UDim2.fromScale(0.7, 0.7), SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = btn.ZIndex + 2, Parent = btn,
+		})
+		local btnLabel = label(C, {
+			Text = "+" .. tostring(s.pts), Outline = true, OutlinePx = 2.5, Max = 30, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left,
+			AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.4, 0.64), ZIndex = btn.ZIndex + 2, Parent = btn,
+		})
+		if s.done then
+			UIKit.pulse(btn, true)
+			btn.Activated:Connect(function()
+				if questAnim.busy then
+					return
+				end
+				questAnim.busy = true
+				local ok, res = C.Remotes:WaitForChild("ClaimQuest"):InvokeServer(q.id)
+				if ok and type(res) == "table" then
+					UIKit.sound("success", 1, 0.7)
+					Panels.questFly(C, btn, res)
+				else
+					questAnim.busy = false
+					UIKit.sound("error", 1, 0.5)
+				end
+			end)
+		end
+		rows[i] = { setBar = setBar, label = btnLabel }
+		setBar(s.goal > 0 and s.n / s.goal or 0, ("%s / %s"):format(Config.Format(s.n), Config.Format(s.goal)), s.done)
+	end
+
+	-- Barre de la semaine (en bas)
+	local band = UIKit.new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0, 0.7), Size = UDim2.fromScale(1, 0.3), Parent = content })
+	UIKit.corner(band, 0.1)
+	UIKit.gradient(band, Color3.fromRGB(255, 200, 60), Color3.fromRGB(245, 120, 20))
+	UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(3.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = band })
+	-- Compteur ⭐ au début de la barre (BAR_X = début de la barre, BAR_W = sa longueur)
+	local BAR_X, BAR_W = 0.15, 0.8
+	local starLbl = label(C, {
+		Text = "", Outline = true, OutlinePx = 3, Max = 30, TextColor3 = Color3.new(1, 1, 1),
+		AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.01, 0.78), Size = UDim2.fromScale(0.13, 0.3), Parent = band,
+	})
+	local barBox = UIKit.new("Frame", { BackgroundColor3 = Color3.fromRGB(70, 52, 40), Position = UDim2.fromScale(BAR_X, 0.7), Size = UDim2.fromScale(BAR_W, 0.16), Parent = band })
+	UIKit.corner(barBox, 0.5)
+	UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(3), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = barBox })
+	local fill = UIKit.new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Size = UDim2.fromScale(0, 1), Parent = barBox })
+	UIKit.corner(fill, 0.5)
+	UIKit.gradient(fill, Color3.fromRGB(120, 240, 255), Color3.fromRGB(20, 150, 230))
+	local icons = {}
+	for i, r in track do
+		local x = r.at / maxPts
+		local big = i == #track
+		local holder = UIKit.new("Frame", {
+			BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(BAR_X + BAR_W * x, 0, 0.7, 0),
+			Size = UDim2.fromScale(big and 0.15 or 0.1, big and 0.62 or 0.5), Parent = band,
+		})
+		if big then
+			holder.Position = UDim2.new(BAR_X + BAR_W * x, 0, 0.95, 0)
+		end
+		local img = UIKit.image({ Image = rewardIcon(C, r) or "", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromScale(1, 0.72), ZIndex = 3, Parent = holder })
+		-- (2 lignes pour les bonus : « x1.5 Luck » / « 15 min »)
+		local twoLines = r.title:find("\n") ~= nil
+		label(C, {
+			Text = r.title, Outline = true, OutlinePx = 2, Max = 18, TextColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0.5, 1),
+			Size = UDim2.fromScale(1.6, twoLines and 0.42 or 0.24), Position = UDim2.fromScale(0.5, 0.3), ZIndex = 4, Parent = holder,
+		})
+		local check = label(C, { Text = "✅", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.75, 0.75), Size = UDim2.fromScale(0.45, 0.4), ZIndex = 5, Visible = false, Parent = holder })
+		local tick = UIKit.new("Frame", { BackgroundColor3 = UIKit.Theme.outline, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(x, 0), Size = UDim2.new(0, UIKit.px(3), 1, 0), ZIndex = 2, Parent = barBox })
+		icons[i] = { holder = holder, img = img, check = check, at = r.at, tick = tick }
+	end
+	local function draw(pts)
+		fill.Size = UDim2.fromScale(math.clamp(pts / maxPts, 0, 1), 1)
+		starLbl.Text = ("⭐ %d"):format(math.floor(pts))
+		for _, ic in icons do
+			local got = pts >= ic.at
+			ic.check.Visible = got
+			ic.img.ImageTransparency = got and 0.35 or 0
+		end
+	end
+	questAnim.bar = { box = barBox, fill = fill, draw = draw, icons = icons, max = maxPts }
+	draw(questAnim.shown or qs.pts)
+
+	if current then
+		current.live = function(s2)
+			local q2 = s2.quests
+			if not q2 then
+				return
+			end
+			for i, r in rows do
+				local s = q2.list[i]
+				if s then
+					r.setBar(s.goal > 0 and s.n / s.goal or 0, ("%s / %s"):format(Config.Format(s.n), Config.Format(s.goal)), s.done)
+				end
+			end
+		end
+	end
+end
+
+-- Vol des étoiles : du bouton réclamé vers la barre, puis la barre se remplit (res = { before, pts, rewards })
+function Panels.questFly(C, fromBtn, res)
+	local UIKit = C.UIKit
+	questAnim.shown = res.before
+	local bar = questAnim.bar
+	if bar then
+		bar.draw(res.before) -- (l'état du serveur peut arriver avant les étoiles)
+	end
+	local gui = C.gui
+	local from = fromBtn.AbsolutePosition + fromBtn.AbsoluteSize / 2 - gui.AbsolutePosition
+	local n = math.clamp(math.floor((res.pts - res.before) / 3), 4, 10)
+	local starImg = UIKit.icon("ui_star")
+	local arrived = 0
+	local function target()
+		local b = questAnim.bar
+		if not (b and b.box.Parent) then
+			return from
+		end
+		local frac = math.clamp(res.pts / b.max, 0, 1)
+		return b.box.AbsolutePosition + Vector2.new(b.box.AbsoluteSize.X * frac, b.box.AbsoluteSize.Y / 2) - gui.AbsolutePosition
+	end
+	local function finish()
+		local b = questAnim.bar
+		questAnim.shown = nil
+		questAnim.busy = false
+		if not (b and b.box.Parent) then
+			return
+		end
+		-- Remplissage de res.before à res.pts ; chaque récompense franchie saute
+		local v = Instance.new("NumberValue")
+		v.Value = res.before
+		v.Changed:Connect(function(x)
+			if b.box.Parent then
+				b.draw(x)
+			end
+		end)
+		local tw = TweenService:Create(v, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Value = res.pts })
+		tw:Play()
+		tw.Completed:Connect(function()
+			v:Destroy()
+			for _, i in res.rewards or {} do
+				local ic = b.icons[i]
+				if ic and ic.holder.Parent then
+					UIKit.jump(ic.holder)
+					UIKit.burst(gui, ic.holder, Color3.fromRGB(255, 230, 80), 12)
+				end
+			end
+			if #(res.rewards or {}) > 0 then
+				UIKit.sound("fanfare", 1, 0.6)
+			end
+		end)
+	end
+	for k = 1, n do
+		task.delay((k - 1) * 0.07, function()
+			local s = UIKit.image({
+				Image = starImg or "", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(from.X, from.Y),
+				Size = UDim2.fromOffset(UIKit.px(44), UIKit.px(44)), ZIndex = 100, Parent = gui,
+			})
+			if not starImg then
+				s:Destroy()
+				s = UIKit.text({ Text = "⭐", NoGlyph = true, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(from.X, from.Y), Size = UDim2.fromOffset(UIKit.px(44), UIKit.px(44)), ZIndex = 100, Parent = gui })
+			end
+			-- Petit saut au hasard, puis courbe vers la barre
+			local jump = from + Vector2.new(math.random(-70, 70), math.random(-80, -20)) * UIKit.px(10) / 10
+			local t1 = TweenService:Create(s, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(jump.X, jump.Y), Rotation = math.random(-90, 90) })
+			t1:Play()
+			t1.Completed:Wait()
+			local to = target()
+			local t2 = TweenService:Create(s, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.fromOffset(to.X, to.Y), Size = UDim2.fromOffset(UIKit.px(26), UIKit.px(26)), Rotation = 360 })
+			t2:Play()
+			t2.Completed:Wait()
+			s:Destroy()
+			UIKit.sound("coin", 1 + k * 0.05, 0.5)
+			arrived += 1
+			if arrived == n then
+				finish()
+			end
+		end)
+	end
+end
+
+local function keyQuests(C)
+	local qs = C.state.quests
+	if not qs then
+		return ""
+	end
+	local parts = { tostring(qs.pts) }
+	for _, s in qs.list do
+		table.insert(parts, s.id .. s.t .. tostring(s.done) .. tostring(s.mode) .. tostring(s.k))
+	end
+	return table.concat(parts, ",")
 end
 
 local RENDER = {
@@ -2135,6 +2485,7 @@ local RENDER = {
 	daily = { title = "🎁 Daily Rewards", render = renderDaily, key = keyDaily, w = 1.5, h = 0.86 },
 	prestige = { title = "🔄 Prestige", render = renderPrestige, key = keyPrestige, w = 1.35, h = 0.86 },
 	collection = { title = "🏛️ My Collection", render = renderCollection, key = keyCollection, w = 0.95, h = 0.9 },
+	quests = { title = "📜 Quests", render = renderQuests, key = keyQuests, w = 1.45, h = 0.9 },
 }
 
 -- walk = ouvert par la zone au sol d'un stand (voir makePanel)
@@ -2173,6 +2524,122 @@ function Panels.refresh(C)
 			current.live = nil
 			current.render(C, current.content)
 		end
+	end
+end
+
+-- Trésors posés sur l'étage k de SON musée, les plus rares d'abord
+local function floorItems(C, k)
+	local ids = {}
+	for _, p in C.state.placed do
+		if p.f == k then
+			table.insert(ids, p.id)
+		end
+	end
+	table.sort(ids, function(a, b)
+		local ra, rb = C.Config.Rarity[C.Config.ArtifactsById[a].rarity].rank, C.Config.Rarity[C.Config.ArtifactsById[b].rarity].rank
+		return ra > rb or (ra == rb and a < b)
+	end)
+	return ids
+end
+
+-- Bande des objets d'un étage (défile de gauche à droite s'il y en a beaucoup) : ascenseur et menu Museum
+local function floorStrip(C, parent, ids, pos, size)
+	local UIKit = C.UIKit
+	local strip = UIKit.new("ScrollingFrame", {
+		Name = "Items", BackgroundColor3 = Color3.fromRGB(255, 248, 230), BackgroundTransparency = 0.3, BorderSizePixel = 0,
+		Position = pos, Size = size, CanvasSize = UDim2.fromScale(0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.X, ScrollingDirection = Enum.ScrollingDirection.X, ScrollBarThickness = UIKit.px(6), Parent = parent,
+	})
+	UIKit.corner(strip, 0.2)
+	UIKit.new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
+		Padding = UDim.new(0, UIKit.px(6)), SortOrder = Enum.SortOrder.LayoutOrder, Parent = strip,
+	})
+	UIKit.new("UIPadding", { PaddingLeft = UDim.new(0, UIKit.px(6)), PaddingRight = UDim.new(0, UIKit.px(6)), Parent = strip })
+	if #ids == 0 then
+		smallLabel(C, { Text = "Empty floor", TextColor3 = UIKit.Light.muted, Size = UDim2.fromScale(0.5, 0.6), Parent = strip })
+	end
+	for j, id in ids do
+		local def = C.Config.ArtifactsById[id]
+		local rar = C.Config.Rarity[def.rarity]
+		local cell = UIKit.new("Frame", {
+			BackgroundColor3 = rar.color, Size = UDim2.fromScale(0.82, 0.82), SizeConstraint = Enum.SizeConstraint.RelativeYY, LayoutOrder = j, Parent = strip,
+		})
+		UIKit.corner(cell, 0.18)
+		UIKit.stroke(cell, UIKit.Theme.outline, UIKit.px(2))
+		local icon = UIKit.icon(id)
+		if icon then
+			UIKit.image({ Image = icon, Position = UDim2.fromScale(0.06, 0.06), Size = UDim2.fromScale(0.88, 0.88), Parent = cell })
+		else
+			label(C, { Text = def.emoji, Position = UDim2.fromScale(0.1, 0.1), Size = UDim2.fromScale(0.8, 0.8), Parent = cell })
+		end
+	end
+	return strip
+end
+
+-- MENU MUSEUM de la barre du haut (demande de l'auteur 2026-12-03, sur le modèle d'un menu « Ma base ») : à
+-- gauche les étages de SON musée (Floor 0 = rez-de-chaussée, en haut) avec leurs trésors et un bouton Teleport,
+-- à droite les zones du musée (Research, Gaming, Drills, Drop Zone). Le serveur vérifie chaque destination.
+local MUSEUM_ZONES = {
+	{ tp = "lab", text = "Research", icon = "hud_research", color = Color3.fromRGB(160, 80, 250) },
+	{ tp = "practice", text = "Gaming", icon = "r1_vague", color = Color3.fromRGB(30, 140, 255) },
+	{ tp = "drill:1", text = "Drills", icon = "ui_gear", color = Color3.fromRGB(255, 150, 20) },
+	{ tp = "crates", text = "Drop Zone", icon = "box_Basic", color = Color3.fromRGB(170, 110, 70) },
+}
+function Panels.teleportMenu(C)
+	local UIKit = C.UIKit
+	local st = C.state
+	if not st or C.busy then
+		return
+	end
+	Panels.close(true)
+	UIKit.sound("tabOpen")
+	local plot = workspace.Plots:FindFirstChild("Plot" .. tostring(st.plotIndex))
+	local built = plot and (plot:GetAttribute("FloorsBuilt") or 0) or 0
+	local dim, content = makePanel(C, "🏛️ Museum", 1.5, 0.82)
+	current = { name = "teleport", dim = dim, content = content, render = function() end }
+	local function go(where)
+		Panels.close(true)
+		C.teleport(where)
+	end
+	-- Étages : liste qui défile (Floor 0 en haut)
+	local list = UIKit.new("ScrollingFrame", {
+		Name = "Floors", BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.fromScale(0.6, 1),
+		CanvasSize = UDim2.fromScale(0, 0), ScrollingDirection = Enum.ScrollingDirection.Y, ScrollBarThickness = UIKit.px(6), Parent = content,
+	})
+	UIKit.new("UIListLayout", { Padding = UDim.new(0, UIKit.px(8)), SortOrder = Enum.SortOrder.LayoutOrder, Parent = list })
+	UIKit.new("UIPadding", { PaddingRight = UDim.new(0, UIKit.px(8)), PaddingTop = UDim.new(0, UIKit.px(2)), Parent = list })
+	local rowH = math.max(UIKit.px(70), math.floor(content.AbsoluteSize.Y * 0.3))
+	for k = 0, built do
+		local f = UIKit.tile({ Size = UDim2.new(1, 0, 0, rowH), Round = 0.2, LayoutOrder = k, Parent = list })
+		label(C, { Text = ("Floor %d"):format(k), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromScale(0.03, 0.04), Size = UDim2.fromScale(0.5, 0.36), Parent = f })
+		floorStrip(C, f, floorItems(C, k), UDim2.fromScale(0.03, 0.44), UDim2.fromScale(0.6, 0.5))
+		local b = UIKit.roleButton({ Role = "go", Text = "Teleport", Position = UDim2.fromScale(0.66, 0.15), Size = UDim2.fromScale(0.31, 0.7), Parent = f })
+		UIKit.minTouch(b)
+		b.Activated:Connect(function()
+			-- Floor 0 = l'entrée du musée (même arrivée qu'avant), les autres = sortie de l'ascenseur
+			go(k == 0 and "museum" or ("floor:" .. k))
+		end)
+	end
+	list.CanvasSize = UDim2.fromOffset(0, (built + 1) * (rowH + UIKit.px(8)) + UIKit.px(4))
+	-- Zones du musée : colonne de gros boutons à droite
+	local col = UIKit.new("Frame", { Name = "Zones", BackgroundTransparency = 1, Position = UDim2.fromScale(0.62, 0), Size = UDim2.fromScale(0.38, 1), Parent = content })
+	local n = #MUSEUM_ZONES
+	for i, z in MUSEUM_ZONES do
+		local h = 1 / n
+		local b = UIKit.roleButton({ Name = z.text, Role = "none", Color = z.color, Text = "",
+			Position = UDim2.fromScale(0, (i - 1) * h + 0.02), Size = UDim2.fromScale(1, h - 0.05), Parent = col })
+		UIKit.minTouch(b)
+		local icon = UIKit.icon(z.icon)
+		if icon then
+			UIKit.image({ Image = icon, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.04, 0.5), Size = UDim2.fromScale(0.85, 0.85),
+				SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = b.ZIndex + 2, Parent = b })
+		end
+		UIKit.text({ Text = z.text, Outline = true, OutlinePx = 2.5, Max = 34, TextXAlignment = Enum.TextXAlignment.Left,
+			AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.36, 0.5), Size = UDim2.fromScale(0.6, 0.5), ZIndex = b.ZIndex + 2, Parent = b })
+		b.Activated:Connect(function()
+			go(z.tp)
+		end)
 	end
 end
 

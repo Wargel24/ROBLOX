@@ -463,7 +463,8 @@ local function renderSlot(slot, data, luck)
 end
 
 function Drill.Render(plot, data)
-	local luck = data and S.Progression.GetEffects(data).luck or 0
+	-- (chance des foreuses : celle du joueur × bonus du boss JOKKER une fois battu, Config.Bosses)
+	local luck = data and S.Progression.GetEffects(data).drillLuck or 0
 	for _, slot in slotsOf(plot) do
 		renderSlot(slot, data, luck)
 	end
@@ -560,7 +561,7 @@ function Drill.Tick(player, data)
 			worlds = { best }
 		end
 		while now >= d.at and #d.crates < Config.Drills.stock do
-			luck = luck or S.Progression.GetEffects(data).luck
+			luck = luck or S.Progression.GetEffects(data).drillLuck
 			local weights = Config.DrillWeights(d.level, i)
 			local kind = S.Box.WeightedPick(Config.ApplyLuck(weights, luck)) or "Basic"
 			-- monde tiré parmi ceux de la foreuse déjà débloqués

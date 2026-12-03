@@ -77,6 +77,13 @@ local function defaultData()
 		-- achats Robux à effet durable (PassService, gardés au prestige) : luck = secondes de chance ×5 restantes
 		-- (ne filent qu'en jeu) ; skips = caisses à ouvrir tout de suite (Open All Crates payé sans caisse posée)
 		boosts = { luck = 0, crates = 0, money = 0, skips = 0 }, -- crates = Fast Crates, money = 2x Money (secondes)
+		-- Tokens (Config.Tokens, 2026-12-03) : gagnés en jouant, gardés au prestige, achètent les caisses du Crate Shop ;
+		-- tokenTime = secondes de jeu vers le prochain
+		tokens = 0,
+		tokenTime = 0,
+		-- Boss de la zone gaming (Config.Bosses, 2026-12-03) : power = compteur 🎮 (points gagnés sur le canapé, jamais
+		-- remis à zéro) ; beaten["1".."4"] = true : boss battu, bonus permanent (jamais remis à zéro au prestige)
+		gaming = { power = 0, beaten = {} },
 	}
 end
 
@@ -462,6 +469,11 @@ function Data.Load(player)
 			loaded.tutorial = math.clamp(loaded.tutorial, 0, Config.TutorialDone)
 		end
 		loaded.tutorialV = 7
+		-- Compteur 🎮 des boss (2026-12-03) : une partie d'avant les boss part des points d'entraînement qu'elle a déjà
+		if type(loaded.gaming) ~= "table" then
+			local pr = type(loaded.practice) == "table" and loaded.practice or {}
+			loaded.gaming = { power = math.max(0, tonumber(pr.points) or 0), beaten = {} }
+		end
 		data = reconcile(migrate(loaded), defaultData())
 		fixDeposits(data)
 		fixPlaced(data)
@@ -476,7 +488,22 @@ function Data.Load(player)
 		if type(data.boosts) ~= "table" then
 			data.boosts = { luck = 0, skips = 0 }
 		end
-		for _, k in { "luck", "crates", "money", "skips" } do
+		data.tokens = math.max(0, math.floor(tonumber(data.tokens) or 0))
+		data.tokenTime = math.max(0, tonumber(data.tokenTime) or 0)
+		data.tokenPasses = nil -- (essai du 2026-12-03 : passes du Store en tokens, retiré)
+		do -- compteur 🎮 et boss battus : nombre fini ≥ 0, clés texte des boss qui existent
+			local g = data.gaming
+			local p = tonumber(g.power) or 0
+			g.power = (p == p and p < math.huge) and math.max(0, p) or 0
+			local beaten = {}
+			for i in Config.Bosses do
+				if type(g.beaten) == "table" and g.beaten[tostring(i)] == true then
+					beaten[tostring(i)] = true
+				end
+			end
+			g.beaten = beaten
+		end
+		for _, k in { "luck", "crates", "money", "skips", "qLuck", "qMoney" } do
 			data.boosts[k] = math.max(0, math.floor(tonumber(data.boosts[k]) or 0))
 		end
 		if not hadSeen then

@@ -494,7 +494,7 @@ function Dig.Begin(player)
 
 	-- Ouvriers : ils creusent à côté du joueur dans la même zone (un éclat sur un grain pas encore ouvert)
 	-- (+ l'ouvrier VIP du gamepass, même avant le monde 3)
-	local workers = (not s.tutorial) and (((e.workers and data.workers) or 0) + (e.vipWorker or 0)) or 0
+	local workers = (not s.tutorial) and (((e.workers and data.workers) or 0) + (e.vipWorker or 0) + (e.bossWorker or 0)) or 0
 	if workers > 0 then
 		task.spawn(function()
 			task.wait(1)

@@ -271,6 +271,16 @@ local function seatedGamers()
 			list[hum.Parent] = true
 		end
 	end
+	-- (combat contre un boss de l'arène : même pose « il joue », 2026-12-03)
+	local map = workspace:FindFirstChild("Map")
+	local arena = map and map:FindFirstChild("Arena")
+	for _, m in arena and arena:GetChildren() or {} do
+		local seat = m:FindFirstChild("BossSeat")
+		local hum = seat and seat:IsA("Seat") and seat.Occupant
+		if hum and hum.Parent then
+			list[hum.Parent] = true
+		end
+	end
 	return list
 end
 

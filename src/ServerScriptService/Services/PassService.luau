@@ -9,6 +9,8 @@
 	  de ProgressionService (un reçu n'est payé qu'une fois). 1 Hour of Money, bonus à durée x5 Luck / Fast Crates /
 	  2x Money (data.boosts.luck / crates / money = secondes restantes, décomptées ici seulement quand le joueur
 	  est en jeu), Open All Crates.
+	- Tokens (Config.Tokens, 2026-12-03) : `per` token toutes les `every` secondes de jeu (data.tokenTime), compté
+	  ici ; ils se dépensent au stand Crate Shop (remote BuyCrate de ProgressionService).
 ]]
 local Players = game:GetService("Players")
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -227,8 +229,19 @@ function Pass.Start()
 			last = now
 			for _, p in Players:GetPlayers() do
 				local data = S.Data.Get(p)
+				-- Tokens : un toutes les Config.Tokens.every secondes de jeu
+				if data then
+					data.tokenTime = (tonumber(data.tokenTime) or 0) + dt
+					local every = Config.Tokens.every
+					if data.tokenTime >= every then
+						local n = data.tokenTime // every
+						data.tokenTime -= n * every
+						data.tokens = (tonumber(data.tokens) or 0) + n * Config.Tokens.per
+						S.Progression.MarkDirty(p)
+					end
+				end
 				local b = data and type(data.boosts) == "table" and data.boosts
-				for _, k in { "luck", "crates", "money" } do
+				for _, k in { "luck", "crates", "money", "qLuck", "qMoney" } do
 					local left = b and tonumber(b[k]) or 0
 					if left > 0 then
 						b[k] = math.max(0, left - dt)

@@ -771,7 +771,10 @@ local function updatePopups()
 		markActive()
 	end
 	if blocked then
-		if pop.card and (C.busy or not C.hud.Visible or welcome) then
+		-- Un menu ouvert = le joueur fait quelque chose : la carte part aussi (demande de l'auteur 2026-12-03 :
+		-- elle cachait la croix du menu), elle revient une fois le menu fermé
+		local menuOpen = C.Panels and C.Panels.current() ~= nil
+		if pop.card and (C.busy or not C.hud.Visible or welcome or menuOpen) then
 			if not table.find(pop.queue, pop.key) then
 				table.insert(pop.queue, 1, pop.key) -- (elle reviendra après)
 			end

@@ -203,8 +203,9 @@ Config.TutorialDone = 11
 -- Textes de l'auteur : Do Research → Go Find Treasure → Buy an Upgrade → Buy a Drill → Go to Floor 1.
 Config.Tour = { research = 1, dig = 2, upgrade = 3, drill = 4, floor = 5, done = 6 }
 
--- DÉPLACEMENT : sprint (Maj sur PC, bouton 🏃 sur téléphone), retour de l'auteur 2026-12-01
-Config.Move = { walkSpeed = 16, sprintSpeed = 30 }
+-- DÉPLACEMENT : plus de sprint (bouton 🏃 et Maj retirés, décision de l'auteur 2026-12-03) ; une seule
+-- vitesse, entre l'ancienne marche (16) et l'ancien sprint (30)
+Config.Move = { walkSpeed = 23 }
 
 -- VILLE (la carte elle-même est dans tools/BuildMap.luau) ----------------------
 Config.City = {
@@ -512,6 +513,46 @@ function Config.PracticeLuck(points, setup)
 	return Config.Practice.luckPerLevel * (Config.PracticeLevel(points)) * Config.SetupLuckMult(setup)
 end
 
+-- BOSS DE LA ZONE GAMING (demande de l'auteur 2026-12-03, docs/retours/2026-12-02-session-de-jeu/17_boss_zone_gaming.md) :
+-- chaque point gagné sur le canapé s'ajoute AUSSI au compteur 🎮 (data.gaming.power), un nombre à part qui ne se remet
+-- jamais à zéro (l'entraînement, lui, repart à zéro au prestige). Arène sur la place de la ville : 4 boss, chacun avec
+-- son écran ; compteur ≥ seuil (`need`) = boss battu (pas de hasard, décision de l'auteur). 1re victoire = bonus
+-- permanent, gardé au prestige (data.gaming.beaten["i"] = true). Noms parodiques choisis par l'auteur.
+-- Seuils calés sur tools/sim/economy_sim_v5.py (joueur moyen 30 min/jour, ~40 s de canapé toutes les 10 min) :
+-- 20K ≈ jour 2, 250K ≈ jour 4, 1M ≈ jour 8, 5M ≈ jour 21-29 (vers le prestige 4).
+-- reward.kind : visitors (× visiteurs), luck (× chance, comme le boost x5 : (1 + chance) × mult − 1), drillLuck (× chance
+-- des foreuses seulement : leurs taux de rareté), worker (+ n ouvriers pendant les fouilles, même avant le monde 3)
+Config.Bosses = {
+	{ name = "BOWSBLOX", difficulty = "EASY", color = Color3.fromRGB(120, 230, 90), need = 20e3,
+		reward = { kind = "visitors", mult = 1.25, text = "🚶 Visitors x1.25" } },
+	{ name = "THARNOS", difficulty = "MEDIUM", color = Color3.fromRGB(255, 170, 40), need = 250e3,
+		reward = { kind = "luck", mult = 1.25, text = "🍀 Luck x1.25" } },
+	{ name = "JOKKER", difficulty = "HARD", color = Color3.fromRGB(255, 90, 90), need = 1e6,
+		reward = { kind = "drillLuck", mult = 1.25, text = "⚙️ Drill stats x1.25" } },
+	{ name = "CUBEMAN", difficulty = "BOSS", color = Color3.fromRGB(180, 140, 255), need = 5e6,
+		reward = { kind = "worker", add = 1, text = "👷 +1 Worker" } },
+}
+Config.Boss = {
+	fightTime = 6, -- secondes de combat animé (deux barres) avant le résultat
+	ringRadius = 4.5, -- anneau au sol devant le poste du boss : y entrer lance le combat
+	retry = 4, -- secondes avant de relancer un combat (même boss)
+}
+-- Bonus des boss battus : { visitors = ×, luck = ×, drillLuck = ×, worker = + }
+function Config.BossBonus(beaten)
+	local b = { visitors = 1, luck = 1, drillLuck = 1, worker = 0 }
+	for i, boss in Config.Bosses do
+		if type(beaten) == "table" and beaten[tostring(i)] then
+			local r = boss.reward
+			if r.kind == "worker" then
+				b.worker += r.add or 1
+			else
+				b[r.kind] *= r.mult
+			end
+		end
+	end
+	return b
+end
+
 -- BARRE D'OBJETS (touches 1 à 5 sur PC)
 Config.Hotbar = { slots = 5 }
 
@@ -731,6 +772,12 @@ Config.Store = {
 	-- Le plus gros achat, en dernier (décision de l'auteur 2026-12-02) : 400 R$ ≈ 4,99 €
 	{ id = "openCrates", kind = "product", name = "Open All Crates", emoji = "⚡", desc = "Every crate on your drop zone is ready now!", productId = 0, price = 400 },
 }
+
+-- TOKENS (demande de l'auteur 2026-12-03) : monnaie gagnée seulement en jouant (`per` token toutes les `every`
+-- secondes passées en jeu, data.tokenTime), jamais vendue. Elle achète les caisses du stand Crate Shop, ouvertes tout
+-- de suite au comptoir, sans dépenser de dollars : `crate` = prix fixe en tokens par type de caisse (tous mondes ;
+-- proposé, à régler par l'auteur ; 20 tokens par heure de jeu). Le Store (Robux) n'accepte pas les tokens.
+Config.Tokens = { every = 180, per = 1, crate = { Basic = 1, Rare = 3, Epic = 8, Legendary = 20 } }
 
 Config.StoreById = {}
 for _, item in Config.Store do
@@ -1016,6 +1063,7 @@ Config.Icons = {
 	ui_star = "rbxassetid://139679466065378",
 	ui_target = "rbxassetid://111639341902976",
 	ui_trophy = "rbxassetid://108390996739706",
+	ui_token = "rbxassetid://76531608302903", -- (« Purple Coin 1st Outline », Free Icon Pack v3.1 : monnaie Tokens, 2026-12-03)
 	ui_unlock = "rbxassetid://86179570261216",
 	ui_upgrade = "rbxassetid://72590746085148",
 	r1_blanche = "rbxassetid://108939483568854",
@@ -1394,5 +1442,48 @@ end
 -- débloquer / améliorer une foreuse et la zone gaming : invite E tenue, clic gauche tenu ou doigt posé
 -- (téléphone depuis le 2026-12-02 ; ordinateur aussi, retour de l'auteur 2026-12-02 : tout partait au 1er clic)
 Config.HoldTime = 0.8
+
+-- QUÊTES DE LA SEMAINE (demande de l'auteur 2026-12-03, QuestService) : 4 quêtes (retours de l'auteur 2026-12-03 :
+-- 50 bulles, 20 caisses, « Earn » retiré (les prestiges font tout monter), Complete a Collection, Unlock 5 Research), chacune monte d'un palier quand on
+-- la réclame (but suivant plus grand) ; chaque réclamation donne des points ⭐ qui remplissent la barre de la semaine
+-- (récompenses à paliers, données d'elles-mêmes quand la barre les atteint). Tout repart à zéro chaque lundi 00:00 UTC,
+-- sauf les mondes déjà réclamés (`data.questWorlds` : un monde complet ne se réclame qu'une fois). Textes à valider
+-- par l'auteur (`text` : %s = le but).
+Config.Quests = {
+	weekOffset = 4 * 86400, -- (os.time() 0 = un jeudi : + 4 jours = semaines du lundi au lundi)
+	-- points ⭐ d'une réclamation selon le palier (le dernier se répète)
+	points = { 10, 15, 20, 25, 30 },
+	list = {
+		{ id = "wish", emoji = "💬", color = Color3.fromRGB(255, 95, 140), text = "Tap %s Visitor Bubbles", goals = { 50, 100, 200, 400, 800 } },
+		{ id = "crates", emoji = "📦", color = Color3.fromRGB(220, 130, 30), text = "Open %s Crates", goals = { 20, 40, 80, 150, 300 } },
+		-- collection : le premier monde débloqué pas encore réclamé ; finie quand sa collection est complète (data.collections)
+		{ id = "world", emoji = "🌍", color = Color3.fromRGB(150, 90, 255), text = "Complete a Collection", points = 30 },
+		{ id = "research", emoji = "🔬", color = Color3.fromRGB(40, 170, 255), text = "Unlock %s Research", goals = { 5, 10, 15, 25, 40 } },
+	},
+	-- Barre de la semaine : `at` = points ⭐ ; `parts` = ce qu'on reçoit ; boost = data.boosts[clé] (secondes de jeu)
+	track = {
+		-- (ordre de l'auteur 2026-12-03 : 15 min de production, Epic du plus haut monde débloqué, recherche, 15 min de
+		-- production, x1.5 chance 15 min, x1.5 argent 15 min, gros lot ; `best` = caisse du plus haut monde débloqué)
+		{ at = 20, title = "15 min", parts = { { kind = "money", minutes = 15, min = 300 } } },
+		{ at = 50, title = "Epic", parts = { { kind = "crate", crate = "Epic", best = true } } },
+		{ at = 90, title = "+5", parts = { { kind = "research", amount = 5 } } },
+		{ at = 140, title = "15 min", parts = { { kind = "money", minutes = 15, min = 300 } } },
+		{ at = 200, title = "x1.5 Luck\n15 min", parts = { { kind = "boost", boost = "qLuck", minutes = 15 } } },
+		{ at = 270, title = "x1.5 Money\n15 min", parts = { { kind = "boost", boost = "qMoney", minutes = 15 } } },
+		{ at = 350, title = "x1.5 Both\n30 min", parts = { { kind = "boost", boost = "qLuck", minutes = 30 }, { kind = "boost", boost = "qMoney", minutes = 30 }, { kind = "money", minutes = 60, min = 1200 } } },
+	},
+	boosts = { qLuck = 1.5, qMoney = 1.5 }, -- chance = (1 + chance) × 1,5 − 1 ; argent × 1,5 (s'ajoutent aux bonus du Store)
+}
+function Config.QuestGoal(q, tier)
+	local goals = q.goals
+	if not goals then
+		return 1
+	end
+	local n = #goals
+	return goals[math.min(tier, n)] * 2 ^ math.max(0, tier - n)
+end
+function Config.QuestPoints(q, tier)
+	return q.points or Config.Quests.points[math.min(tier, #Config.Quests.points)]
+end
 
 return Config

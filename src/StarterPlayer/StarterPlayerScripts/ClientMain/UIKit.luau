@@ -65,7 +65,7 @@ UIKit.Theme = {
 	inkSoft = Color3.fromRGB(120, 78, 40),
 	outline = Color3.fromRGB(30, 20, 12), -- contour des textes blancs et des boutons
 	money = Color3.fromRGB(90, 255, 60), -- vert fluo
-	token = Color3.fromRGB(185, 100, 255),
+	token = Color3.fromRGB(185, 100, 255), -- tokens (compteur du HUD, haut du Store)
 	luck = Color3.fromRGB(255, 165, 0),
 }
 
@@ -77,6 +77,7 @@ UIKit.Role = {
 	danger = Color3.fromRGB(235, 55, 55), -- fermer, annuler
 	off = Color3.fromRGB(150, 125, 95), -- indisponible (sable sombre)
 	dig = Color3.fromRGB(255, 120, 10), -- action principale : creuser
+	token = Color3.fromRGB(150, 80, 240), -- payer en tokens (violet de la pièce, 2026-12-03)
 	store = Color3.fromRGB(30, 140, 255), -- ranger un trésor dans la barre (bleu vif : le turquoise faisait « bloqué », retour de l'auteur 2026-12-02)
 }
 
@@ -592,7 +593,7 @@ UIKit.EMOJI_ICONS = {
 	["🧪"] = "ui_potion", ["🎯"] = "ui_target", ["⚡"] = "ui_bolt", ["🎒"] = "ui_backpack", ["🗺"] = "ui_pin",
 	-- Panneaux du monde aussi (demande de l'auteur 2026-12-02 : « partout ») : icônes 3D du jeu + Free Icon Pack
 	["🏛"] = "hud_museum", ["🔬"] = "hud_research", ["🛗"] = "hud_elevator", ["🎮"] = "r1_vague", ["💵"] = "ui_cash",
-	["🚶"] = "ui_player", ["❤"] = "ui_heart", ["🌍"] = "ui_planet", ["⬇"] = "ui_arrow",
+	["🪙"] = "ui_token", ["🚶"] = "ui_player", ["❤"] = "ui_heart", ["🌍"] = "ui_planet", ["⬇"] = "ui_arrow",
 }
 
 -- Image d'un emoji (nil si aucune) ; accepte l'emoji avec ou sans le sélecteur U+FE0F

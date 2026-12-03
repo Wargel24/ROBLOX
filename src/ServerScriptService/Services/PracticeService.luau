@@ -463,6 +463,10 @@ local function step()
 				local gain = Config.SetupGain(levelOf(data))
 				local before = Config.PracticeLevel(data.practice.points)
 				data.practice.points = (tonumber(data.practice.points) or 0) + gain
+				-- même gain sur le compteur 🎮 des boss (jamais remis à zéro, Config.Bosses ; 2026-12-03)
+				if type(data.gaming) == "table" then
+					data.gaming.power = (tonumber(data.gaming.power) or 0) + gain
+				end
 				if data.tutorial == Config.TutorialPractice then
 					data.tutorial = Config.TutorialCollect -- Go Practice fait : étape suivante, ramasser l'argent des trésors
 				end

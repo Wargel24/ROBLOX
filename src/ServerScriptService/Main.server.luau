@@ -18,8 +18,10 @@ local S = {
 	Drill = require(Services:WaitForChild("DrillService")),
 	Collect = require(Services:WaitForChild("CollectService")),
 	Practice = require(Services:WaitForChild("PracticeService")),
+	Boss = require(Services:WaitForChild("BossService")), -- boss de la zone gaming (arène de la place)
 	Pass = require(Services:WaitForChild("PassService")),
 	Stats = require(Services:WaitForChild("StatsService")),
+	Quest = require(Services:WaitForChild("QuestService")), -- quêtes de la semaine
 	PlayLog = require(Services:WaitForChild("PlaylogService")), -- journal de test (Studio seulement)
 }
 
