@@ -7,6 +7,13 @@ local Debris = game:GetService("Debris")
 
 local UIKit = {}
 
+-- Prix en Robux : le symbole Robux des polices Roblox (U+E002) devant le nombre, comme dans Christmas Fizz.
+-- Tout prix en Robux affiché au joueur passe par ici (jamais « R$ » écrit à la main).
+UIKit.ROBUX = utf8.char(0xE002)
+function UIKit.robux(price)
+	return UIKit.ROBUX .. " " .. tostring(price)
+end
+
 -- PALETTE « SABLE + TURQUOISE ÉGYPTIEN + OR » (décision de l'auteur, 2026-11-30).
 -- Règle : jamais de couleur pâle ; les fonds sont du sable chaud, les bandeaux turquoise profond, les cadres or.
 UIKit.Colors = {

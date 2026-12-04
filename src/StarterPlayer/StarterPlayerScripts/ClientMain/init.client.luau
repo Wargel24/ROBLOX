@@ -618,7 +618,7 @@ inviteTag.TextColor3 = Color3.fromRGB(255, 230, 60)
 -- giantMagnet) : une fois acheté, un toucher ramasse l'argent de tout le musée (remote CollectAll).
 local magnetBtn = iconButton("🧲", "$" .. Config.Format(Config.Collect.magnet[1].price), shopRow, UIKit.Vivid.green, { LayoutOrder = 3, Size = UDim2.fromScale(0.21, 1) })
 local GIANT = Config.StoreById.giantMagnet
-local giantBtn = iconButton("🧲", GIANT.gamepassId > 0 and (GIANT.price .. " R$") or "Soon", shopRow, UIKit.Vivid.purple, { LayoutOrder = 4, Size = UDim2.fromScale(0.21, 1) })
+local giantBtn = iconButton("🧲", GIANT.gamepassId > 0 and UIKit.robux(GIANT.price) or "Soon", shopRow, UIKit.Vivid.purple, { LayoutOrder = 4, Size = UDim2.fromScale(0.21, 1) })
 giantBtn.Icon.Size = UDim2.fromScale(0.95, 0.8) -- (aimant plus gros : il couvre tout l'étage)
 
 -- BOUTON CREUSER ----------------------------------------------------------
@@ -1385,7 +1385,7 @@ local function refreshHud(st)
 	else
 		magnetBtn.Caption.Text = nextMagnet and ("$" .. Config.Format(nextMagnet.price)) or "MAX"
 	end
-	giantBtn.Caption.Text = st.giantMagnet and "Collect" or (GIANT.gamepassId > 0 and (GIANT.price .. " R$") or "Soon")
+	giantBtn.Caption.Text = st.giantMagnet and "Collect" or (GIANT.gamepassId > 0 and UIKit.robux(GIANT.price) or "Soon")
 	-- (l'aimant géant bat quand de l'argent attend sur les trésors)
 	UIKit.pulse(giantBtn, st.giantMagnet == true and (st.bank or 0) > 0)
 	-- (l'aimant payable bat dès qu'on peut s'offrir le niveau suivant)
@@ -1948,7 +1948,7 @@ local function showOffline(amount)
 	close.Activated:Connect(collectOffline)
 	-- x2 payant (demande de l'auteur 2026-12-02) : double l'argent hors ligne et le ramasse tout d'un coup (serveur :
 	-- ProcessReceipt → closeOffline(data, true)). Toujours visible ; sans id de produit (0), l'achat ne s'ouvre pas.
-	local x2 = UIKit.roleButton({ Role = "special", Text = ("x2  %d R$"):format(Config.Offline.doublePrice), AnchorPoint = Vector2.new(0.5, 1),
+	local x2 = UIKit.roleButton({ Role = "special", Text = "x2  " .. UIKit.robux(Config.Offline.doublePrice), AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.fromScale(0.74, 0.98), Size = UDim2.fromScale(0.46, 0.28), Parent = content })
 	UIKit.minTouch(x2)
 	UIKit.pulse(x2, true)

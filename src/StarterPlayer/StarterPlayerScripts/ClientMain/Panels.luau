@@ -2041,7 +2041,7 @@ local function renderStore(C, content)
 		elseif item.id == "openCrates" and (st.deposits or 0) - (st.depositsReady or 0) <= 0 then
 			blocked = "No crates"
 		end
-		local text = has and "Owned" or not live and "Soon" or blocked or (item.price .. " R$")
+		local text = has and "Owned" or not live and "Soon" or blocked or UIKit.robux(item.price)
 		local b = UIKit.roleButton({
 			Role = has and "special" or (live and not blocked) and "ok" or "off", Text = text, Max = 26,
 			Position = UDim2.fromScale(0.1, 0.78), Size = UDim2.fromScale(0.8, 0.18), Parent = card,
@@ -2119,7 +2119,7 @@ local function renderMagnets(C, content)
 		elseif has then
 			text, role, act = "EQUIP", "ok", "use"
 		elseif e.giant then
-			text, role, act = live and (GIANT.price .. " R$") or "Soon", live and "special" or "off", live and "pass" or nil
+			text, role, act = live and UIKit.robux(GIANT.price) or "Soon", live and "special" or "off", live and "pass" or nil
 		elseif e.level == owned + 1 and (st.prestige or 0) >= (e.m.minPrestige or 0) then
 			text, role, act = "$" .. Config.Format(e.m.price), (st.money or 0) >= e.m.price and "ok" or "off", "buy"
 		elseif (st.prestige or 0) < (e.m.minPrestige or 0) then

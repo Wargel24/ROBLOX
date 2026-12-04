@@ -2649,3 +2649,11 @@ grains en plus (103), dessinés par `DigUI`, pas d'erreur ✅. Non vérifié : r
   (190 Md « collect », solde moyen 6 Md : les sauvegardes de test de l'auteur). `StatsService` n'envoie plus rien quand
   `RunService:IsStudio()` ; `Stats.Log` garde tout pour les tests. Les données déjà envoyées restent (Roblox ne permet
   pas de les effacer) : lire les graphiques à partir de la mise en ligne publique.
+
+## 2026-12-04 — Prix en Robux : le symbole Robux à la place de « R$ »
+
+- Demande de l'auteur (comme dans la boutique de Christmas Fizz) : partout où un prix en Robux s'affiche, le symbole
+  Robux des polices Roblox (U+E002) précède le nombre. Nouveau `UIKit.robux(prix)` ; tout prix en Robux passe par lui.
+- Endroits changés : cartes du Store, aimant géant (carte des aimants de `Panels`, bouton 🧲 de la barre du magasin et
+  son rafraîchissement), bouton « x2 » de l'argent hors ligne. Les prix restent ceux lus chez Roblox au démarrage.
+- Pas testé dans Studio à l'écriture, pas publié.
