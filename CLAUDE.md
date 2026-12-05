@@ -24,6 +24,7 @@ l'auteur à chaque phase).
 |---|---|
 | `CLAUDE.md` (ce fichier) | règles, où est quoi, comment tester ; une ligne par fichier, pas de détail |
 | [docs/SYSTEMES.md](docs/SYSTEMES.md) | fonctionnement de chaque système (services, client, tutoriel, icônes, sons…) : à lire avant d'y toucher |
+| [docs/MISES_A_JOUR.md](docs/MISES_A_JOUR.md) | ce qui a changé depuis la dernière version publique (une ligne par changement, texte joueur) : **y ajouter chaque changement commité** |
 | [docs/JOURNAL_V2.md](docs/JOURNAL_V2.md) | ce qui a été fait, décidé et testé, daté (pourquoi une chose est comme ça) |
 | `Config.luau` | tous les nombres (équilibrage, prix, ids) : ils font foi |
 
