@@ -2657,3 +2657,46 @@ grains en plus (103), dessinés par `DigUI`, pas d'erreur ✅. Non vérifié : r
 - Endroits changés : cartes du Store, aimant géant (carte des aimants de `Panels`, bouton 🧲 de la barre du magasin et
   son rafraîchissement), bouton « x2 » de l'argent hors ligne. Les prix restent ceux lus chez Roblox au démarrage.
 - Pas testé dans Studio à l'écriture, pas publié.
+
+## 2026-12-05 : recalage des prestiges et des mondes 8-9 ($8,7Dc gagnés vers 30 h)
+
+- Demande de l'auteur : un tableau « monde par monde » (temps, revenu, poche, total), puis « vers 30 h il faudrait
+  arriver à $8,7Dc » gagnés en tout, à faire sur la version test.
+- Constat (simulation v5, jeu continu, joueur moyen, prix du 2026-12-03) : le revenu plafonne une fois tous les trésors
+  au max (P1 vers $290B/s dès 4 h, P2 vers $3,6Qi/s dès 12 h) et l'argent part dans les petites améliorations : P2 à
+  8 h 31, P3 à 31 h 26, mondes 8 et 9 jamais atteints en 75 h, $412Sx gagnés à 30 h.
+- Essai aux rythmes du 2026-12-03 (P2 3 h, P3 10 h, P4 20 h) : $357Dc à 30 h, 40 fois trop. Le prix du monde 9 seul ne
+  suffit pas (à $1Dc il s'ouvre vers 22 h 45, dès $1,2Dc plus avant 30 h) : c'est le seuil du P4 qui règle le total à 30 h.
+- `tools/sim/tune_v7.py` → `Config.Prestige.need` = { 2.5e4, **3e14**, **1e20**, **3e29**, **4e34**, **2e38** } (avant
+  9.5e14, 3e22, 5.5e29, 2e35, 1.2e39) ; monde 8 **3.5e27** (avant 8.5e27), monde 9 **1e33** (avant 2.5e33). Rien d'autre
+  ne change (prix des améliorations, foreuses, gaming, ouvriers, mondes 2 à 7). Aucune donnée sauvegardée touchée.
+- Résultat (6 joueurs moyens simulés, médiane) :
+
+  | Étape | Temps actif | Prestige | Revenu $/s | En poche | Gagné en tout |
+  |---|---|---|---|---|---|
+  | Monde 2 | 7 min | 0 | 22 | 1,1K | 4,5K |
+  | Prestige 1 | 15 min | 0 → 1 | 240 | 31K | 67K |
+  | Monde 3 | 26 min | 1 | 231K | 16M | 54M |
+  | Monde 4 | 58 min | 1 | 848M | 137B | 1,3T |
+  | Prestige 2 | 2 h 50 | 1 → 2 | 268B | 327T | 2,2Qa |
+  | Monde 5 | 4 h 02 | 2 | 517T | 15Qa | 1,2Qi |
+  | Prestige 3 | 9 h 12 | 2 → 3 | 46Qa | 104Qi | 1,2Sx |
+  | Monde 6 | 9 h 35 | 3 | 1,2Qi | 61Qi | 1,4Sx |
+  | Monde 7 | 10 h 24 | 3 | 4,1Sx | 200Sx | 7,8Sp |
+  | Monde 8 | 12 h 47 | 3 | 487Sx | 6,8Sp | 4,4Oc |
+  | Prestige 4 | 25 h 56 | 3 → 4 | 69Sp | 306Oc | 4No |
+  | Monde 9 | 29 h 27 | 4 | 139Oc | 11No | 1,4Dc |
+  | (30 h) | | 4 | ≈ 7No | | ≈ 10Dc (3 à 48Dc selon le joueur) |
+  | Prestige 5 | 40 h 16 | 4 → 5 | 9,2No | 41Dc | 524Dc |
+  | Prestige 6 | 62 h 49 | 5 → 6 | 23Dc | 202UDc | 2,7DDc |
+
+  Enfant sur téléphone : P2 3 h 31, P3 11 h, P4 31 h 30, monde 9 36 h 40. Joueur actif (PC) : P2 2 h 56, P3 9 h,
+  P4 23 h 10, monde 9 25 h 55.
+- À savoir : le P3 ($100Qi) arrive avant le monde 6 ($150Qi) : le joueur moyen ouvre le monde 6 juste après le P3. Le
+  plateau de revenu reste : entre le monde 8 (12 h 45) et le P4 (26 h), 13 h sans nouveau monde (le P4 est le seul
+  réglage qui tombe sur $8,7Dc à 30 h ; un P4 plus tôt fait exploser le total). Le total monte de ×10 par heure vers
+  30 h : la cible tient à une demi-heure près.
+- Testé sur la version test (placeId 117148553375530 ; `Config` identique au dépôt avant, 112 175 octets après) avec
+  FreshSave (retiré après) : `selftest` PASS ; P1 à $25K ; à $200T le P2 est refusé (« You need $300 Trillion »), à $310T
+  il passe ; le P3 demande « $100 Quintillion ». Place test enregistrée (version 5), publiée par l'auteur et **validée
+  par l'auteur** (« Publié et validé », 2026-12-05). Vrai jeu pas encore publié.

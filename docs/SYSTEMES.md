@@ -542,6 +542,9 @@ l'ajout d'un objet. Test : attribut `HoldLoading` (s) sur ReplicatedFirst.
   surtout hors ligne ; ~30 h de jeu actif pour les 9 mondes). Les prix fixes des améliorations y sont calés.
   `tune_v6.py` (2026-12-03) : cale les mondes 8-9 et les prestiges 4 à 6 en jeu CONTINU (joueur moyen) sur P4 20 h,
   P5 35 h, P6 60 h (écarts qui grandissent d'environ × 1,5), sans toucher P1 à P3.
+  `tune_v7.py` (2026-12-05, prix en vigueur) : P2 3 h, P3 10 h, monde 8 14 h, puis seuil du P4 pour que le joueur moyen
+  ait gagné $8,7Dc à 30 h (monde 9 à $1Dc), P5 15 h après le P4, P6 25 h après le P5. Tableau monde par monde (temps,
+  revenu, poche, total) : voir l'entrée du 2026-12-05 de `JOURNAL_V2.md`.
 - `tools/repartition_objets.html` (artifact https://claude.ai/artifact/T1YNtiuKMV8BbwZBHLZMSZ) : répartir les trésors dans
   les mondes (quotas par rareté, export texte + Luau).
 - `tools/arbre_recherche.html` (artifact https://claude.ai/artifact/DDpoUo3g4aKwxwJwhuxbi8) : arbre de recherche hors Studio,
