@@ -824,6 +824,16 @@ local function showPopup(n)
 	go.Activated:Connect(function()
 		goTo(n)
 	end)
+	-- Manette : croix droite = GO!
+	C.Gamepad.badge(go, Enum.KeyCode.DPadRight, { size = 0.5 })
+	C.Gamepad.bind("PadGo", { Enum.KeyCode.DPadRight }, function()
+		if pop.card == card and card.Parent and not C.busy then
+			C.Gamepad.unbind("PadGo")
+			goTo(n)
+			return true
+		end
+		return false
+	end, Enum.ContextActionPriority.Medium.Value)
 	task.delay(POPUP_TIME, function()
 		if pop.card == card then
 			closePopup()

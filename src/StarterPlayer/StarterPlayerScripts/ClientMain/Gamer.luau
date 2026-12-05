@@ -539,6 +539,15 @@ function Gamer.init(ctx)
 	UIKit.text({ Text = "EXIT", Outline = true, OutlinePx = 4, Max = 60, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.8, 0.66), Parent = exitBtn })
 	UIKit.minTouch(exitBtn)
 	exitBtn.Activated:Connect(leave)
+	-- Manette : B = EXIT (quand le bouton est là et qu'aucun menu n'est ouvert)
+	C.Gamepad.badge(exitBtn, Enum.KeyCode.ButtonB, { size = 0.55 })
+	C.Gamepad.bind("PadExitGaming", { Enum.KeyCode.ButtonB }, function()
+		if exitBtn.Visible and C.hud.Visible and not (C.Panels and C.Panels.current()) then
+			leave()
+			return true
+		end
+		return false
+	end, Enum.ContextActionPriority.Medium.Value)
 
 	task.spawn(function()
 		local remote = C.Remotes:WaitForChild("PracticePop", 30)

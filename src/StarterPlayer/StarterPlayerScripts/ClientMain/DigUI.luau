@@ -354,11 +354,13 @@ function DigUI.run(C, info)
 	local catcher = UIKit.new("TextButton", {
 		Name = "Catcher", Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 8, Parent = grid,
 	})
-	catcher.InputBegan:Connect(function(input)
-		if ended or (input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch) then
+	catcher.Selectable = false
+	-- Un coup en (x, y) écran ; padShovel = pioche de la manette (elle reste, comme celle de la souris)
+	local function strike(x, y, padShovel)
+		if ended then
 			return
 		end
-		local lx, ly = input.Position.X - grid.AbsolutePosition.X, input.Position.Y - grid.AbsolutePosition.Y
+		local lx, ly = x - grid.AbsolutePosition.X, y - grid.AbsolutePosition.Y
 		local gx, gy = math.floor(lx * G / step) + 1, math.floor(ly * G / step) + 1
 		if gx < 1 or gy < 1 or gx > W or gy > H then
 			return
@@ -371,18 +373,81 @@ function DigUI.run(C, info)
 		UIKit.sound("dig", 1, 0.55)
 		spot.Position = UDim2.fromOffset(lx, ly)
 		UIKit.burst(grid, spot, open[g] and region.hole or layerColor(cr[g]), 5)
-		if cursor then
+		if padShovel then
+			swing(padShovel)
+		elseif cursor then
 			swing(cursor)
 		else
 			local sh = newShovel()
-			sh.Position = UDim2.fromOffset(input.Position.X - overlay.AbsolutePosition.X, input.Position.Y - overlay.AbsolutePosition.Y)
+			sh.Position = UDim2.fromOffset(x - overlay.AbsolutePosition.X, y - overlay.AbsolutePosition.Y)
 			swing(sh)
 			TweenService:Create(sh, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.2), { TextTransparency = 1 }):Play()
 			task.delay(0.5, function()
 				sh:Destroy()
 			end)
 		end
+	end
+	catcher.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			strike(input.Position.X, input.Position.Y)
+		end
 	end)
+
+	-- MANETTE : une pioche au milieu de la zone, stick gauche (ou croix) pour la déplacer, A ou RT pour frapper,
+	-- Y = Finish. Les touches sont gardées pendant la fouille (le personnage ne bouge pas, pas de saut).
+	local Gamepad = C.Gamepad
+	local padShovel, padStick, padPos = nil, Vector2.zero, nil
+	local function padStart()
+		if padShovel or not Gamepad.active() then
+			return
+		end
+		GuiService.SelectedObject = nil
+		padShovel = newShovel()
+		padPos = padPos or grid.AbsolutePosition + grid.AbsoluteSize / 2
+	end
+	padStart()
+	local padConn = Gamepad.Changed:Connect(function(on)
+		if on then
+			padStart()
+		elseif padShovel then
+			padShovel:Destroy()
+			padShovel = nil
+		end
+	end)
+	C.padDig = true
+	local cellPx = step / G
+	Gamepad.bind("PadDig", {
+		Enum.KeyCode.ButtonA, Enum.KeyCode.ButtonR2, Enum.KeyCode.ButtonY, Enum.KeyCode.ButtonB, Enum.KeyCode.Thumbstick1,
+		Enum.KeyCode.DPadUp, Enum.KeyCode.DPadDown, Enum.KeyCode.DPadLeft, Enum.KeyCode.DPadRight,
+	}, function(key)
+		padStart()
+		if not padPos then
+			return true
+		end
+		if key == Enum.KeyCode.ButtonA or key == Enum.KeyCode.ButtonR2 then
+			strike(padPos.X, padPos.Y, padShovel)
+		elseif key == Enum.KeyCode.ButtonY then
+			if finishBtn.Visible then
+				Remotes.EndDig:FireServer(info.id)
+			end
+		elseif key == Enum.KeyCode.DPadUp then
+			padPos -= Vector2.new(0, cellPx * 2)
+		elseif key == Enum.KeyCode.DPadDown then
+			padPos += Vector2.new(0, cellPx * 2)
+		elseif key == Enum.KeyCode.DPadLeft then
+			padPos -= Vector2.new(cellPx * 2, 0)
+		elseif key == Enum.KeyCode.DPadRight then
+			padPos += Vector2.new(cellPx * 2, 0)
+		end
+		return true
+	end, Enum.ContextActionPriority.High.Value + 50, true)
+	local stickConn = UserInputService.InputChanged:Connect(function(input)
+		if input.KeyCode == Enum.KeyCode.Thumbstick1 then
+			local v = Vector2.new(input.Position.X, -input.Position.Y)
+			padStick = v.Magnitude > 0.18 and v or Vector2.zero
+		end
+	end)
+	Gamepad.badge(finishBtn, Enum.KeyCode.ButtonY, { size = 0.7 })
 
 	-- Éclat qui saute et tombe : un morceau de la couche cassée, à la place des grains enlevés
 	local function flyChunk(x0, y0, x1, y1, color)
@@ -500,7 +565,13 @@ function DigUI.run(C, info)
 
 	local startClock = os.clock()
 	local lastTick = -1
-	local hb = RunService.Heartbeat:Connect(function()
+	local hb = RunService.Heartbeat:Connect(function(dt)
+		if padShovel and padPos then
+			local gp, gs = grid.AbsolutePosition, grid.AbsoluteSize
+			padPos += padStick * math.max(gs.X, gs.Y) * 0.75 * dt
+			padPos = Vector2.new(math.clamp(padPos.X, gp.X, gp.X + gs.X - 1), math.clamp(padPos.Y, gp.Y, gp.Y + gs.Y - 1))
+			padShovel.Position = UDim2.fromOffset(padPos.X - overlay.AbsolutePosition.X, padPos.Y - overlay.AbsolutePosition.Y)
+		end
 		if cursor then
 			local m = UserInputService:GetMouseLocation() - GuiService:GetGuiInset() - overlay.AbsolutePosition
 			cursor.Position = UDim2.fromOffset(m.X, m.Y)
@@ -543,6 +614,10 @@ function DigUI.run(C, info)
 	updConn:Disconnect()
 	endConn:Disconnect()
 	hb:Disconnect()
+	Gamepad.unbind("PadDig")
+	padConn:Disconnect()
+	stickConn:Disconnect()
+	C.padDig = false
 	result = result or { boxes = {}, artifacts = {} }
 	task.wait(0.4)
 

@@ -144,6 +144,11 @@ function BoxUI.roulette(C, res)
 			skipEndAt = os.clock() + SKIP_END
 		end
 	end
+	-- Manette : le bouton Skip est choisi d'office (A l'appuie)
+	C.Gamepad.modal(overlay, nil, function()
+		return skipBtn
+	end)
+	C.Gamepad.badge(skipBtn, Enum.KeyCode.ButtonA, { size = 0.6 })
 	skipBtn.Activated:Connect(skip) -- (seul le bouton Skip saute : toucher l'écran ne fait rien, retour de l'auteur 2026-12-01)
 	-- (on teste « skipped » et pas la position : UDim2.Offset est arrondi à l'entier, l'égalité avec targetX n'arrivait
 	-- jamais et un Skip attendait la fin de la roue, vu en vidéo par l'auteur 2026-12-03)

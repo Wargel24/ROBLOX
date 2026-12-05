@@ -264,6 +264,10 @@ local dropAt -- défini plus bas
 local clickAt -- défini plus bas
 local spotActions = {} -- (pas de table faible : Roblox y efface les Instances encore vivantes)
 local TOUCH = UserInputService.TouchEnabled
+-- Invite de Roblox dessinée (touche E / bouton X) sauf au doigt sans manette
+local function promptHidden()
+	return TOUCH and not (C and C.Gamepad and C.Gamepad.active())
+end
 local function clearMarkers()
 	if markers then
 		for _, c in markers:GetChildren() do
@@ -320,7 +324,7 @@ local function updateMarkers()
 				prompt.HoldDuration = Config.HoldTime
 				prompt.MaxActivationDistance = 9
 				prompt.RequiresLineOfSight = false
-				if TOUCH then
+				if promptHidden() then
 					prompt.Style = Enum.ProximityPromptStyle.Custom
 				end
 				prompt.Parent = p
@@ -441,7 +445,7 @@ local function updateTreasureMarkers()
 			prompt.HoldDuration = Config.HoldTime
 			prompt.MaxActivationDistance = 9
 			prompt.RequiresLineOfSight = false
-			if TOUCH then
+			if promptHidden() then
 				prompt.Style = Enum.ProximityPromptStyle.Custom
 			end
 			prompt.Parent = p
@@ -884,7 +888,7 @@ function Build.refresh()
 		-- Ordinateur : seul « Press [R] to rotate! » reste (ni bouton Rotate ni consigne ✨ ➡️ ⬜ [E] ;
 		-- demande de l'auteur 2026-12-03) ; téléphone : le bouton, pas de touche R
 		local holdingItem = selected ~= nil and parse(refAt(selected)) == "i"
-		local pcOnly = UserInputService.KeyboardEnabled and not UserInputService.TouchEnabled
+		local pcOnly = (UserInputService.KeyboardEnabled and not UserInputService.TouchEnabled) or C.Gamepad.active()
 		C.rotateBtn.Visible = holdingItem and not pcOnly
 		local tip = C.rotateTip
 		if tip then
@@ -900,7 +904,8 @@ function Build.refresh()
 	end
 	if selected then
 		local kind = parse(refAt(selected))
-		local pc = UserInputService.KeyboardEnabled and not UserInputService.TouchEnabled
+		local pad = C.Gamepad.active() -- (manette : l'invite de Roblox montre déjà le bouton X)
+		local pc = pad or (UserInputService.KeyboardEnabled and not UserInputService.TouchEnabled)
 		if kind == "b" then
 			-- Taux de drop toujours affichés quand on tient une box (garde-fou public jeune ; le sac qui
 			-- les montrait a été retiré)
@@ -908,7 +913,7 @@ function Build.refresh()
 			local st = C.state
 			local luck = st and st.effects and st.effects.luck or 0
 			local boxKind, region = Config.ParseBoxKey(value)
-			hint("📦 ➡️ ⬜" .. (pc and "  [E]" or "  ✋") .. "\n" .. Config.BoxOddsText(boxKind, luck, region))
+			hint("📦 ➡️ ⬜" .. (pad and "" or pc and "  [E]" or "  ✋") .. "\n" .. Config.BoxOddsText(boxKind, luck, region))
 		elseif pc then
 			hint("") -- (ordinateur : « Press [R] to rotate! » suffit)
 		else
@@ -1030,8 +1035,11 @@ function Build.init(ctx)
 		TextXAlignment = Enum.TextXAlignment.Left, Visible = false, Parent = C.hud,
 	})
 	local function placeWait()
-		waitLabel.Position = UDim2.new(0.5, bar.AbsoluteSize.X / 2 + 8, 1, -2 - bar.AbsoluteSize.Y / 2)
+		-- (manette : un peu plus loin, l'icône RB est collée à la barre)
+		local pad = C.Gamepad.active() and bar.AbsoluteSize.Y * 0.55 or 0
+		waitLabel.Position = UDim2.new(0.5, bar.AbsoluteSize.X / 2 + 8 + pad, 1, -2 - bar.AbsoluteSize.Y / 2)
 	end
+	C.Gamepad.Changed:Connect(placeWait)
 	bar:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeWait)
 	placeWait()
 
@@ -1058,7 +1066,8 @@ function Build.init(ctx)
 	})
 	-- « Press [R] to rotate! » au-dessus de la consigne (clavier seulement ; demande de l'auteur 2026-12-03 :
 	-- gros texte blanc à contour, touche R dessinée en carré sombre arrondi au milieu de la phrase)
-	if UserInputService.KeyboardEnabled then
+	-- (manette : même phrase, l'icône du bouton Y à la place de la touche R)
+	if UserInputService.KeyboardEnabled or UserInputService.GamepadEnabled then
 		local h = UIKit.textPx(54)
 		local tip = UIKit.new("Frame", {
 			Name = "RotateTip", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1),
@@ -1085,10 +1094,26 @@ function Build.init(ctx)
 		UIKit.new("UIGradient", {
 			Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(175, 175, 180)), Parent = key,
 		})
-		UIKit.text({
+		local keyR = UIKit.text({
 			Text = "R", Max = 80, TextScaled = false, TextSize = math.floor(h * 0.6), TextColor3 = Color3.new(1, 1, 1),
 			Size = UDim2.fromScale(1, 1), NoGlyph = true, Parent = key,
 		})
+		local padY = C.Gamepad.badge(key, Enum.KeyCode.ButtonY, { size = 1.15, anchor = Vector2.new(0.5, 0.5), position = UDim2.fromScale(0.5, 0.5) })
+		local function keyLook()
+			local pad = C.Gamepad.active()
+			keyR.Visible = not pad
+			key.BackgroundTransparency = pad and 1 or 0
+			local st = key:FindFirstChildOfClass("UIStroke")
+			if st then
+				st.Enabled = not pad
+			end
+			padY.Visible = pad
+		end
+		keyLook()
+		C.Gamepad.Changed:Connect(function()
+			keyLook()
+			Build.refresh()
+		end)
 		word("to rotate!", 3)
 		C.rotateTip = tip
 	end
@@ -1117,6 +1142,52 @@ function Build.init(ctx)
 			end
 		end
 	end)
+	-- MANETTE : LB / RB = case précédente / suivante (cases pleines seulement), Y = tourner, B = lâcher l'objet
+	-- tenu ; poser / ouvrir = X tenu (invites de proximité, comme la touche E)
+	local Gamepad = C.Gamepad
+	local function cycle(dir)
+		local n = Config.Hotbar.slots
+		local i = selected or (dir > 0 and 0 or n + 1)
+		for _ = 1, n do
+			i += dir
+			if i < 1 or i > n then
+				break
+			end
+			if refAt(i) and slots[i] and slots[i].btn.Visible then
+				Build.select(i)
+				return
+			end
+		end
+		if selected then
+			Build.deselect() -- (au bout de la barre : mains vides)
+		end
+	end
+	Gamepad.bind("PadHotbar", { Enum.KeyCode.ButtonL1, Enum.KeyCode.ButtonR1, Enum.KeyCode.ButtonY, Enum.KeyCode.ButtonB }, function(key)
+		if not C.state or C.busy or game:GetService("GuiService").SelectedObject then
+			return false
+		end
+		if key == Enum.KeyCode.ButtonL1 or key == Enum.KeyCode.ButtonR1 then
+			if not bar.Visible then
+				return false
+			end
+			cycle(key == Enum.KeyCode.ButtonR1 and 1 or -1)
+			return true
+		elseif key == Enum.KeyCode.ButtonY then
+			if selected and parse(refAt(selected)) == "i" then
+				Build.rotate()
+				return true
+			end
+		elseif key == Enum.KeyCode.ButtonB then
+			if selected then
+				cancelByPlayer()
+				return true
+			end
+		end
+		return false
+	end, Enum.ContextActionPriority.Medium.Value)
+	Gamepad.badge(bar, Enum.KeyCode.ButtonL1, { size = 0.5, anchor = Vector2.new(1, 0.5), position = UDim2.new(0, -4, 0.5, 0) })
+	Gamepad.badge(bar, Enum.KeyCode.ButtonR1, { size = 0.5, anchor = Vector2.new(0, 0.5), position = UDim2.new(1, 4, 0.5, 0) })
+
 	-- Téléphone : appui long sur un cube = poser, toucher ailleurs = lâcher
 	UserInputService.TouchTapInWorld:Connect(function(pos, processed)
 		if not processed and selected and not C.busy then
@@ -1198,7 +1269,7 @@ function Build.init(ctx)
 	-- Ordinateur : E tenu près d'une caisse prête de son dépôt = l'ouvrir (demande de l'auteur 2026-12-02 ; le
 	-- clic gauche tenu marche toujours). Invite « Open » ajoutée côté client, seulement sur ses caisses prêtes.
 	-- Au téléphone : rien de plus, l'appui long sur la caisse suffit.
-	if not TOUCH then
+	do -- (au doigt sans manette, l'invite reste éteinte : appui long sur la caisse)
 		task.spawn(function()
 			while true do
 				task.wait(0.3)
@@ -1229,7 +1300,7 @@ function Build.init(ctx)
 						end
 						if prompt and prompt.Parent then
 							-- (caisse en main : E sert à la poser sur un cube blanc, pas à ouvrir celle d'à côté)
-							prompt.Enabled = not selected and not C.busy
+							prompt.Enabled = not selected and not C.busy and not promptHidden()
 						end
 					end
 				end

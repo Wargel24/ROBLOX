@@ -18,6 +18,7 @@ local Panels = require(script:WaitForChild("Panels"))
 local Build = require(script:WaitForChild("Build"))
 local Guide = require(script:WaitForChild("Guide"))
 local Gamer = require(script:WaitForChild("Gamer"))
+local Gamepad = require(script:WaitForChild("Gamepad")) -- (manette : console Xbox / PlayStation)
 
 -- Prix Robux affichés = prix Roblox réels du joueur (tarification gérée : prix régional, optimisation), lus une fois au
 -- démarrage. Le prix de Config reste affiché tant que la réponse n'est pas arrivée ou si elle échoue. Cette copie de
@@ -68,6 +69,7 @@ C.gui = gui
 
 local hud = UIKit.new("Frame", { Name = "HUD", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Visible = false, Parent = gui })
 C.hud = hud
+C.Gamepad = Gamepad
 
 function C.setHudVisible(v)
 	hud.Visible = v and C.state ~= nil
@@ -1773,6 +1775,8 @@ function C.startDig(fromMap)
 	end
 	UIKit.sound("tabClose")
 	DigUI.restoreChat()
+	Gamepad.unbind("PadDig") -- (filet : la fouille a pu s'arrêter sur une erreur)
+	C.padDig = false
 	C.busy = false
 	C.quiet(5) -- (retour de l'auteur 2026-12-01 : une notification sortait dès la fin de la fouille)
 	hud.Visible = true
@@ -1946,6 +1950,9 @@ local function showOffline(amount)
 	UIKit.minTouch(collectBtn)
 	collectBtn.Activated:Connect(collectOffline)
 	close.Activated:Connect(collectOffline)
+	Gamepad.modal(root, collectOffline, function()
+		return collectBtn
+	end)
 	-- x2 payant (demande de l'auteur 2026-12-02) : double l'argent hors ligne et le ramasse tout d'un coup (serveur :
 	-- ProcessReceipt → closeOffline(data, true)). Toujours visible ; sans id de produit (0), l'achat ne s'ouvre pas.
 	local x2 = UIKit.roleButton({ Role = "special", Text = "x2  " .. UIKit.robux(Config.Offline.doublePrice), AnchorPoint = Vector2.new(0.5, 1),
@@ -2192,12 +2199,13 @@ local function hookWish(bb)
 	btn.Text = ""
 	btn.Size = UDim2.fromScale(1, 1)
 	btn.ZIndex = 5
+	btn.Selectable = false -- (manette : RT sert la bulle visée, voir plus bas)
 	btn.Parent = copy
 	btn.Activated:Connect(function()
 		C.onVisitorClicked(visitor)
 	end)
 	bb.Enabled = false
-	wishCopies[copy] = { size = copy.Size, offset = copy.StudsOffset }
+	wishCopies[copy] = { size = copy.Size, offset = copy.StudsOffset, visitor = visitor }
 	sizeWish(copy, false)
 	copy.Parent = player:WaitForChild("PlayerGui")
 	bb.AncestryChanged:Connect(function()
@@ -2227,6 +2235,55 @@ game:GetService("RunService").Heartbeat:Connect(function()
 		end
 	end
 end)
+-- MANETTE : RT sert le visiteur dont la bulle est la plus près du centre de l'écran (de près comme assis sur le
+-- canapé de jeu) ; l'icône RT se pose sur cette bulle-là.
+local padWish, padWishBadge = nil, nil
+local function bestWish()
+	local cam = workspace.CurrentCamera
+	if not cam or C.busy or Panels.current() then
+		return nil
+	end
+	local center = cam.ViewportSize / 2
+	local best, bestD
+	for copy, info in wishCopies do
+		local body = copy.Adornee
+		if copy.Parent and copy.Enabled and body and body.Parent and info.visitor:GetAttribute("Wish") then
+			local p, onScreen = cam:WorldToViewportPoint(body.Position)
+			if onScreen then
+				local d = (Vector2.new(p.X, p.Y) - center).Magnitude
+				if not bestD or d < bestD then
+					best, bestD = copy, d
+				end
+			end
+		end
+	end
+	return best
+end
+task.spawn(function()
+	while true do
+		task.wait(0.2)
+		local target = Gamepad.active() and bestWish() or nil
+		if target ~= padWish then
+			padWish = target
+			if padWishBadge then
+				padWishBadge:Destroy()
+				padWishBadge = nil
+			end
+			if target then
+				padWishBadge = Gamepad.badge(target, Enum.KeyCode.ButtonR2, { size = 0.5, anchor = Vector2.new(0.5, 0.5), position = UDim2.fromScale(0.9, 0.1) })
+			end
+		end
+	end
+end)
+Gamepad.bind("PadServe", { Enum.KeyCode.ButtonR2 }, function()
+	local target = bestWish()
+	local info = target and wishCopies[target]
+	if info then
+		C.onVisitorClicked(info.visitor)
+		return true
+	end
+	return false
+end, Enum.ContextActionPriority.Medium.Value)
 for _, d in plotsFolder:GetDescendants() do
 	hookClick(d)
 	hookWish(d)
@@ -2685,6 +2742,11 @@ function C.spotTarget()
 	return nil
 end
 Guide.init(C)
+Gamepad.init(C)
+Gamepad.setHud(hud, digBtn)
+Gamepad.setBlocked(function()
+	return C.padDig == true
+end)
 Gamer.init(C) -- (canapé de la zone gaming : bouton EXIT, animation « il joue »)
 require(script:WaitForChild("Boss")).init(C) -- (compteur 🎮 en bas à droite, écrans et combats de l'arène des boss)
 require(script:WaitForChild("Favorite")).init(C) -- (demande de favori aux moments forts, après Guide : C.screenBusy)

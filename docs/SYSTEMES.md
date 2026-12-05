@@ -553,3 +553,11 @@ l'ajout d'un objet. Test : attribut `HoldLoading` (s) sur ReplicatedFirst.
 - `tools/make_page.py` : brouillons de la page du jeu (icône 512, miniatures 1920×1080) depuis `docs/page/raw/` → `docs/page/`
   ; textes proposés dans `docs/page/README.md`.
 - `tools/check_texts.py` : doit répondre 0 chaîne française.
+
+## Manette (`ClientMain/Gamepad.luau`, 2026-12-05)
+
+Mapping en tête du fichier. Pour un nouvel écran : `C.Gamepad.modal(root, onBack, prefer)` (la sélection y entre, B
+appelle `onBack`), `C.Gamepad.badge(bouton, Enum.KeyCode.ButtonX)` (icône du bouton, manette seulement),
+`C.Gamepad.bind(nom, touches, fn, priorité)` (raccourci ; `fn` renvoie true pour garder l'appui). Un bouton transparent
+qui couvre l'écran (voile, zone de fouille) doit avoir `Selectable = false`. Pendant la fouille, `C.padDig` bloque la
+sélection et l'action `PadDig` garde stick G, croix, A, B, Y, RT.
