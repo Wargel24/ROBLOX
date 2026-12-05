@@ -1045,7 +1045,22 @@ local function setWish(visitor, id)
 		img.ZIndex = 1
 		img.Parent = item
 	end
-	bubble("Ask", UDim2.fromScale(0.58, 0), UDim2.fromScale(0.42, 0.42), "?", 2)
+	-- Icône d'argent du HUD à la place du « ? » : toucher la bulle rapporte de l'argent (demande de l'auteur 2026-12-05)
+	local ask = bubble("Ask", UDim2.fromScale(0.58, 0), UDim2.fromScale(0.42, 0.42), "💵", 2)
+	local cash = Config.Icons.ui_cash
+	if cash then
+		local t = ask:FindFirstChildOfClass("TextLabel")
+		t.Text = ""
+		local img = Instance.new("ImageLabel")
+		img.Name = "Icon"
+		img.BackgroundTransparency = 1
+		img.Image = cash
+		img.ScaleType = Enum.ScaleType.Fit
+		img.Size = t.Size
+		img.Position = t.Position
+		img.ZIndex = 2
+		img.Parent = ask
+	end
 	bb.Parent = visitor.Body
 end
 

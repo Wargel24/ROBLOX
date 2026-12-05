@@ -2700,3 +2700,27 @@ grains en plus (103), dessinés par `DigUI`, pas d'erreur ✅. Non vérifié : r
   FreshSave (retiré après) : `selftest` PASS ; P1 à $25K ; à $200T le P2 est refusé (« You need $300 Trillion »), à $310T
   il passe ; le P3 demande « $100 Quintillion ». Place test enregistrée (version 5), publiée par l'auteur et **validée
   par l'auteur** (« Publié et validé », 2026-12-05). Vrai jeu pas encore publié.
+
+## 2026-12-05 — Carte des mondes et bulles des visiteurs (demande de l'auteur)
+
+- `Panels.renderMap` : badge 🌍 + numéro du monde sous le thème de chaque carte (même forme qu'au Crate Shop) ; à
+  l'ouverture la bande est centrée sur le monde sélectionné (avant : collée à gauche) ; carte sélectionnée = contour
+  doré épais (8 + 4 px) au lieu du contour sombre à liseré doré.
+- `MuseumService.setWish` : la petite bulle « ? » montre l'icône d'argent du HUD (`Config.Icons.ui_cash`).
+- Testé dans Studio et **validé par l'auteur** (« c'est good j'ai testé », 2026-12-05).
+
+## 2026-12-05 — Manette (console Xbox / PlayStation)
+
+- Nouveau `ClientMain/Gamepad.luau` : détecte la manette (`PreferredInput`, sinon `GetLastInputType`), icônes des
+  boutons de Roblox (`GetImageForKeyCode` : formes Xbox ou PlayStation) visibles seulement manette active, cadre doré
+  autour du bouton choisi (`PlayerGui.SelectionImageObject`), « écrans modaux » qui gardent la sélection dedans
+  (`SelectionGroup`) et la retrouvent après un redessin (bouton le plus proche ; à l'ouverture, la cible du tutoriel).
+- Mapping (provisoire, à valider par l'auteur) : stick G marcher, stick D caméra, A sauter (Roblox) ; X tenu = invites
+  (poser, déposer, ouvrir une caisse, stands, foreuse) ; LB/RB = case de la barre d'objets ; Y = tourner ; B = lâcher
+  l'objet / fermer le menu / sortir du HUD / EXIT de la zone gaming ; croix haut = boutons du HUD (DIG d'abord) ;
+  RT = servir le visiteur dont la bulle est au centre de l'écran (icône RT dessus, marche assis) ; fouille : pioche au
+  stick G ou à la croix, A ou RT frappe, Y = Finish ; roue : Skip choisi d'office (A) ; notification « GO! » : croix
+  droite ; arbre de recherche : stick D déplace, gâchettes zooment, le nœud choisi reste à l'écran.
+- `Build` : invites dessinées aussi au téléphone avec une manette ; « Press [Y] to rotate! » (icône Y à la place de R).
+- Pas testé dans Studio : la seule place ouverte était un autre jeu, en Play (autre session). `check_texts` = 0.
+  À faire : émulateur de manette sur la version test, `selftest`.

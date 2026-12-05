@@ -85,7 +85,7 @@ local function makePanel(C, title, widthRatio, heightRatio, walk)
 	else
 		dim = UIKit.new("TextButton", {
 			Name = "PanelDim", Text = "", AutoButtonColor = false, BackgroundColor3 = Color3.fromRGB(10, 12, 40),
-			BackgroundTransparency = 0.45, Size = UDim2.fromScale(1, 1), ZIndex = 20, Parent = C.gui,
+			BackgroundTransparency = 0.45, Size = UDim2.fromScale(1, 1), ZIndex = 20, Selectable = false, Parent = C.gui,
 		})
 		dim.Activated:Connect(Panels.close)
 	end
@@ -96,6 +96,7 @@ local function makePanel(C, title, widthRatio, heightRatio, walk)
 	card.Active = true -- un clic sur le panneau ne le ferme pas
 	UIKit.popIn(card, 0.85)
 	closeBtn.Activated:Connect(Panels.close)
+	C.Gamepad.badge(closeBtn, Enum.KeyCode.ButtonB, { size = 0.55 })
 	return dim, content, card
 end
 
@@ -154,7 +155,7 @@ local function renderResearch(C, frame)
 	local camp = Config.TreeRoot
 
 	-- Fond cliquable : un toucher dans le vide ferme la fiche
-	local bg = UIKit.new("TextButton", { Name = "Background", Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 1, Parent = root })
+	local bg = UIKit.new("TextButton", { Name = "Background", Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 1, Selectable = false, Parent = root })
 	-- Canevas : son point (0, 0) est le Camp ; pan = décalage du Camp par rapport au centre du cadre
 	local minX, maxX, minY, maxY = 0, 0, 0, 0
 	for _, n in visible do
@@ -491,6 +492,49 @@ local function renderResearch(C, frame)
 	close.ZIndex = 9
 	UIKit.text({ Text = "X", Outline = true, Max = 40, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.7, 0.7), ZIndex = 10, Parent = close })
 	close.Activated:Connect(Panels.close)
+	C.Gamepad.badge(close, Enum.KeyCode.ButtonB, { size = 0.55 })
+
+	-- Manette : stick droit = déplacer l'arbre, gâchettes = zoom ; le nœud choisi (croix / stick gauche) reste
+	-- à l'écran (l'arbre glisse pour le garder dans le cadre)
+	local GuiService = game:GetService("GuiService")
+	local padStick = Vector2.zero
+	table.insert(conns, game:GetService("UserInputService").InputChanged:Connect(function(input)
+		if input.KeyCode == Enum.KeyCode.Thumbstick2 then
+			local v = Vector2.new(input.Position.X, -input.Position.Y)
+			padStick = v.Magnitude > 0.2 and v or Vector2.zero
+		end
+	end))
+	table.insert(conns, game:GetService("RunService").RenderStepped:Connect(function(dt)
+		if not C.Gamepad.active() then
+			return
+		end
+		local zoomIn = game:GetService("UserInputService"):IsGamepadButtonDown(Enum.UserInputType.Gamepad1, Enum.KeyCode.ButtonR2)
+		local zoomOut = game:GetService("UserInputService"):IsGamepadButtonDown(Enum.UserInputType.Gamepad1, Enum.KeyCode.ButtonL2)
+		local moved = false
+		if zoomIn ~= zoomOut then
+			tree.zoom = math.clamp(tree.zoom * (1 + (zoomIn and 1 or -1) * dt * 1.2), 0.5, 2)
+			moved = true
+		end
+		if padStick.Magnitude > 0 then
+			tree.pan -= padStick * dt * 700
+			moved = true
+		end
+		local sel = GuiService.SelectedObject
+		if sel and sel:IsDescendantOf(canvas) then
+			local fp, fs = frame.AbsolutePosition, frame.AbsoluteSize
+			local c = sel.AbsolutePosition + sel.AbsoluteSize / 2
+			local margin = fs * 0.2
+			local dx = math.min(0, fp.X + fs.X - margin.X - c.X) + math.max(0, fp.X + margin.X - c.X)
+			local dy = math.min(0, fp.Y + fs.Y - margin.Y - c.Y) + math.max(0, fp.Y + margin.Y - c.Y)
+			if dx ~= 0 or dy ~= 0 then
+				tree.pan += Vector2.new(dx, dy) * math.min(1, dt * 8)
+				moved = true
+			end
+		end
+		if moved then
+			place()
+		end
+	end))
 
 	bg.Activated:Connect(function()
 		if not tree.moved then
@@ -567,7 +611,7 @@ local function openResearch(C)
 	local UIKit = C.UIKit
 	local dim = UIKit.new("TextButton", {
 		Name = "PanelDim", Text = "", AutoButtonColor = false, BackgroundColor3 = Color3.new(0, 0, 0),
-		BackgroundTransparency = 0.4, Size = UDim2.fromScale(1, 1), ZIndex = 20, Parent = C.gui,
+		BackgroundTransparency = 0.4, Size = UDim2.fromScale(1, 1), ZIndex = 20, Selectable = false, Parent = C.gui,
 	})
 	local frame = UIKit.new("Frame", {
 		Name = "ResearchFrame", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.96, 0.94),
@@ -628,7 +672,12 @@ local function renderMap(C, content)
 			LayoutOrder = i, Parent = scroll,
 		})
 		UIKit.new("UICorner", { CornerRadius = radius, Parent = f })
-		UIKit.doubleStroke(f, UIKit.Theme.outline, isCurrent and UIKit.Role.special or Color3.fromRGB(255, 255, 255), isCurrent and 5 or 3, isCurrent and 4 or 2)
+		-- Monde sélectionné : gros contour doré (demande de l'auteur 2026-12-05)
+		if isCurrent then
+			UIKit.doubleStroke(f, UIKit.Role.special, Color3.fromRGB(255, 240, 150), 8, 4)
+		else
+			UIKit.doubleStroke(f, UIKit.Theme.outline, Color3.fromRGB(255, 255, 255), 3, 2)
+		end
 		if cardImages[i] then
 			local dim = owned and Color3.new(1, 1, 1) or Color3.fromRGB(120, 120, 130) -- monde fermé : image assombrie
 			local img = UIKit.image({ Image = cardImages[i], ScaleType = Enum.ScaleType.Crop, ImageColor3 = dim, Size = UDim2.fromScale(1, 1), Parent = f })
@@ -648,6 +697,14 @@ local function renderMap(C, content)
 		shade(f, 0.58, 0.42, 1, 0.25)
 		label(C, { Text = r.name, Outline = true, Max = 30, Position = UDim2.fromScale(0.05, 0.04), Size = UDim2.fromScale(0.9, 0.1), TextColor3 = Color3.new(1, 1, 1), ZIndex = 3, Parent = f })
 		smallLabel(C, { Text = r.theme, Outline = true, Max = 20, Position = UDim2.fromScale(0.08, 0.14), Size = UDim2.fromScale(0.84, 0.065), TextColor3 = Color3.fromRGB(255, 236, 170), ZIndex = 3, Parent = f })
+		-- Badge 🌍 + numéro du monde, comme au Crate Shop et sur les socles (demande de l'auteur 2026-12-05)
+		local badge = UIKit.new("Frame", {
+			BackgroundColor3 = UIKit.Role.go, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.29),
+			Size = UDim2.fromScale(0.44, 0.1), ZIndex = 3, Parent = f,
+		})
+		UIKit.corner(badge, 0.5)
+		UIKit.new("UIStroke", { Color = UIKit.Theme.outline, Thickness = UIKit.px(2.5), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = badge })
+		label(C, { Text = "🌍" .. tostring(i), Outline = true, OutlinePx = 2, Max = 26, ZIndex = 4, Position = UDim2.fromScale(0.08, 0.08), Size = UDim2.fromScale(0.84, 0.84), Parent = badge })
 		local have, total = 0, #Config.ArtifactsByRegion[i].all
 		for _, id in Config.ArtifactsByRegion[i].all do
 			if st.artifacts[id] then
@@ -694,7 +751,7 @@ local function renderMap(C, content)
 			end
 		end)
 	end
-	-- Position de la bande : la même après un redessin ; à l'ouverture, le monde actuel (et le suivant) en vue
+	-- Position de la bande : la même après un redessin ; à l'ouverture, le monde actuel au centre (auteur 2026-12-05)
 	task.defer(function()
 		if not scroll.Parent then
 			return
@@ -703,7 +760,7 @@ local function renderMap(C, content)
 		local x = mapScroll.x
 		if reopened then
 			local card = scroll:FindFirstChild("World" .. (st.currentRegion or 1))
-			x = card and (card.AbsolutePosition.X - scroll.AbsolutePosition.X + scroll.CanvasPosition.X - UIKit.px(10)) or 0
+			x = card and (card.AbsolutePosition.X - scroll.AbsolutePosition.X + scroll.CanvasPosition.X + card.AbsoluteSize.X / 2 - scroll.AbsoluteWindowSize.X / 2) or 0
 		end
 		scroll.CanvasPosition = Vector2.new(math.clamp(x, 0, maxX), 0)
 	end)
@@ -2830,6 +2887,10 @@ function Panels.open(C, name, walk)
 	current = { name = name, dim = dim, content = content, render = def.render, keyFn = def.key }
 	current.key = def.key and def.key(C)
 	def.render(C, content)
+	-- Manette : la sélection (cadre doré) entre dans le menu, sur la cible du tutoriel s'il y en a une ; B ferme
+	C.Gamepad.modal(dim, Panels.close, function()
+		return Panels.guideTarget(C)
+	end)
 end
 
 function Panels.refresh(C)
